@@ -14,6 +14,12 @@ full-height movement, collision, edit, priority and proxy workload. Preparation,
 work including final edit acknowledgement, and retirement including the five
 native queues have separate 180/174/180 s caps. The workload is 4,320 fixed
 ticks across +X, −X and +Z, 103,680 actor ticks, 288 edits and 72 proxy saves.
+The controller checks every tick's accepted movement, preparation lag, actor
+and command counts. It retains the actual settings, three leg endpoints,
+worst position error, frame misses, edit coordinates, both border targets and
+their submitted revisions, edit clocks and final resource/queue state.
+The reader reconstructs movement hashes, border cells, revision monotonicity
+and the 100/200 ms edit limits. Raw per-tick positions are not serialized.
 All diagnostic results remain unqualified for target performance and shipping
 cost. No generator, save, codec, dependency, admission or scheduling change.
 
@@ -46,7 +52,7 @@ or original binary inside the terminal report without retry. Failure of the
 terminal writer leaves an incomplete, unusable process. No replacement.
 
 The saved reader counts the entire directory against 262,144 bytes. Prefixes
-share 98,304 bytes. The trace is at most 38,144 bytes. The proxy worker
+share 65,536 bytes. The trace is at most 38,144 bytes. The proxy worker
 overwrites one bounded workload file (at most 33,000 bytes) with three empty
 sink streams, all counted. JSON output uses the remaining allowance with
 8,192 bytes reserved for the terminal receipt. Writer observations enclose

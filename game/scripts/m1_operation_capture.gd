@@ -4,7 +4,7 @@ extends RefCounted
 # state machine, native joins, first-error latch and write/close path.
 const INVENTORY: String = "res://diagnostics/operation_route.json"
 const LIMIT: int = 262144
-const PREFIX_LIMIT: int = 98304
+const PREFIX_LIMIT: int = 65536
 const WORK_LIMIT: int = 33000
 const RECEIPT_LIMIT: int = 8192
 const LABELS: Array[String] = ["preparation", "work", "retirement"]
@@ -153,11 +153,10 @@ func close_phase() -> bool:
 	if (control == "prefix" and phase_number == 2) or control == "failed-prefix": name = "missing/" + name
 	var receipt: Dictionary = _write(folder.path_join(name), packet, PREFIX_LIMIT - prefix_bytes)
 	prefixes.append(receipt)
+	if receipt.closed: prefix_bytes += int(receipt.bytes)
 	if not receipt.passed:
 		failed_prefix = packet
 		stop("prefix")
-	else:
-		prefix_bytes += int(receipt.bytes)
 	return failure.is_empty()
 
 func finish(work: Dictionary = {}, work_bytes: int = 0) -> Dictionary:

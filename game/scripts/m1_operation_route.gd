@@ -11,6 +11,11 @@ var proxy_writer: Dictionary = {}
 var edits: Array = []
 var checkpoints: Array = []
 var work_started_usec: int = 0
+var last_command_usec: int = 0
+var position_error_m: float = 0.0
+var preparation_age: int = 0
+var command_checks: int = 0
+var peak_interval: int = 0
 
 func _configure_experiment() -> void:
 	super._configure_experiment()
@@ -40,7 +45,7 @@ func _ready() -> void:
 		elif arg.begins_with("--operation-output=") and output_directory.is_empty(): output_directory = arg.trim_prefix("--operation-output=")
 		elif arg != "--operation-route": valid = false
 	var info: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://build_info.json"))
-	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(declaration)) if FileAccess.file_exists(declaration) else null
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(declaration)) if not declaration.is_empty() and FileAccess.file_exists(declaration) else null
 	if not valid or not d is Dictionary or not _authorized(d, info, OS.get_executable_path()) or not output_directory.is_absolute_path() or DirAccess.dir_exists_absolute(output_directory) or DirAccess.make_dir_absolute(output_directory) != OK:
 		set_process(false)
 		set_physics_process(false)
@@ -86,6 +91,13 @@ func _begin_measurement() -> void:
 	probe.start_edit_trace(true)
 	edit_trace_active = true
 	_policy(true)
+	workload_contract = _capture_workload_contract()
+	workload_contract.merge({"version": "cairn-operation-route-1", "full_height_observation": false,
+		"render_queries": false, "sparse_operation_witnesses": true}, true)
+	if policy_failed:
+		capture.stop("policy")
+		_finalize_route()
+		return
 	proxy_start = probe.cpu_cycle_observation()
 	sink.start(output_directory.path_join("work"))
 	work_started_usec = Time.get_ticks_usec()
@@ -97,8 +109,20 @@ func _physics_step(delta: float) -> void:
 	var before: int = simulation_ticks
 	super._physics_step(delta)
 	if simulation_ticks == before: return
+	last_command_usec = Time.get_ticks_usec()
+	var target: Vector3 = _route_target()
+	position_error_m = maxf(position_error_m, maxf(absf(target.x - player.x), absf(target.z - player.z)))
+	preparation_age = maxi(preparation_age, simulation_ticks - source_tick)
+	var desired: Vector3 = source_pose + _direction(preparation_direction) * 32.0
+	if position_error_m >= 0.01 or preparation_age > 8 or source_tick > preparation_decision_tick or \
+		preparation_decision_tick >= simulation_ticks or preparation_direction != _leg(preparation_decision_tick + 1) or \
+		preparation.position != desired or (simulation_ticks >= 120 and (player.y < 64.0 or player.y > 64.01)) or \
+		actor_ticks != simulation_ticks * 24 or accepted_edits != simulation_ticks / 15 or proxy_saves != simulation_ticks / 60:
+		capture.stop("work")
+	else:
+		command_checks += 1
 	if simulation_ticks % 1440 == 0:
-		checkpoints.append([simulation_ticks, full_command_hash, player.x, player.y, player.z, actor_ticks, accepted_edits, proxy_saves])
+		checkpoints.append([simulation_ticks, full_command_hash, player.x, player.y, player.z, actor_ticks, accepted_edits, proxy_saves, last_command_usec])
 	if report_io_failed or sink.has_failed(): capture.stop("proxy")
 	if readiness_stops or rejected_edits or policy_failed or not integration_failures.is_empty(): capture.stop("work")
 
@@ -136,12 +160,16 @@ func _process(_delta: float) -> void:
 		if _drained(n): _finalize_route()
 		return
 	var now: int = Time.get_ticks_usec()
+	peak_interval = maxi(peak_interval, now - last_frame_usec)
 	if now - last_frame_usec > 33333: misses += 1
 	last_frame_usec = now
 	sample_count += 1
 	_advance_preparation()
 	probe.tick_edit_trace()
 	_collect_edits()
+	if not capture.failure.is_empty():
+		_finalize_route()
+		return
 	if _frontier_sample().get("evaluation") != "passed": capture.stop("coverage")
 	if policy_failed or sample_count > 500000 or sink.has_failed(): capture.stop("work")
 	if not capture.failure.is_empty():
@@ -152,7 +180,10 @@ func _process(_delta: float) -> void:
 func _collect_edits() -> void:
 	for e: Dictionary in probe.take_edit_events():
 		if edits.size() >= 288 or e.outcome != "submitted" or e.latency_usec > 200000: capture.stop("edits")
-		if edits.size() < 288: edits.append([e.id, e.accepted_usec, e.end_usec, e.outcome])
+		var targets: Array = []
+		for t: Dictionary in e.targets:
+			targets.append([t.block, t.revision, t.submitted])
+		if edits.size() < 288: edits.append([e.id, e.accepted_usec, e.end_usec, e.outcome, e.voxel, targets])
 	var s: Dictionary = probe.edit_trace_snapshot()
 	if s.overflow or s.superseded or s.cancelled or s.timeout or s.unavailable: capture.stop("edits")
 
@@ -208,6 +239,8 @@ func _finalize_route() -> void:
 		edit_trace_active = false
 	_close_proxy()
 	var work: Dictionary = {"declaration_sha256": declaration_sha256, "ticks": simulation_ticks, "actors": actor_ticks,
+		"configuration": workload_contract, "command_checks": command_checks, "position_error_m": position_error_m,
+		"preparation_age": preparation_age, "last_command_usec": last_command_usec, "peak_interval_usec": peak_interval,
 		"accepted": accepted_edits, "rejected": rejected_edits, "saves": proxy_saves, "readiness": readiness_stops,
 		"distance": travelled_distance, "checkpoints": checkpoints, "command_hash": full_command_hash,
 		"coverage": frontier.snapshot(true), "peaks": peaks, "edit_trace": probe.edit_trace_snapshot(), "edits": edits,
