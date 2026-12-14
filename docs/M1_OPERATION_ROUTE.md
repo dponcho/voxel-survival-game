@@ -19,7 +19,10 @@ and command counts. It retains the actual settings, three leg endpoints,
 worst position error, frame misses, edit coordinates, both border targets and
 their submitted revisions, edit clocks and final resource/queue state.
 The reader reconstructs movement hashes, border cells, revision monotonicity
-and the 100/200 ms edit limits. Raw per-tick positions are not serialized.
+and the 100/200 ms edit limits. It verifies terminal sample clocks against the
+proxy lifetime, persistent native totals and maxima at each handover, and
+same-thread read order across events and the surrounding prefix writers.
+Raw per-tick positions are not serialized.
 All diagnostic results remain unqualified for target performance and shipping
 cost. No generator, save, codec, dependency, admission or scheduling change.
 

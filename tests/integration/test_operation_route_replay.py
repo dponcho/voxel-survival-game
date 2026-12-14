@@ -50,7 +50,7 @@ def configuration():
 def route_work(files, partial):
     work = dict(declaration_sha256=DECLARATION, ticks=0, actors=0, accepted=0, saves=0, rejected=0, readiness=0,
                 checkpoints=[], proxy={}, configuration={}, work_start_usec=0, command_hash=0,
-                last_command_usec=0, edits=[], samples=0, deadline_misses=0, peak_interval_usec=0)
+                last_command_usec=0, last_frame_usec=0, edits=[], samples=0, deadline_misses=0, peak_interval_usec=0)
     if partial:
         return work
     data = encoded(dict(proxy_tick=4320, accepted_edits=288, payload='x'*32768))
@@ -66,7 +66,7 @@ def route_work(files, partial):
             x, y, z = route.full_height.edit_position(tick)
             targets = [[[x//32+i, y//32, z//32], tick+i, True] for i in (-1, 0)]
             edits.append([tick//15, when, when+500, 'submitted', [x, y, z], targets])
-    trace = dict(accepted=288, submitted=288, pending=0, queued=0, overflow=0, superseded=0,
+    trace = dict(enabled=False, accepted=288, submitted=288, pending=0, queued=0, overflow=0, superseded=0,
                  cancelled=0, timeout=0, unavailable=0, max_usec=500, p95_upper_usec=1000)
     return dict(work, ticks=4320, command_checks=4320, actors=103680, accepted=288, saves=72,
                 distance=468, preparation_age=5, position_error_m=.001, policy_failed=False, integration_failures=[],
@@ -75,9 +75,11 @@ def route_work(files, partial):
                 samples=4321, peak_interval_usec=17000, edit_trace=trace,
                 proxy=dict(start=cycles(2200), end=cycles(72005000), bytes=len(data), sha256=digest(data),
                            worker=dict(completed=72, joined=True, failed=False)),
-                coverage=dict(samples=4321, evaluation='passed', exposed_samples=0),
+                coverage=dict(samples=4321, measured_samples=4321, evaluation='passed', exposed_samples=0,
+                              invalid_samples=0, inconclusive_samples=0),
                 peaks=dict(private_bytes=1000000, working_set=2000000, resident_data=5200, resident_mesh=390,
-                           pool_voxel_total=10000, retired_high_water=480, generation_jobs=30, mesh_jobs=20, result_jobs=4))
+                           pool_voxel_total=10000, retired_high_water=480, generation_jobs=30, mesh_jobs=20,
+                           main_jobs=7, result_jobs=4))
 
 
 def fixture(partial=False):
@@ -88,7 +90,9 @@ def fixture(partial=False):
     n = 1 if partial else 3
     reason = 'operation' if partial else ''
     times = [(100, 1500, 1, 800 if partial else 20), (2000, 72006000, 1, 10), (72007000, 72009000, 3, 30)]
-    native = dict.fromkeys((*route.JOBS, 'overloads', 'upload_usec', 'deletion_usec', 'data_apply_usec'), 0)
+    native = dict.fromkeys((*route.JOBS, 'overloads', 'upload_usec', 'deletion_usec', 'data_apply_usec',
+                            'uploads', 'upload_bytes', 'upload_max_usec', 'deletion_max_usec', 'data_apply_max_usec',
+                            'retired_high_water'), 0)
     rows, prefixes = bytearray(), []
     for i, (begin, end, kind, elapsed) in enumerate(times[:n], 1):
         first = begin+100
@@ -109,6 +113,13 @@ def fixture(partial=False):
                  *[list(t.values()) for t in totals], i-1]
         old = native.copy()
         native['deletion_usec' if kind == 3 else 'upload_usec'] += elapsed
+        if kind == 1:
+            native['uploads'] += 1
+            native['upload_bytes'] += payload
+            native['upload_max_usec'] = max(native['upload_max_usec'], elapsed)
+        else:
+            native['deletion_max_usec'] = elapsed
+            native['retired_high_water'] = 480
         status = dict(completed=i, first_failure=int(partial), counter_errors=0, context_errors=0, depth=0, overflow=0)
         packet = dict(label=route.PHASES[i-1], phase=phase, frames=[frame], begin_usec=begin, end_usec=end,
                       limit_usec=route.LIMITS[i-1], native_start=old, native_end=native, status=status,
@@ -196,6 +207,49 @@ class RouteReplayTests(unittest.TestCase):
             bad[name] += b'x'
             with self.subTest(name=name), self.assertRaises((RuntimeError, ValueError)):
                 replay(bad)
+
+    def test_sequential_thread_clocks_across_events_and_writers(self):
+        # Each group alone is monotone. Only a cross-event/writer check can
+        # reject these independently shifted clocks with a fresh trace digest.
+        for value in (10, 1400, 72007000):
+            bad = self.files.copy()
+            raw = bytearray(bad['events.bin'])
+            for i in range(4):
+                struct.pack_into('<Q', raw, 256+296+168+32*i, value+i)
+            bad['events.bin'] = bytes(raw)
+            with self.subTest(value=value), self.assertRaisesRegex(RuntimeError, 'counter'):
+                replay(resign(bad, lambda r: r.update(trace_sha256=digest(raw))))
+
+    def test_terminal_clock_counter_and_resource_attacks(self):
+        for attack in (lambda r: r['work'].update(last_frame_usec=999999999),
+                       lambda r: r['work']['peaks'].update(result_jobs=-1),
+                       lambda r: r['work']['peaks'].update(generation_jobs=-1, mesh_jobs=65),
+                       lambda r: r['work']['peaks'].update(retired_high_water=0),
+                       lambda r: r['work']['coverage'].update(measured_samples=4320),
+                       lambda r: r['work']['coverage'].update(inconclusive_samples=1),
+                       lambda r: r['final_native'].update(upload_usec=0),
+                       lambda r: r['final_native'].update(deletion_max_usec=0),
+                       lambda r: r['final_native'].update(uploads=1),
+                       lambda r: r['final_native'].update(upload_bytes=0)):
+            with self.subTest(attack=attack), self.assertRaises(RuntimeError):
+                replay(resign(self.files, attack))
+
+    def test_border_target_order_and_uniqueness(self):
+        shuffled = resign(self.files, lambda r: r['work']['edits'][4][5].reverse())
+        with self.assertRaisesRegex(RuntimeError, 'border'):
+            replay(shuffled)
+        def repeat(report):
+            targets = report['work']['edits'][4][5]
+            targets[1] = targets[0]
+        with self.assertRaisesRegex(RuntimeError, 'border'):
+            replay(resign(self.files, repeat))
+
+    def test_no_work_before_published_preparation(self):
+        for attack in (lambda r: r['work'].update(last_frame_usec=1),
+                       lambda r: r['work'].update(samples=1),
+                       lambda r: r['work'].update(edits=[[]])):
+            with self.subTest(attack=attack), self.assertRaisesRegex(RuntimeError, 'before preparation'):
+                replay(resign(fixture(True), attack))
 
     def test_missing_or_wrong_declaration_is_fatal(self):
         with self.assertRaisesRegex(RuntimeError, 'declaration'):

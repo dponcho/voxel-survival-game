@@ -17,6 +17,8 @@ PHASES = ('preparation', 'work', 'retirement')
 LIMITS = (180000000, 174000000, 180000000)
 GROUPS = {'upload': (1,), 'deletion': (2, 3), 'data_apply': (4,)}
 JOBS = ('generation_jobs', 'mesh_jobs', 'result_jobs', 'main_jobs', 'retired_meshes')
+LIFETIME = ('uploads', 'upload_bytes', 'upload_usec', 'upload_max_usec', 'deletion_usec',
+            'deletion_max_usec', 'data_apply_usec', 'data_apply_max_usec')
 TOTAL = ('count', 'bytes', 'usec', 'max_usec', 'max_bytes', 'max_start_usec', 'max_kind')
 FRAME = ('native_frame', 'phase', 'start_usec', 'end_usec', 'phase_boundary', 'frame_terrain_usec',
          'frame_upload_bytes_total', 'frame_single_upload_bytes', 'frame_time_limit_usec',
@@ -135,15 +137,22 @@ def expand(row):
 def check_selection(h, events, thread, case):
     """Only new maxima, first failure and invalid reads can enter sparse output."""
     maxima, lookup = {}, {e['id']: e for e in events}
-    previous = 0
+    previous = None
     for e in events:
         k = e['kind']
         phase = (e['phase'], 'deletion' if k in (2, 3) else k)
         require(e['thread_begin'] == thread and (case in ('individual', 'failed-prefix') or not e['injected_usec']),
                 'Injected dose or wrong thread')
-        require(e['commit_end'] >= previous and (not previous or e['end'] >= previous),
-                'Cross-event completion clock')
-        previous = e['commit_end']
+        if previous:
+            # Completion order differs from entry order for an enclosing
+            # application. Compare the next read that must follow this commit.
+            following = e['reads'][2 if previous['parent'] == e['id'] else 0]
+            require(previous['commit_end'] <= uint(following['wall_before_usec']),
+                    'Cross-event completion clock')
+            if e['status'] == previous['status'] == 'measured':
+                require(uint(previous['reads'][3]['cycles']) <= uint(following['cycles']),
+                        'Cross-event thread counter reversal')
+        previous = e
         selected = e['elapsed_usec'] > min(maxima.get(k, -1), maxima.get(phase, -1))
         require(h['retain_all'] or selected or e['id'] == h['first_failure'] or e['flags'] & 6,
                 'Non-maximum or later tie retained without cause')
@@ -178,6 +187,28 @@ def check_selection(h, events, thread, case):
             if e['kind'] == 4:
                 require(e['nested'] == sum(r['elapsed_usec'] for r in events if r['parent'] == e['id']),
                         'Child charge differs')
+
+
+def check_boundaries(packets, r, events):
+    """Synchronous counters persist across writers. Worker queues may change."""
+    last = None
+    for i, (packet, receipt) in enumerate(zip(packets, r['prefixes'])):
+        begin, end = packet['native_start'], packet['native_end']
+        phase = packet['phase']
+        require(all(natural(begin[k]) <= natural(end[k]) and (not last or begin[k] == last[k])
+                    for k in LIFETIME), 'Synchronous counters changed at phase handover')
+        require(end['uploads']-begin['uploads'] == phase['upload']['count'] and
+                end['upload_bytes']-begin['upload_bytes'] == phase['upload']['bytes'] and
+                all(end[k+'_max_usec'] == max(begin[k+'_max_usec'], phase[k]['max_usec']) for k in GROUPS),
+                'Lifetime upload population or peak')
+        low = uint(r['prefixes'][i-1]['end']['reads'][2]['cycles']) if i else 0
+        high = uint(receipt['start']['reads'][1]['cycles'])
+        require(all(low <= uint(e['reads'][0]['cycles']) <= uint(e['reads'][3]['cycles']) <= high
+                    for e in events if e['phase'] == i+1 and e['status'] == 'measured'),
+                'Event counters outside phase writers')
+        last = end
+    require(all(natural(r['final_native'][k]) == last[k] for k in LIFETIME),
+            'Synchronous counters changed after final phase')
 
 
 def check_frames(packet, events, before, previous, case):
@@ -231,6 +262,8 @@ def check_frames(packet, events, before, previous, case):
             subset = [e for e in own if e['kind'] in kinds]
             require(t['count'] >= len(subset) and t['usec'] >= sum(e['elapsed_usec'] for e in subset)
                     and t['bytes'] >= sum(e['bytes'] for e in subset) and t['max_usec'] <= t['usec'] and
+                    t['max_bytes'] <= t['bytes'] and
+                    all(e['elapsed_usec'] <= t['max_usec'] for e in subset) and
                     (not t['count'] or t['max_kind'] in kinds and
                      f['start_usec'] <= t['max_start_usec'] <= f['end_usec']-t['max_usec']), 'Frame totals')
             if t['count'] == len(subset):
@@ -258,6 +291,8 @@ def check_frames(packet, events, before, previous, case):
         for key in TOTAL[:3]:
             observed = sum(f[group][key] for f in frames)
             require(t[key] >= observed and (len(frames) < p['frames'] or t[key] == observed), 'Phase totals')
+        require(t['max_usec'] >= max(f[group]['max_usec'] for f in frames) and
+                t['max_bytes'] <= t['bytes'], 'Phase maximum below retained frame')
         require(packet['native_end'][group+'_usec']-packet['native_start'][group+'_usec'] == t['usec'],
                 'Phase/lifetime delta')
     if len(frames) == p['frames']:
@@ -266,6 +301,9 @@ def check_frames(packet, events, before, previous, case):
         require(p['terrain_time_overruns'] >= sum(f['frame_terrain_usec'] > f['frame_time_limit_usec'] for f in frames)
                 and p['terrain_upload_overruns'] >= sum(f['frame_upload_bytes_total'] > f['frame_upload_limit_bytes']
                                                         for f in frames), 'Omitted retained frame failure')
+    require(sum(f['data_apply_nested_usec'] for f in frames) <= natural(p['data_apply_nested_usec'])
+            <= min(p['data_apply']['usec'], p['upload']['usec']+p['deletion']['usec']),
+            'Impossible phase nesting')
     for key, field in (('peak_frame_terrain_usec', 'frame_terrain_usec'),
                        ('peak_single_upload_bytes', 'frame_single_upload_bytes')):
         require(p[key] >= max(f[field] for f in frames), 'Phase peak below retained frame')
@@ -339,26 +377,33 @@ def check_edits(work, phase_end, success):
     revisions, latency = {}, []
     require(len(edits) == work['accepted'] == s['accepted'] and
             sorted(e[0] for e in edits) == list(range(1, len(edits)+1)), 'Edit population')
+    require(all(sum(e[3] == k for e in edits) == natural(s[k]) for k in
+                ('submitted', 'superseded', 'cancelled', 'timeout', 'unavailable')) and
+            s['enabled'] is False and s['pending'] == s['queued'] == s['overflow'] == 0,
+            'Edit outcome counts or incomplete trace')
     prev = work['work_start_usec']
     for i, begin, end, outcome, voxel, targets in sorted(edits):
         require(prev <= begin <= end <= phase_end and outcome in
                 ('submitted', 'superseded', 'cancelled', 'timeout', 'unavailable'), 'Edit clock or outcome')
         prev = begin
+        x, y, z = full_height.edit_position(i*15)
+        expected = [[x//32-1, y//32, z//32], [x//32, y//32, z//32]]
+        cells = [t[0] for t in targets]
+        require(voxel == [x, y, z] and cells == expected,
+                'Edit border targets')
+        for block, revision, submitted in targets:
+            cell = tuple(block)
+            require(type(submitted) is bool and (submitted or outcome != 'submitted') and
+                    natural(revision) > revisions.get(cell, 0), 'Original revision submission')
+            revisions[cell] = revision
         if outcome != 'submitted':
             require(not success, 'Invalid edit on a complete route')
             continue
-        x, y, z = full_height.edit_position(i*15)
-        require(voxel == [x, y, z] and [t[0] for t in targets] ==
-                [[x//32-1, y//32, z//32], [x//32, y//32, z//32]], 'Edit border targets')
-        for block, revision, submitted in targets:
-            cell = tuple(block)
-            require(submitted is True and natural(revision) > revisions.get(cell, 0), 'Original revision submission')
-            revisions[cell] = revision
         latency.append(end-begin)
     require(len(latency) == s['submitted'] and max(latency, default=0) == s['max_usec'], 'Submission count or latency')
-    if latency:
-        p95 = sorted(latency)[(len(latency)*95+99)//100-1]
-        require(s['p95_upper_usec'] == ((p95//1000+1)*1000 if p95 < 1000000 else max(latency)), 'Edit p95')
+    p95 = sorted(latency)[(len(latency)*95+99)//100-1] if latency else None
+    bound = 0 if p95 is None else (p95//1000+1)*1000 if p95 < 1000000 else max(latency)
+    require(s['p95_upper_usec'] == bound, 'Edit p95')
     if success:
         require(s['submitted'] == 288 and s['p95_upper_usec'] <= 100000 and s['max_usec'] <= 200000 and
                 all(s[k] == 0 for k in ('pending', 'queued', 'overflow', 'superseded', 'cancelled', 'timeout',
@@ -370,12 +415,14 @@ def check_work(r, files, packets, declaration):
     require(declaration and work['declaration_sha256'] == declaration and len(declaration) == 64,
             'Unbound release declaration')
     ticks = natural(work['ticks'])
-    require(ticks <= 4320 and work['actors'] == 24*ticks and 0 <= work['accepted'] <= ticks//15
-            and 0 <= work['saves'] <= ticks//60, 'Route work counts')
+    require(ticks <= 4320 and natural(work['actors']) == 24*ticks and natural(work['accepted']) <= ticks//15
+            and natural(work['saves']) <= ticks//60, 'Route work counts')
     fingerprint = 0
     previous = work['work_start_usec']
     if len(packets) == 1:
-        require(ticks == 0 and not work['proxy'] and not work['configuration'], 'Work before preparation closed')
+        require(ticks == work['work_start_usec'] == work['last_command_usec'] == work['samples'] ==
+                work['last_frame_usec'] == 0 and not work['edits'] and not work['proxy'] and
+                not work['configuration'], 'Work before preparation closed')
     else:
         check_configuration(work['configuration'])
         check_edits(work, packets[1]['end_usec'], not r['failure'])
@@ -395,11 +442,13 @@ def check_work(r, files, packets, declaration):
     require(work['command_hash'] == fingerprint and len(work['checkpoints']) == ticks//1440, 'Fixed movement')
     proxy = work['proxy']
     if proxy:
-        cycles.sequence([proxy['start'], proxy['end']])
+        cycles.sequence([r['prefixes'][0]['end'], proxy['start'], proxy['end'], r['prefixes'][1]['start']])
         require(proxy['start']['thread_id'] == r['witness']['thread'] and
                 packets[1]['begin_usec'] <= uint(proxy['start']['reads'][0]['wall_before_usec']) and
                 uint(proxy['start']['reads'][3]['wall_after_usec']) <= work['work_start_usec'] and
-                work['last_command_usec'] <= uint(proxy['end']['reads'][0]['wall_before_usec']) and
+                (not ticks or work['work_start_usec'] <= work['last_command_usec']) and
+                work['work_start_usec'] <= work['last_frame_usec'] and
+                max(work['last_command_usec'], work['last_frame_usec']) <= uint(proxy['end']['reads'][0]['wall_before_usec']) and
                 uint(proxy['end']['reads'][3]['wall_after_usec']) <= packets[1]['end_usec'], 'Proxy lifetime')
         if not r['failure']:
             require(proxy['worker']['joined'] is True and proxy['worker']['failed'] is False and
@@ -422,15 +471,19 @@ def check_work(r, files, packets, declaration):
     require(all(p['phase']['upload']['count'] for p in packets[:2]) and
             packets[2]['phase']['deletion']['count'] and all(r['final_native'][k] == 0 for k in JOBS)
             and r['final_native']['overloads'] == 0, 'Missing actual terrain work or retirement')
-    require(0 < work['samples'] == work['coverage']['samples'] <= 500000 and
-            work['coverage']['evaluation'] == 'passed' and work['coverage']['exposed_samples'] == 0 and
-            0 <= work['deadline_misses'] <= work['samples'] and
+    require(0 < natural(work['samples']) == work['coverage']['samples'] == work['coverage']['measured_samples'] <= 500000 and
+            work['coverage']['evaluation'] == 'passed' and work['coverage']['exposed_samples'] ==
+            work['coverage']['invalid_samples'] == work['coverage']['inconclusive_samples'] == 0 and
+            natural(work['deadline_misses']) <= work['samples'] and
+            0 < natural(work['peak_interval_usec']) <= work['last_frame_usec'] - work['work_start_usec'] and
             bool(work['deadline_misses']) == (work['peak_interval_usec'] > 33333) and
             0 < work['work_start_usec'] <= work['last_frame_usec'], 'Coverage/clock')
     peak = work['peaks']
-    require(0 < peak['private_bytes'] <= 2147483648 and 0 < peak['working_set'] <= 1610612736 and
+    require(all(natural(peak[k]) >= 0 for k in ('private_bytes', 'working_set', 'resident_data', 'resident_mesh',
+                'pool_voxel_total', 'retired_high_water', 'generation_jobs', 'mesh_jobs', 'main_jobs', 'result_jobs')) and
+            0 < peak['private_bytes'] <= 2147483648 and 0 < peak['working_set'] <= 1610612736 and
             0 < peak['resident_mesh'] <= 512 and 0 < peak['resident_data'] <= 8192 and
-            peak['pool_voxel_total'] <= 201326592 and peak['retired_high_water'] <= 768 and
+            peak['pool_voxel_total'] <= 201326592 and peak['retired_high_water'] == r['final_native']['retired_high_water'] <= 768 and
             peak['generation_jobs'] + peak['mesh_jobs'] <= 64 and peak['result_jobs'] <= 16, 'Resources')
 
 
@@ -522,6 +575,7 @@ def validate(files, build, label, pck_sha256, case='', declaration=None):
         require(sum(p['phase'][k]['count'] for p in packets) == sum(h['counts'][i-1] for i in kinds),
                 'Kind count disagreement')
     cycles.sequence(observations + [w['emit_start'], w['emit_end'], terminal['result']['start'], terminal['result']['end']])
+    check_boundaries(packets, r, events)
     require(r['failure'] == (reason or ('writer' if not w['passed'] else '')) and (r['failure'] or count == 3),
             'Failure changed or incomplete success')
     if case:
@@ -559,6 +613,7 @@ def mutations(files, build, label, pck_sha256, case):
                   retry=lambda r, p, b, t: r.update(automatic_retry=True),
                   publication=lambda r, p, b, t: r['prefixes'][0].update(closed=not r['prefixes'][0]['closed']),
                   writer=lambda r, p, b, t: t['result'].update(end_usec='0'),
+                  lifetime=lambda r, p, b, t: r['final_native'].update(uploads=r['final_native']['uploads']+1),
                   stop=lambda r, p, b, t: p.update(failure='lost'),
                   ownership=lambda r, p, b, t: p['frames'][0].__setitem__(1, 9))
     if case != 'timeout':
@@ -570,6 +625,11 @@ def mutations(files, build, label, pck_sha256, case):
         faults['payload'] = lambda r, p, b, t: struct.pack_into('<Q', b, wire.HEADER+72, 9999999)
     if case == 'success':
         faults['parent'] = lambda r, p, b, t: struct.pack_into('<Q', b, wire.HEADER+wire.RECORD+8, 0)
+        # A fully monotone but impossibly early group of four readings.
+        def reversal(r, p, b, t):
+            for i in range(4):
+                struct.pack_into('<Q', b, wire.HEADER+3*wire.RECORD+168+32*i, i)
+        faults['counter-order'] = reversal
     if case == 'individual':
         faults['first'] = lambda r, p, b, t: struct.pack_into('<Q', b, 16+9*8, 2)
         faults['maximum'] = lambda r, p, b, t: struct.pack_into('<Q', b, 208, 1)
