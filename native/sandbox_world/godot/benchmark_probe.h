@@ -17,6 +17,9 @@ protected:
 public:
     ~CairnProbe();
     bool operation_witness_start(const String &path);
+    Dictionary operation_witness_status(int64_t cursor) const;
+    bool operation_route_control_start(const String &path, const String &scenario);
+    bool operation_route_control_step();
     Dictionary operation_witness_finish();
     Dictionary operation_witness_controls(const String &path);
     Dictionary retirement_controls();

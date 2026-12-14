@@ -12,6 +12,9 @@
 
 void CairnProbe::_bind_methods() {
     ClassDB::bind_method(D_METHOD("operation_witness_start", "path"), &CairnProbe::operation_witness_start);
+    ClassDB::bind_method(D_METHOD("operation_witness_status", "cursor"), &CairnProbe::operation_witness_status);
+    ClassDB::bind_method(D_METHOD("operation_route_control_start", "path", "scenario"), &CairnProbe::operation_route_control_start);
+    ClassDB::bind_method(D_METHOD("operation_route_control_step"), &CairnProbe::operation_route_control_step);
     ClassDB::bind_method(D_METHOD("operation_witness_finish"), &CairnProbe::operation_witness_finish);
     ClassDB::bind_method(D_METHOD("operation_witness_controls", "path"), &CairnProbe::operation_witness_controls);
     ClassDB::bind_method(D_METHOD("retirement_controls"), &CairnProbe::retirement_controls);

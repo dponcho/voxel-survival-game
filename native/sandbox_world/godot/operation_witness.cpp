@@ -73,6 +73,14 @@ Dictionary operation_witness_finish(CairnProbe &probe) {
         file->flush(); io = io && file->get_error() == OK;
         file->close(); file.unref(); closed = true;
     }
+    // A failed writer cannot be retried. Keep the original bytes in the
+    // terminal failure proof instead, within the same per-process cap.
+    if (!io) {
+        PackedByteArray failed;
+        failed.resize(bytes.size());
+        std::copy(bytes.begin(), bytes.end(), failed.ptrw());
+        d["failed_bytes"] = failed;
+    }
     const uint64_t end = wall();
     d["emit_end"] = probe.cpu_cycle_observation();
     d["file"] = output_path.get_file(); d["bytes"] = int64_t(bytes.size());
@@ -99,3 +107,26 @@ bool CairnProbe::operation_witness_start(const String &path) {
     return cairn::operation_witness_start(path);
 }
 Dictionary CairnProbe::operation_witness_finish() { return cairn::operation_witness_finish(*this); }
+
+// Poll only between callbacks. Expose failure latches and a bounded index for
+// joining selected events to sealed frame segments, never an editable recorder.
+Dictionary CairnProbe::operation_witness_status(int64_t cursor) const {
+    Dictionary d;
+    if (!Thread::is_main_thread() || !cairn::operation_witness || !storage.active ||
+            cursor < 0 || uint64_t(cursor) > storage.size) return d;
+    d["first_failure"] = int64_t(storage.first_failure);
+    d["counter_errors"] = int64_t(storage.counter_errors);
+    d["context_errors"] = int64_t(storage.context_errors);
+    d["overflow"] = int64_t(storage.overflow);
+    d["completed"] = int64_t(storage.completed);
+    d["depth"] = int64_t(storage.depth);
+    Array joins;
+    for (uint64_t i = uint64_t(cursor); i < storage.size; ++i) {
+        const auto &e = storage.records[i];
+        Array row;
+        for (auto v : {e.id, e.completion, e.phase, e.frame, e.parent}) row.push_back(int64_t(v));
+        joins.push_back(row);
+    }
+    d["joins"] = joins;
+    return d;
+}

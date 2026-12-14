@@ -180,3 +180,93 @@ Dictionary CairnProbe::operation_witness_controls(const String &path) {
             cases.size() == 15 && end-begin <= 5000000;
     return result;
 }
+
+// Disjoint from the public sparse start. One named fixture per process. A
+// step models ONE native dispatch between two controller polls, never a new
+// callback after a latched failure. No injection state survives the call.
+namespace {
+String route_case;
+int route_step = 0;
+}
+bool CairnProbe::operation_route_control_start(const String &path, const String &scenario) {
+    if (!Thread::is_main_thread() || observer || preparation || cairn::operations.active_phase() ||
+            cairn::operation_witness || !route_case.is_empty()) return false;
+    bool known = false;
+    for (const char *name : {"success","individual","frame","payload","frame-bytes","counter",
+            "unavailable","overflow","timeout","writer","prefix","failed-prefix"})
+        if (scenario == name) known = true;
+    if (!known || !cairn::operation_witness_start(path,scenario == "overflow")) return false;
+    route_case = scenario;
+    cairn::begin_frame();
+    return true;
+}
+
+bool CairnProbe::operation_route_control_step() {
+    if (!Thread::is_main_thread() || !cairn::operation_witness || route_case.is_empty() ||
+            route_step >= 3 || cairn::operations.active_phase() != uint64_t(route_step+1)) return false;
+    auto &w = *cairn::operation_witness;
+    if (w.first_failure || w.overflow || w.counter_errors || w.context_errors || w.depth) return false;
+    ++route_step;
+    using zylann::voxel::FreeMeshTask;
+    auto release = []() {
+        Ref<Mesh> mesh = empty_mesh();
+        const ObjectID id = mesh->get_instance_id();
+        auto *task = FreeMeshTask::cairn_control_create(mesh);
+        mesh.unref();
+        zylann::TimeSpreadTaskContext ctx;
+        task->run(ctx);
+        ZN_DELETE(task);
+        return !ctx.postpone && !alive(id);
+    };
+    const Array arrays = triangle();
+    auto upload = [&](uint32_t bytes, uint64_t dose) {
+        Ref<ArrayMesh> mesh;
+        std::vector<int> indices;
+        cairn::operation_control_dose_usec = dose;
+        cairn::upload_surface(bytes,mesh,arrays,7,indices);
+        cairn::operation_control_dose_usec = 0;
+        return mesh.is_valid() && mesh->get_surface_count() == 1 && indices.size() == 1;
+    };
+    if (route_case == "individual" || route_case == "failed-prefix") {
+        // One indivisible control callback. A later maximum and an ordinary
+        // non-maximum must not displace the first triggering upload.
+        if (!upload(192,2000) || w.maxima[0] > 18000) return false;
+        const uint64_t later = w.maxima[0]+2000;
+        return upload(192,later) && upload(192,0);
+    }
+    if (route_case == "frame") {
+        // Two short control brackets across a normal -> heavy phase boundary.
+        // Busy work avoids the millisecond granularity of Windows sleeps.
+        const uint64_t start = wall(), previous = cairn::frame_upload_usec;
+        const uint64_t token = cairn::operation_witness_begin(start);
+        while (wall()-start < 550) {}
+        cairn::record_data_apply(start,previous,token);
+        return true;
+    }
+    if (route_case == "payload") return upload(262145,0);
+    if (route_case == "frame-bytes")
+        return upload(262144,0) && upload(262144,0) && upload(192,0);
+    if (route_case == "counter" || route_case == "unavailable") {
+        cairn::operation_control_counter_fault = route_case == "counter" ? 1 : 2;
+        const bool ok = release();
+        cairn::operation_control_counter_fault = 0;
+        return ok;
+    }
+    if (route_case == "overflow") {
+        // Retain-all ONLY here, at the real cap. Keep the bounded frame ring
+        // below capacity and overflow the event recorder by exactly one.
+        for (uint64_t i=0; i<=w.CAP; ++i) {
+            if (i && i%4 == 0) cairn::begin_frame();
+            if (!release()) return false;
+        }
+        return true;
+    }
+    if (route_step == 1) return upload(192,0);
+    cairn::begin_frame();
+    if (route_step == 3) return release();
+    const uint64_t start = wall(), previous = cairn::frame_upload_usec;
+    const uint64_t token = cairn::operation_witness_begin(start);
+    const bool ok = release();
+    cairn::record_data_apply(start,previous,token);
+    return ok;
+}

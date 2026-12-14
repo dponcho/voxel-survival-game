@@ -4,6 +4,14 @@ Branch: `codex/m1-engine-proof`. Model: **GPT-6.1 Sol Max**.
 **M1 remains blocked; no target profile qualified.** No new laptop action is
 requested while diagnostic controls and target gates remain unqualified.
 
+**December 14 controller checkpoint.** [Bounded operation route](M1_OPERATION_ROUTE.md)
+implemented on the draft branch. Complete matching Windows CI, all twelve
+controls per binary, packaging and saved Windows/Linux audits before accepting
+it. Repair failures in place without changing any threshold. Keep the new
+launch request disabled and every consumed reservation intact. A later
+observation requires a separate prospective exact review. The November
+selection below is the acceptance contract for this checkpoint.
+
 **Retirement-lifetime correction and actual destruction proof complete.**
 [CI 40440351282](https://github.com/dponcho/voxel-survival-game/actions/runs/40440351282) passes 280 Python regressions on each platform, eleven native
 sanitizer suites, matching native qualification, both real-entry lifetime

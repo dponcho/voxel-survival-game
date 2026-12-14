@@ -276,6 +276,9 @@ def audit():
     from operation_witness import verify_metadata as operation_metadata, saved_controls as operation_saved_controls
     operation_metadata(info,entries,ROOT)
     operation_controls=operation_saved_controls(reports,info)
+    from operation_route import verify_metadata as route_metadata, saved_controls as route_saved_controls
+    route_metadata(info,entries,ROOT)
+    route_controls=route_saved_controls(reports,info,sha(z.read('Cairn.pck')))
     manifest=read(ROOT/'build/engine-bundle/manifest.json')
     require(manifest==read(ROOT/'build/native-qualification-evidence/build/engine-bundle/manifest.json'),'Native qualification manifest')
     require(manifest['engine_inputs']==input_hash()==info['native_source_key']==info['engine_inputs'],'Native source key')
@@ -370,6 +373,7 @@ def audit():
         counter_capability=counter_capability, shipping_cycle_controls=cycle_controls, observer_controls=observer_controls,
         observer_disposal_controls=disposal_controls,preparation_demand_controls=preparation_controls,
         preparation_prefix_controls=prefix_controls,mesh_retirement_controls=retirement_controls,operation_witness_controls=operation_controls,
+        operation_route_controls=route_controls,
         target_action_required_now=False,engine_run_locally=False,executor_recovery='independent read-only audit executed in Actions after workspace disconnect')
     (reports/'m1-mesh-admission-independent-audit.json').write_text(json.dumps(result,indent=2))
     print('CAIRN_INDEPENDENT_AUDIT='+json.dumps(result,separators=(',',':')),flush=True)
