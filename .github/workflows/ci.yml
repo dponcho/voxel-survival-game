@@ -18,13 +18,16 @@ jobs:
     outputs:
       launch: ${{ steps.plan.outputs.launch }}
       recheck: ${{ steps.plan.outputs.recheck }}
+      operation: ${{ steps.plan.outputs.operation }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Select ordinary candidate CI or the one frozen preparation process
+      - name: Select ordinary CI or an exclusive declared process
         id: plan
-        run: python tools/qa/preparation_demand_ci.py plan
+        run: |
+          python tools/qa/preparation_demand_ci.py plan
+          python tools/qa/operation_route_ci.py plan
   static:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -90,7 +93,7 @@ jobs:
           /tmp/cairn-preparation-test
   windows:
     needs: [static, plan]
-    if: ${{ needs.plan.outputs.launch != 'true' && needs.plan.outputs.recheck != 'true' }}
+    if: ${{ needs.plan.outputs.launch != 'true' && needs.plan.outputs.recheck != 'true' && needs.plan.outputs.operation != 'true' }}
     uses: ./.github/workflows/windows-build.yml
     with:
       cold: false
@@ -107,3 +110,7 @@ jobs:
     needs: [static, plan]
     if: ${{ needs.plan.outputs.recheck == 'true' && github.repository == 'dponcho/voxel-survival-game' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     uses: ./.github/workflows/preparation-demand-recheck.yml
+  operation-route:
+    needs: [static, plan]
+    if: ${{ needs.plan.outputs.operation == 'true' && github.repository == 'dponcho/voxel-survival-game' && github.event_name == 'pull_request' && github.event.pull_request.number == 2 && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'codex/m1-engine-proof' && github.run_attempt == 1 }}
+    uses: ./.github/workflows/operation-route.yml

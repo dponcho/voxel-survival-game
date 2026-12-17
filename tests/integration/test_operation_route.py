@@ -112,8 +112,13 @@ class OperationRouteTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'Duplicate'):
             route.parse(b'{"failure":"writer","failure":""}')
 
-    def test_current_launch_request_is_disabled(self):
-        self.assertIs(route.read(route.ROOT/'build/operation-route-once.json')['enabled'], False)
+    def test_ordinary_build_refuses_an_active_observation_request(self):
+        import operation_route_ci as launch
+        if launch.plan():
+            with self.assertRaisesRegex(RuntimeError, 'disabled'):
+                route.source_metadata()
+        else:
+            self.assertIs(route.read(launch.REQUEST)['enabled'], False)
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp)/'build'
             p.mkdir()
