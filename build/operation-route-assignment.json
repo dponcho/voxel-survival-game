@@ -1,0 +1,17 @@
+{
+  "automatic_retry": false,
+  "context": {
+    "pr": 2,
+    "repository": "dponcho/voxel-survival-game",
+    "run_attempt": 1,
+    "run_id": "50116570178",
+    "source_commit": "ca97baa3968f5abf701de5909d26e2dc0f691729",
+    "workflow_commit": "79c9fc5ea814da9b52582600c2241d67e689d5f1"
+  },
+  "declaration_sha256": "0491bd6a3deb5768b67c6325adf814c8f5ad87f8e6e7970c588520363b617fa7",
+  "portable_sha256": "43dc2d7b62f8e56b6a4616128d5e5ed877fe150cfe67f17dd1b7d7f6d0137b3d",
+  "preflight_sha256": "cb47feb194b63c02a428634468898a204d83d9559c6ace085296c1a3b4adab73",
+  "processes": 1,
+  "ref": "refs/heads/codex/reserved-operation-route-0491bd6a3deb5768b67c6325adf814c8f5ad87f8e6e7970c588520363b617fa7",
+  "schema": "cairn-operation-assignment-1"
+}
