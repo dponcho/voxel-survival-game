@@ -12,14 +12,13 @@ families, all 50 scenario summaries and three agreeing complete audits.
 Native key `8899ff20`. Neither 16³ H2 edit p95 failure (166 / 173 ms) nor any
 of the eight FIFO baseline failures is waived. Prior terrain overruns stand.
 
-**Next decision.** Review the exact 32³ one-worker candidate and workload
-before declaring any observation. Verify saved controls, source and player
-identity, stop and evidence limits and the complete non-injected reader.
-If the review supports launch, bind one process to an immutable assignment,
-first attempt only, with independent saved replay. Otherwise correct the
-specific blocking gap first. Keep the launch disabled during review. No
-retries, replacement processes, shipping-cost inference or laptop action.
-Keep every prior consumed reservation and pilot intact.
+**Prospective review complete.** The [exact decision](M1_OPERATION_ROUTE_REVIEW.md)
+freezes [one declaration](evidence/m1-operation-route-declaration-2026-12-17.json)
+for the verified 32³ one-worker Windows release. The review ran no engine.
+The next step is a read-only CI preflight, permanent run assignment, one
+headless process and independent saved verification. Keep all other requests
+off, retain every failure, and never retry or replace the assigned process.
+No shipping-cost inference, laptop action or M2.
 
 ## Historical decisions
 
