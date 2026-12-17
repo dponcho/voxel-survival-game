@@ -799,3 +799,18 @@ accept the recorder capability and select a bounded real-route controller and
 saved reader, with launch disabled. Current reader/writer requirements are
 fixture-specific. Runtime, inventory, codecs, native key, candidate and consumed
 requests are unchanged; no new process, calibration, laptop action or M2 follows.
+
+### Bounded operation route controls
+
+[CI 49381077138](https://github.com/dponcho/voxel-survival-game/actions/runs/49381077138)
+passed 337 tests per platform, twelve native sanitizer suites, matching binary
+qualification and portable checks. Each binary passed twelve controller cases
+and rejected 153 re-signed corruptions. A successful fault control retains the
+original invalid observation. Test the raw records, single dispatch, writer
+receipts, failed prefixes, three complete audits and 50 scenario summaries
+with the [saved replay](docs/M1_OPERATION_ROUTE.md#reproduction). Keep the
+older control families and the 100/200 ms and 750 µs limits. The portable
+candidate has no target or shipping-cost qualification.
+
+The December 17 local follow-up passed all 346 regressions, including nine
+review tests, and reproduced the audit from the exact four downloads.

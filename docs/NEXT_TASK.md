@@ -4,13 +4,24 @@ Branch: `codex/m1-engine-proof`. Model: **GPT-6.1 Sol Max**.
 **M1 remains blocked; no target profile qualified.** No new laptop action is
 requested while diagnostic controls and target gates remain unqualified.
 
-**December 14 controller checkpoint.** [Bounded operation route](M1_OPERATION_ROUTE.md)
-implemented on the draft branch. Complete matching Windows CI, all twelve
-controls per binary, packaging and saved Windows/Linux audits before accepting
-it. Repair failures in place without changing any threshold. Keep the new
-launch request disabled and every consumed reservation intact. A later
-observation requires a separate prospective exact review. The November
-selection below is the acceptance contract for this checkpoint.
+**December 17 controller verification complete.** [CI 49381077138](https://github.com/dponcho/voxel-survival-game/actions/runs/49381077138)
+passed the [controller, package and saved audits](M1_OPERATION_ROUTE.md#verified-controller-and-portable-build).
+[Raw evidence](evidence/m1-operation-route-cloud-2026-12-17.json) retains 24
+live controller cases and 306 rejected corruptions, the two preceding control
+families, all 50 scenario summaries and three agreeing complete audits.
+Native key `8899ff20`. Neither 16³ H2 edit p95 failure (166 / 173 ms) nor any
+of the eight FIFO baseline failures is waived. Prior terrain overruns stand.
+
+**Next decision.** Review the exact 32³ one-worker candidate and workload
+before declaring any observation. Verify saved controls, source and player
+identity, stop and evidence limits and the complete non-injected reader.
+If the review supports launch, bind one process to an immutable assignment,
+first attempt only, with independent saved replay. Otherwise correct the
+specific blocking gap first. Keep the launch disabled during review. No
+retries, replacement processes, shipping-cost inference or laptop action.
+Keep every prior consumed reservation and pilot intact.
+
+## Historical decisions
 
 **Retirement-lifetime correction and actual destruction proof complete.**
 [CI 40440351282](https://github.com/dponcho/voxel-survival-game/actions/runs/40440351282) passes 280 Python regressions on each platform, eleven native
@@ -63,8 +74,8 @@ including fourteen new review cases. It also retains eight FIFO comparison
 baseline edit p95 failures separately from the two ordinary H2 profile failures.
 No engine ran; runtime/native/PCK/inventory/codec bytes are unchanged.
 
-Use **GPT-6.1 Sol Max** for the next bounded implementation: add a real-route
-controller and saved reader around the existing recorder. The current proof
+The November review selected the now-verified real-route
+controller and saved reader around the existing recorder. The November proof
 reader/writer require the deliberately invalid fifteen-case fixture and cannot
 validate a sparse non-injected terrain route. Prove finite stop/write-failure,
 counter/unavailability/overflow and first-failure/maxima paths in editor/release
@@ -195,9 +206,9 @@ cost qualification attempt. No engine ran for the review.
 | Gate / requirement | Evidence and remaining defect | Finite next action | Stop and decide |
 | --- | --- | --- | --- |
 | Ordinary priority admission | Cloud comparison complete in CI `38912228615`: all four priority runs have zero coverage alarms, 80 submitted edits, passing operation guards and full drain. FIFO retains 35–38 alarms and four timeouts. Production remains FIFO. | Carry the opt-in policy into relevant target proof; do not repeat the completed ordinary matrix. | This closes the bounded cloud comparison, not global adoption or target qualification. Selection/resource witnesses remain unavailable with their observers disabled. |
-| Complete synchronous terrain budget | CI `40440351282` closes the local ArrayMesh lifetime gap with actual editor/release endpoint controls and exact candidate audits. Its broader diagnostics retain 1,488 µs debug H2 kind-2 retirement and 824 µs release AB-H1-on-2 preparation upload failures against 750 µs. The consumed preparation process in CI `40259410841` retains an 819 µs retirement deletion (750 µs limit). The prefix-controls candidate in CI `40247195315` retains 1221 µs upload (release-m1-heavy-ab-raw, AB-H1-on-1, preparation). The preceding owner-controls candidate in CI `40216786118` retains 809 / 865 µs deletion overruns. The preceding disposal candidate in CI `39300074494` retains a 905 µs deletion overrun. All fifteen observer phases pass in CI `39179723675`; its historical broader suite retains a 1,332 µs upload and 756 µs deletion. Earlier preflight 1,088 / 802 µs, counter-candidate 1,025 / 810 µs, earlier 753 / 794 µs and five preceding failures remain historical evidence. | Event-witness capability and exact saved review are complete. Current ordinary kind-2 overruns remain 803 / 763 / 893 µs. Implement the finite real-route controller/saved-reader prerequisite with launch disabled, retaining every failure and numerical limit; no new process is declared. | Two legal 600 µs operations fail a normal 1 ms frame; nested work is charged once and phase carry persists. Actual broader/target budgets remain open; renderer-deferred work stays unverified. |
+| Complete synchronous terrain budget | CI `40440351282` closes the local ArrayMesh lifetime gap with actual editor/release endpoint controls and exact candidate audits. Its broader diagnostics retain 1,488 µs debug H2 kind-2 retirement and 824 µs release AB-H1-on-2 preparation upload failures against 750 µs. The consumed preparation process in CI `40259410841` retains an 819 µs retirement deletion (750 µs limit). The prefix-controls candidate in CI `40247195315` retains 1221 µs upload (release-m1-heavy-ab-raw, AB-H1-on-1, preparation). The preceding owner-controls candidate in CI `40216786118` retains 809 / 865 µs deletion overruns. The preceding disposal candidate in CI `39300074494` retains a 905 µs deletion overrun. All fifteen observer phases pass in CI `39179723675`; its historical broader suite retains a 1,332 µs upload and 756 µs deletion. Earlier preflight 1,088 / 802 µs, counter-candidate 1,025 / 810 µs, earlier 753 / 794 µs and five preceding failures remain historical evidence. | CI `49381077138` verifies the controller with no new ordinary overruns. Earlier 803 / 763 / 893 µs overruns remain. Review the frozen candidate and controls before any prospective declaration. | Two legal 600 µs operations fail a normal 1 ms frame; nested work is charged once and phase carry persists. Actual broader/target budgets remain open; renderer-deferred work stays unverified. |
 | Representative world demand / direction | Cloud proof complete in CI `38922744175`: 32³/one worker, full `Y[-64,192)`, actual +X/-X/+Z travel and edited-data/mesh reload. Both prepared cases have zero alarms/readiness stops and 288 submitted edits; baseline has 521 alarms. Peaks: 392 meshes / 5,104 data, within 512 / 8,192. | Retain this opt-in case for any subsequently authorized pilot/target comparison; do not repeat the completed four-case cloud matrix. | Cloud correctness does not select a production profile or qualify rendered geometry/GPU/frame performance. Unchanged 16³ interior demand still needs 2,197 regions against the 512 cap. |
-| Shipping diagnostic overhead <1% | V2 remains failed/inconclusive: width 2.850549401%, section drift 1.073468789%. Attribution CI `39179723675` retains five valid trials and descriptive width 1.788237675%. Saved direct main bounds/gaps now localize substantial preparation variation outside captured roots; disposal capability now passes CI `39300074494`, while specific representative owner/worker demand and complete observer cost remain unavailable; four-owner controls/candidate now pass CI `40216786118`; the historical prefix-write continuation gap is corrected and verified in CI `40247195315`; the corrected saved review closes that prerequisite. Its declared process is now consumed: three completed trials, third failed at 819 µs retirement deletion; all ownership/publication evidence reconciles. | Exact event-witness saved review is complete. Implement its bounded real-route controller/saved-reader prerequisite with launch disabled. Preparation gap topology remains noncausal; a later observation requires its own prospective declaration. No automatic observer expansion or calibration retry. | All declared sequences are consumed and all pilot requests are false. Any later finite attribution route needs its own prospective declaration. No positive/shipping trial, fitted correction, numerical limit change, profile matrix or laptop action. |
+| Shipping diagnostic overhead <1% | V2 remains failed/inconclusive: width 2.850549401%, section drift 1.073468789%. Attribution CI `39179723675` retains five valid trials and descriptive width 1.788237675%. Saved direct main bounds/gaps now localize substantial preparation variation outside captured roots; disposal capability now passes CI `39300074494`, while specific representative owner/worker demand and complete observer cost remain unavailable; four-owner controls/candidate now pass CI `40216786118`; the historical prefix-write continuation gap is corrected and verified in CI `40247195315`; the corrected saved review closes that prerequisite. Its declared process is now consumed: three completed trials, third failed at 819 µs retirement deletion; all ownership/publication evidence reconciles. | Controller and saved reader verified. Keep shipping cost separate from the perturbing route. Preparation gap topology remains noncausal; a later observation requires its own prospective declaration. No automatic observer expansion or calibration retry. | All declared sequences are consumed and all pilot requests are false. Any later finite attribution route needs its own prospective declaration. No positive/shipping trial, fitted correction, numerical limit change, profile matrix or laptop action. |
 | Target frame / edit / coverage / resource / operation viability | Existing laptop reports do not qualify a profile; historical H2 upload/pacing failures remain. Cloud correctness cannot settle them. | After usable diagnostic controls and an explicit target decision, one relevant exact-build comparison with fixed work/settings and complete budgets. | Pass the existing 720p normal/heavy frame, 100/200 ms edit, resource/readiness/coverage and terrain-operation gates. Failures identify the next concrete implementation defect. No unchanged four-profile rerun by default. |
 | Complete M1 qualification | Physical pacing/attribution, driver-deferred/allocation accounting, retention, profile selection and three complete qualification runs remain open. | Freeze a viable candidate; complete only the missing observations and declared repeats. | M1 qualifies only when all required evidence passes. Missing metrics remain unavailable; an inconclusive result requires an explicit next decision, never a passing zero. |
 

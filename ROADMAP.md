@@ -191,10 +191,15 @@ or shipping-cost gate is qualified. The subsequent [exact saved review](docs/M1_
 now reproduces the four archives, both control families, 74 semantic faults,
 writer/source brackets and complete Windows/Linux/local audits. All 317 Python
 regressions pass. Every ordinary overrun, both H2 edit p95 failures and eight
-FIFO comparison-baseline edit failures remain explicit. The next bounded
-implementation adds a real-route controller/reader around the existing recorder,
-with launch disabled; the current reader/writer are fixture-specific. No new
-observation, laptop request or M2 is declared. M1 remains blocked.
+FIFO comparison-baseline edit failures remain explicit. That review
+selected a controller around the existing recorder, keeping launch disabled.
+
+December 17 verifies the [operation route controller](docs/M1_OPERATION_ROUTE.md)
+in CI `49381077138`. Matching editor and release controls pass all 24 cases
+and reject 306 altered records. The exact portable candidate, native
+qualifications and complete Windows/Linux/local saved audits agree.
+The 16³ H2 edit p95 bounds still exceed 100 ms at 166 / 173 ms. M1 remains
+blocked. See the [active decision](docs/NEXT_TASK.md) before any observation.
 
 Do not spend weeks building content on an unqualified engine. The first representative engine experiment must include: a visible surface, cave-heavy geometry, a permitted dense-build fixture, one-block edits on borders, persistent-direction sprinting, rapid turns and resource eviction. A flat plane alone does not qualify the architecture.
 
