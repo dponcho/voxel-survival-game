@@ -69,6 +69,16 @@ class WindowsLauncherTests(unittest.TestCase):
     def invoke(self, expected):
         p = subprocess.run([os.environ['COMSPEC'], '/d', '/c', package.LAUNCHER],
                            cwd=self.root, input=b'\r\n', capture_output=True, timeout=45)
+        if expected in (0, 1):
+            received = (self.root/'received.txt').read_text(encoding='utf-8-sig').splitlines()
+            working = (self.root/'working-directory.txt').read_text(encoding='utf-8-sig')
+            print('Windows GUI fixture', repr(received), 'cwd', repr(working), flush=True)
+            self.assertEqual(received[:4], ['--', '--full-height-check', '--workers=1', '--directional-preparation'])
+            self.assertEqual(len(received), 5)
+            self.assertTrue(received[4].startswith('--m1-report-root='))
+            arg = Path(received[4].split('=', 1)[1])
+            self.assertTrue(arg.is_absolute() and arg.samefile(self.root/'Reports'))
+            self.assertTrue(Path(working).samefile(self.root))
         self.assertEqual(p.returncode, expected, (p.stdout, p.stderr))
 
     def check_zip(self, code):

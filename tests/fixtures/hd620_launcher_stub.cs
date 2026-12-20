@@ -5,10 +5,16 @@ using System.Threading;
 
 class LauncherStub {
     static int Main(string[] args) {
-        string root = Path.Combine(Environment.CurrentDirectory, "Reports");
+        File.WriteAllLines("received.txt", args);
+        File.WriteAllText("working-directory.txt", Environment.CurrentDirectory);
         if (args.Length != 5 || args[0] != "--" || args[1] != "--full-height-check" ||
             args[2] != "--workers=1" || args[3] != "--directional-preparation" ||
-            args[4] != "--m1-report-root=" + root || !Directory.Exists(root)) return 9;
+            !args[4].StartsWith("--m1-report-root=", StringComparison.Ordinal)) return 9;
+        string actual = args[4].Substring("--m1-report-root=".Length);
+        if (!Path.IsPathRooted(actual) || !Directory.Exists(actual)) return 10;
+        // Write via the path passed on the command line. The parent test checks
+        // that this names the same Windows directory as the expected path.
+        string root = actual;
         // Check that the wrapper waits for a GUI application and its final write.
         Thread.Sleep(300);
         string report = Directory.CreateDirectory(Path.Combine(root, "M1-sample")).FullName;

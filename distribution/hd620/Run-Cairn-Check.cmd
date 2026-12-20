@@ -3,14 +3,14 @@ setlocal EnableExtensions DisableDelayedExpansion
 cd /d "%~dp0" || goto :folder
 if not exist "Player\Cairn.exe" goto :folder
 if not exist "Player\Cairn.pck" goto :folder
-for /f "tokens=1 delims==" %%A in ("%CD%") do if not "%%A"=="%CD%" goto :folder
+for /f "tokens=1 delims==" %%A in ("%~dp0") do if not "%%A"=="%~dp0" goto :folder
 if exist "Cairn-Report.zip" goto :previous
 if exist "Reports" goto :previous
 mkdir "Reports" || goto :folder
 
 echo Running one Cairn check. Leave the game in front until it closes.
 echo The route takes 72 simulated seconds plus loading and cleanup.
-"Player\Cairn.exe" -- --full-height-check --workers=1 --directional-preparation "--m1-report-root=%CD%\Reports" >nul
+"Player\Cairn.exe" -- --full-height-check --workers=1 --directional-preparation "--m1-report-root=%~dp0Reports" >nul
 set "result=%ERRORLEVEL%"
 > "Reports\exit-code.txt" echo %result%
 echo Creating Cairn-Report.zip ...
