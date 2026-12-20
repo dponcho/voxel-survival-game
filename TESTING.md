@@ -814,3 +814,12 @@ candidate has no target or shipping-cost qualification.
 
 The December 17 local follow-up passed all 346 regressions, including nine
 review tests, and reproduced the audit from the exact four downloads.
+
+### Consumed 32³ operation observation
+
+[CI 50116570178](https://github.com/dponcho/voxel-survival-game/actions/runs/50116570178)
+passed 358 Python regressions and twelve native sanitizer suites. One assigned
+headless process ran. Verify the [saved result](docs/M1_OPERATION_OBSERVATION.md)
+using `python tools/qa/operation_route_result.py`. The replay compares both OS
+audits and checks eight re-signed faults without launching the player. Never
+retry the observation. The separate rendered check retains all original gates.
