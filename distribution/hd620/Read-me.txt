@@ -1,0 +1,17 @@
+CAIRN  /  HD 620 LAPTOP CHECK
+
+1. Plug in the laptop and close other demanding apps. Extract the whole
+   download into a new local folder. Avoid an equals sign in the folder path.
+2. Double-click Run-Cairn-Check.cmd once. No installation is needed.
+   Keep the game in front. The check starts automatically. The title buttons
+   may remain visible behind the progress panel. Leave them alone.
+3. The game closes after 72 seconds of simulated travel plus loading and
+   cleanup. Wait for the console to confirm that it saved Cairn-Report.zip.
+   Attach that ZIP to the Cairn chat, even if the check stopped early.
+   If compression fails, zip the Reports folder manually. Do not run again.
+
+This diagnostic runs one uncapped 1280 x 720 heavy scene with one terrain
+worker and 32-cube render blocks. It does not change your saved worlds or
+install anything. It records the build, system and graphics information,
+timings and diagnostic terrain, edit and workload records. The launcher uses
+Windows PowerShell to zip only the new Reports folder. Nothing is uploaded.
