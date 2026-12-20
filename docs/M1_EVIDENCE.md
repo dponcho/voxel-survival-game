@@ -1,5 +1,10 @@
 # M1 engine experiment evidence
 
+**December 20, 2026.** The [current diagnostic package](M1_HD620_CHECK.md)
+reuses the [December player](M1_OPERATION_ROUTE.md#verified-controller-and-portable-build)
+after [one consumed observation](M1_OPERATION_OBSERVATION.md). Await one
+rendered HD 620 report. Keep the following earlier results for comparison.
+
 October 16 full-height/directional changes are now **cloud-verified, target-unqualified**.
 The current candidate adds actual movement reversal/cross-axis travel to the
 complete terrain accounting and ordinary-path admission comparison. See
@@ -12,7 +17,7 @@ Current milestone status: **blocked; target not qualified**. The original
 reviews retain unresolved gates. The candidates below passed cloud checks;
 none qualifies M1.
 
-## Current Windows candidate: full height and actual movement reversal
+## October Windows candidate with full height and actual movement reversal
 
 Implementation `5d84c4917878146ec4cba34c347157bccbc1d520`, exported build
 `4e028d5b1cf762596d2da809385c9135367acfa7`, CI

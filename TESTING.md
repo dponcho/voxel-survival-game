@@ -823,3 +823,11 @@ headless process ran. Verify the [saved result](docs/M1_OPERATION_OBSERVATION.md
 using `python tools/qa/operation_route_result.py`. The replay compares both OS
 audits and checks eight re-signed faults without launching the player. Never
 retry the observation. The separate rendered check retains all original gates.
+
+### Focused laptop package
+
+[CI 50674013121](https://github.com/dponcho/voxel-survival-game/actions/runs/50674013121) exercised the launcher
+with a disposable Windows GUI fixture. The original player's files and
+the two wrapper files were compared with the downloaded artifact. The
+[report reader and limits](docs/M1_HD620_CHECK.md) apply to this single
+rendered diagnostic. The Windows fixture cannot supply laptop measurements.

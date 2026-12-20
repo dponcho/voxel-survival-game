@@ -6,21 +6,17 @@ is [GAME_DESIGN.md](GAME_DESIGN.md), with [ARCHITECTURE.md](ARCHITECTURE.md),
 [ROADMAP.md](ROADMAP.md), [PERFORMANCE.md](PERFORMANCE.md),
 [TESTING.md](TESTING.md) and [AGENTS.md](AGENTS.md).
 
-**M1: cloud passed; laptop reports reviewed; qualification blocked.** The
-candidate includes temporary terrain fixtures, voxel-box movement and automated
-performance comparisons. Survival gameplay and durable worlds are later milestones.
-See [the M1 evidence record](docs/M1_EVIDENCE.md), [target review](docs/M1_TARGET_REVIEW.md)
-and [laptop testing instructions](docs/M1_TESTING.md). M2 waits for the measurement
-and pacing gaps to be resolved. A new comparison run is not requested yet.
+**M1 is waiting for one HD 620 diagnostic.** The current experiment covers
+temporary terrain, voxel-box movement, edits and automatic measurements.
+Survival gameplay and durable worlds are later milestones.
+
+Download [Cairn-HD620-Check.zip](https://github.com/dponcho/voxel-survival-game/actions/runs/50674013121/artifacts/17384384677),
+extract it once and follow the [laptop instructions](docs/M1_TESTING.md#current-laptop-check).
+The [gate register](docs/NEXT_TASK.md) records the remaining qualification gaps.
 
 The [core reference contract](docs/JAVA_CORE_REFERENCE.md) records the user-selected
 Java Edition direction. Core survival/building comes first; automation circuits,
 enchanting, brewing, extra dimensions and bosses are deferred until after 1.0.
-
-[Download the cloud-verified M1 Windows candidate](https://github.com/dponcho/voxel-survival-game/actions/runs/37160455260/artifacts/11287845333)
-from the [successful reuse-and-export run](https://github.com/dponcho/voxel-survival-game/actions/runs/37160455260).
-This candidate adds a finite 96 m fog boundary and reuses the qualified native
-bundle. Its target-machine baseline is outstanding; no profile is qualified.
 
 ## Portable builds
 

@@ -10,10 +10,17 @@ all three phases, 288 submitted edits, zero coverage alarms and a 608 µs
 maximum operation against 750 µs. This was headless. Keep every historical
 failure. The one-time request is disabled and its assignment is consumed.
 
-**Next task for GPT-6.1 Sol Max.** Package and verify one rendered 32³,
-one-worker, directional H2 check from the exact release and collect its
-automatic report on the HD 620. Do not repeat the headless process, run a
-matrix, qualify shipping cost or start M2.
+**December 20. One laptop report needed.** [Cairn-HD620-Check.zip](https://github.com/dponcho/voxel-survival-game/actions/runs/50674013121/artifacts/17384384677)
+is ready. [Instructions](M1_TESTING.md#current-laptop-check) and
+[verified package](M1_HD620_CHECK.md). The Windows launcher checks the
+prepared 32³ one-worker H2 route. No other target run is requested.
+
+**Next task for GPT-6.1 Sol Max.** Inspect the returned `Cairn-Report.zip`
+with `python tools/qa/hd620_report.py /path/to/Cairn-Report.zip`. Retain
+partial reports, check hardware, frame intervals, geometry, edit and operation
+evidence, and identify the first supported bottleneck. Keep unavailable
+measurements explicit. No repeat of the consumed process, profile matrix,
+shipping cost qualification or M2.
 
 ## Historical decisions
 

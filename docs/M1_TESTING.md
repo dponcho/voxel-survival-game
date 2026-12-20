@@ -4,6 +4,25 @@ M1 is an engine experiment: visible voxel terrain, movement, temporary edits and
 automatic performance measurements. It does not include survival gameplay or saved
 worlds. A startup-check pass alone does not qualify M1.
 
+## Current laptop check
+
+December 20, 2026. Only this one diagnostic is requested.
+
+1. Download [Cairn-HD620-Check.zip](https://github.com/dponcho/voxel-survival-game/actions/runs/50674013121/artifacts/17384384677)
+   and extract it once to a new writable local folder without an equals sign.
+2. Plug in the laptop, close other demanding apps and double-click
+   `Run-Cairn-Check.cmd` once. Keep the game in front. It starts on its
+   own. Ignore any title controls behind the progress panel.
+3. Wait for 72 simulated seconds plus loading, cleanup and compression.
+   Attach `Cairn-Report.zip` from that folder to the chat, even if
+   the check stopped early. If compression fails, zip the `Reports` folder.
+   Preserve the original output and do not rerun.
+
+See the [package and scope](M1_HD620_CHECK.md). The remaining sections
+describe earlier procedures. Do not run them for this check.
+
+## Earlier baseline and comparison procedures
+
 The September 25 candidate's standalone baseline and four-setting comparison have
 now been received and [reviewed](M1_TARGET_REVIEW.md). M1 is not yet qualified.
 The October 3 finite-fog 32³/one-worker baseline has also been reviewed. Keep those

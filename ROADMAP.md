@@ -201,7 +201,7 @@ qualifications and complete Windows/Linux/local saved audits agree.
 The 16³ H2 edit p95 bounds still exceed 100 ms at 166 / 173 ms. M1 remains
 blocked. The [one declared observation](docs/M1_OPERATION_OBSERVATION.md)
 in CI `50116570178` reached 608 µs against 750 µs and submitted all 288 edits.
-The next gate is one rendered full-height diagnostic on the HD 620. See the
+The [rendered full-height diagnostic](docs/M1_HD620_CHECK.md) awaits the HD 620 report. See the
 [active decision](docs/NEXT_TASK.md).
 
 Do not spend weeks building content on an unqualified engine. The first representative engine experiment must include: a visible surface, cave-heavy geometry, a permitted dense-build fixture, one-block edits on borders, persistent-direction sprinting, rapid turns and resource eviction. A flat plane alone does not qualify the architecture.
