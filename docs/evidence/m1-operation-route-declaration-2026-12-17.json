@@ -1,0 +1,78 @@
+{
+  "authorized": true,
+  "automatic_retry": false,
+  "build_run": 49381077138,
+  "exe_sha256": "e9ba4b04bfe7215840d988e205b69437beee95525e28a2a59ce72132bf9f5ed3",
+  "game_commit": "b5fbcd47a5f8bb6d7cc420bbd61f5364b74783cf",
+  "headless": true,
+  "native_source_key": "8899ff20ff321e35a33f89a135976330012f4c6a85e815154c0b96f5b0d59c2b",
+  "pck_sha256": "50d2b330bc36a2b3abc435d304ee2581e11caecbc26fdcb86bc745d7e6710395",
+  "player_artifact": 16815123729,
+  "portable_bytes": 30395067,
+  "portable_sha256": "43dc2d7b62f8e56b6a4616128d5e5ed877fe150cfe67f17dd1b7d7f6d0137b3d",
+  "processes": 1,
+  "proof_sha256": "29cee2be4660d680552e8af3b1f4d5aebb0710349360cf512e48801ddf6d325c",
+  "qualified": false,
+  "reader_sha256": "bff28610569353d73e80f9f70978ec98980b02a2e87c5928ae9c33d9f4ff9d8f",
+  "release_only": true,
+  "schema": "cairn-operation-declaration-1",
+  "shipping_cost_qualified": false,
+  "source_commit": "3024422ed16611599cbf9d973461c3eec5ae3daf",
+  "source_tree": "6cd8d57977e0fc594f6a47f97f72611abe249376",
+  "stop_on_first_failure": true,
+  "target_performance": "not_run",
+  "timeout_seconds": 600,
+  "workload": {
+    "actor_ticks": 103680,
+    "automatic_retry": false,
+    "data_radius": 128,
+    "directional_preparation": true,
+    "edits": 288,
+    "evidence_bytes": 262144,
+    "fixture": 3,
+    "frame_bytes": 1048576,
+    "frame_usec": 2000,
+    "height": [
+      -64,
+      192
+    ],
+    "lead_m": 32,
+    "legs": [
+      "+X",
+      "-X",
+      "+Z"
+    ],
+    "mode": "perturbing forensic release only",
+    "phase_limits_usec": [
+      180000000,
+      174000000,
+      180000000
+    ],
+    "phases": [
+      "preparation",
+      "work",
+      "retirement"
+    ],
+    "priority": true,
+    "processes": 1,
+    "proxy_saves": 72,
+    "record_cap": 128,
+    "render_size": 32,
+    "scenario": "AB-H2-operation-witness",
+    "schema": "cairn-operation-route-1",
+    "shipping_cost_qualified": false,
+    "single_bytes": 262144,
+    "single_usec": 750,
+    "stop": "first failure at the next controller boundary before further work",
+    "target_performance": "not_run",
+    "ticks": 4320,
+    "ticks_per_leg": 1440,
+    "viewport": [
+      1280,
+      720
+    ],
+    "visual_radius": 96,
+    "workers": 1
+  },
+  "workload_sha256": "803bc2003bd913d23084af7e4e8b3990266b035138e36aacfafbc3b38bf4c40e"
+}

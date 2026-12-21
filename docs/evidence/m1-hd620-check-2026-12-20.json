@@ -1,0 +1,401 @@
+{
+  "ci": {
+    "jobs": [
+      {
+        "conclusion": "success",
+        "id": 156364319833,
+        "logs_url": null,
+        "name": "plan",
+        "run_id": 50674013121,
+        "status": "completed",
+        "steps": [
+          {
+            "conclusion": "success",
+            "name": "Set up job",
+            "number": 1,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+            "number": 2,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Select ordinary CI or an exclusive declared process",
+            "number": 3,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+            "number": 6,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Complete job",
+            "number": 7,
+            "status": "completed"
+          }
+        ]
+      },
+      {
+        "conclusion": "success",
+        "id": 156364320466,
+        "logs_url": null,
+        "name": "static",
+        "run_id": 50674013121,
+        "status": "completed",
+        "steps": [
+          {
+            "conclusion": "success",
+            "name": "Set up job",
+            "number": 1,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+            "number": 2,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+            "number": 3,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Packaging and cache regression tests",
+            "number": 4,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Compile-check owned cloud scripts",
+            "number": 5,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Native fixture checks with sanitizers",
+            "number": 6,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Phase-local operation regression tests with sanitizers",
+            "number": 7,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Bounded operation-event witnesses with sanitizers",
+            "number": 8,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Edit visibility lifecycle tests with sanitizers",
+            "number": 9,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Indexed mesh batch tests with sanitizers",
+            "number": 10,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "World-space viewer demand tests with sanitizers",
+            "number": 11,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Bounded mesh admission selection with sanitizers",
+            "number": 12,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Exact cycle counter and failed-call controls with sanitizers",
+            "number": 13,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Bounded native cycle dose and hard-cap controls with sanitizers",
+            "number": 14,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Bounded observer ownership and raw-span controls with sanitizers",
+            "number": 15,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Explicit observer disposal and retained-owner controls with sanitizers",
+            "number": 16,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Preparation owners and publication lifetime with sanitizers",
+            "number": 17,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Post Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+            "number": 33,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+            "number": 34,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Complete job",
+            "number": 35,
+            "status": "completed"
+          }
+        ]
+      },
+      {
+        "conclusion": "success",
+        "id": 156364948642,
+        "logs_url": null,
+        "name": "windows / hd620-package",
+        "run_id": 50674013121,
+        "status": "completed",
+        "steps": [
+          {
+            "conclusion": "success",
+            "name": "Set up job",
+            "number": 1,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+            "number": 2,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+            "number": 3,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Exercise the actual launcher with a disposable Windows GUI fixture",
+            "number": 4,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+            "number": 5,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Recheck the exact player and saved evidence and stage one extraction",
+            "number": 6,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Publish the verified laptop check",
+            "number": 7,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Post Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+            "number": 13,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+            "number": 14,
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "name": "Complete job",
+            "number": 15,
+            "status": "completed"
+          }
+        ]
+      },
+      {
+        "conclusion": "skipped",
+        "id": 156364950151,
+        "logs_url": null,
+        "name": "operation-route",
+        "run_id": 50674013121,
+        "status": "completed",
+        "steps": null
+      },
+      {
+        "conclusion": "skipped",
+        "id": 156364950191,
+        "logs_url": null,
+        "name": "preparation-demand",
+        "run_id": 50674013121,
+        "status": "completed",
+        "steps": null
+      },
+      {
+        "conclusion": "skipped",
+        "id": 156364950251,
+        "logs_url": null,
+        "name": "preparation-recheck",
+        "run_id": 50674013121,
+        "status": "completed",
+        "steps": null
+      },
+      {
+        "conclusion": "skipped",
+        "id": 156364950446,
+        "logs_url": null,
+        "name": "windows / native",
+        "run_id": 50674013121,
+        "status": "completed",
+        "steps": null
+      },
+      {
+        "conclusion": "skipped",
+        "id": 156364950759,
+        "logs_url": null,
+        "name": "windows / export-and-test",
+        "run_id": 50674013121,
+        "status": "completed",
+        "steps": null
+      },
+      {
+        "conclusion": "skipped",
+        "id": 156364951618,
+        "logs_url": null,
+        "name": "windows / counter-artifact-recheck",
+        "run_id": 50674013121,
+        "status": "completed",
+        "steps": null
+      },
+      {
+        "conclusion": "skipped",
+        "id": 156364951718,
+        "logs_url": null,
+        "name": "windows / shipping-pilot",
+        "run_id": 50674013121,
+        "status": "completed",
+        "steps": null
+      },
+      {
+        "conclusion": "skipped",
+        "id": 156364951786,
+        "logs_url": null,
+        "name": "windows / shipping-observer-pilot",
+        "run_id": 50674013121,
+        "status": "completed",
+        "steps": null
+      },
+      {
+        "conclusion": "skipped",
+        "id": 156364952295,
+        "logs_url": null,
+        "name": "windows / saved-artifact-recheck",
+        "run_id": 50674013121,
+        "status": "completed",
+        "steps": null
+      },
+      {
+        "conclusion": "skipped",
+        "id": 156364952340,
+        "logs_url": null,
+        "name": "windows / shipping-cycles-saved-recheck",
+        "run_id": 50674013121,
+        "status": "completed",
+        "steps": null
+      },
+      {
+        "conclusion": "skipped",
+        "id": 156364952509,
+        "logs_url": null,
+        "name": "windows / shipping-cycles-pilot",
+        "run_id": 50674013121,
+        "status": "completed",
+        "steps": null
+      },
+      {
+        "conclusion": "skipped",
+        "id": 156364952987,
+        "logs_url": null,
+        "name": "windows / shipping-observer-saved-recheck",
+        "run_id": 50674013121,
+        "status": "completed",
+        "steps": null
+      }
+    ],
+    "run": {
+      "conclusion": "success",
+      "id": 50674013121,
+      "jobs_url": "https://api.github.com/repos/dponcho/voxel-survival-game/actions/runs/50674013121/jobs",
+      "logs_url": "https://api.github.com/repos/dponcho/voxel-survival-game/actions/runs/50674013121/logs",
+      "name": "CI",
+      "run_number": 114,
+      "status": "completed",
+      "workflow_id": 350664702
+    }
+  },
+  "engine_processes_in_packaging": 0,
+  "package": {
+    "archive_download_url": "https://api.github.com/repos/dponcho/voxel-survival-game/actions/artifacts/17384384677/zip",
+    "created_at": "2026-12-20T20:12:24Z",
+    "digest": "sha256:c7e228d15ee05f92f1f5a231ddc9e08b233bfefea14313b4e917276dd075daef",
+    "expired": false,
+    "expires_at": "2027-01-19T20:12:22Z",
+    "id": 17384384677,
+    "name": "Cairn-HD620-Check",
+    "size_in_bytes": 31107055,
+    "updated_at": "2026-12-20T20:12:24Z",
+    "url": "https://api.github.com/repos/dponcho/voxel-survival-game/actions/artifacts/17384384677",
+    "workflow_run": {
+      "head_branch": "codex/m1-engine-proof",
+      "head_repository_id": 1357754146,
+      "head_sha": "ad3cafa041ce05941fcae032d0cd322bac0812f0",
+      "id": 50674013121,
+      "repository_id": 1357754146
+    }
+  },
+  "qualified": false,
+  "target_report_received": false,
+  "verification": {
+    "archive": {
+      "bytes": 31107055,
+      "expanded_bytes": 93298422,
+      "members": 120,
+      "sha256": "c7e228d15ee05f92f1f5a231ddc9e08b233bfefea14313b4e917276dd075daef"
+    },
+    "contents": {
+      "exe": "e9ba4b04bfe7215840d988e205b69437beee95525e28a2a59ce72132bf9f5ed3",
+      "files": 120,
+      "instructions": "ae41d0177cdc92265388d0ec56816165467a4ddd07af13f91e39091b41278298",
+      "launcher": "07d441076ff0e40c785af642bff6070f5faa51033e32c66710be25feea69725c",
+      "pck": "50d2b330bc36a2b3abc435d304ee2581e11caecbc26fdcb86bc745d7e6710395"
+    }
+  }
+}
