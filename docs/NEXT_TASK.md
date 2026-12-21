@@ -21,11 +21,29 @@ for the entire scene. Keep the 1,024-triangle default. No new binary,
 timing claim or laptop rerun. Terrain timing is the known failure in the
 latest route. The [other qualification gates](#outstanding-gates) remain open.
 
-**Active task for GPT-6.1 Sol Max.** [P1 is authorized](../ROADMAP.md#playable-prototype-before-m1-qualification).
-Bring aiming, mining and placement into a temporary Explore session before
-continuing M1 qualification. Keep the diagnostic workloads isolated. Prove
-a border edit, matching block transfer, denied placement and a fresh restart
-in the editor and portable build. No new terrain tuning or laptop benchmark.
+## P1 playable prototype
+
+**December 21. [Windows prototype](https://github.com/dponcho/voxel-survival-game/actions/runs/50838548576/artifacts/17455753486) available.**
+[Source](https://github.com/dponcho/voxel-survival-game/commit/c0c4c8683158ab51aa05ba79dbb4ad81a7145cd6) on the draft branch.
+[Windows build](https://github.com/dponcho/voxel-survival-game/actions/runs/50838548576) `9330b63ef2c527a905c0d407bd920e5e819652f3`.
+The engine key remains `8899ff20`. The matching editor and Windows debug
+and release players each passed all 24 [headless Explore checks](../TESTING.md#p1-temporary-explore-session).
+These include a border mesh update, interrupted mining, block transfer,
+refused placement, collision, jumping and a clean second session. Both
+fresh offline launches passed. No rendered play or M1 qualification claim.
+
+The independently downloaded 118-file portable ZIP (30,419,707 bytes)
+matches SHA-256 `74b1a5221a15094c6aca7adb2b3ec40694d0343aadc3cc028c5c53c80ebdc623`.
+All 140 pack entries and the embedded build identity verified. The
+[Windows evidence](https://github.com/dponcho/voxel-survival-game/actions/runs/50838548576/artifacts/17456786717)
+includes three Explore results, eight self-tests and the package audit. The player
+artifact contains the inner player ZIP, checksum and build information.
+
+**Next recommendation for GPT-6.1 Sol Max.** Use the first hands-on feedback
+to prioritize one improvement to aiming, movement or construction on the
+[temporary P1 terrain](../ROADMAP.md#playable-prototype-before-m1-qualification).
+Keep the existing M1 checks separate. No further engine tuning or laptop
+benchmark is scheduled.
 
 P1 v1 uses a 4.5 m block ray ([reach reference](https://minecraft.wiki/w/Interaction_range))
 and retains the Explore walk speed of 3 m/s. Its 6.9 m/s jump with 18 m/s²
