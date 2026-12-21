@@ -1,11 +1,20 @@
-CAIRN - Milestone 1 engine experiment
+CAIRN - P1 playable prototype
 
 Extract this ZIP completely, then open Cairn.exe. No installation, account,
 network connection, editor, compiler or runtime download is required.
 Supported platform: Windows 10/11 x86-64 with an OpenGL 3.3 capable driver.
 
-Run startup check first, then Explore the terrain fixture (WASD and mouse;
-Escape ends exploration). No survival gameplay or durable worlds exist yet.
+Choose Explore. Use WASD to walk, the mouse to look and Space to jump.
+Hold the left mouse button on the outlined block to collect it. Release
+and press again for the next block. Aim at another face and right-click
+to place the selected block. Use 1 for stone, 2 for turf or the mouse wheel.
+Escape pauses play and opens the menu. Leaving discards the whole session.
+
+Up to 64 distinct block locations can change per session. Restored locations
+still count and can be edited again. There are no permanent saves yet.
+
+The separate Engine checks menu contains the earlier M1 tools. These
+are optional. Playing Explore requires no benchmark or report.
 
 For a requested focused diagnostic pilot, use AC power and keep the game visible.
 Choose Run focused shipping diagnostic pilot (about 12-18 minutes plus loading).

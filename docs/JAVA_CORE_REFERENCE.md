@@ -63,6 +63,7 @@ not evidence of implemented Cairn functionality.
   bosses, multiplayer or mod loader in core 1.0. Those are later work, not hidden
   completion requirements for M8.
 
-M1 must first resolve the [target-review findings](M1_TARGET_REVIEW.md). M2 then
-implements the deterministic editable foundation for this core direction; it
-does not absorb all survival, crafting or later feature work into one milestone.
+[P1](../ROADMAP.md#playable-prototype-before-m1-qualification) brings basic
+interaction forward on a disposable terrain fixture. The M1 architecture
+checkpoint still governs production world generation and persistence.
+M4 retains the complete survival loop.

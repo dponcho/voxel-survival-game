@@ -2,8 +2,12 @@
 
 **December 20, 2026.** The [current diagnostic package](M1_HD620_CHECK.md)
 reuses the [December player](M1_OPERATION_ROUTE.md#verified-controller-and-portable-build)
-after [one consumed observation](M1_OPERATION_OBSERVATION.md). Await one
-rendered HD 620 report. Keep the following earlier results for comparison.
+after [one consumed observation](M1_OPERATION_OBSERVATION.md). The
+[private target review](M1_HD620_CHECK.md#target-review) verified the exact
+release, reported settings, work, frame intervals, edits and phase ledgers.
+Observed heavy frame, coverage and edit checks held. Individual and cumulative
+terrain times failed. No unchanged repeat is requested. Detailed measurements,
+raw files and report identity stay private.
 
 October 16 full-height/directional changes are now **cloud-verified, target-unqualified**.
 The current candidate adds actual movement reversal/cross-axis travel to the

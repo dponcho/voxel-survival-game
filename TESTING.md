@@ -831,3 +831,41 @@ with a disposable Windows GUI fixture. The original player's files and
 the two wrapper files were compared with the downloaded artifact. The
 [report reader and limits](docs/M1_HD620_CHECK.md) apply to this single
 rendered diagnostic. The Windows fixture cannot supply laptop measurements.
+
+The [HD 620 review](docs/M1_HD620_CHECK.md#target-review) is complete.
+Run `python -m unittest discover -s tests/integration -p test_hd620_report.py`
+to verify the reader without a laptop report. Synthetic integer-duration
+enumeration checks the attainable overrun count bounds. Mixed rows check
+the inclusive time boundary, individual limits and single-upload grouping.
+Detailed target measurements and raw archives stay private.
+
+### Full-height terrain upload size check
+
+Reproduce the [draw projection](docs/M1_HD620_CHECK.md#upload-size-decision)
+on demand without a player build or laptop report.
+
+```sh
+c++ -std=c++17 -O2 -Wall -Wextra -Werror tests/native/test_upload_screen.cpp -o /tmp/cairn-upload-screen
+/tmp/cairn-upload-screen
+```
+
+The check reconstructs both index streams, reconciles preparation with
+saved counts and tests the projected terrain draws against the heavy
+scene ceiling at one route pose. It cannot measure upload time.
+
+### P1 temporary Explore session
+
+Ordinary Windows CI runs `--headless -- --prototype-check` through the
+title screen in the matching editor and debug and release exports. The
+check starts Explore, exercises viewport input with the actual native
+voxel tool and mover, observes remeshing at x = 32, and leaves via the
+pause screen. A second session must restore the terrain and empty both
+slots. Reject errors, missing checks and a failed session. Reports use
+the `-explore.json` suffix. No qualification or historical pilot runs.
+
+For a visual check, open Explore at 720p. The initial crosshair should
+point to outlined turf. Aim away while mining to cancel, collect a block,
+then aim close to your feet and attempt to place it. The denied edit must
+preserve the count. Place on another face and walk into the new cube.
+Verify the outline, progress, highlight, jump, pause and return to menu.
+The portable headless tests cannot establish physical mouse feel or pixels.

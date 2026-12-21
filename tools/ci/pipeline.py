@@ -130,6 +130,18 @@ def self_test(executable, label, cwd, offline=False):
         write_json(REPORTS / (label + ".json"), report)
 
 
+def explore_test(command, label):
+    output = run([*command, "--", "--prototype-check"], label + "-explore", timeout=240)
+    markers = [line.split("CAIRN_EXPLORE=", 1)[1] for line in output.splitlines()
+               if "CAIRN_EXPLORE=" in line]
+    if len(markers) != 1 or "SCRIPT ERROR:" in output or "ERROR:" in output:
+        raise RuntimeError(f"{label}: missing Explore result or engine error")
+    result = json.loads(markers[0])
+    if result.get("passed") is not True or result.get("failures") != [] or result.get("checks", 0) < 20:
+        raise RuntimeError(f"{label}: incomplete Explore checks: {result}")
+    write_json(REPORTS / (label + "-explore.json"), result)
+
+
 def prepare():
     manifest = verify_bundle()
     game = ROOT / "game"
@@ -138,7 +150,7 @@ def prepare():
     for kind in ["debug", "release"]:
         shutil.copy2(BUNDLE / ("template_" + kind + ".exe"), templates / ("windows_" + kind + ".exe"))
     info = {key: manifest[key] for key in ["engine_inputs", "godot_commit", "voxel_commit"]}
-    info.update({"game_commit": os.environ["GITHUB_SHA"], "milestone": "M1",
+    info.update({"game_commit": os.environ["GITHUB_SHA"], "milestone": "P1",
                  "native_source_key": input_hash(),
                  "ci_run": f'https://github.com/{os.environ["GITHUB_REPOSITORY"]}/actions/runs/{os.environ["GITHUB_RUN_ID"]}',
                  "target_performance": "not_run", "renderer": "gl_compatibility",
@@ -176,11 +188,13 @@ def prepare():
         raise RuntimeError("Project import reported errors")
     # Check each new dependency directly: a derived benchmark test can otherwise
     # report only an unresolved base class and hide the originating parse error.
-    for script in ("m1_operation_capture", "m1_operation_route", "m1_operation_route_tests", "m1_operation_witness_tests", "m1_mesh_retirement_tests", "m1_preparation_prefix_before", "m1_preparation_prefix_fixture", "m1_preparation_prefix_tests", "m1_preparation_demand_tests", "m1_preparation_demand_runtime", "m1_observer_disposal_tests", "m1_shipping_observer_runtime", "m1_shipping_observer_tests", "m1_cycle_exact", "m1_shipping_cycles_method", "m1_shipping_cycles_runtime", "m1_shipping_cycles_tests", "m1_cpu_cycle_capability", "benchmark_frame_slack", "benchmark_frame_slack_tests", "benchmark_frame_slack_runtime", "m1_frontier_preparation", "m1_frontier_boundary_runtime", "m1_frontier_edit_runtime", "m1_frontier_travel_runtime", "m1_frontier_admission_runtime", "m1_frontier_reversal_runtime", "m1_full_height_runtime", "m1_shipping_method", "m1_shipping_method_tests", "m1_shipping_runtime", "benchmark"):
+    for script in ("explore_menu", "explore_art", "explore_hud", "explore", "explore_tests",
+                   "m1_operation_capture", "m1_operation_route", "m1_operation_route_tests", "m1_operation_witness_tests", "m1_mesh_retirement_tests", "m1_preparation_prefix_before", "m1_preparation_prefix_fixture", "m1_preparation_prefix_tests", "m1_preparation_demand_tests", "m1_preparation_demand_runtime", "m1_observer_disposal_tests", "m1_shipping_observer_runtime", "m1_shipping_observer_tests", "m1_cycle_exact", "m1_shipping_cycles_method", "m1_shipping_cycles_runtime", "m1_shipping_cycles_tests", "m1_cpu_cycle_capability", "benchmark_frame_slack", "benchmark_frame_slack_tests", "benchmark_frame_slack_runtime", "m1_frontier_preparation", "m1_frontier_boundary_runtime", "m1_frontier_edit_runtime", "m1_frontier_travel_runtime", "m1_frontier_admission_runtime", "m1_frontier_reversal_runtime", "m1_full_height_runtime", "m1_shipping_method", "m1_shipping_method_tests", "m1_shipping_runtime", "benchmark"):
         output = run([editor, "--headless", "--path", game, "--check-only", "--script",
                       "res://scripts/" + script + ".gd"], "parse-" + script, timeout=60)
         if "SCRIPT ERROR:" in output or "ERROR:" in output:
             raise RuntimeError("Direct frame/benchmark parser check reported errors")
+    explore_test([editor, "--headless", "--path", game], "editor")
     cycle_controls(editor, "editor", game)
     observer_controls(editor, "editor", game)
     disposal_controls(editor, "editor", game)
@@ -233,6 +247,7 @@ def prepare():
         if "SCRIPT ERROR:" in output or "ERROR:" in output:
             raise RuntimeError("Export reported errors")
         self_test(destination / "Cairn.exe", mode + "-self-test", ROOT)
+        explore_test([destination / "Cairn.exe", "--headless"], mode)
         output = run([destination / "Cairn.exe", "--headless", "--", "--m1-smoke",
                       "--m1-report-root=" + str(REPORTS / (mode + "-m1-raw"))],
                      mode + "-m1-smoke", timeout=300)

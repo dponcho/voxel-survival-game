@@ -72,6 +72,61 @@ def frames(path, scenario):
                 misses=misses, attribution='unresolved' if misses else 'no raw misses')
 
 
+def overrun_bounds(count, total, peak, limit=750):
+    """Tight count bounds from integer microseconds, ignoring all other constraints."""
+    require(0 <= peak <= total <= count * peak and count >= 0, 'Impossible operation aggregate')
+    if peak <= limit:
+        return 0, 0
+    # Each exceeding call can account for at most peak - limit of the excess.
+    # At least one call took peak. Any additional offender took >= limit + 1.
+    excess = total - count * limit
+    per_call = peak - limit
+    lower = max(1, (excess + per_call - 1) // per_call)
+    upper = min(count, 1 + (total - peak) // (limit + 1))
+    return lower, upper
+
+
+def operation_breakdown(folder, phases):
+    """Summarize already reconciled ledgers. A row may represent many calls."""
+    analysis = {}
+    for phase in phases:
+        kinds = {k: dict(calls=0, active_rows=0, rows_over=0, min_over=0, max_over=0,
+                         peak_usec=0, first_over_native_frame=None) for k in ('upload', 'data_apply', 'deletion')}
+        single = {}
+        over_frames = []
+        with (folder/phase['raw_operations']).open(encoding='utf-8-sig', newline='') as stream:
+            for raw in csv.DictReader(stream):
+                row = {name: int(value) for name, value in raw.items()}
+                if row['frame_terrain_usec'] > row['frame_time_limit_usec']:
+                    over_frames.append(row['native_frame'])
+                for kind, group in kinds.items():
+                    count = row[kind+'_count']
+                    peak = row[kind+'_max_usec']
+                    low, high = overrun_bounds(count, row[kind+'_usec'], peak)
+                    group['calls'] += count
+                    group['active_rows'] += count > 0
+                    group['peak_usec'] = max(group['peak_usec'], peak)
+                    group['min_over'] += low
+                    group['max_over'] += high
+                    if low:
+                        group['rows_over'] += 1
+                        if group['first_over_native_frame'] is None:
+                            group['first_over_native_frame'] = row['native_frame']
+                # Only a singleton assigns the whole row's time to one known
+                # payload. For multi-upload rows max_bytes belongs to the slowest.
+                if row['upload_count'] == 1:
+                    size = row['upload_bytes']
+                    require(size == row['upload_max_bytes'], 'Inconsistent single upload size')
+                    bucket = single.setdefault(size, dict(calls=0, over=0, peak_usec=0))
+                    bucket['calls'] += 1
+                    bucket['over'] += row['upload_usec'] > 750
+                    bucket['peak_usec'] = max(bucket['peak_usec'], row['upload_usec'])
+        analysis[phase['phase']] = dict(operations=kinds, single_upload_by_bytes=single,
+                                         terrain_over_native_frames=over_frames,
+                                         peak_frame_terrain_usec=phase['peak_frame_terrain_usec'])
+    return analysis
+
+
 def target_checks(summary):
     m, c = summary['machine'], summary['configuration']
     return dict(windows=m['platform'] == 'Windows', display=m['display'].lower() == 'windows',
@@ -107,6 +162,7 @@ def review(path):
         # Carry forward its measurements only. Completion never implies a pass.
         return dict(report, state='review_required' if all(checks.values()) else 'target_unverified',
                     initial_machine=s['machine'], checks=checks, frames=frames(folder/FRAME, r),
+                    phase_breakdown=operation_breakdown(folder, s['operation_phases']),
                     workload={k: data[k] for k in ('coverage_alarms', 'coverage_by_leg', 'edits',
                         'edit_p95_upper_usec', 'edit_max_usec', 'failed_operation_phases', 'terrain',
                         'resource_limit_failures', 'reasons', 'scenario_evaluation')},

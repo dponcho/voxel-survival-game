@@ -12,10 +12,26 @@ The product scope is [GAME_DESIGN.md](GAME_DESIGN.md). Implement the architectur
 
 ## 2. Milestones
 
+### Playable prototype before M1 qualification
+
+On December 21 the project moved the first hands-on build ahead of the
+remaining engine work. M1 stays open. Complete **P1** now, then use the
+playable build to choose the next small interaction improvement. Resume
+engine work for a reproduced play problem or the architecture decision.
+Preserve every M1 failure, benchmark route, performance limit and release gate.
+
+P1 uses the existing temporary terrain and one worker. It may exercise
+movement, a small carried supply of mined blocks, placement, and feedback.
+Keep these mechanics independent of diagnostics. Leaving the session
+discards edits and carried blocks together. Production terrain, persistence
+and survival progression still follow the M2, M3 and M4 sequence.
+
+
 | Milestone | Concrete deliverable | Exit evidence |
 | --- | --- | --- |
 | **M0 — Cloud build foundation** | Pinned engine/module sources; project module registration; Compatibility project; matching Windows editor/debug/release templates; automated export/package jobs; title screen and self-test entry | A cold-cache source-to-ZIP run succeeds; fresh extraction launches offline; native classes exist in the exported executable; dependency audit passes |
 | **M1 — Target-machine engine proof** | Flat terrain and representative terrain stress fixtures; bounded streaming/meshing; 16-vs-32 render-chunk comparison; one-vs-two terrain-worker experiment; voxel-box movement; metrics and automated benchmark | Actual HD 620 release-build report passes the initial normal/heavy frame gates and memory ceilings; queues plateau; no collision holes; oversize uploads/geometry are bounded |
+| **P1 — Playable Explore prototype** | Open Explore, walk and jump, aim, mine a block and rebuild with it in a temporary world | Verified Windows candidate, visible targeting and mining feedback, border edit and collision checks, no item loss on failed placement, clean session reset |
 | **M2 — Deterministic editable world** | Native seeded regions, caves/deposits, safe spawn, cross-chunk structures; validated edit admission; mesh seams; sunlight/emissive data-to-shader prototype | Windows/Linux golden output matches under reordered/cancelled generation; boundary edits and light removal/reload tests pass; real-world route still fits M1 budgets |
 | **M3 — Durable persistence** | Atomic terrain/inventory/player transactions; chunk snapshots, replay, recovery, version guards, three rotating backups and save UI | Crash/kill/disk-error tests preserve all committed state and never duplicate items; eviction/reload and old-world fixtures pass; saving does not break frame gates |
 | **M4 — First playable survival slice** | One region; Java-style movement/mining/placement, tool tiers/durability, 9+27 inventory, 2×2/3×3 grid crafting, furnace, hunger/food, bed, hostile creature, transactional death drops, save/quit and first-session guidance | A fresh world supports gather → craft → build → survive → save → relaunch; transactions remain correct through death/crafting; ordinary-play benchmark passes |
@@ -201,8 +217,11 @@ qualifications and complete Windows/Linux/local saved audits agree.
 The 16³ H2 edit p95 bounds still exceed 100 ms at 166 / 173 ms. M1 remains
 blocked. The [one declared observation](docs/M1_OPERATION_OBSERVATION.md)
 in CI `50116570178` reached 608 µs against 750 µs and submitted all 288 edits.
-The [rendered full-height diagnostic](docs/M1_HD620_CHECK.md) awaits the HD 620 report. See the
-[active decision](docs/NEXT_TASK.md).
+The [rendered HD 620 diagnostic](docs/M1_HD620_CHECK.md#target-review)
+met the observed heavy application deadline, coverage and edit checks, but
+exceeded synchronous terrain budgets. The [upload size check](docs/M1_HD620_CHECK.md#upload-size-decision)
+ruled out halving the cap because terrain alone would exceed the heavy draw
+limit. M1 and architecture viability remain blocked. See [next steps](docs/NEXT_TASK.md).
 
 Do not spend weeks building content on an unqualified engine. The first representative engine experiment must include: a visible surface, cave-heavy geometry, a permitted dense-build fixture, one-block edits on borders, persistent-direction sprinting, rapid turns and resource eviction. A flat plane alone does not qualify the architecture.
 
@@ -228,7 +247,7 @@ persistence logic correctness proceed while M1 qualification continues against
 its frozen candidate. Existing slab/cloud evidence does not satisfy that
 checkpoint. M1 remains unqualified until all its remaining measurements and
 three complete runs pass. Real generation/storage integration requires relevant
-performance requalification. Content remains at its original milestone.
+performance requalification. The temporary P1 prototype above is the sole early gameplay exception.
 
 The user-authorized independent review prospectively separates optional shipping
 diagnostics (<1% measured incremental cost) from explicit perturbing forensic
@@ -253,7 +272,7 @@ If CI fails, repair the failure before layering on another feature. A claimed mi
 
 ## 6. Scope and regression control
 
-The user selected Java Edition as the core reference and deferred automation circuits, enchanting, brewing, additional dimensions and boss progression until after 1.0. Multiplayer, modding, moving voxel structures, general-purpose fluids and longer view distances remain outside 1.0. Implement [the core reference contract](docs/JAVA_CORE_REFERENCE.md) first, without bypassing M1 or expanding the hardware envelope.
+The user selected Java Edition as the core reference and deferred automation circuits, enchanting, brewing, additional dimensions and boss progression until after 1.0. Multiplayer, modding, moving voxel structures, general-purpose fluids and longer view distances remain outside 1.0. Implement [the core reference contract](docs/JAVA_CORE_REFERENCE.md) first, with P1 allowed while M1 stays open. Keep the hardware envelope fixed.
 
 Keep the last accepted build and its test fixture worlds available. Generator upgrades, ID-map changes and save migrations require explicit compatibility evidence. A rollback may restore the previous executable, but it must not overwrite worlds already migrated by a newer build; offer recovery from the retained backup.
 

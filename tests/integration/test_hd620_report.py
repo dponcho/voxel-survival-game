@@ -64,3 +64,42 @@ class ReportTests(unittest.TestCase):
             changed = copy.deepcopy(s)
             changed[group][key] = value
             self.assertFalse(all(report.target_checks(changed).values()))
+
+    def test_count_bounds_match_exhaustive_integer_durations(self):
+        from itertools import combinations_with_replacement
+        # All possible duration lists for these counts and observed peaks.
+        totals = {}
+        for count in range(1, 6):
+            for durations in combinations_with_replacement(range(8), count):
+                key = count, sum(durations), max(durations)
+                totals.setdefault(key, []).append(sum(x > 3 for x in durations))
+        for key, counts in totals.items():
+            self.assertEqual(report.overrun_bounds(*key, limit=3), (min(counts), max(counts)))
+        self.assertEqual(report.overrun_bounds(0, 0, 0), (0, 0))
+        self.assertEqual(report.overrun_bounds(2, 1500, 750), (0, 0))
+        self.assertEqual(report.overrun_bounds(2, 1502, 751), (2, 2))
+        for impossible in [(1, 850, 825), (2, 600, 900), (0, 1, 0), (-1, 0, 0)]:
+            with self.assertRaises(RuntimeError):
+                report.overrun_bounds(*impossible)
+
+    def test_aggregate_rows_are_not_individual_uploads(self):
+        import csv
+        fields = ('native_frame', 'frame_terrain_usec', 'frame_time_limit_usec', 'upload_count',
+                  'upload_usec', 'upload_max_usec', 'upload_bytes', 'upload_max_bytes',
+                  'data_apply_count', 'data_apply_usec', 'data_apply_max_usec',
+                  'deletion_count', 'deletion_usec', 'deletion_max_usec')
+        path = self.root/'events.csv'
+        with path.open('w', newline='') as stream:
+            w = csv.writer(stream)
+            w.writerow(fields)
+            w.writerow([1, 1900, 2000, 3, 1900, 900, 600, 200, 0, 0, 0, 0, 0, 0])
+            w.writerow([2, 2000, 2000, 1, 750, 750, 200, 200, 1, 1250, 1250, 0, 0, 0])
+            w.writerow([3, 2050, 2000, 1, 950, 950, 200, 200, 0, 0, 0, 2, 1100, 600])
+        phases = [dict(phase='sample', raw_operations=path.name, peak_frame_terrain_usec=2050)]
+        a = report.operation_breakdown(self.root, phases)['sample']
+        self.assertEqual(a['terrain_over_native_frames'], [3])
+        self.assertEqual(a['single_upload_by_bytes'], {200: dict(calls=2, over=1, peak_usec=950)})
+        self.assertEqual(a['operations']['upload'], dict(calls=5, active_rows=3, rows_over=2,
+                         min_over=2, max_over=3, peak_usec=950, first_over_native_frame=1))
+        self.assertEqual(a['operations']['data_apply']['min_over'], 1)
+        self.assertEqual(a['operations']['deletion']['max_over'], 0)

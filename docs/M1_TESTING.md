@@ -6,7 +6,9 @@ worlds. A startup-check pass alone does not qualify M1.
 
 ## Current laptop check
 
-December 20, 2026. Only this one diagnostic is requested.
+**Completed December 20, 2026.** The [review](M1_HD620_CHECK.md#target-review)
+is complete. No new run is requested. The following instructions document
+the completed test.
 
 1. Download [Cairn-HD620-Check.zip](https://github.com/dponcho/voxel-survival-game/actions/runs/50674013121/artifacts/17384384677)
    and extract it once to a new writable local folder without an equals sign.

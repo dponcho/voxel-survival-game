@@ -5,6 +5,9 @@ const REQUIRED_CLASSES: Array[StringName] = [
 ]
 var build_info: Dictionary = {}
 var profile: OptionButton
+const ExploreMenu = preload("res://scripts/explore_menu.gd")
+var home: ExploreMenu
+var session: Node3D
 
 
 func _ready() -> void:
@@ -108,7 +111,7 @@ func _ready() -> void:
 	pilot.pressed.connect(_launch_shipping_pilot)
 	$Margin/Content.add_child(pilot)
 	$Margin/Content.move_child(pilot, 6)
-	for entry: Array in [["Calibrate heavy-route measurements (~7 min + loading)", "calibration"], ["Compare heavy-route probe cost (~7 min + loading)", "heavy-ab"], ["Run startup timing check (~20 s + loading)", "startup"], ["Run performance check (~24 min)", "full"], ["Compare all four settings (~96 min)", "matrix"], ["Explore the terrain fixture", "explore"]]:
+	for entry: Array in [["Calibrate heavy-route measurements (~7 min + loading)", "calibration"], ["Compare heavy-route probe cost (~7 min + loading)", "heavy-ab"], ["Run startup timing check (~20 s + loading)", "startup"], ["Run performance check (~24 min)", "full"], ["Compare all four settings (~96 min)", "matrix"], ["View the M1 test route", "explore"]]:
 		var button := Button.new()
 		button.text = entry[0]
 		button.pressed.connect(_launch_benchmark.bind(entry[1]))
@@ -118,6 +121,46 @@ func _ready() -> void:
 		var report: Dictionary = await _self_test()
 		print("CAIRN_SELF_TEST=" + JSON.stringify(report))
 		get_tree().quit(0 if report["passed"] else 1)
+		return
+	$Margin.hide()
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	home = ExploreMenu.new()
+	add_child(home)
+	home.play.connect(_play)
+	var back := Button.new()
+	back.text = "Back to menu"
+	back.position = Vector2(1010, 34)
+	back.size = Vector2(188, 42)
+	add_child(back)
+	back.hide()
+	back.pressed.connect(func() -> void:
+		$Margin.hide()
+		back.hide()
+		_show_home())
+	home.diagnostics.connect(func() -> void:
+		home.hide()
+		$Margin.show()
+		back.show()
+		$Margin/Content/Check.grab_focus())
+	if "--prototype-check" in OS.get_cmdline_user_args():
+		add_child(load("res://scripts/explore_tests.gd").new())
+
+func _play() -> void:
+	if is_instance_valid(session): return
+	home.hide()
+	session = load("res://scripts/explore.gd").new()
+	session.connect("leave", _end_session, CONNECT_ONE_SHOT)
+	add_child(session)
+
+func _end_session() -> void:
+	session.queue_free()
+	await session.tree_exited
+	session = null
+	_show_home()
+
+func _show_home() -> void:
+	home.show()
+	home.start.grab_focus()
 
 func _launch_shipping_pilot() -> void:
 	# The pilot is fixed at 32-cube / one worker, never the profile dropdown.

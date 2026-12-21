@@ -1,4 +1,4 @@
-# M1 gate register and next action
+# Playable prototype and M1 gate register
 
 Branch: `codex/m1-engine-proof`. Model: **GPT-6.1 Sol Max**.
 **M1 remains blocked. No target profile has qualified.**
@@ -10,17 +10,29 @@ all three phases, 288 submitted edits, zero coverage alarms and a 608 µs
 maximum operation against 750 µs. This was headless. Keep every historical
 failure. The one-time request is disabled and its assignment is consumed.
 
-**December 20. One laptop report needed.** [Cairn-HD620-Check.zip](https://github.com/dponcho/voxel-survival-game/actions/runs/50674013121/artifacts/17384384677)
-is ready. [Instructions](M1_TESTING.md#current-laptop-check) and
-[verified package](M1_HD620_CHECK.md). The Windows launcher checks the
-prepared 32³ one-worker H2 route. No other target run is requested.
+**December 20. [HD 620 review complete](M1_HD620_CHECK.md#target-review).**
+The exact prepared 32³ release met the observed heavy application deadline,
+edit, coverage and measured resource checks. Synchronous terrain work exceeded
+its limits during loading, travel and cleanup. Detailed results stay private.
 
-**Next task for GPT-6.1 Sol Max.** Inspect the returned `Cairn-Report.zip`
-with `python tools/qa/hd620_report.py /path/to/Cairn-Report.zip`. Retain
-partial reports, check hardware, frame intervals, geometry, edit and operation
-evidence, and identify the first supported bottleneck. Keep unavailable
-measurements explicit. No repeat of the consumed process, profile matrix,
-shipping cost qualification or M2.
+**December 21. [Smaller uploads rejected](M1_HD620_CHECK.md#upload-size-decision).**
+The geometry check projects 404 terrain draws at one H2 pose against 400
+for the entire scene. Keep the 1,024-triangle default. No new binary,
+timing claim or laptop rerun. Terrain timing is the known failure in the
+latest route. The [other qualification gates](#outstanding-gates) remain open.
+
+**Active task for GPT-6.1 Sol Max.** [P1 is authorized](../ROADMAP.md#playable-prototype-before-m1-qualification).
+Bring aiming, mining and placement into a temporary Explore session before
+continuing M1 qualification. Keep the diagnostic workloads isolated. Prove
+a border edit, matching block transfer, denied placement and a fresh restart
+in the editor and portable build. No new terrain tuning or laptop benchmark.
+
+P1 v1 uses a 4.5 m block ray ([reach reference](https://minecraft.wiki/w/Interaction_range))
+and retains the Explore walk speed of 3 m/s. Its 6.9 m/s jump with 18 m/s²
+gravity, 0.35 s turf and 0.75 s stone mining, automatic pickup, two slots
+and 64 distinct edits are prototype settings. M4 owns final movement,
+tools, drop rules and inventory. No generator, save, native dependency,
+renderer budget or benchmark scenario changes.
 
 ## Historical decisions
 
@@ -220,10 +232,10 @@ cost qualification attempt. No engine ran for the review.
 | Gate / requirement | Evidence and remaining defect | Finite next action | Stop and decide |
 | --- | --- | --- | --- |
 | Ordinary priority admission | Cloud comparison complete in CI `38912228615`: all four priority runs have zero coverage alarms, 80 submitted edits, passing operation guards and full drain. FIFO retains 35–38 alarms and four timeouts. Production remains FIFO. | Carry the opt-in policy into relevant target proof; do not repeat the completed ordinary matrix. | This closes the bounded cloud comparison, not global adoption or target qualification. Selection/resource witnesses remain unavailable with their observers disabled. |
-| Complete synchronous terrain budget | CI `40440351282` closes the local ArrayMesh lifetime gap with actual editor/release endpoint controls and exact candidate audits. Its broader diagnostics retain 1,488 µs debug H2 kind-2 retirement and 824 µs release AB-H1-on-2 preparation upload failures against 750 µs. The consumed preparation process in CI `40259410841` retains an 819 µs retirement deletion (750 µs limit). The prefix-controls candidate in CI `40247195315` retains 1221 µs upload (release-m1-heavy-ab-raw, AB-H1-on-1, preparation). The preceding owner-controls candidate in CI `40216786118` retains 809 / 865 µs deletion overruns. The preceding disposal candidate in CI `39300074494` retains a 905 µs deletion overrun. All fifteen observer phases pass in CI `39179723675`; its historical broader suite retains a 1,332 µs upload and 756 µs deletion. Earlier preflight 1,088 / 802 µs, counter-candidate 1,025 / 810 µs, earlier 753 / 794 µs and five preceding failures remain historical evidence. | CI `49381077138` verifies the controller with no new ordinary overruns. Earlier 803 / 763 / 893 µs overruns remain. CI `50116570178` peaked at 608 µs. Check the rendered target under the same limits. | Two legal 600 µs operations fail a normal 1 ms frame; nested work is charged once and phase carry persists. Actual broader/target budgets remain open; renderer-deferred work stays unverified. |
+| Complete synchronous terrain budget | CI `40440351282` closes the local ArrayMesh lifetime gap with actual editor/release endpoint controls and exact candidate audits. Its broader diagnostics retain 1,488 µs debug H2 kind-2 retirement and 824 µs release AB-H1-on-2 preparation upload failures against 750 µs. The consumed preparation process in CI `40259410841` retains an 819 µs retirement deletion (750 µs limit). The prefix-controls candidate in CI `40247195315` retains 1221 µs upload (release-m1-heavy-ab-raw, AB-H1-on-1, preparation). The preceding owner-controls candidate in CI `40216786118` retains 809 / 865 µs deletion overruns. The preceding disposal candidate in CI `39300074494` retains a 905 µs deletion overrun. All fifteen observer phases pass in CI `39179723675`; its historical broader suite retains a 1,332 µs upload and 756 µs deletion. Earlier preflight 1,088 / 802 µs, counter-candidate 1,025 / 810 µs, earlier 753 / 794 µs and five preceding failures remain historical evidence. | CI `49381077138` verifies the controller with no new ordinary overruns. Earlier 803 / 763 / 893 µs overruns remain. CI `50116570178` peaked at 608 µs. The rendered target failed operation and cumulative time limits. The 512-triangle split fails the draw projection. Keep both timing gates open. | Two legal 600 µs operations fail a normal 1 ms frame; nested work is charged once and phase carry persists. Actual broader/target budgets remain open; renderer-deferred work stays unverified. |
 | Representative world demand / direction | Cloud proof complete in CI `38922744175`: 32³/one worker, full `Y[-64,192)`, actual +X/-X/+Z travel and edited-data/mesh reload. Both prepared cases have zero alarms/readiness stops and 288 submitted edits; baseline has 521 alarms. Peaks: 392 meshes / 5,104 data, within 512 / 8,192. | Retain this opt-in case for any subsequently authorized pilot/target comparison; do not repeat the completed four-case cloud matrix. | Cloud correctness does not select a production profile or qualify rendered geometry/GPU/frame performance. Unchanged 16³ interior demand still needs 2,197 regions against the 512 cap. |
 | Shipping diagnostic overhead <1% | V2 remains failed/inconclusive: width 2.850549401%, section drift 1.073468789%. Attribution CI `39179723675` retains five valid trials and descriptive width 1.788237675%. Saved direct main bounds/gaps now localize substantial preparation variation outside captured roots; disposal capability now passes CI `39300074494`, while specific representative owner/worker demand and complete observer cost remain unavailable; four-owner controls/candidate now pass CI `40216786118`; the historical prefix-write continuation gap is corrected and verified in CI `40247195315`; the corrected saved review closes that prerequisite. Its declared process is now consumed: three completed trials, third failed at 819 µs retirement deletion; all ownership/publication evidence reconciles. | Controller and saved reader verified. Keep shipping cost separate from the perturbing route. Preparation gap topology remains noncausal; a later observation requires its own prospective declaration. No automatic observer expansion or calibration retry. | All declared sequences are consumed and all pilot requests are false. Any later finite attribution route needs its own prospective declaration. No positive/shipping trial, fitted correction, numerical limit change or profile matrix. The separate rendered diagnostic cannot qualify this gate. |
-| Target frame / edit / coverage / resource / operation viability | Existing laptop reports do not qualify a profile; historical H2 upload/pacing failures remain. Cloud correctness cannot settle them. | One exact-build prepared 32³ H2 diagnostic under the [target decision](M1_OPERATION_OBSERVATION.md#decision-for-the-target). | Pass the existing 720p normal/heavy frame, 100/200 ms edit, resource/readiness/coverage and terrain-operation gates. Failures identify the next concrete implementation defect. No unchanged four-profile rerun by default. |
+| Target frame / edit / coverage / resource / operation viability | The [prepared 32³ diagnostic](M1_HD620_CHECK.md#target-review) met the observed heavy frame, edit and coverage checks but failed synchronous terrain budgets. Prior failures stand. | Retain separate upload, application and retirement failures. No unchanged target repeat. | Pass the existing 720p normal/heavy frame, 100/200 ms edit, resource/readiness/coverage and terrain-operation gates. Failures identify the next concrete implementation defect. No unchanged four-profile rerun by default. |
 | Complete M1 qualification | Physical pacing/attribution, driver-deferred/allocation accounting, retention, profile selection and three complete qualification runs remain open. | Freeze a viable candidate; complete only the missing observations and declared repeats. | M1 qualifies only when all required evidence passes. Missing metrics remain unavailable; an inconclusive result requires an explicit next decision, never a passing zero. |
 
 ## Immediate work and adoption boundary
