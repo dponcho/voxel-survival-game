@@ -18,7 +18,8 @@ constexpr Extent extent_of(Dimension d) {
 // thread that asks for blocks keeps its own.
 class World {
 public:
-    World(Dimension which, uint32_t world_seed, int cached_squares_across) : dimension(which), seed(world_seed), squares(world_seed, which == OVERWORLD ? cached_squares_across : 1) {}
+    World(Dimension which, uint32_t world_seed, int cached_squares_across) : dimension(which), seed(world_seed),
+            squares(world_seed, which == OVERWORLD ? cached_squares_across : 1), nether_squares(world_seed, which == NETHER ? std::min(cached_squares_across, 32) : 1) {}
     const Dimension dimension;
     const uint32_t seed;
 
@@ -27,7 +28,7 @@ public:
     void build(const BlockBox &box) {
         const auto set = [&](int i, int j, int k, uint16_t block) { box.blocks[j + box.size_y * (i + box.size_x * k)] = block; };
         switch (dimension) {
-            case NETHER: return build_nether_box(seed, box.x, box.y, box.z, box.size_x, box.size_y, box.size_z, set);
+            case NETHER: return build_nether_box(nether_squares, box.x, box.y, box.z, box.size_x, box.size_y, box.size_z, set);
             case THE_END: return build_end_box(seed, box.x, box.y, box.z, box.size_x, box.size_y, box.size_z, set);
             default: return build_overworld_box(squares, box);
         }
@@ -73,6 +74,7 @@ public:
 
 private:
     SquareCache squares;
+    NetherSquares nether_squares;
 };
 
 // A checksum over sample boxes from three seeds, both sides of zero and the far
@@ -101,5 +103,5 @@ inline uint64_t world_fingerprint() {
     }
     return hash;
 }
-constexpr uint64_t REFERENCE_FINGERPRINT = 0x6ab4ed84defae4f5u;
+constexpr uint64_t REFERENCE_FINGERPRINT = 0x9c44b9817e7f7809u;
 } // namespace cairn

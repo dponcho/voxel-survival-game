@@ -56,10 +56,10 @@ namespace cairn {
     X(JAGGED_PEAKS, "Jagged peaks", 18, true, 0x7fae8c, 0x5e9271, 0x3a5cc8) \
     X(STONY_PEAKS, "Stony peaks", 18, true, 0x97b75c, 0x7a9f42, 0x3f74d4) \
     X(BAMBOO_JUNGLE, "Bamboo jungle", 14, true, 0x5cbf40, 0x35ad1c, 0x2f80c8) \
-    X(SOUL_SAND_VALLEY, "Soul sand valley", 16, false, 0xbdb257, 0xa89c33, 0x3f74d4) \
-    X(CRIMSON_FOREST, "Crimson forest", 16, false, 0xbdb257, 0xa89c33, 0x3f74d4) \
-    X(WARPED_FOREST, "Warped forest", 16, false, 0xbdb257, 0xa89c33, 0x3f74d4) \
-    X(BASALT_DELTAS, "Basalt deltas", 16, false, 0xbdb257, 0xa89c33, 0x3f74d4) \
+    X(SOUL_SAND_VALLEY, "Soul sand valley", 16, true, 0xbdb257, 0xa89c33, 0x3f74d4) \
+    X(CRIMSON_FOREST, "Crimson forest", 16, true, 0xbdb257, 0xa89c33, 0x3f74d4) \
+    X(WARPED_FOREST, "Warped forest", 16, true, 0xbdb257, 0xa89c33, 0x3f74d4) \
+    X(BASALT_DELTAS, "Basalt deltas", 16, true, 0xbdb257, 0xa89c33, 0x3f74d4) \
     X(SMALL_END_ISLANDS, "Small End islands", 9, true, 0x86b75a, 0x639a40, 0x5a5ab8) \
     X(END_MIDLANDS, "End midlands", 9, true, 0x86b75a, 0x639a40, 0x5a5ab8) \
     X(END_HIGHLANDS, "End highlands", 9, true, 0x86b75a, 0x639a40, 0x5a5ab8) \
