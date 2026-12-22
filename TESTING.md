@@ -132,7 +132,7 @@ As systems arrive, add their load to the phase where a player would meet it: cre
 
 Going over a smaller engine target is listed under "worth a look" and does not change the result.
 
-`report.txt` and `report.json` are saved under `performance/` in the game's data folder, with the build, computer, both phases' frame times, memory, draw calls, missing terrain, edit delays and terrain work. They hold no user names, paths or world contents. A value of -1 means it could not be measured. A report belongs to the build named in it. A debug build or an older commit cannot stand in for a release.
+`report.txt` and `report.json` are saved under `performance/` in the game's data folder, with the build, computer, both phases' frame times, memory, draw calls, missing terrain, edit delays and terrain work. Late frames are listed with the second they happened in. The route is always the same, so one that comes back at the same second belongs to the game. Reports hold no user names, paths or world contents. A value of -1 means it could not be measured. A report belongs to the build named in it. A debug build or an older commit cannot stand in for a release.
 
 When a phase is added or the route changes, prove once that the check still notices a failure, for example by removing the loading margin and confirming that it reports missing terrain.
 

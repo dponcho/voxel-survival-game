@@ -26,6 +26,7 @@ var results: Array[Dictionary] = []
 var index := -1
 var ticks := 0
 var frames := PackedInt32Array()
+var late: Array[Dictionary] = []
 var last_frame := 0
 var tally: Dictionary
 var previous := Vector3.ZERO
@@ -63,7 +64,13 @@ func _input(event: InputEvent) -> void:
 
 func _process(_delta: float) -> void:
 	var now := Time.get_ticks_usec()
-	if index >= 0 and settle_started == 0 and is_instance_valid(game): frames.append(now - last_frame)
+	if index >= 0 and settle_started == 0 and is_instance_valid(game):
+		var usec := now - last_frame
+		frames.append(usec)
+		# The route never changes, so a late frame that comes back at the same
+		# second in another run belongs to the game, not to the computer.
+		if usec > 1e6 / float(PHASES[index].get("fps", 1)) and late.size() < 20:
+			late.append({"second": snappedf(float(ticks) / Engine.physics_ticks_per_second, 0.1), "ms": usec / 1000.0})
 	last_frame = now
 
 func _physics_process(_delta: float) -> void:
@@ -95,6 +102,7 @@ func _next_phase() -> void:
 	game.probe.reset_terrain_work()
 	game.probe.start_edit_trace()
 	frames.clear()
+	late = []
 	last_frame = Time.get_ticks_usec()
 
 func _steer() -> void:
@@ -174,6 +182,7 @@ func _finish_phase() -> void:
 		var limit := 1e6 / float(PHASES[index].fps)
 		tally.limit_ms = limit / 1000.0
 		tally.late_frames = frames.size() - frames.bsearch(ceili(limit), true)
+		tally.first_late = late
 	results.append(tally)
 	if index + 1 < PHASES.size():
 		_next_phase()
