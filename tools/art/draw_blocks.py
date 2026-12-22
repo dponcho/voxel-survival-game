@@ -24,7 +24,10 @@ PER_ROW = 16
 # A cube's alpha says who colours the pixel: the picture alone, or the picture times
 # the biome's colour. A plant's alpha says whether there is anything at all.
 OWN, BIOME, DRAWN = 128, 255, 255
-PLANTS = {"PLANT", "TALL_PLANT", "VINE", "COVER"}  # The lily pad is a cover. Snow counts as the block it is first.
+# The shapes with gaps in their pictures. A lily pad is a cover, while snow and moss
+# count as the blocks they are first. Bamboo is a solid post with leaves around it.
+PLANTS = {"PLANT", "TALL_PLANT", "VINE", "COVER", "LATTICE", "SPIKE", "HANGING", "PAD"}
+LOOSE_LEAVES = {"bamboo_leaves"}
 DRAWINGS = {}
 
 
@@ -248,10 +251,10 @@ def mycelium_top(p):
     p.settle()
 
 
-def fringe(p, colour, depths):
-    """Hangs over the soil from the block's upper edge, this deep in each column."""
-    below = Picture("soil")
-    soil(below)
+def fringe(p, colour, depths, ground="soil"):
+    """Hangs over the ground from the block's upper edge, this deep in each column."""
+    below = Picture(ground)
+    DRAWINGS[ground](below)
     p.pixels.update(below.pixels)
     for x, depth in enumerate(depths):
         for y in range(depth):
@@ -284,6 +287,43 @@ def mycelium_side(p):
     threads = p.noise(8)
     fringe(p, lambda x, y, tip: shade(step(0.55 + 0.4 * threads(x, y) + p.spread(0.1), MYCELIUM), 0.88 if tip else 1),
            [3, 3, 4, 5, 3, 4, 3, 4, 4, 3, 5, 3, 3, 4, 3, 4])
+
+
+MOSS = ["50662a", "5b7230", "667e38", "728b41", "819a4d"]
+MUD = ["39363b", "413e43", "49454b", "524e54"]
+
+
+@draws
+def moss(p):
+    """A soft cushion of small tufts."""
+    tufts, light, fine = p.stones(26), p.levels(26, 0.35, 0.7), p.noise(8)
+
+    def level(x, y):
+        tuft, dx, dy, gap = tufts(x, y)
+        return light[tuft] - 0.07 * (dx + dy) - 0.22 * (gap < 0.6) + 0.15 * fine(x, y) + p.spread(0.07)
+    p.fill(level, MOSS)
+    p.settle()
+
+
+@draws
+def mud(p):
+    p.mottle(MUD, 0.14, 0.26, 0.1)
+    for i, (x, y) in enumerate(p.spots(9)):  # It shines where it is wet.
+        p.line(x, y, *DIRECTIONS[i % 2], ["545057", "5b575e", "524e55"][:2 + i % 2])
+        p.tone(x, y + 1, 0.94)
+    p.settle(0.5)
+
+
+@draws
+def rooted_soil(p):
+    soil(p)
+    for x, y, dx, dy, length in ((1, 2, 1, 0.45, 5), (9, 0, 0.4, 1, 5), (4, 8, 0.5, 1, 4), (13, 7, -1, 0.5, 5),
+                                 (10, 13, 1, 0.3, 4), (14, 3, 0.2, 1, 2), (6, 5, 1, -0.4, 2), (1, 12, 1, -0.5, 3)):
+        for i in range(length):
+            a, b = math.floor(x + dx * i + 0.5), math.floor(y + dy * i + 0.5)
+            p.put(a, b, ["b48a66", "c29a76", "ad8360"][(i + x) % 3])
+            p.tone(a, b + 1, 0.9)
+    p.settle(0.4)
 
 
 # Sand, clay and gravel
@@ -397,6 +437,190 @@ def bedrock(p):
 
 
 @draws
+def dripstone(p):
+    """Lime that ran down and set, layer over layer."""
+    lumps, light, fine = p.stones(13), p.levels(13, 0.3, 0.7), p.noise(8)
+
+    def level(x, y):
+        lump, dx, dy, gap = lumps(x, y)
+        return light[lump] - 0.05 * (dx + dy) - 0.2 * (gap < 0.6) + 0.2 * fine(x, y) + p.spread(0.06)
+    p.fill(level, ["6b5346", "7a6152", "876d5d", "937969", "9f8677"])
+    p.settle(0.6)
+
+
+SLATE = ["3d4247", "474c51", "50555a", "595e63", "63686d"]
+
+
+@draws
+def deepslate(p):
+    """Thin beds of dark rock, split along the layers."""
+    bend, fine = p.noise(3), p.noise(8, 16)
+    beds = [0.55, 0.7, 0.45, 0.6, 0.35, 0.65, 0.5, 0.75, 0.4, 0.55, 0.7, 0.5, 0.3, 0.6, 0.45, 0.7]
+    p.fill(lambda x, y: beds[(y + round(0.9 * bend(x, y))) % SIZE] + 0.22 * fine(x, y) + p.spread(0.06), SLATE)
+    for x, y, length in (1, 4, 6), (9, 8, 6), (3, 12, 5), (12, 1, 4), (13, 13, 5):
+        for i in range(length):
+            p.put(x + i, y + (i > length // 2), SLATE[0])
+            p.tone(x + i, y + (i > length // 2) + 1, 1.08)
+
+
+@draws
+def deepslate_top(p):
+    p.mottle(SLATE[1:], 0.2, 0.3, 0.1)
+    for x, y, dx, dy, length in (1, 2, 1, 0.4, 6), (10, 5, 0.4, 1, 6), (3, 9, 1, -0.3, 5), (6, 13, 1, 0.3, 6), (14, 13, 1, 0.5, 3):
+        for i in range(length):
+            a, b = math.floor(x + dx * i + 0.5), math.floor(y + dy * i + 0.5)
+            p.tone(a, b, 0.84)
+            p.tone(a + (dy > dx), b + (dx >= dy), 1.05)
+    p.settle(0.6)
+
+
+BASALT = ["36373b", "424347", "4e4f54", "5a5b60", "68696e"]
+
+
+@draws
+def basalt_side(p):
+    """Columns that stand side by side, as lava leaves them when it cools."""
+    streaks, fine = p.noise(8, 2), p.noise(16, 8)
+    ribs = [0.05, 0.5, 0.75, 0.6, 0.1, 0.55, 0.85, 0.45, 0.02, 0.6, 0.7, 0.4, 0.12, 0.75, 0.9, 0.5]
+    p.fill(lambda x, y: ribs[x] + 0.16 * streaks(x, y) + 0.12 * fine(x, y) + p.spread(0.05), BASALT)
+    for x, y, wide in (1, 3, 2), (6, 10, 2), (13, 14, 3):
+        p.line(x, y, 1, 0, [BASALT[1]] * wide)
+
+
+@draws
+def basalt_top(p):
+    columns, light, fine = p.stones(9), p.levels(9, 0.45, 0.8), p.noise(8)
+
+    def level(x, y):
+        column, dx, dy, gap = columns(x, y)
+        return 0.05 if gap < 0.9 else light[column] - 0.03 * (dx + dy) + 0.14 * fine(x, y) + p.spread(0.05)
+    p.fill(level, BASALT)
+    p.settle(0.5)
+
+
+@draws
+def blackstone(p):
+    pieces, light, rough = p.stones(12), p.levels(12, 0.25, 0.75), p.noise(8)
+
+    def level(x, y):
+        piece, dx, dy, gap = pieces(x, y)
+        return light[piece] - 0.05 * (dx + dy) - 0.2 * (gap < 0.6) + 0.15 * rough(x, y) + p.spread(0.06)
+    p.fill(level, ["1a171d", "232026", "2c282f", "363138", "423b41"])
+    p.settle(0.6)
+    for x, y in p.spots(4):
+        p.put(x, y, "4b4247")
+
+
+# Sculk: a skin over the deepest caves, nearly black, with a glimmer in it.
+
+SCULK = ["06141b", "0a1c25", "0e2630", "13303b"]
+GLIMMER = ["17525e", "23808a", "3fb6b4", "7fe3d4"]
+
+
+def glimmers(p, places):
+    """Lone lights, each with a faint glow around it."""
+    for i, (x, y) in enumerate(places):
+        for dx, dy in (1, 0), (-1, 0), (0, 1), (0, -1):
+            if (x + dx) % SIZE < SIZE and (i + dx + 2 * dy) % 3:
+                p.put(x + dx, y + dy, GLIMMER[0])
+        p.put(x, y, GLIMMER[1 + i % 3])
+
+
+@draws
+def sculk(p):
+    pores, light, fine = p.stones(16), p.levels(16, 0.35, 0.75), p.noise(8)
+
+    def level(x, y):
+        pore, dx, dy, gap = pores(x, y)
+        return light[pore] - 0.05 * (dx + dy) - 0.3 * (gap < 0.6) + 0.2 * fine(x, y) + p.spread(0.06)
+    p.fill(level, SCULK)
+    p.settle(0.5)
+    glimmers(p, p.spots(7))
+
+
+@draws
+def sculk_sensor_top(p):
+    """A shallow bowl. Its four feelers grow out of the bright spots."""
+    sculk(p)
+    for y in range(SIZE):
+        for x in range(SIZE):
+            far = max(abs(x - 7.5), abs(y - 7.5))
+            if far > 7:
+                p.put(x, y, step(0.5 + p.spread(0.4), ["143843", "1a4651", "20545e"]))
+            elif 3 < far < 4:
+                p.put(x, y, SCULK[0])
+            elif far < 3:
+                p.put(x, y, step(0.9 - 0.25 * far + p.spread(0.15), ["17525e", "1d6974", "23808a", "2f9a9f"]))
+    for x, y in (3, 3), (12, 3), (3, 12), (12, 12):
+        p.put(x, y, GLIMMER[3])
+        for dx, dy in (1, 0), (-1, 0), (0, 1), (0, -1):
+            p.put(x + dx, y + dy, GLIMMER[1])
+
+
+def half(draw):
+    """The side of a block that is half as high as a cube. Only the lower half shows."""
+    def both(p):
+        sculk(p)
+        draw(p, SIZE // 2)
+    DRAWINGS[draw.__name__] = both
+    return both
+
+
+@half
+def sculk_sensor_side(p, top):
+    for x in range(SIZE):
+        p.put(x, top, step(0.5 + p.spread(0.4), ["1a4651", "20545e", "276a72"]))
+        p.put(x, top + 1, SCULK[0])
+
+
+@half
+def sculk_shrieker_side(p, top):
+    """Pale teeth around the rim."""
+    for x in range(SIZE):
+        tooth = (3, 4, 2, 0, 0, 3, 4, 3, 0, 2, 4, 3, 0, 0, 2, 4)[x]
+        for y in range(tooth):
+            p.put(x, top + y, step(0.95 - 0.22 * y + p.spread(0.1), ["8f8f7e", "b4b19c", "d0ccb6", "e6e2cf"]))
+
+
+@draws
+def sculk_shrieker_top(p):
+    """A mouth in a ring of bone."""
+    fine = p.noise(8)
+
+    def colour(x, y):
+        across, down = abs(x - 7.5), abs(y - 7.5)
+        far = (across ** 3 + down ** 3) ** (1 / 3)
+        if far > 5.2:
+            tooth = math.cos(8 * math.atan2(y - 7.5, x - 7.5)) > 0.2 or far > 6.6
+            return step((0.75 if tooth else 0.3) + 0.2 * fine(x, y) - 0.03 * (x + y - 15) + p.spread(0.06),
+                        ["8f8f7e", "b4b19c", "d0ccb6", "e6e2cf"])
+        return step(1 - far / 5.4 + p.spread(0.12), [SCULK[0], SCULK[1], GLIMMER[0], "1d6974", GLIMMER[1]])
+    p.fill(colour)
+
+
+@draws
+def sculk_catalyst_top(p):
+    """Bone that has pushed up through the sculk."""
+    sculk(p)
+    lumps, light = p.stones(5), p.levels(5, 0.6, 0.85)
+    for y in range(SIZE):
+        for x in range(SIZE):
+            lump, dx, dy, gap = lumps(x, y)
+            if gap > 1.7:
+                p.put(x, y, step(light[lump] - 0.06 * (dx + dy) + p.spread(0.1), ["8f8f7e", "b4b19c", "d0ccb6", "e6e2cf"]))
+
+
+@draws
+def sculk_catalyst_side(p):
+    sculk(p)
+    crown = [4, 5, 5, 3, 2, 3, 5, 6, 6, 4, 3, 2, 4, 5, 3, 3]
+    for x, deep in enumerate(crown):
+        for y in range(deep):
+            p.put(x, y, step(0.9 - 0.13 * y + p.spread(0.12), ["8f8f7e", "b4b19c", "d0ccb6", "e6e2cf"]))
+        p.put(x, deep, SCULK[0])
+
+
+@draws
 def ice(p):
     depths = p.noise(3)
     p.fill(lambda x, y: 0.5 + 0.35 * depths(x, y) + 0.2 * math.sin((x + y) * math.pi / 4),
@@ -488,6 +712,128 @@ def glowstone(p):
     p.settle(0.5)
 
 
+CRIMSON = ["5e1418", "701a1d", "832123", "96292a", "a83534"]
+WARPED = ["114549", "185759", "1f6a6a", "287e7b", "38938c"]
+
+
+def nether_turf(colours, light):
+    """Fine threads that cover the rock."""
+    def draw(p):
+        p.mottle(colours[:4], 0.12, 0.3, 0.1)
+        for i, (x, y) in enumerate(p.spots(18)):
+            p.line(x, y, *DIRECTIONS[i % 4], [mix(colours[4], colours[3], 0.4), colours[3]][:1 + i % 2])
+        for x, y in p.spots(3):
+            p.put(x, y, light)
+        p.settle()
+    return draw
+
+
+def nether_turf_side(colours):
+    def draw(p):
+        threads = p.noise(8)
+        fringe(p, lambda x, y, tip: shade(step(0.6 + 0.35 * threads(x, y) + p.spread(0.12) - 0.05 * y, colours), 0.86 if tip else 1),
+               [4, 3, 5, 6, 4, 3, 4, 7, 5, 3, 4, 5, 3, 4, 6, 5], "nether_rock")
+    return draw
+
+
+def warts(colours, count=13):
+    """Swollen knobs, crowded together."""
+    def draw(p):
+        knobs, light = p.stones(count), p.levels(count, 0.4, 0.65)
+
+        def level(x, y):
+            knob, dx, dy, gap = knobs(x, y)
+            return light[knob] - 0.12 * (dx + dy) - 0.06 * math.hypot(dx, dy) - 0.3 * (gap < 0.7) + p.spread(0.07)
+        p.fill(level, colours)
+        p.settle(0.4)
+    return draw
+
+
+DRAWINGS.update(
+    crimson_turf_top=nether_turf(CRIMSON, "b53f39"),
+    warped_turf_top=nether_turf(WARPED, "46a497"),
+    crimson_turf_side=nether_turf_side(CRIMSON),
+    warped_turf_side=nether_turf_side(WARPED),
+    crimson_cap=warts(["520c10", "680f13", "7d1417", "911c1d", "a32a28"]),
+    warped_cap=warts(["0f4a4e", "145b5e", "1a6e6f", "23817f", "33938d"]),
+)
+
+
+@draws
+def fungus_light(p):
+    """Glowing flesh, brightest in the middle of every cell."""
+    cells, fine = p.stones(9), p.noise(8)
+
+    def level(x, y):
+        _, dx, dy, gap = cells(x, y)
+        return 0.18 + 0.24 * min(gap, 3) - 0.03 * (dx + dy) + 0.1 * fine(x, y) + p.spread(0.05)
+    p.fill(level, ["c4652a", "de8238", "ee9d4b", "f9b965", "ffd388", "ffe9b8"])
+    p.settle(0.4)
+
+
+@draws
+def soul_soil(p):
+    p.mottle(["45362b", "4f3f32", "594839", "635141"], 0.16, 0.26, 0.12)
+    for x, y, dx, dy, length in (2, 3, 1, 0.5, 5), (10, 1, 0.4, 1, 5), (5, 10, 1, -0.4, 5), (13, 9, 0.6, 1, 5):
+        for i in range(length):  # Cracks.
+            a, b = math.floor(x + dx * i + 0.5), math.floor(y + dy * i + 0.5)
+            p.tone(a, b, 0.82)
+            p.tone(a + (dy > dx), b + (dx >= dy), 1.05)
+    p.settle(0.6)
+
+
+BONES = ["bdb596", "cdc6a8", "d9d3b8", "e4dfc8", "eeead8"]
+
+
+@draws
+def bone_side(p):
+    """Long fibres, and a swelling where one bone meets the next."""
+    fibres, fine = p.noise(8, 2), p.noise(16, 6)
+    p.fill(lambda x, y: 0.6 + 0.3 * fibres(x, y) + 0.15 * fine(x, y) - 0.3 * (y in (2, 13)) + 0.12 * (y in (0, 1, 14, 15)) + p.spread(0.05), BONES)
+    for x, y, length in (3, 5, 4), (8, 8, 3), (13, 4, 5), (6, 9, 3), (11, 9, 2):
+        p.line(x, y, 0, 1, [BONES[0]] * length)
+
+
+@draws
+def bone_top(p):
+    fine = p.noise(8)
+
+    def level(x, y):
+        far = (abs(x - 7.5) ** 3 + abs(y - 7.5) ** 3) ** (1 / 3)
+        return (0.05 if far < 2.4 else 0.35 if far < 3.4 else 0.35 if far > 7.2 else 0.72 if far % 2.6 < 1.7 else 0.5) + 0.15 * fine(x, y) + p.spread(0.05)
+    p.fill(level, ["a89f80"] + BONES[1:])
+
+
+CHORUS = ["513552", "614264", "705074", "7f5f83", "8f7093"]
+
+
+@draws
+def chorus_plant(p):
+    """Tough purple skin with small pores."""
+    p.mottle(CHORUS[1:4], 0.12, 0.3, 0.12)
+    for i, (x, y) in enumerate(p.spots(11)):
+        p.put(x, y, CHORUS[0])
+        p.put(x, y + 1, CHORUS[4])
+        if i % 3 == 0:
+            p.put(x + 1, y, CHORUS[0])
+    p.settle(0.5)
+
+
+@draws
+def chorus_flower(p):
+    """A pale bud in a purple rim."""
+    fine = p.noise(8)
+
+    def colour(x, y):
+        across, down = abs(x - 7.5), abs(y - 7.5)
+        far = (across ** 3 + down ** 3) ** (1 / 3)
+        petal = abs(math.sin(2 * math.atan2(y - 7.5, x - 7.5)))  # From the middle to the corners.
+        if max(across, down) > 6 or far > 6.6:
+            return step(0.45 - 0.05 * (max(across, down) > 7) + 0.3 * fine(x, y) + p.spread(0.1), CHORUS)
+        return step(0.95 - 0.09 * far + 0.25 * (petal < 0.35) - 0.3 * (far < 1.6) + 0.12 * fine(x, y), ["a184ad", "b79cc0", "cdb6d2", "e0cfe2", "f0e5f0"])
+    p.fill(colour)
+
+
 @draws
 def end_stone(p):
     p.mottle(["d2d49c", "d9dba4", "e0e1ac", "e7e7b5"], 0.2, 0.25, 0.12)
@@ -534,11 +880,24 @@ DRAWINGS.update(
     acacia_leaves=leaves(["+o", "+/o", "+./.o", ".+/o."], greys(0.70, 0.79, 0.86, 0.92, 0.98), 30, 42, 0.35, 0.35),
     dark_oak_leaves=leaves([".++./+ooo/ooo-/.--.", ".++./++oo/ooo-/---."],
                            greys(0.70, 0.83, 0.90, 0.94, 0.97), 8, 12, 0.2, 0.65),
+    mangrove_leaves=leaves(["+o/oo/.-", "+oo/.o-", ".+/oo/o-"], greys(0.62, 0.76, 0.86, 0.93, 0.98, 1), 14, 20, 0.25, 0.55),
+    azalea_leaves=leaves(["+o./.o-", ".+/oo/-.", "+o"], ["4d6126", "5d742e", "6d8636", "7f993f", "93ad4c"], 18, 26, 0.3, 0.45),
     birch_leaves=leaves(["+./oo", "+o/.-", ".+/oo"],
                         ["668f44", "78a34f", "87b25b", "97c069", "a8cf7a"], 22, 30, 0.3, 0.5),
     spruce_leaves=leaves(["+../.o./..-", "+/o/-", "+o-", "..-/.o./+.."],
                          ["274339", "2c4d41", "335749", "3a6151", "456e5c"], 24, 34, 0.2, 0.3),
 )
+
+
+BLOSSOM = {"w": "f4c3ec", "P": "d987d6", "p": "b862bb", "d": "8e4696"}
+
+
+@draws
+def flowering_leaves(p):
+    DRAWINGS["azalea_leaves"](p)
+    big, small = [".P.", "PwP", "pPd"], ["wP", "pd"]
+    for i, (x, y) in enumerate(p.spots(7)):
+        p.stamp(x, y, small if i % 3 == 2 else big, BLOSSOM)
 
 
 # Wood: the bark, then the sawn end. The first tone is that of the furrows.
@@ -549,6 +908,9 @@ ACACIA = ["4f4a45", "655f59", "706963", "7a736c", "857d75"]
 JUNGLE = ["453a22", "594d2e", "655836", "70633e", "7b6e47"]
 SPRUCE = ["2f2218", "402f21", "4a3828", "54402f", "5f4a37"]
 BIRCH = ["cbc9c0", "d9d7cf", "e4e3dc", "edece7"]
+MANGROVE = ["34261d", "4b382b", "574234", "644d3e", "725a49"]
+CRIMSON_BARK = ["35161f", "4a1f2b", "572634", "652e3d", "743848"]
+WARPED_BARK = ["182c37", "213d49", "294b57", "325a65", "3d6b74"]
 
 
 def ridges(p, colours, furrows, sway):
@@ -607,6 +969,31 @@ def jungle_bark(p):
 
 
 @draws
+def mangrove_bark(p):
+    ridges(p, MANGROVE, [(0, 1), (3, 1), (6, 1), (9, 1), (12, 2)], 1.2)
+
+
+def nether_bark(bark, veins):
+    """Leathery skin with veins that glow a little."""
+    def draw(p):
+        streaks, fine = p.noise(6, 3), p.noise(16, 8)
+        p.fill(lambda x, y: 0.5 + 0.35 * streaks(x, y) + 0.2 * fine(x, y) + p.spread(0.08), bark)
+        for x, first, length in (2, 1, 7), (3, 10, 4), (6, 7, 8), (10, 2, 6), (9, 11, 3), (14, 9, 9):
+            bend = p.noise(4)
+            for y in range(first, first + length):
+                left = x + round(1.3 * bend(x, y))
+                p.put(left, y, veins[0 if y in (first, first + length - 1) else 1 + (y % 3 == 0)])
+                p.tone(left + 1, y, 0.88)
+    return draw
+
+
+DRAWINGS.update(
+    crimson_stem_side=nether_bark(CRIMSON_BARK, ["8e2434", "a92d3c", "c23b46"]),
+    warped_stem_side=nether_bark(WARPED_BARK, ["2b8c86", "36a69b", "4abfae"]),
+)
+
+
+@draws
 def spruce_bark(p):
     """Small scales, each lapping over the one below."""
     scales, light, fine = p.stones(20), p.levels(20, 0.35, 0.65), p.noise(8)
@@ -651,6 +1038,9 @@ DRAWINGS.update(
     jungle_end=sawn("b98f63", "a0774e", JUNGLE, 2.8),
     acacia_end=sawn("b9683f", "9f5232", ACACIA, 2.4),
     dark_oak_end=sawn("684b2f", "543a24", DARK_OAK, 2.2),
+    mangrove_end=sawn("8a4238", "72322c", MANGROVE, 2.6),
+    crimson_stem_end=sawn("7a3a54", "632c44", CRIMSON_BARK, 2.3),
+    warped_stem_end=sawn("38807a", "2a6965", WARPED_BARK, 2.3),
 )
 
 
@@ -870,6 +1260,294 @@ def lily_pad(p):
         p.line(7 + (dx > 0), 7 + (dy > 0), dx, dy, greys(0.97, 0.97, 0.96, 0.95, 0.94, 0.92))
 
 
+# Roots and leaves with gaps between them, on the sides of a cube
+
+def tangle(p, strands, colours):
+    """Roots that wind up through the tile. The later ones pass in front."""
+    for x, turn, reach, waves in strands:
+        for y in range(SIZE):
+            left = x + round(reach * math.sin((waves * y + turn) * math.pi / 8))
+            p.put(left, y, step(0.75 + p.spread(0.2), colours))
+            p.put(left + 1, y, step(0.35 + p.spread(0.2), colours))
+            if (left + 2) % SIZE < SIZE and p.pixels.get(((left + 2) % SIZE, y)):
+                p.tone(left + 2, y, 0.75)
+
+
+SIDE_ROOTS = [(1, 0, 1.4, 1), (12, 9, 2.4, 1), (5, 4, 2.6, 1), (9, 13, 1.5, 1)]
+
+
+@draws
+def mangrove_roots(p):
+    p.wraps = True
+    tangle(p, [(14, 5, 1.8, 1), (3, 11, 2.2, 1), (7, 2, 1.2, 2)], MANGROVE[:3])  # Those behind are darker.
+    for x, y, dx, dy, length in (2, 4, 1, 0.5, 6), (14, 9, -1, 0.6, 6), (6, 14, 1, -0.4, 5):
+        p.line(x, y, dx, dy, [MANGROVE[1]] * length)
+    tangle(p, SIDE_ROOTS, MANGROVE[1:])
+
+
+@draws
+def mangrove_roots_top(p):
+    """From above some of them lie across the others."""
+    p.wraps = True
+    across = Picture("mangrove_roots_across")
+    tangle(across, [(2, 3, 1.8, 1), (7, 10, 1.4, 1), (12, 6, 2, 1)], MANGROVE[:4])
+    p.pixels.update({(y, x): colour for (x, y), colour in across.pixels.items()})
+    tangle(p, [(1, 7, 1.6, 1), (6, 1, 2, 1), (11, 12, 1.7, 1)], MANGROVE[1:])
+
+
+@draws
+def muddy_roots(p):
+    mud(p)
+    tangle(p, SIDE_ROOTS, shades("5b4639", 0.8, 0.95, 1.1))
+
+
+@draws
+def muddy_roots_top(p):
+    """Cut ends of roots, with mud between them."""
+    mud(p)
+    for i, (x, y) in enumerate(p.spots(9)):
+        big = i % 3 != 1
+        p.stamp(x, y, [".ab.", "acdb", "bddb", ".bb."] if big else ["ab", "bb"],
+                {"a": "6b5242", "b": "4b382c", "c": "8a6b52", "d": "7a5d48"})
+
+
+def leafy(p, source, inside):
+    """The part of a picture of leaves that lies within a shape."""
+    whole = Picture(source)
+    DRAWINGS[source](whole)
+    p.pixels.update({(x, y): colour for (x, y), colour in whole.pixels.items() if inside(x, y)})
+
+
+def azalea_crown(source):
+    def draw(p):
+        edge = p.noise(8)
+        leafy(p, source, lambda x, y: max(abs(x - 7.5), abs(y - 7.5)) + 1.6 * edge(x, y) < 7.8 and p.random() < 0.95)
+    return draw
+
+
+def azalea_trunk(source):
+    def draw(p):
+        tips = [p.pick((8, 9, 9, 10, 11)) for _ in range(SIZE)]
+        leafy(p, source, lambda x, y: y < tips[x] - (abs(x - 7.5) > 7) - 2 * (x % 5 == 3) and (y < 6 or p.random() < 0.85))
+        for y in range(9, SIZE):
+            p.put(7, y, "7d6249")
+            p.put(8, y, "5c4734")
+        p.line(6, 11, -1, -1, ["7d6249", "6b533d"])
+        p.line(9, 12, 1, -1, ["5c4734", "5c4734", "6b533d"])
+    return draw
+
+
+DRAWINGS.update(
+    azalea_top=azalea_crown("azalea_leaves"),
+    flowering_azalea_top=azalea_crown("flowering_leaves"),
+    azalea_side=azalea_trunk("azalea_leaves"),
+    flowering_azalea_side=azalea_trunk("flowering_leaves"),
+)
+
+
+# What hangs from ceilings, and what stands below them
+
+VINES = ["3c5a23", "4d722c", "638d36", "7da646", "9abf5b"]
+
+
+def strands(p, places, colours):
+    """Stems that wind down the whole tile, so that they join up from block to block."""
+    p.wraps = True
+    for x, turn, reach in places:
+        for y in range(SIZE):
+            p.put(x + round(reach * math.sin((y + turn) * math.pi / 8)), y, colours[y // 2 % 2])
+
+
+def cave_vine(p):
+    strands(p, ((4, 0, 1.2), (8, 7, 1.4), (12, 3, 1.1)), VINES[:2])
+    light, dark = [".4.", "434", "232", ".1."], [".3.", "323", "121"]
+    for x, y, leaf in ((2, 1, light), (6, 3, dark), (10, 0, light), (12, 5, dark), (4, 7, dark), (8, 9, light),
+                       (1, 10, light), (11, 11, light), (5, 13, dark), (13, 14, dark)):
+        p.stamp(x, y, leaf, {str(i): tone for i, tone in enumerate(VINES)})
+
+
+@draws
+def cave_vines(p):
+    cave_vine(p)
+
+
+@draws
+def glow_berries(p):
+    """The same vine in fruit."""
+    cave_vine(p)
+    for x, y in (3, 4), (9, 5), (12, 9), (6, 11), (2, 14), (10, 14):
+        p.stamp(x, y, [".s.", "yYo", "YWY", "oYd"], {"s": VINES[1], "y": "f6b545", "Y": "ffcd62", "W": "fff0b0", "o": "e88f2c", "d": "c86e1f"})
+
+
+@draws
+def weeping_vines(p):
+    strands(p, ((3, 2, 1.3), (8, 9, 1.5), (12, 5, 1.2)), ["6e1519", "82191d"])
+    light, dark = ["..e", ".ed", "dc.", "c.."], ["d..", "cd.", ".cb", "..b"]
+    for i, (x, y) in enumerate(((2, 0), (6, 2), (11, 1), (0, 5), (9, 6), (12, 8), (4, 8), (7, 11), (1, 12), (11, 13))):
+        p.stamp(x, y, (light, dark)[i % 2], {"b": "6e1519", "c": "8c1c20", "d": "a92a28", "e": "c5463a"})
+
+
+@draws
+def twisting_vines(p):
+    strands(p, ((4, 4, 1.4), (9, 0, 1.5), (12, 10, 1.1)), ["136a66", "1a7f78"])
+    light, dark = ["e..", "de.", ".cd", "..c"], ["..d", ".dc", "bc.", "b.."]
+    for i, (x, y) in enumerate(((5, 0), (1, 2), (10, 3), (3, 6), (8, 7), (12, 6), (5, 10), (10, 11), (1, 11), (13, 14))):
+        p.stamp(x, y, (light, dark)[i % 2], {"b": "136a66", "c": "1d8a81", "d": "2ea698", "e": "57c6b2"})
+
+
+@draws
+def hanging_roots(p):
+    tones = ["7d5a41", "9a7354", "b58d69", "caa580"]
+    for x, length, lean, sway in (1, 6, 0.5, 0), (4, 12, 0.7, 2), (7, 9, -0.6, 4), (10, 14, 0.5, 1), (12, 7, 0.8, 5), (14, 10, -1, 3):
+        for y in range(length):
+            left = x + round(lean * y / 4 + 0.7 * math.sin((y + sway) * 0.8))
+            p.put(left, y, step(0.95 - 0.8 * y / length + p.spread(0.12), tones))
+            if y < 3:
+                p.put(left + 1, y, tones[0])
+            if y in (length // 2, length - 4):  # A finer root branches off.
+                side = 1 if (x + y) % 2 else -1
+                p.line(left + side, y + 1, side * 0.6, 1, tones[1::-1])
+
+
+@draws
+def spore_blossom(p):
+    p.stamp(0, 0, """
+......gGGg......
+....rgGLLGgr....
+..rRRPgGGgPRRr..
+.rRPPPPggPPPPRr.
+rRPPwPPRRPPwPPRr
+rPPwPPRddRPPwPPr
+RPPPPRd..dRPPPPR
+RPPPRd.yy.dRPPPR
+rPPRr..yo..rRPPr
+.RPr...yy...rPR.
+.rPr...o.y..rPr.
+..rr..y..o..rr..
+......y.........
+................
+................
+................
+""".split(), {"g": "4f7031", "G": "67893d", "L": "84a64f", "P": "ec86bf", "w": "f9bfe0", "R": "d8619f", "r": "b94482",
+              "d": "8e2f63", "y": "f4d774", "o": "d8a748"})
+
+
+LIME = ["5d483c", "72594b", "876c5c", "9a7f6e", "ae9482"]
+
+
+def spike(p, half_width, up):
+    """A spike of dripstone, this wide on either side of its middle in every row from
+    its foot. Lime runs down it in ridges, lit from the left."""
+    p.wraps = False
+    ridge = p.noise(8, 3)
+    for n in range(SIZE):
+        y, wide = SIZE - 1 - n if up else n, half_width(n)
+        for x in range(math.ceil(7.5 - wide), math.floor(7.5 + wide) + 1):
+            across = (x - 7.5) / max(wide, 1)
+            p.put(x, y, step(0.62 - 0.32 * across - 0.12 * (abs(across) > 0.75) + 0.22 * ridge(x, y) - 0.1 * (y % 5 == 4) + p.spread(0.07), LIME))
+
+
+def thick(n):
+    return (4.5, 4.5, 4.5, 3.5, 3.5, 4.5, 4.5, 4.5, 4.5, 3.5, 3.5, 3.5, 4.5, 4.5, 4.5, 4.5)[n]
+
+
+def pointed(n):
+    return (4.5, 4.5, 3.5, 3.5, 3.5, 3.5, 2.5, 2.5, 2.5, 2.5, 1.5, 1.5, 1.5, 0.5, 0.5, 0.5)[n]
+
+
+@draws
+def sculk_vein(p):
+    """Arms that creep over the ground, from tile to tile."""
+    p.wraps = True
+    for start in p.places(5):
+        first = 2 * math.pi * p.random()
+        for arm in range(3):
+            (x, y), turn = start, first + 2 * math.pi * arm / 3
+            for k in range(7):
+                for wide in range(1 + (k < 4)):
+                    p.put(math.floor(x + 0.5) + wide, math.floor(y + 0.5), step(0.7 - 0.35 * wide + p.spread(0.3), SCULK))
+                turn += p.spread(0.6)
+                x, y = x + math.cos(turn), y + math.sin(turn)
+    net = list(p.pixels)
+    for i in range(10):
+        p.put(*p.pick(net), GLIMMER[1 + i % 3])
+
+
+DRIPLEAF = ["3f6a2b", "4f8033", "61963e", "76ac4b", "8fc25e"]
+
+
+@draws
+def big_dripleaf(p):
+    """A broad leaf from above, with a notch where the stem joins and a bright rim."""
+    fine = p.noise(8)
+    for y in range(SIZE):
+        for x in range(SIZE):
+            dx, dy = x - 7.5, y - 7.5
+            far = (abs(dx) ** 3.2 + abs(dy) ** 3.2) ** (1 / 3.2) + 0.25 * fine(x, y)
+            if far > 7.9 or (y > 12 and abs(dx) < 0.6 * (y - 12)):
+                continue
+            rib = abs(dx) < 1 or abs(abs(dx) - 0.8 * (11 - y)) < 0.8
+            p.put(x, y, step(0.95 if far > 6.9 else 0.78 if rib else 0.42 + 0.02 * (y - x) + 0.15 * fine(x, y) + p.spread(0.06), DRIPLEAF))
+
+
+@draws
+def dripleaf_stem(p):
+    p.wraps = True
+    for y in range(SIZE):
+        x = 7 + round(0.8 * math.sin(y * math.pi / 8))
+        p.put(x, y, DRIPLEAF[2])
+        p.put(x + 1, y, DRIPLEAF[0])
+
+
+@draws_tall
+def small_dripleaf(p):
+    for x, height, lean in (7, 24, -2.4), (8, 20, 3), (8, 13, -3.5):
+        for a, b, t in curve(x, p.height - 1, height, lean, 0.45):
+            p.put(a, b, step(0.2 + 0.4 * t, DRIPLEAF))
+    leaf = ["..LLLLL..", ".LllmllL.", "LlllmlllL", ".dllmlld.", "..ddddd.."]
+    small = [".LLLL.", "LllmlL", "dllmld", ".dddd."]
+    for x, y, rows in (0, 5, leaf), (7, 9, leaf), (1, 16, small):
+        p.stamp(x, y, rows, {"L": DRIPLEAF[4], "l": DRIPLEAF[2], "m": DRIPLEAF[3], "d": DRIPLEAF[0]})
+
+
+BAMBOO = ["6d8a33", "7f9e3c", "8dae46", "9cbd54", "b3cf70"]
+
+
+@draws
+def bamboo(p):
+    """One joint of the cane for each block. The post is thinner than the picture and
+    may stand anywhere in it, so all of it looks alike from side to side."""
+    fine = p.noise(5, 8)
+    rows = [0.05, 0.95, 0.75, 0.6, 0.5, 0.5, 0.42, 0.42, 0.5, 0.42, 0.5, 0.5, 0.42, 0.35, 0.3, 0.7]
+    p.fill(lambda x, y: rows[y] + 0.08 * fine(x, y) * (1 < y < 15) + p.spread(0.03), BAMBOO)
+
+
+@draws
+def bamboo_end(p):
+    p.mottle(["b9b878", "c5c486", "d0cf95"], 0.1, 0.2, 0.15)
+
+
+@draws
+def bamboo_leaves(p):
+    """Long pointed leaves around the cane, which stands in the middle."""
+    tones = ["456d29", "558334", "68993f", "7eb04d", "94c25f"]
+    for x, y, lean, height, light in ((8, 12, -8, 2.5, 0.05), (7, 13, 8, 2.5, 0.1), (8, 14, -5, 5, 0.2), (7, 14, 4, 6, 0.25),
+                                      (8, 8, -8, 4, 0.35), (7, 9, 8, 4, 0.4), (8, 5, -7, 4, 0.55), (7, 5, 7, 3.5, 0.6), (7, 7, -2.5, 6.5, 0.7)):
+        path = curve(x, y, height, lean, 0.74)
+        for a, b, t in path:
+            p.put(a, b, step(light + 0.25, tones))
+            if 0.1 < t < 0.85:
+                p.put(a, b + 1, step(light, tones))
+
+
+DRAWINGS.update(
+    stalagmite=lambda p: spike(p, thick, True),
+    stalagmite_tip=lambda p: spike(p, pointed, True),
+    stalactite=lambda p: spike(p, thick, False),
+    stalactite_tip=lambda p: spike(p, pointed, False),
+)
+
+
 # Flowers and small mushrooms, as maps of letters
 
 def maps(text):
@@ -920,7 +1598,34 @@ tulip            daisy            brown_mushroom   red_mushroom     dead_bush
 ....glL.s.Llg... ...lLl.s.LLl.... ......sS....sS.. .......sS.drdd.. .......TT.......
 .....glLsLlg.... ....gllslgg..... .....ssSS...sS.. ......ssSS.sS... ......TTT.......
 """)
+MAPS |= maps("""
+nether_roots     sprouts          crimson_fungus   warped_fungus    fire
+................ ................ ................ ................ ................
+................ ................ ................ ................ .......r........
+................ ................ ................ ................ .......r....r...
+................ ................ ................ ................ ..r...rro...r...
+.a.....a........ ................ ....RRRR........ ................ ..r...roo..rr...
+.ba....b...a.... ................ ..RRRoRRRR...... ......RRR....... ..rr..roor.ro...
+..b.a..b..ab.... ................ .RRoRRRRoRRr.... ....RRRoRR...... ...ror.oyorro...
+..bcb.bb..b...a. ................ .RRRRRoRRRrr.... ...RoRRRRRRr.... .r.royooyoooor..
+...cb.bc.bb..ab. .........a...... .rRoRRRRRorr.... ...RRRRoRRor.... .rroyyoyyyoyor.r
+.a..bbbc.b..ab.. ...a.....a...a.. .rrrrrrrrrrd.... ..rRRoRRRRrrr... .royyyyyyyyyorrr
+.bb..bcccb.bb... ...a..a..b...a.. ..dduusSudd..... ..rrrrrrrorrd... rooyywyyywyyyoor
+..bb.bccb.bb.... .a.b..a..b.a.b.. ......sS........ ...dduusSudd.... royywwyywwwyyyor
+...bbcccbbb...a. .a.b..b..b.a.b.. ......sS........ .......sS....... royywwwywwwwyyor
+.a..bccccb..bb.. .b.b.ab..b.b.b.. .....ssS........ .......sS....... ooywwwwwwwwwyyoo
+..bb.bccc.bb.... .b.bbab.bb.b.bb. .....sSS........ .......sSS...... oyywwwwwwwwwwyyo
+...bbbccbbb..... .bbbbbbbbbbbbbb. .....sSS........ .......sSS...... oyywwwwwwwwwwyyo
+""")
+HYPHAE = {"u": "c9a48b", "s": "b06a55", "S": "8c4a3c"}
 DRAWINGS.update(
+    crimson_roots=coloured(MAPS["nether_roots"], a="c2403c", b="9a2a2b", c="75191d"),
+    warped_roots=coloured(MAPS["nether_roots"], a="4fbfae", b="2a968d", c="19716d"),
+    nether_sprouts=coloured(MAPS["sprouts"], a="4fbfae", b="23877f"),
+    crimson_fungus=coloured(MAPS["crimson_fungus"], R="b3292b", r="8f1c21", d="651318", o="ef9a3c", **HYPHAE),
+    warped_fungus=coloured(MAPS["warped_fungus"], R="2ba394", r="1c7f77", d="125c59", o="ef9a3c", **HYPHAE),
+    fire=coloured(MAPS["fire"], r="d9531e", o="f3892a", y="fbbf3f", w="fff0a0"),
+    soul_fire=coloured(MAPS["fire"], r="1f8f9e", o="35bcc4", y="74e0dc", w="dcfbf3"),
     dandelion=coloured(MAPS["dandelion"], Y="ffdc45", y="f8c62b", o="d99b1e"),
     poppy=coloured(MAPS["poppy"], R="e2352c", r="bd2420", d="8c1a1b", k="2b1a1c"),
     blue_orchid=coloured(MAPS["blue_orchid"], B="46b4e8", b="8bd9f6", w="fdf4cf", d="2b86c5"),
@@ -1046,7 +1751,7 @@ def table():
 
 def finish(name, shape, tint):
     """Draws a tile. Gives its pixels with whole numbers and the right alpha."""
-    is_plant = shape in PLANTS
+    is_plant = shape in PLANTS or name in LOOSE_LEAVES
     p = Picture(name, wraps=not is_plant)
     DRAWINGS[name](p)
     pixels = {at: tuple(min(255, max(0, round(part))) for part in colour) for at, colour in p.pixels.items()}

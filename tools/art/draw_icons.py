@@ -12,6 +12,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 TILE, ICON, ACROSS = 16, 32, 16
 TINTS = {"PLAIN": (255, 255, 255), "GRASS": (143, 187, 88), "LEAVES": (88, 156, 56), "WATER": (63, 116, 212)}
+FLAT = ("PLANT", "TALL_PLANT", "VINE", "HANGING", "SPIKE", "PAD")
 LINE = re.compile(r'X\((\w+), "[^"]*", (\w+), (\w+), "(\w*)", "(\w*)", "(\w*)", \d+\)')
 
 
@@ -27,11 +28,11 @@ def tinted(tile, tint, cutout):
     return result
 
 
-def cube(top, side, low=0.0):
+def cube(top, side, low=0.0, size=1.0):
     """A cube seen from above a corner. "low" is the share of its height that is missing on top."""
     icon = Image.new("RGBA", (ICON, ICON))
-    half_w, half_h, height = 14.0, 7.0, 16.0
-    middle, crown = 16.0, 1.0 + low * height
+    half_w, half_h, height = 14.0 * size, 7.0 * size, 16.0 * size
+    middle, crown = 16.0, 1.0 + 15.0 * (1 - size) + low * height
     for px in range(ICON):
         for py in range(ICON):
             x, y = (px + 0.5 - middle) / half_w, py + 0.5 - crown
@@ -46,7 +47,22 @@ def cube(top, side, low=0.0):
                     continue
                 u = x + 1 if x < 0 else x
                 color, shade = side.getpixel((min(int(u * TILE), TILE - 1), int((depth + low) * TILE))), 0.82 if x < 0 else 0.64
+            if color[3] == 0:  # Through a gap one sees the inside of the far side.
+                color, shade = side.getpixel((TILE - 1 - min(int(u * TILE), TILE - 1), py * TILE // ICON)), 0.4
             icon.putpixel((px, py), (*[round(c * shade) for c in color[:3]], color[3]))
+    return icon
+
+
+def posts(side, leaves):
+    """Three posts of different height, with some leaves."""
+    icon = Image.new("RGBA", (ICON, ICON))
+    for left, top, light in (4, 9, 0.85), (21, 5, 0.92), (12, 1, 1.0):
+        for y in range(top, ICON):
+            for x in range(6):
+                r, g, b, a = side.getpixel((6 + x // 2, (y - top) // 2 % TILE))
+                shade = light * (1.0, 1.0, 0.92, 0.92, 0.75, 0.75)[x]
+                icon.putpixel((left + x, y), (round(r * shade), round(g * shade), round(b * shade), a))
+    icon.alpha_composite(leaves, (7, 0))
     return icon
 
 
@@ -66,19 +82,22 @@ def main():
         return tinted(sheet.crop((*box, box[0] + TILE, box[1] + TILE)), tint, cutout)
 
     result = Image.new("RGBA", (ACROSS * ICON, -(-len(blocks) // ACROSS) * ICON))
-    for number, (_, shape, tint, top, side, _) in enumerate(blocks):
+    for number, (_, shape, tint, top, side, bottom) in enumerate(blocks):
         if shape == "NONE":
             continue
-        flat = shape in ("PLANT", "TALL_PLANT", "VINE") or (shape == "COVER" and not side)
-        first = tile(top, tint, flat)
+        flat = shape in FLAT or (shape == "COVER" and not side)
+        first = tile(top, tint, flat or shape == "LATTICE")
         if shape == "TALL_PLANT":
             icon = Image.new("RGBA", (ICON, ICON))
             icon.paste(first, (8, 0))
             icon.paste(tile(side, tint, True), (8, 16))
         elif flat:
             icon = first.resize((ICON, ICON), Image.NEAREST)
+        elif shape == "STALK":
+            icon = posts(tile(side, tint, False), tile(bottom, tint, True))
         else:
-            icon = cube(first, tile(side, tint, False), 0.8 if shape == "COVER" else 0.0)
+            missing = {"COVER": 0.8, "SLAB": 0.5}.get(shape, 0.0)
+            icon = cube(first, tile(side, tint, shape == "LATTICE"), missing, 0.75 if shape == "BRANCH" else 1.0)
         result.paste(icon, (number % ACROSS * ICON, number // ACROSS * ICON))
     result.save(ROOT / "game/art/icons.png")
     print(f"{len(blocks)} blocks, {len(numbers)} pictures")
