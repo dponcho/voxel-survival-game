@@ -295,5 +295,5 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	draw_string(font, Vector2(92, 110), "PERFORMANCE CHECK", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Hud.GOLD)
 	draw_string(font, Vector2(92, 170), title, HORIZONTAL_ALIGNMENT_LEFT, 1100, 44, Menu.SNOW)
-	draw_multiline_string(font, Vector2(92, 232), "\n\n".join(lines), HORIZONTAL_ALIGNMENT_LEFT, 1096, 19, -1, Hud.LIGHT)
+	draw_multiline_string(font, Vector2(92, 232), ("\n\n" if lines.size() < 7 else "\n").join(lines), HORIZONTAL_ALIGNMENT_LEFT, 1096, 19, -1, Hud.LIGHT)
 	draw_string(font, Vector2(92, 660), "The report folder holds the full numbers. Send it to whoever is working on the game.", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("b3ccd0"))
