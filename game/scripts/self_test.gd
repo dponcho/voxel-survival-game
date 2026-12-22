@@ -6,7 +6,7 @@ static func run(parent: Node, build_info: Dictionary) -> Dictionary:
 	var identity: Dictionary = SandboxWorld.new().get_build_identity()
 	for key: String in ["engine_inputs", "godot_commit", "voxel_commit"]:
 		if identity.get(key, "") != build_info.get(key, "missing"): errors.append("Build identity mismatch: " + key)
-	if not CairnWorld.new().matches_reference(): errors.append("This computer builds a different world from the same seed")
+	if not CairnWorld.matches_reference(): errors.append("This computer builds a different world from the same seed")
 	var terrain := VoxelTerrain.new()
 	parent.add_child(terrain)
 	await parent.get_tree().process_frame

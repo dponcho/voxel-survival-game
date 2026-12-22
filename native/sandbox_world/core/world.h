@@ -1,0 +1,82 @@
+#pragma once
+#include "nether.h"
+#include "overworld.h"
+#include "the_end.h"
+
+namespace cairn {
+// World generator, version 3. Saved worlds will depend on every constant in it: a
+// change to any of them then needs a new version number.
+constexpr int GENERATOR_VERSION = 3;
+
+enum Dimension { OVERWORLD, NETHER, THE_END, DIMENSIONS };
+struct Extent { int bottom, top; };
+constexpr Extent extent_of(Dimension d) {
+    return d == NETHER ? Extent{ NETHER_BOTTOM, NETHER_TOP } : d == THE_END ? Extent{ END_BOTTOM, END_TOP } : Extent{ WORLD_BOTTOM, WORLD_TOP };
+}
+
+// One of the three worlds of a seed. Not for use by two threads at once: every
+// thread that asks for blocks keeps its own.
+class World {
+public:
+    World(Dimension which, uint32_t world_seed, int cached_squares_across) : dimension(which), seed(world_seed), squares(world_seed, which == OVERWORLD ? cached_squares_across : 1) {}
+    const Dimension dimension;
+    const uint32_t seed;
+
+    // Fills in a box that starts out as air. Any split of the world into boxes
+    // gives the same blocks.
+    void build(const BlockBox &box) {
+        const auto set = [&](int i, int j, int k, uint16_t block) { box.blocks[j + box.size_y * (i + box.size_x * k)] = block; };
+        switch (dimension) {
+            case NETHER: return build_nether_box(seed, box.x, box.y, box.z, box.size_x, box.size_y, box.size_z, set);
+            case THE_END: return build_end_box(seed, box.x, box.y, box.z, box.size_x, box.size_y, box.size_z, set);
+            default: return build_overworld_box(squares, box);
+        }
+    }
+    uint16_t block(int x, int y, int z) {
+        uint16_t result = AIR;
+        build({ x, y, z, 1, 1, 1, &result });
+        return result;
+    }
+    Biome biome(int x, int z) {
+        if (dimension == NETHER) return nether_biome(seed, x, z);
+        if (dimension == THE_END) return THE_END_BIOME;
+        const Square &s = squares.around(x, z);
+        return s.biome_at(x - s.x, z - s.z);
+    }
+    void describe(int x, int y, int z, Surroundings &place) {
+        place.height = y;
+        if (dimension == OVERWORLD) describe_overworld(squares, x, y, z, place);
+    }
+    Place spawn() {
+        return dimension == OVERWORLD ? overworld_spawn(squares) : landing(0, 0);
+    }
+    // Where to arrive near a place in this world.
+    Place landing(int x, int z) {
+        return dimension == OVERWORLD ? landing_near(squares, x, z) : dimension == NETHER ? nether_spawn(seed, x, z) : end_spawn(seed);
+    }
+
+private:
+    SquareCache squares;
+};
+
+// A checksum over sample boxes from three seeds, both sides of zero and the far
+// corners, in all three worlds. Tests compare it on Linux and Windows.
+inline uint64_t world_fingerprint() {
+    uint64_t hash = 0xCBF29CE484222325u;
+    static constexpr int corner[][2] = { { 0, 0 }, { -48, -16 }, { 4096, -4099 }, { WORLD_RADIUS - 32, -WORLD_RADIUS }, { -WORLD_RADIUS, WORLD_RADIUS - 32 } };
+    std::vector<uint16_t> blocks;
+    for (const uint32_t seed : { 1u, 20261221u, 0xFFFFFFFFu }) for (int d = 0; d < DIMENSIONS; ++d) {
+        World world(Dimension(d), seed, 8);
+        const Extent e = extent_of(Dimension(d));
+        const int height = std::min(e.top, 192) - e.bottom;
+        for (const auto &at : corner) {
+            constexpr int side = 32;
+            blocks.assign(size_t(side) * side * height, AIR);
+            world.build({ at[0], e.bottom, at[1], side, height, side, blocks.data() });
+            for (const uint16_t block : blocks) hash = (hash ^ block) * 0x100000001B3u;
+        }
+    }
+    return hash;
+}
+constexpr uint64_t REFERENCE_FINGERPRINT = 0xd1bb00e3c73d3eb1u;
+} // namespace cairn

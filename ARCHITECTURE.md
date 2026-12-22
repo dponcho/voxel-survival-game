@@ -1,6 +1,6 @@
 # Architecture
 
-Design baseline: 2026-09-05; gameplay-state requirements clarified 2026-09-26; streaming policy settled 2026-12-21. Status: implementation specification; [docs/M1_RESULT.md](docs/M1_RESULT.md) and [docs/NEXT_TASK.md](docs/NEXT_TASK.md) record what exists. [GAME_DESIGN.md](GAME_DESIGN.md) owns product scope; [PERFORMANCE.md](PERFORMANCE.md) owns budgets; [TESTING.md](TESTING.md) owns evidence requirements.
+Design baseline: 2026-09-05; gameplay-state requirements clarified 2026-09-26; streaming policy settled 2026-12-21; world height, biomes and mesher changed 2026-12-22. Status: implementation specification; [docs/M1_RESULT.md](docs/M1_RESULT.md) and [docs/NEXT_TASK.md](docs/NEXT_TASK.md) record what exists. [GAME_DESIGN.md](GAME_DESIGN.md) owns product scope; [PERFORMANCE.md](PERFORMANCE.md) owns budgets; [TESTING.md](TESTING.md) owns evidence requirements.
 
 ## 1. Engine decision
 
@@ -30,7 +30,7 @@ Place the six design documents at the repository root. The proposed implementati
 | --- | --- |
 | `game/project.godot`, `game/export_presets.cfg` | Project configuration and checked-in export presets |
 | `game/scenes/`, `game/ui/`, `game/scripts/` | Scene composition, interface and high-level orchestration |
-| `game/content/`, `game/assets/` | Validated content definitions and original/licensed assets |
+| `game/art/`, `tools/art/` | Original pictures and shaders, and the scripts that draw the pictures |
 | `native/sandbox_world/core/` | Engine-independent generation, commands, persistence model and bounded algorithms |
 | `native/sandbox_world/godot/` | Godot registration, Voxel Tools adapters and render integration |
 | `native/sandbox_world/config.py`, `SCsub` | Custom Godot module build integration |
@@ -66,7 +66,7 @@ Use one authoritative voxel store in memory through the terrain backend. Workers
 
 One voxel is one metre. World coordinates use signed integers; persistence keys include the world identity and integer chunk coordinates. Use mathematical floor division for negative coordinates: voxel -1 maps to chunk -1, local coordinate 15 for a 16-voxel chunk. Casting toward zero is incorrect.
 
-The 1.0 world is X/Z [-8192, 8192), Y [-64, 192). Physics/render transforms use the standard single-precision engine build within those bounds. Do not enable double-precision builds or claim unlimited coordinates. Generation uses sufficiently wide integer intermediates so coordinate hashing cannot overflow signed arithmetic.
+The 1.0 overworld is X/Z [-8192, 8192), Y [-64, 320), with the sea's surface at 63. The Nether and the End have the same width and Y [0, 128). Physics/render transforms use the standard single-precision engine build within those bounds. Do not enable double-precision builds or claim unlimited coordinates. Generation uses sufficiently wide integer intermediates so coordinate hashing cannot overflow signed arithmetic.
 
 | Representation | Baseline |
 | --- | --- |
@@ -101,7 +101,21 @@ Generation passes:
 5. Enumerate feature anchors in neighbouring macro cells that can intersect this chunk. Clip their contributions locally; resolve overlaps using stable feature priority and ID.
 6. Apply saved edits and state after base generation. A restored edit is never overwritten by a late generator result.
 
-As built, `world_gen.h` gives every six-block cell of the ground at most one tree. Its place, size and shape come from the seed and the cell alone. A chunk works out every tree that can reach into it and keeps the blocks inside its own borders, so neighbouring chunks agree in whatever order they load. Where two trees meet, wood wins over leaves.
+As built (generator version 3), the code is in `native/sandbox_world/core/`:
+
+| File | What it decides |
+| --- | --- |
+| `noise.h` | Hashes and smooth noise in two and three dimensions, integers only |
+| `blocks.h` | Every block: name, shape, what colours it, pictures, mining time |
+| `biomes.h` | Every biome of Java Edition 1.19 with its colours, the five climate fields, and the tables that turn a climate into a biome |
+| `overworld.h` | The height and roughness of the land by the same climate, ground cover, plants, caves, and the search for places |
+| `features.h` | Trees, giant mushrooms, cacti, sugar cane, boulders and ice spikes |
+| `nether.h`, `the_end.h` | The other two worlds |
+| `world.h` | One interface to all three, and the checksum that Linux and Windows compare |
+
+The overworld works in squares of 16 × 16 columns. Climate and the noise behind lumps and overhangs are worked out on a coarse grid and blended. A square holds its heights, biomes, caves and features, and boxes of blocks are cut from it. It never depends on which box asked first. Features that reach into a box come from the squares around it, always in the same order; where two meet, wood wins over leaves and leaves over vines. The terrain worker and the main thread each keep their own recent squares, so neither waits for the other.
+
+To add a biome: give it a line in `CAIRN_BIOMES`, a place in the tables of `BiomePicker` or `nether_biome`, its ground in `skin_block`, its trees in `growth_of` and its plants in `small_plant`. To add a block: a line at the end of `CAIRN_BLOCKS`, a picture in `tools/art/draw_blocks.py`, then run both scripts in `tools/art`.
 
 Spawn selection is a bounded deterministic search with a safe fallback. Validate essential resources, standing clearance and access to a refuge-sized area. Generation must not recursively load neighbouring chunks or read live scene state.
 
@@ -129,7 +143,7 @@ These are project requirements. They are not all stock Voxel Tools settings. M1 
 
 Keep safety data resident around the player, independent of whether a GPU mesh exists. Movement checks a swept readiness volume. If necessary data is missing, halt movement at the last safe boundary and prioritize recovery. Ordinary 6.5 m/s traversal must not routinely hit that boundary; the streaming benchmark checks throughput as well as fps. Teleports and world loads use an explicit loading state until their safety region is ready.
 
-As built, one viewer asks for terrain 16 m beyond the point where fog and the camera's far plane end the view. Those 16 m are the time terrain has to arrive before it can be seen, about 2.5 seconds at 6.5 m/s. At six chunks at most 512 render regions and 5,184 data blocks are resident; at 24 chunks, 5,408 and 46,656. When the player raises the render distance, the view follows only once the new terrain is loaded, so no gap shows. Data blocks are requested nearest first. Render regions are meshed in this order: regions the player just changed, then missing ones from the nearest outwards. Every region touched by a change is meant to appear in the next frame, all at once, so that no hole shows at a border. Behind the loading screen more work is admitted at once.
+As built, one viewer asks for terrain 16 m beyond the point where fog and the camera's far plane end the view. Those 16 m are the time terrain has to arrive before it can be seen, about 2.5 seconds at 6.5 m/s. At six chunks about 512 render regions and 5,500 data blocks are resident; at 24 chunks, 8,100 and 70,000, most of them air or plain stone. When the player raises the render distance, the view follows only once the new terrain is loaded, so no gap shows. Data blocks are requested nearest first. Render regions are meshed in this order: regions the player just changed, then missing ones from the nearest outwards. Every region touched by a change is meant to appear in the next frame, all at once, so that no hole shows at a border. Behind the loading screen more work is admitted at once.
 
 Limits on terrain work pace it and never stop it. Every frame may finish at least one upload and one release however long they take, and no counter or error state may suspend terrain updates. Going over a limit is counted and reported.
 
@@ -139,9 +153,9 @@ Never discard unsaved state during eviction. Once its complete transaction is du
 
 ## 7. Meshing, rendering and lighting
 
-Start with `VoxelTerrain`, `VoxelMesherBlocky`, shared `VoxelBlockyLibrary` resources, hidden-face removal and frustum culling. **The stock blocky mesher does not do greedy meshing.** Its vertex ambient occlusion is useful, but it is not the game's full sunlight/emissive-light system. [Blocky meshing](https://voxel-tools.readthedocs.io/en/latest/blocky_terrain/).
+Terrain uses `VoxelTerrain` with hidden-face removal and frustum culling. Since 2026-12-22 the project builds its own meshes in `core/block_mesh.h`: cubes, water and lava, crossed plants, flat covers, vines and cacti. Each corner carries a picture, the colour of its biome and a finished shade from the direction of the face, the blocks around the corner and the depth below the surface. `CairnMesher` still derives from the stock `VoxelMesherBlocky`, because Voxel Tools looks up there which blocks stop the player and which can be aimed at. The stock mesher could not colour blocks by biome or draw water, and left surfaces to be split afterwards. Equal faces are not merged yet, except on open water.
 
-Keep at most three terrain material families: opaque/emissive, cutout and water. The core block set includes stairs/slabs and bounded water/lava/falling-block behaviour; collision shapes, orientation and fluid/light state must remain data-driven with no node per voxel. Empty surfaces create no draw calls. Prefer opaque geometry for leaves and small plants where it remains attractive; keep cutout coverage bounded. Use a minimal atlas shader, no normal maps or real-time shadows on the target preset, and linear/distance fog. Use ordinary frustum/backface/hidden-face culling first; dynamic occluder baking is not part of the initial implementation.
+Keep at most three terrain material families: opaque/emissive, cutout and water. The core block set includes stairs/slabs and bounded water/lava/falling-block behaviour; collision shapes, orientation and fluid/light state must remain data-driven with no node per voxel. Empty surfaces create no draw calls. Prefer opaque geometry for leaves and small plants where it remains attractive; keep cutout coverage bounded. Use minimal unlit shaders over one layered texture, no normal maps or real-time shadows on the target preset, and linear/distance fog. Use ordinary frustum/backface/hidden-face culling first; dynamic occluder baking is not part of the initial implementation.
 
 The project owns a native light field and the shader/mesh attribute path that consumes it. Implement this explicitly in M2/M5; do not assume the upstream mesher automatically reads a custom light channel. Seed skylight from bounded column summaries, propagate at most 15 intensity levels, and propagate removals as well as additions. Persist/reconstruct boundary conditions so load order cannot leave lighting seams. Changing time of day changes a shader multiplier, not every chunk mesh.
 

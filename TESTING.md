@@ -34,9 +34,9 @@ Automated checks today:
 
 | Check | Where it runs | What it covers |
 | --- | --- | --- |
-| `tests/native/*.cpp` | Linux, with address and undefined-behaviour sanitizers. Every file is picked up automatically | Generated worlds are walkable, unchanged and far below the detail limit; trees stand apart and are the same however the world is cut into pieces; edit storage; mesh splitting and face counts; loading order and range; work pacing never stalls |
-| `--self-test` | Editor, both players, and two offline extractions | Native classes, build identity, one terrain worker, the same world as on Linux, writable data folder |
-| `--explore-check` | Editor and both players | Real sessions through the menu, mouse and keyboard: loading, aiming, holding to mine, placing, bridging and building upwards, cutting a tree, walking uphill, changing the render distance without a gap showing, an over-detailed region, leaving and coming back |
+| `tests/native/*.cpp` | Linux, with address and undefined-behaviour sanitizers. Every file is picked up automatically | All three worlds are unchanged, and the same however they are cut into pieces; every built biome exists and can be entered; water has a bed and banks and plants have ground; natural land stays below the detail limit; features hold together and leave room to walk; the Nether can be crossed on foot and the End's island is whole; faces, shades and pictures of all block shapes; edit storage; loading order and range; work pacing never stalls |
+| `--self-test` | Editor, both players, and two offline extractions | Native classes, build identity, one terrain worker, the same worlds as on Linux, writable data folder |
+| `--explore-check` | Editor and both players | Real sessions through the menu, mouse and keyboard: loading, aiming, holding to mine, placing, bridging and building upwards, cutting a tree, walking, sprinting and flying, swimming and climbing out, a flower that loses its ground, travelling to biomes and to the other two worlds and back, falling out of the End, the bag, changing the render distance without a gap showing, an over-detailed region, leaving and coming back |
 | `--performance-check --quick` | Both players | The performance route in short form, at 6 and 24 chunks: moves, edits, no missing terrain, queues drain. Frame times on hosted machines are ignored |
 
 | System | Required cases and invariant |
@@ -79,7 +79,7 @@ percentage can override a failed correctness or performance gate.
 
 Use [the core reference contract](docs/JAVA_CORE_REFERENCE.md) for movement/sneak ledges, target reach, block hardness/tool drops/durability, stairs/slab collision, 9+27 inventory/armour/offhand, shaped/shapeless 2×2/3×3 crafting and recipe-book assistance. Test furnace input/fuel/output transactions, hunger/saturation/regen, bed obstruction/respawn, death-drop expiry in loaded simulation time, bounded cap saturation without item loss, farming/breeding, local water/lava and falling-block borders. Unloaded crop/furnace work must stay paused. Verify Creative-style flight/instant breaking/catalogue independently of survival consumption.
 
-Compare original rendered block materials, silhouettes, held tools, hotbar/grid and interaction feedback at 720p against the intended reference. Record intentional differences; a matching interface label is not behaviour or visual proof. Automation circuits, enchanting, brewing, extra dimensions and boss progression are post-1.0 and are not exit tests for core 1.0.
+Compare original rendered block materials, silhouettes, held tools, hotbar/grid and interaction feedback at 720p against the intended reference. Record intentional differences; a matching interface label is not behaviour or visual proof. Automation circuits, enchanting, brewing and boss progression are post-1.0 and are not exit tests for core 1.0.
 
 ## 5. Persistence fault injection
 

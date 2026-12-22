@@ -42,34 +42,36 @@ No finite benchmark proves every possible operating-system event or construction
 | Terrain CPU workers | One, chosen in M1 |
 | Terrain triangle colliders | Disabled; voxel/AABB contact instead |
 | Shadows | Disabled |
-| Lighting | Simple sky/day factor, native block light, vertex AO; no light node per lamp |
+| Lighting | Worked out when a mesh is built and kept in its corners: direction, neighbouring blocks, depth. Unshaded materials; no light node per lamp |
 | Anti-aliasing | Off initially; no rendering below 720p |
 | Post effects | SSAO, glow, SSR, depth of field, motion blur and volumetric effects off |
-| Texture policy | One small shared picture with nearest filtering, and smaller copies of it for distant blocks |
-| Water | Flat/simple local surfaces, no reflections/refractions or full-screen effects |
+| Texture policy | 16 px pictures as layers of one texture, nearest filtering, and smaller copies for distant blocks |
+| Water | One see-through layer, drawn in squares of 4 × 4 blocks; no reflections or refractions |
 | Particles / audio | Pooled and capped |
 
 The reference radius does not shrink during certification. Optional stronger-hardware presets are separate profiles. An emergency profile may sacrifice distance or effects to remain responsive, but its results do not prove this profile passed. Never silently lower 720p, skip gameplay simulation or change fixed tick rates to manufacture a pass.
 
-Voxel Tools provides minimum/ratio/margin thread controls and `voxel/threads/main/time_budget_ms`. The project settings yield one terrain worker, which the startup check verifies. Terrain aims for 1.0 ms of the main thread per frame during play and 8 ms behind the loading screen. These controls do not bound one non-preemptible operation. [Voxel Tools performance controls](https://voxel-tools.readthedocs.io/en/latest/performance/).
+Voxel Tools provides minimum/ratio/margin thread controls and `voxel/threads/main/time_budget_ms`. The project settings yield one terrain worker, which the startup check verifies. Terrain aims for a twelfth of each frame on the main thread, between 1 and 3 ms, and for 8 ms behind the loading screen. A fixed time per frame would let terrain fall behind just when frames are slow. These controls do not bound one non-preemptible operation. [Voxel Tools performance controls](https://voxel-tools.readthedocs.io/en/latest/performance/).
 
 ### Render distance
 
 The user asked for this setting on 2026-12-22, so that faster computers can show more. The player chooses 4 to 24 chunks. The limits in this document are certified on the HD 620 at six chunks. The performance check judges any other distance by the same frame, memory and missing-terrain limits, and names the distance in its report. The triangle, draw-call and resident counts in section 4 apply to six chunks.
 
-One view from the start, measured in a Linux build:
+The most of eight views in one place, measured in a Linux build of the world of biomes:
 
-| Chunks | Distance | Draw calls | Triangles | Graphics memory |
-| ---: | ---: | ---: | ---: | ---: |
-| 4 | 64 m | 96 | 60,000 | 32 MiB |
-| 6 | 96 m | 167 | 121,000 | 47 MiB |
-| 8 | 128 m | 272 | 215,000 | 67 MiB |
-| 10 | 160 m | 376 | 308,000 | 88 MiB |
-| 12 | 192 m | 494 | 416,000 | 118 MiB |
-| 16 | 256 m | 727 | 616,000 | 183 MiB |
-| 24 | 384 m | 1,455 | 1,267,000 | 368 MiB |
+| Chunks | Distance | Plains at the start: draw calls, triangles, graphics memory | Middle of a jungle |
+| ---: | ---: | ---: | ---: |
+| 4 | 64 m | 192, 151,000, 32 MiB | 309, 256,000, 49 MiB |
+| 6 | 96 m | 335, 277,000, 46 MiB | 519, 451,000, 72 MiB |
+| 8 | 128 m | 481, 406,000, 63 MiB | 696, 609,000, 97 MiB |
+| 10 | 160 m | 640, 540,000, 85 MiB | 938, 824,000, 125 MiB |
+| 12 | 192 m | 802, 666,000, 107 MiB | 1,201, 1,038,000, 155 MiB |
+| 16 | 256 m | 1,154, 916,000, 162 MiB | 1,751, 1,487,000, 222 MiB |
+| 24 | 384 m | 2,258, 1,738,000, 323 MiB | 3,108, 2,636,000, 404 MiB |
 
-Trees add about a quarter to the block faces of the whole world and half as many again to a view at six chunks. To pay for part of that, regions deeper than any untouched surface are drawn only within 128 m, because they hold nothing but caves and nobody can see those from farther away. A region the player has dug into is always drawn. At 24 chunks this saves a quarter of the draw calls. If a long render distance becomes too slow as content grows, hide the caves nearer the surface next.
+That is two to four times what the bare hills cost before. The laptop once averaged 76 fps with 1.27 million triangles in view, so 12 chunks should now be about as fast there as 24 were. Two things pay for part of the difference: no light is worked out per pixel any more, and a corner takes 24 bytes instead of 28. The Nether is drawn to 160 m at most, where its fog ends.
+
+Regions deeper than the ground around them are drawn only within 128 m, because they hold nothing but caves and nobody can see those from farther away. A region the player has dug into is always drawn. If a long render distance is too slow, first merge equal faces that lie side by side, and then hide the caves nearer the surface.
 
 ## 3. Frame and worker allocations
 
@@ -94,7 +96,7 @@ One terrain worker has a target average service utilization below 70% during ord
 Terrain-work targets:
 
 - Check both elapsed time and admitted bytes before starting more work in a frame. The first upload and the first release always go ahead, so the queues always drain. A region the player just changed may take up to 4 ms of its frame, so that the change shows in the next frame.
-- Split mesh uploads at 1,024 triangles, at most 256 KiB. Aim for 0.75 ms per operation. Longer ones are counted.
+- Split mesh uploads at 1,024 triangles, about 60 KiB. Aim for 0.75 ms per operation. Longer ones are counted.
 - Aim for 512 KiB of new uploads per frame during play.
 - Limit resource destruction using the same main-thread allowance and account for work deferred inside the renderer.
 - Do not assume changing a budget property splits a large stock mesh. Missing subdivision/admission hooks are native implementation work.
@@ -106,7 +108,7 @@ Pushing work to a thread does not remove its CPU, memory-bandwidth or power cost
 | Counter | Normal scenario | Heavy / enforced ceiling |
 | --- | ---: | ---: |
 | Submitted triangles, all scene passes | 350,000 | 550,000 |
-| Draw calls, including actors/interface | 400 | 600 |
+| Draw calls, including actors/interface | 450 | 650 |
 | Resident data chunks | Within demand | 8,192 |
 | Resident render regions | Within demand | 512 |
 | Resident render objects after payload splitting | Within demand | 768 |
@@ -119,7 +121,7 @@ Pushing work to a thread does not remove its CPU, memory-bandwidth or power cost
 | Light cells processed per frame, shared total | 2,048 | 4,096 |
 | Fluid cells processed per update at 10 Hz | 128 | 256 |
 
-The first two rows were 250,000 and 250 until trees arrived on 2026-12-22. By then the laptop had shown at longer render distances that it can draw several times as much and still average over 60 fps. The whole-frame limits did not move.
+The first two rows were 250,000 and 250 until trees arrived on 2026-12-22. By then the laptop had shown at longer render distances that it can draw several times as much and still average over 60 fps. The whole-frame limits did not move. They hold on the route of the performance check, which leads through plains, two kinds of forest and a jungle.
 
 CPU-time budgets override cell/count budgets when a cell is more expensive than expected. Deferred work remains represented by bounded dirty-region state, so reaching a cap neither loses updates nor allocates another unbounded queue.
 
@@ -127,7 +129,7 @@ Use 48 m for full creature simulation and a 64 m wake/persistence transition ban
 
 Initial construction guard: at most **16,384 exposed cube faces per 32³ render region**, plus equivalent measured cost for custom models. Track the aggregate view envelope as well; a local cap alone does not ensure the total triangle/draw budget. Maintain conservative region summaries and check every maximum-radius observation window affected by an edit, not only the player's current view. Start with 280,000 terrain triangles per such window, reserving the remaining normal allowance for actors and other geometry; generated terrain must satisfy the same envelope. Admission predicts affected border regions and draw-resource counts. Refuse an edit that exceeds the supported construction envelope rather than accepting it and omitting geometry. Dense permitted construction must still pass the normal frame gate; heavy allowances cover transient streaming work. If this starting cap is too high, reduce it before certification or improve the mesher; do not silently reinterpret existing worlds.
 
-The stock mesher is a baseline without greedy merging. Greedy meshing is an optimization to implement and test if needed, not a property assumed in these numbers. [Upstream blocky mesher](https://voxel-tools.readthedocs.io/en/latest/blocky_terrain/).
+The project's mesher merges only open water. Merging equal faces of solid blocks is an optimization to implement and test if needed, not a property assumed in these numbers. The densest natural region found in 1,500 random places had 11,000 faces.
 
 ## 5. RAM and graphics-memory budgets
 

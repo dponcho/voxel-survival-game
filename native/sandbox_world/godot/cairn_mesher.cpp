@@ -1,77 +1,150 @@
 #include "cairn_mesher.h"
+#include "cairn_world.h"
 #include "engine_hooks.h"
 #include "region_blocks.h"
+#include "core/object/class_db.h"
+#include "modules/voxel/meshers/blocky/voxel_blocky_library.h"
+#include "modules/voxel/meshers/blocky/voxel_blocky_model_cube.h"
+#include "modules/voxel/meshers/blocky/voxel_blocky_model_empty.h"
 
+using cairn::FaceCorner;
+using cairn::Shape;
 using zylann::voxel::VoxelBuffer;
 
-namespace {
-template <class T>
-T pick(const T &source, const cairn::IndexedMeshBatch &batch, int stride = 1) {
-    T result;
-    if (source.is_empty()) return result;
-    result.resize(batch.vertices() * stride);
-    auto *out = result.ptrw();
-    const auto *in = source.ptr();
-    for (uint32_t i = 0; i < batch.vertices(); ++i)
-        for (int j = 0; j < stride; ++j) out[i * stride + j] = in[batch.source_vertex(i) * stride + j];
+void CairnMesher::_bind_methods() {
+    ClassDB::bind_method(D_METHOD("set_materials", "materials"), &CairnMesher::set_materials);
+    ClassDB::bind_method(D_METHOD("get_materials"), &CairnMesher::get_materials);
+    ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "materials"), "set_materials", "get_materials");
+    BIND_ENUM_CONSTANT(TOUCH_WALK);
+    BIND_ENUM_CONSTANT(TOUCH_AIM);
+}
+
+Ref<zylann::voxel::VoxelBlockyLibraryBase> CairnMesher::touch_shapes() {
+    Ref<zylann::voxel::VoxelBlockyLibrary> library;
+    library.instantiate();
+    library->set_bake_tangents(false);
+    for (const cairn::BlockType &type : cairn::BLOCKS) {
+        if (type.shape == Shape::NONE || type.shape == Shape::LIQUID) {
+            Ref<zylann::voxel::VoxelBlockyModelEmpty> nothing;
+            nothing.instantiate();
+            library->add_model(nothing);
+            continue;
+        }
+        const bool solid = type.shape == Shape::CUBE || type.shape == Shape::CACTUS;
+        AABB box(Vector3(), Vector3(1, 1, 1));
+        if (type.shape == Shape::PLANT || type.shape == Shape::TALL_PLANT) box = AABB(Vector3(0.15, 0, 0.15), Vector3(0.7, 0.8, 0.7));
+        else if (type.shape == Shape::COVER) box.size.y = 0.125;
+        else if (type.shape == Shape::CACTUS) box = AABB(Vector3(0.0625, 0, 0.0625), Vector3(0.875, 1, 0.875));
+        else if (type.shape == Shape::VINE) {
+            const int b = int(&type - cairn::BLOCKS);
+            constexpr real_t THIN = 0.0625;
+            if (b == cairn::VINE_WEST || b == cairn::VINE_EAST) box.size.x = THIN;
+            else box.size.z = THIN;
+            if (b == cairn::VINE_EAST) box.position.x = 1 - THIN;
+            if (b == cairn::VINE_SOUTH) box.position.z = 1 - THIN;
+        }
+        Ref<zylann::voxel::VoxelBlockyModelCube> model;
+        model.instantiate();
+        model->set_collision_aabbs(zylann::Span<const AABB>(&box, 1));
+        model->set_collision_mask(solid ? TOUCH_WALK | TOUCH_AIM : TOUCH_AIM);
+        library->add_model(model);
+    }
+    library->bake();
+    return library;
+}
+
+void CairnMesher::set_materials(const TypedArray<Material> &value) {
+    if (get_library().is_null()) set_library(touch_shapes());
+    for (int i = 0; i < cairn::MATERIALS; ++i) materials[i] = i < value.size() ? Ref<Material>(value[i]) : Ref<Material>();
+}
+TypedArray<Material> CairnMesher::get_materials() const {
+    TypedArray<Material> result;
+    for (const Ref<Material> &m : materials) result.push_back(m);
     return result;
 }
+Ref<Material> CairnMesher::get_material_by_index(unsigned int index) const { return index < cairn::MATERIALS ? materials[index] : Ref<Material>(); }
+unsigned int CairnMesher::get_material_index_count() const { return cairn::MATERIALS; }
+
+namespace {
+// Collects the faces of one material into arrays of at most 1,024 triangles.
+class Upload {
+public:
+    void add(const FaceCorner (&corners)[4]) {
+        if (faces == 0) start();
+        const int first = faces * 4;
+        for (int i = 0; i < 4; ++i) {
+            const FaceCorner &c = corners[i];
+            position[first + i] = Vector3(c.x, c.y, c.z);
+            uv[first + i] = Vector2(c.u, c.v);
+            colour[first + i] = Color(c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, c.shade / 255.0f);
+        }
+        ++faces;
+    }
+    bool is_full() const { return faces == cairn::FACES_PER_UPLOAD; }
+    bool is_empty() const { return faces == 0; }
+    Array take() {
+        const int vertices = faces * 4;
+        positions.resize(vertices);
+        uvs.resize(vertices);
+        colours.resize(vertices);
+        PackedInt32Array indices;
+        indices.resize(faces * 6);
+        int32_t *out = indices.ptrw();
+        for (int face = 0; face < faces; ++face)
+            for (const int corner : { 0, 1, 2, 0, 2, 3 }) *out++ = face * 4 + corner;
+        Array arrays;
+        arrays.resize(Mesh::ARRAY_MAX);
+        arrays[Mesh::ARRAY_VERTEX] = positions;
+        arrays[Mesh::ARRAY_TEX_UV] = uvs;
+        arrays[Mesh::ARRAY_COLOR] = colours;
+        arrays[Mesh::ARRAY_INDEX] = indices;
+        faces = 0;
+        return arrays;
+    }
+
+private:
+    void start() {
+        constexpr int vertices = cairn::FACES_PER_UPLOAD * 4;
+        positions = PackedVector3Array();
+        uvs = PackedVector2Array();
+        colours = PackedColorArray();
+        positions.resize(vertices);
+        uvs.resize(vertices);
+        colours.resize(vertices);
+        position = positions.ptrw();
+        uv = uvs.ptrw();
+        colour = colours.ptrw();
+    }
+    PackedVector3Array positions;
+    PackedVector2Array uvs;
+    PackedColorArray colours;
+    Vector3 *position = nullptr;
+    Vector2 *uv = nullptr;
+    Color *colour = nullptr;
+    int faces = 0;
+};
 } // namespace
 
 // Runs on the terrain worker.
 void CairnMesher::build(Output &output, const Input &input) {
-    if (input.origin_in_voxels.y != cairn::WORLD_BOTTOM) return build_surfaces(output, input);
-    // Nobody can see the underside of the world, so do not build it.
-    VoxelBuffer closed(VoxelBuffer::ALLOCATOR_POOL);
-    input.voxels.copy_to(closed, false);
-    cairn::close_underside(closed);
-    build_surfaces(output, { closed, input.generator, input.origin_in_voxels, input.lod_index, input.collision_hint,
-            input.lod_hint, input.detail_texture_hint });
-}
+    const Vector3i origin = input.origin_in_voxels;
+    const CairnWorld *world = Object::cast_to<CairnWorld>(input.generator);
+    ERR_FAIL_NULL(world);
+    ERR_FAIL_COND(input.voxels.get_size() != zylann::Vector3iUtil::create(cairn::REGION_SIDE));
+    std::vector<uint16_t> blocks;
+    if (!cairn::copy_region(input.voxels, origin.y, world->get_world_bounds(), blocks)) return;
 
-void CairnMesher::build_surfaces(Output &output, const Input &input) {
-    const int faces = cairn::visible_faces(input.voxels);
-    if (faces == 0) return;
-    if (faces > cairn::MAX_FACES) ++cairn::faults; // Edits cannot cause this. Draw it anyway: a gap would be worse.
-
-    VoxelMesherBlocky::build(output, input);
-
-    zylann::StdVector<Output::Surface> split;
-    for (const Output::Surface &surface : output.surfaces) {
-        const Array &source = surface.arrays;
-        const PackedVector3Array vertices = source[Mesh::ARRAY_VERTEX];
-        const PackedInt32Array indices = source[Mesh::ARRAY_INDEX];
-        if (indices.size() <= int64_t(cairn::MAX_BATCH_INDICES)) {
-            split.push_back(surface);
-            continue;
-        }
-        const PackedVector3Array normals = source[Mesh::ARRAY_NORMAL];
-        const PackedVector2Array uvs = source[Mesh::ARRAY_TEX_UV];
-        const PackedColorArray colors = source[Mesh::ARRAY_COLOR];
-        const PackedFloat32Array tangents = source[Mesh::ARRAY_TANGENT];
-        cairn::IndexedMeshBatch batch(vertices.size());
-        for (int64_t begin = 0; begin < indices.size(); begin += cairn::MAX_BATCH_INDICES) {
-            const uint32_t count = MIN(int64_t(cairn::MAX_BATCH_INDICES), indices.size() - begin);
-            if (!batch.build(indices.ptr() + begin, count)) {
-                // Only a broken source mesh gets here. Keep the unsplit surface.
-                ++cairn::faults;
-                split.push_back(surface);
-                break;
-            }
-            PackedInt32Array remapped;
-            remapped.resize(count);
-            int32_t *out = remapped.ptrw();
-            for (uint32_t i = 0; i < count; ++i) out[i] = batch.index(i);
-            Array arrays;
-            arrays.resize(Mesh::ARRAY_MAX);
-            arrays[Mesh::ARRAY_VERTEX] = pick(vertices, batch);
-            arrays[Mesh::ARRAY_NORMAL] = pick(normals, batch);
-            arrays[Mesh::ARRAY_TEX_UV] = pick(uvs, batch);
-            arrays[Mesh::ARRAY_COLOR] = pick(colors, batch);
-            if (!tangents.is_empty()) arrays[Mesh::ARRAY_TANGENT] = pick(tangents, batch, 4);
-            arrays[Mesh::ARRAY_INDEX] = remapped;
-            split.push_back({ arrays, surface.material_index });
-        }
-    }
-    output.surfaces = std::move(split);
+    cairn::Surroundings place;
+    world->describe_region(origin, place);
+    Upload uploads[cairn::MATERIALS];
+    int faces = 0;
+    cairn::mesh_region(blocks.data(), place, cairn::hash_cell(1, origin.x, origin.z), [&](cairn::Material material, const FaceCorner (&corners)[4]) {
+        Upload &upload = uploads[material];
+        upload.add(corners);
+        ++faces;
+        if (upload.is_full()) output.surfaces.push_back({ upload.take(), uint16_t(material) });
+    });
+    for (int i = 0; i < cairn::MATERIALS; ++i)
+        if (!uploads[i].is_empty()) output.surfaces.push_back({ uploads[i].take(), uint16_t(i) });
+    if (faces > cairn::MAX_FACES) ++cairn::faults; // Edits cannot cause this. It is drawn anyway: a gap would be worse.
 }

@@ -5,23 +5,26 @@ and building conventions, with original content.
 
 ## Play
 
-Choose **Explore**. You start on a hillside with woods ahead and a cave mouth a few steps
-to your right.
+Choose **Explore**. You start on a grassy strip between the sea and a river, with forests
+behind it. The world has nearly all biomes of Java Edition 1.19, the Nether and the End.
 
 | Do this | With |
 | --- | --- |
 | Walk and look | W A S D and the mouse |
-| Jump, and keep hopping up a slope | Space, held down |
+| Sprint | Ctrl with W |
+| Jump, and keep hopping up a slope; swim up | Space, held down |
+| Fly, and stop flying | Space twice; then Space rises and Shift sinks |
 | Mine, block after block | Left mouse button, held down |
 | Place, block after block | Right mouse button, held down |
 | Lean out over an edge without falling, to build there | Shift, held down |
-| Choose what to place | 1 to 5 or the mouse wheel |
-| Pause, change the render distance or leave | Esc |
+| Choose what to place | 1 to 9 or the mouse wheel |
+| See everything you carry and pick from it | E |
+| Travel to a biome or another world, change the render distance or leave | Esc |
 
 This is still a temporary world. Leaving resets the terrain and what you carry.
 
 **Render distance** goes from 4 to 24 chunks of 16 blocks. Six is the usual setting.
-Farther looks much better and costs more speed.
+Farther looks much better and costs more speed. Forests cost more than plains.
 
 **Performance check** plays a two-minute route by itself and says whether the
 game runs well enough on this computer at that render distance. Plug a laptop in

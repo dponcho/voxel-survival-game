@@ -2,8 +2,9 @@
 
 User-approved direction, 2026-09-26: make Cairn as close as practical to Minecraft
 **Java Edition** in core mechanics, behaviour, features and appearance. Deliver
-core survival/building in 1.0. Automation circuits, enchanting, brewing, additional
-dimensions and boss progression are deferred until after 1.0. This supersedes
+core survival/building in 1.0. Automation circuits, enchanting, brewing and boss
+progression are deferred until after 1.0. On 2026-12-22 the user added world generation
+as close to Java Edition as possible: all biomes up to 1.19, the Nether and the End. This supersedes
 the earlier list-only crafting, 8+24 inventory, independent stamina/exposure and
 mandatory cairn/storm quest design. It states requirements. The last section lists
 what the game does today.
@@ -27,7 +28,7 @@ worlds, data packs, mods, assets or network protocols.
 | Survival/combat | Health, hunger/saturation, regeneration, armour, attack cooldown/knockback, bow/shield, fall/fire/drowning damage and difficulty; no extra stamina/exposure meters | Explicit versioned numeric rules; damage/food/sprint/cooldown and item accounting cases |
 | Spawn/sleep/death | Safe initial spawn; bed respawn with safe fallback; sleep advances to morning when allowed; inventory/equipment drop on death and age only while loaded | Bed removal/obstruction, hazard death, expiry, cap pressure, save/reload and no duplication |
 | Farming/creatures | Three crops with tilling/hydration/light rules; feeding/breeding of passive animals; at least two passive and three hostile species with night/light spawning | Bounded active population/pathfinding; growth, breeding and spawn cases; no unloaded-time production |
-| Terrain/exploration | Seeded block terrain with recognisable land/soil/stone layering, forests, caves, ores, water and three optional landmark families across four regions | M2 deterministic golden chunks, safe spawn and cross-chunk structures; core resources reachable |
+| Terrain/exploration | Seeded block terrain shaped and divided into biomes as in Java Edition 1.18 and 1.19, with its land/soil/stone layering, plants, caves, ores, water and three optional landmark families; the Nether and the End as worlds of their own | M2 deterministic golden chunks, every built biome found and entered, safe arrival, cross-chunk structures; core resources reachable |
 | Fluids/falling blocks | Source/flow levels, bucket placement/removal, water/lava interaction and gravity-driven sand/gravel within explicit finite work limits | Source removal, border/unload, cancellation and saturation convergence tests |
 | Free-build mode | Creative-style block catalogue, flight, instant break and no survival item consumption; retain world/edit safety caps | Flight/control and creation/selection tests; independent survival inventory rules |
 | Visual language | One-metre cubes, squared trees, crisp original 16×16 pixel tiles, blocky mobs/tools, simple sky/clouds, readable grass/stone layers, hotbar/health/hunger and grid inventory | Rendered gameplay comparisons at 720p, including movement, mining, placement, inventory and night lighting |
@@ -49,8 +50,9 @@ not evidence of implemented Cairn functionality.
 
 ## Explicit differences and unchanged constraints
 
-- Single-player, offline, finite 16,384 × 256 × 16,384 world; the existing
-  coordinate range and safe world edge remain.
+- Single-player, offline, finite 16,384 × 384 × 16,384 world with a safe edge. Heights and
+  sea level are Java Edition's. Climate zones are less than half as wide, so that the finite
+  world holds every biome.
 - Native Windows portable ZIP, Godot Compatibility and the same HD 620/RAM target.
   Keep the frame, memory and missing-terrain limits. The performance check keeps its
   6.5 m/s fast-travel speed regardless of future reference-tuned player movement.
@@ -59,8 +61,8 @@ not evidence of implemented Cairn functionality.
   explicit; never silently omit accepted blocks or destroy overflow inventory.
 - Original content and a finite selected block/creature set; exact Minecraft
   assets, branding, worlds and file/network compatibility are outside the product.
-- No automation/redstone analogue, enchanting, brewing, additional dimensions,
-  bosses, multiplayer or mod loader in core 1.0. Those are later work, not hidden
+- No automation/redstone analogue, enchanting, brewing, bosses, multiplayer or mod loader
+  in core 1.0. Those are later work, not hidden
   completion requirements for M8.
 
 ## Implemented so far
@@ -74,9 +76,15 @@ not evidence of implemented Cairn functionality.
 | Sneaking | [About 1.3 m/s, eyes 0.35 lower, no step off a drop of more than 0.6 blocks](https://minecraft.wiki/w/Sneak) | The same. The body stays 1.8 m tall |
 | Bridging | Back out over an edge while sneaking and place against the block underfoot | The same |
 | Holding jump | Jumps again on landing | The same |
-| Steps between natural blocks | One block, climbed by jumping | The same on every generated surface |
-| Walking speed | [4.317 m/s](https://minecraft.wiki/w/Walking) | The same |
-| Trees | Several kinds. [Leaves without a trunk disappear](https://minecraft.wiki/w/Tree) | One kind. Leaves stay |
+| Walking and sprinting speed | [4.317](https://minecraft.wiki/w/Walking) and 5.612 m/s | The same. Ctrl sprints; it costs nothing yet |
+| Flight | Creative mode only: Space twice, 10.92 m/s, ends on the ground | Always there for now, to look at the world. The same speed |
+| Shape of the land and place of the biomes | [Five slow noises](https://minecraft.wiki/w/World_generation): temperature, humidity, continentalness, erosion and weirdness | The same five fields, the same levels and tables, own noise. Other seeds give other worlds |
+| Biomes | 62 in version 1.19, besides the Void of flat worlds | 49 built, 13 in the list and waiting |
+| Swimming | Space rises, Shift sinks; against a bank the player climbs out | The same. No drowning, sprint swimming or currents yet |
+| Water | Flows from sources | Stands. It fills a hole dug beside or below it |
+| Trees | Many kinds. [Leaves without a trunk disappear](https://minecraft.wiki/w/Tree) | The kinds of all built biomes, in shapes of their own. Leaves stay |
+| Light | Sun, moon and lamps in 16 levels | Fixed: the shade of a face by its direction, its corners and how deep it lies. Lamps and lava look bright but light nothing |
+| Hotbar | Nine slots, a bag behind E | Nine slots. E lists what the player carries |
 | Render distance | [2 to 32 chunks, usually 12](https://minecraft.wiki/w/Options) | 4 to 24 chunks, usually 6 |
 | Mining feedback | [Cracks spread until they cover the block](https://minecraft.wiki/w/Breaking), particles fly, and the drop pops out and flies to the player | A progress bar under the crosshair. The animations come with drops in M4 |
 | Mining times and drops | By hardness, tool and tier; turf drops soil | Fixed times by hand; every block drops itself. M4 |

@@ -1,0 +1,142 @@
+#include "../../native/sandbox_world/core/block_mesh.h"
+#include <cassert>
+#include <cmath>
+#include <iostream>
+#include <random>
+#include <vector>
+
+using namespace cairn;
+
+struct Face { Material material; FaceCorner corners[4]; };
+struct Region {
+    std::vector<uint16_t> blocks = std::vector<uint16_t>(REGION_CELLS, AIR);
+    Surroundings place;
+    uint16_t &at(int x, int y, int z) { return blocks[size_t(detail::step_to(x, y, z))]; } // From 0 to 33, border included.
+    std::vector<Face> faces() const {
+        std::vector<Face> result;
+        mesh_region(blocks.data(), place, 7, [&](Material m, const FaceCorner (&c)[4]) { result.push_back({ m, { c[0], c[1], c[2], c[3] } }); });
+        assert(int(result.size()) == count_faces(blocks.data()));
+        return result;
+    }
+};
+// The way a face looks, times its area. The engine shows faces whose corners run clockwise.
+static void normal_of(const Face &f, double (&n)[3]) {
+    const auto side = [&](int to, double (&d)[3]) { d[0] = f.corners[to].x - f.corners[0].x; d[1] = f.corners[to].y - f.corners[0].y; d[2] = f.corners[to].z - f.corners[0].z; };
+    double a[3], b[3];
+    side(1, a);
+    side(3, b);
+    n[0] = b[1] * a[2] - b[2] * a[1];
+    n[1] = b[2] * a[0] - b[0] * a[2];
+    n[2] = b[0] * a[1] - b[1] * a[0];
+}
+static int picture_of(const Face &f) {
+    const int number = int(f.corners[0].v / 64);
+    for (const FaceCorner &c : f.corners) assert(int(c.v / 64) == number && c.v - number * 64 >= 0 && c.v - number * 64 <= 4 && c.u >= 0 && c.u <= 4);
+    assert(number < tiles().count);
+    return number;
+}
+
+static void cubes() {
+    std::mt19937 random(4411);
+    Region r;
+    for (auto &b : r.blocks) b = random() % 3 ? uint16_t(std::vector<int>{ STONE, TURF, SAND, AIR }[random() % 4]) : uint16_t(AIR);
+    int expected = 0;
+    for (int z = 1; z <= REGION; ++z) for (int x = 1; x <= REGION; ++x) for (int y = 1; y <= REGION; ++y) if (r.at(x, y, z) != AIR)
+        for (const auto &f : detail::FACES) expected += r.at(x + f.out[0], y + f.out[1], z + f.out[2]) == AIR;
+    const auto faces = r.faces();
+    assert(int(faces.size()) == expected);
+    for (const Face &f : faces) {
+        double n[3];
+        normal_of(f, n);
+        // Exactly one block big, and looking out of its own block into free space.
+        assert(std::abs(std::abs(n[0]) + std::abs(n[1]) + std::abs(n[2]) - 1) < 1e-6);
+        double middle[3] = {};
+        for (const FaceCorner &c : f.corners) { middle[0] += c.x / 4; middle[1] += c.y / 4; middle[2] += c.z / 4; }
+        const auto beside = [&](double way) { return r.at(int(std::floor(middle[0] + way * n[0])) + 1, int(std::floor(middle[1] + way * n[1])) + 1, int(std::floor(middle[2] + way * n[2])) + 1); };
+        assert(beside(-0.5) != AIR && beside(0.5) == AIR && f.material == SOLID);
+        picture_of(f);
+    }
+}
+
+static void shades() {
+    Region r;
+    r.at(5, 5, 5) = STONE;
+    for (const Face &f : r.faces()) for (const FaceCorner &c : f.corners) assert(c.shade == f.corners[0].shade);
+    // A wall along one edge darkens the two corners it touches.
+    r.at(6, 6, 5) = STONE;
+    for (const Face &f : r.faces()) {
+        double n[3];
+        normal_of(f, n);
+        if (n[1] < 0.5 || f.corners[0].y > 5.5) continue;
+        for (const FaceCorner &c : f.corners) assert(c.shade == (c.x > 4.5 ? detail::CORNER_SHADE[1] : 255));
+    }
+    // Light fades below the ground, and glowing blocks do not care.
+    Region deep;
+    deep.at(5, 5, 5) = STONE;
+    deep.at(9, 5, 5) = GLOWSTONE;
+    std::fill_n(deep.place.sky, REGION_SIDE * REGION_SIDE, int16_t(200));
+    for (const Face &f : deep.faces()) assert(f.corners[0].x > 7 ? f.corners[0].shade == 255 : f.corners[0].shade <= deep.place.dark);
+}
+
+static void water() {
+    Region r;
+    for (int z = 0; z < REGION_SIDE; ++z) for (int x = 0; x < REGION_SIDE; ++x) { r.at(x, 3, z) = SAND; r.at(x, 4, z) = r.at(x, 5, z) = WATER; r.at(x, 6, z) = WATER_TOP; }
+    double surface = 0;
+    int seabed = 0;
+    for (const Face &f : r.faces()) {
+        double n[3];
+        normal_of(f, n);
+        if (f.material == CLEAR) { surface += n[1]; assert(f.corners[0].y == 5.875f); }
+        else if (n[1] > 0) ++seabed;
+    }
+    assert(surface == REGION * REGION && seabed == REGION * REGION); // One surface, and the ground shows through it.
+    assert(r.faces().size() == size_t(2 * REGION * REGION + REGION * REGION / 16)); // Drawn in squares of 4 x 4.
+    // A post in the water breaks up the square around it. Water against stone has no side.
+    r.at(10, 6, 10) = STONE;
+    surface = 0;
+    int sides = 0;
+    for (const Face &f : r.faces()) if (f.material == CLEAR) { double n[3]; normal_of(f, n); surface += n[1]; sides += std::abs(n[1]) < 0.5; }
+    assert(surface == REGION * REGION - 1 && sides == 0);
+    r.at(10, 6, 10) = AIR; // A hole has four sides of water.
+    sides = 0;
+    for (const Face &f : r.faces()) if (f.material == CLEAR) { double n[3]; normal_of(f, n); sides += std::abs(n[1]) < 0.5; }
+    assert(sides == 4);
+}
+
+static void other_shapes() {
+    const auto alone = [](uint16_t block) { Region r; r.at(8, 8, 8) = block; return r.faces(); };
+    assert(alone(GRASS).size() == 2 && alone(SUNFLOWER).size() == 4 && alone(VINE_NORTH).size() == 1 && alone(LILY_PAD).size() == 1);
+    assert(alone(CACTUS).size() == 6 && alone(SNOW_COVER).size() == 5 && alone(WATER_TOP).size() == 6);
+    for (const uint16_t plant : { GRASS, POPPY, LARGE_FERN, VINE_EAST, LILY_PAD }) for (const Face &f : alone(plant)) assert(f.material == CUTOUT);
+    // Snow hides the top of the block it lies on, and plants hide nothing.
+    Region r;
+    r.at(8, 7, 8) = TURF;
+    r.at(8, 8, 8) = SNOW_COVER;
+    assert(r.faces().size() == 5 + 5);
+    r.at(8, 8, 8) = POPPY;
+    assert(r.faces().size() == 6 + 2);
+    // Only what grows takes the colour of the biome.
+    r.place.colours[0][0][0] = 1;
+    std::fill_n(&r.place.colours[0][0][0], sizeof r.place.colours, uint8_t(9));
+    for (const Face &f : r.faces()) assert(picture_of(f) == tiles().top[POPPY] ? f.corners[0].r == 255 : f.corners[0].r == 9);
+}
+
+static void pictures() {
+    const TileTable &t = tiles();
+    assert(t.count > 90 && t.count < 256);
+    for (int b = 1; b < BLOCK_COUNT; ++b) {
+        assert(std::string(t.names[t.top[b]]) == BLOCKS[b].top);
+        if (BLOCKS[b].side[0]) assert(std::string(t.names[t.side[b]]) == BLOCKS[b].side);
+        assert(BLOCKS[b].mining_ms >= 0 && BLOCKS[b].name[0]);
+    }
+    assert(is_loose(GRASS) && !is_loose(POPPY) && needs_ground(POPPY) && needs_ground(CACTUS) && !needs_ground(STONE) && is_solid(CACTUS) && !is_cube(CACTUS));
+}
+
+int main() {
+    cubes();
+    shades();
+    water();
+    other_shapes();
+    pictures();
+    std::cout << "Block faces, shades and pictures verified\n";
+}

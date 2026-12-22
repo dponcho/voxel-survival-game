@@ -3,7 +3,7 @@
 // here runs on the main thread unless it is marked atomic.
 #include "../core/edit_visibility.h"
 #include "../core/mesh_order.h"
-#include "../core/region_mesh.h"
+#include "../core/block_mesh.h"
 #include "../core/terrain_work.h"
 #include "../core/viewer_demand.h"
 #include "core/os/os.h"

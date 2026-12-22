@@ -1,44 +1,111 @@
 extends Control
 
+# Everything on the screen during play, the pause screen, the list of places to
+# travel to and the bag with everything the player carries.
 signal resume
 signal exit_requested
 signal distance_changed
+signal travel_requested(dimension: int, biome: int)
 
 const Menu = preload("res://scripts/explore_menu.gd")
 const World = preload("res://scripts/explore_world.gd")
+const Art = preload("res://scripts/explore_art.gd")
 const PANEL := Color("10242eef")
 const LIGHT := Color("fff9e5")
 const GOLD := Color("ffcf82")
-const SWATCHES: Array[Array] = [[], ["919da6", "bcc6cd"], ["916744", "9ec866"], ["8a6143", "9c7150"], ["6e553f", "c09a66"], ["4c7c3f", "6d9d4e"]]
+const COLUMNS := 5 # Of the list of places.
+var game: Node3D
 var resume_button: Button
 var exit_button: Button
 var distance: HSlider
+var pause_page := Control.new()
+var travel_page: Control
+var bag_page: Control
+var bag_open := false
 var paused := false
 var loading := true
-var carried: Array[int]
-var selected := 2
 var progress := 0.0
 var message := ""
-var target_id := 0
 var banner := "" # Shown at the top during the performance check.
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	resume_button = Menu.button(self, "Resume", Vector2(495, 324), true)
-	distance = Menu.distance_slider(self, Vector2(495, 392), func() -> void: distance_changed.emit())
-	exit_button = Menu.button(self, "Leave and discard blocks", Vector2(495, 460))
+	add_child(pause_page)
+	resume_button = Menu.button(pause_page, "Resume", Vector2(495, 316), true)
+	Menu.button(pause_page, "Travel", Vector2(495, 384)).pressed.connect(_show_travel)
+	distance = Menu.distance_slider(pause_page, Vector2(495, 452), func() -> void: distance_changed.emit())
+	exit_button = Menu.button(pause_page, "Leave and discard blocks", Vector2(495, 520))
 	resume_button.pressed.connect(func() -> void: resume.emit())
 	exit_button.pressed.connect(func() -> void: exit_requested.emit())
 	set_paused(false)
 
-func set_paused(value: bool) -> void:
+func set_paused(value: bool, show_bag: bool = false) -> void:
 	paused = value
-	resume_button.visible = value
-	exit_button.visible = value
-	distance.visible = value
-	if value: resume_button.grab_focus()
+	bag_open = value and show_bag
+	pause_page.visible = value and not show_bag
+	if travel_page != null: travel_page.hide()
+	if bag_page != null:
+		bag_page.queue_free()
+		bag_page = null
+	if bag_open: _show_bag()
+	elif value: resume_button.grab_focus()
 	queue_redraw()
+
+# Every biome of Java Edition 1.19 has its place in the list. Those that are not
+# built yet cannot be chosen.
+func _show_travel() -> void:
+	pause_page.hide()
+	if travel_page == null:
+		travel_page = Control.new()
+		add_child(travel_page)
+		var top := 122.0
+		for dimension: int in range(3):
+			var heading := Label.new()
+			heading.text = game.SKIES[dimension].name
+			heading.position = Vector2(60, top)
+			heading.add_theme_font_size_override("font_size", 14)
+			heading.add_theme_color_override("font_color", GOLD)
+			travel_page.add_child(heading)
+			top += 22
+			var there: Array = range(World.BIOMES.size()).filter(func(b: int) -> bool: return World.BIOMES[b].dimension == dimension)
+			there.sort_custom(func(a: int, b: int) -> bool: return World.BIOMES[a].name < World.BIOMES[b].name)
+			for i: int in range(there.size()):
+				var biome: Dictionary = World.BIOMES[there[i]]
+				var item := Menu.button(travel_page, biome.name, Vector2(60 + i % COLUMNS * 234, top + i / COLUMNS * 33))
+				item.add_theme_font_size_override("font_size", 15)
+				item.size = Vector2(224, 30)
+				item.disabled = not biome.built
+				item.pressed.connect(_travel_to.bind(dimension, there[i]))
+			top += ceili(there.size() / float(COLUMNS)) * 33 + 6
+		Menu.button(travel_page, "Back", Vector2(495, 642)).pressed.connect(func() -> void: set_paused(true))
+	travel_page.show()
+	queue_redraw()
+
+func _travel_to(dimension: int, biome: int) -> void:
+	travel_requested.emit(dimension, biome)
+	resume.emit()
+
+func _show_bag() -> void:
+	bag_page = Control.new()
+	add_child(bag_page)
+	var at := 0
+	for block: int in range(World.BLOCKS.size()):
+		if game.carried[block] == 0: continue
+		var item := Menu.button(bag_page, str(game.carried[block]), Vector2(190 + at % 6 * 152, 180 + at / 6 * 62))
+		var picture := AtlasTexture.new()
+		picture.atlas = game.art.icons
+		picture.region = Art.icon_region(block)
+		item.icon = picture
+		item.size = Vector2(142, 52)
+		item.tooltip_text = World.BLOCKS[block].name
+		item.pressed.connect(func() -> void:
+			var already: int = game.slots.find(block)
+			if already >= 0: game.slots[already] = game.slots[game.slot]
+			game.slots[game.slot] = block
+			resume.emit())
+		at += 1
+	if at > 0: (bag_page.get_child(0) as Button).grab_focus()
 
 func _line(text: String, y: float, size_px: int, tint: Color = LIGHT) -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(0, y), text, HORIZONTAL_ALIGNMENT_CENTER, 1280, size_px, tint)
@@ -46,24 +113,40 @@ func _line(text: String, y: float, size_px: int, tint: Color = LIGHT) -> void:
 func _draw() -> void:
 	if paused:
 		draw_rect(Rect2(0, 0, 1280, 720), Color("10242ee8"))
-		_line("Paused", 246, 38)
-		_line("Leaving resets this world and everything you carry.", 283, 17)
+		if bag_open:
+			_line("What you carry", 110, 32)
+			_line("Pick a block to take it into your hand." if bag_page.get_child_count() > 0 else "Nothing yet. Hold the left mouse button to mine a block.", 145, 17)
+			_line("E or Esc closes the bag", 690, 15)
+		elif travel_page != null and travel_page.visible:
+			_line("Travel", 62, 32)
+			_line("Takes you to the nearest place of each kind. The grey ones are still to come.", 96, 17)
+		else:
+			_line("Paused", 238, 38)
+			_line("Leaving resets this world and everything you carry.", 275, 17)
 		return
 	_draw_play()
 	if loading:
 		# On top of the play screen, which has then been drawn once before it shows.
 		draw_rect(Rect2(0, 0, 1280, 720), Menu.INK)
-		_line("Building the hills…", 340, 30, GOLD)
+		_line("Building the world…", 340, 30, GOLD)
 		_line("Hold the left mouse button to mine and the right one to place.", 386, 18)
 		_line("Hold Shift to lean out over an edge without falling.", 414, 18)
-		_line("Esc opens the menu", 458, 15)
+		_line("Esc opens the menu, where you can travel to any biome.", 442, 18)
 
 func _draw_play() -> void:
 	var font := ThemeDB.fallback_font
-	if not banner.is_empty():
+	if game.head_under != 0: draw_rect(Rect2(0, 0, 1280, 720), Color("1f4f9a44") if World.BLOCKS[game.head_under].water else Color("d8500caa"))
+	if banner.is_empty():
+		var at := Vector3i(game.player.floor())
+		draw_string_outline(font, Vector2(16, 30), World.BIOMES[game.world.blocks.get_biome(at)].name, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, 5, PANEL)
+		draw_string(font, Vector2(16, 30), World.BIOMES[game.world.blocks.get_biome(at)].name, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, LIGHT)
+		draw_string_outline(font, Vector2(16, 51), "%d  %d  %d" % [at.x, at.y, at.z], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 5, PANEL)
+		draw_string(font, Vector2(16, 51), "%d  %d  %d" % [at.x, at.y, at.z], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, LIGHT)
+	else:
 		draw_rect(Rect2(340, 20, 600, 38), PANEL)
 		_line(banner, 45, 16, GOLD)
-	var color := GOLD if target_id != 0 else LIGHT
+	var target: int = game.target_block
+	var color := GOLD if target != 0 else LIGHT
 	for direction: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
 		var from := Vector2(640, 360) + direction * 3
 		draw_line(from, from + direction * 7, PANEL, 4)
@@ -71,19 +154,20 @@ func _draw_play() -> void:
 	if progress > 0:
 		draw_rect(Rect2(599, 381, 82, 8), PANEL)
 		draw_rect(Rect2(601, 383, 78 * progress, 4), GOLD)
-	if not message.is_empty() or target_id != 0:
-		var label := message if not message.is_empty() else World.NAMES[target_id]
+	if not message.is_empty() or target != 0:
+		var label: String = message if not message.is_empty() else World.BLOCKS[target].name
 		var width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 32
 		draw_rect(Rect2(640 - width * 0.5, 542, width, 34), PANEL)
 		_line(label, 565, 16, GOLD if not message.is_empty() else LIGHT)
-	for id: int in range(1, World.KINDS + 1):
-		var x := 474 + id * 170 - World.KINDS * 85
-		var slot := Rect2(x, 590, 162, 56)
+	for i: int in range(game.SLOTS):
+		var slot := Rect2(373 + i * 60, 594, 54, 58)
 		draw_rect(slot, PANEL)
-		if id == selected: draw_rect(slot, GOLD, false, 3)
-		draw_string(font, Vector2(x + 12, 624), str(id), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, GOLD)
-		draw_rect(Rect2(x + 34, 605, 25, 25), Color(SWATCHES[id][0]))
-		draw_rect(Rect2(x + 34, 605, 25, 8), Color(SWATCHES[id][1]))
-		draw_string(font, Vector2(x + 71, 624), "%s  %d" % [World.NAMES[id], carried[id]], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, LIGHT)
+		if i == game.slot: draw_rect(slot, GOLD, false, 3)
+		var block: int = game.slots[i]
+		if block == 0:
+			draw_string(font, slot.position + Vector2(0, 36), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 54, 15, Color(LIGHT, 0.35))
+			continue
+		draw_texture_rect_region(game.art.icons, Rect2(slot.position + Vector2(9, 5), Vector2(36, 36)), Art.icon_region(block))
+		draw_string(font, slot.position + Vector2(0, 53), str(game.carried[block]), HORIZONTAL_ALIGNMENT_RIGHT, 48, 13, LIGHT)
 	draw_rect(Rect2(0, 666, 1280, 54), PANEL)
-	_line("WASD  Move     Space  Jump     Shift  Sneak     Hold left  Mine     Hold right  Place     1–5 or wheel  Select     Esc  Menu", 699, 17)
+	_line("WASD  Move    Ctrl  Sprint    Space  Jump, twice to fly    Shift  Sneak    Hold left  Mine    Hold right  Place    1–9  Select    E  Bag    Esc  Menu", 699, 16)

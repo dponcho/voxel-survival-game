@@ -20,12 +20,15 @@ class TerrainWork {
 public:
     enum Kind { UPLOAD, RELEASE, APPLY, KIND_COUNT };
     static constexpr uint64_t OPERATION_TARGET_USEC = 750;
+    static constexpr uint64_t USUAL_USEC = 400; // What one more operation is expected to take.
     static constexpr uint64_t CHANGE_TARGET_USEC = 4000; // For a frame that shows the player's own change.
     struct Totals { uint64_t count = 0, usec = 0, max_usec = 0, bytes = 0, long_operations = 0; };
 
     Pace pace = PLAYING;
 
-    void begin_frame() {
+    // A long frame has room for more of this work. Slow frames also come just when
+    // much of it is needed, so a fixed time per frame would let terrain fall behind.
+    void begin_frame(uint64_t now_usec) {
         if (frame_usec > 0) {
             ++busy_frames;
             max_frame_usec = std::max(max_frame_usec, frame_usec);
@@ -34,8 +37,10 @@ public:
         }
         frame_usec = frame_bytes = frame_uploads = frame_releases = 0;
         shows_change = false;
+        budget_usec = std::clamp((now_usec - started_usec) / 12, pace.usec, 3 * pace.usec);
+        started_usec = now_usec;
     }
-    bool may_continue() const { return frame_usec == 0 || frame_usec + OPERATION_TARGET_USEC <= pace.usec; }
+    bool may_continue() const { return frame_usec == 0 || frame_usec + USUAL_USEC <= budget_usec; }
     bool may_release() const { return frame_releases == 0 || may_continue(); }
     bool may_upload(uint64_t bytes) const {
         return frame_uploads == 0 || (frame_bytes + bytes <= pace.bytes && may_continue());
@@ -43,7 +48,7 @@ public:
     // The same question for a region the player just changed, which gets more time.
     bool may_show_change() {
         shows_change = true;
-        return frame_uploads == 0 || frame_usec + OPERATION_TARGET_USEC <= frame_target();
+        return frame_uploads == 0 || frame_usec + USUAL_USEC <= frame_target();
     }
     void record(Kind kind, uint64_t usec, uint64_t bytes = 0) {
         frame_usec += usec;
@@ -65,8 +70,9 @@ public:
     uint64_t busy_frames = 0, max_frame_usec = 0, frames_over_time = 0, frames_over_bytes = 0;
 
 private:
-    uint64_t frame_target() const { return shows_change ? std::max(pace.usec, CHANGE_TARGET_USEC) : pace.usec; }
+    uint64_t frame_target() const { return shows_change ? std::max(budget_usec, CHANGE_TARGET_USEC) : budget_usec; }
 
+    uint64_t budget_usec = PLAYING.usec, started_usec = 0;
     uint64_t frame_usec = 0, frame_bytes = 0, frame_uploads = 0, frame_releases = 0;
     bool shows_change = false;
 };

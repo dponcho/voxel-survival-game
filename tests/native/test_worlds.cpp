@@ -1,0 +1,131 @@
+#include "../../native/sandbox_world/core/world.h"
+#include <cassert>
+#include <cmath>
+#include <iomanip>
+#include <iostream>
+#include <set>
+#include <vector>
+
+using namespace cairn;
+
+// A box of finished blocks, kept for repeated lookups.
+struct Sample {
+    BlockBox box;
+    std::vector<uint16_t> blocks;
+    Sample(World &world, int x, int y, int z, int size_x, int size_y, int size_z) : box{ x, y, z, size_x, size_y, size_z, nullptr }, blocks(size_t(size_x) * size_y * size_z, AIR) {
+        box.blocks = blocks.data();
+        world.build(box);
+    }
+    uint16_t at(int x, int y, int z) const { return box.at(x, y, z); }
+};
+
+// The same blocks come out however the world is cut into boxes.
+static void check_splits(Dimension d, uint32_t seed, int x, int z) {
+    World world(d, seed, 16), other(d, seed, 4);
+    const Extent e = extent_of(d);
+    const int low = d == OVERWORLD ? 24 : e.bottom - 1, height = d == OVERWORLD ? 120 : 130;
+    constexpr int side = 40;
+    const Sample whole(world, x, low, z, side, height, side);
+    std::vector<uint16_t> pieces(whole.blocks.size(), 0xFFFF);
+    for (int k = side - 8; k >= 0; k -= 8) for (int i = side - 5; i >= 0; i -= 5) for (int j = height - 10; j >= 0; j -= 10) {
+        const Sample piece(other, x + i, low + j, z + k, 5, 10, 8);
+        for (int c = 0; c < 8; ++c) for (int a = 0; a < 5; ++a) for (int b = 0; b < 10; ++b)
+            pieces[size_t(j + b + height * (i + a + side * (k + c)))] = piece.at(x + i + a, low + j + b, z + k + c);
+    }
+    assert(pieces == whole.blocks);
+    for (int n = 0; n < 60; ++n) {
+        const uint32_t h = hash_cell(seed ^ 0xBEEFu, n, x);
+        const int i = x + int(h % side), k = z + int((h >> 8) % side), j = low + int((h >> 16) % height);
+        assert(other.block(i, j, k) == whole.at(i, j, k));
+    }
+}
+
+// Water has a bed and banks, plants have ground, and the world has a floor.
+static void check_sense(uint32_t seed, int x, int z) {
+    World world(OVERWORLD, seed, 16);
+    constexpr int side = 48;
+    const Sample s(world, x, WORLD_BOTTOM, z, side, WORLD_TOP - WORLD_BOTTOM, side);
+    for (int k = z; k < z + side; ++k) for (int i = x; i < x + side; ++i) {
+        assert(s.at(i, WORLD_BOTTOM, k) == BEDROCK && s.at(i, WORLD_TOP - 1, k) == AIR);
+        for (int y = WORLD_BOTTOM + 1; y < WORLD_TOP - 1; ++y) {
+            const uint16_t b = s.at(i, y, k), below = s.at(i, y - 1, k), above = s.at(i, y + 1, k);
+            assert(b < BLOCK_COUNT);
+            if (is_water(b)) {
+                assert(y < SEA && !(is_loose(below) && !is_water(below)));
+                assert(b == WATER_TOP ? y == SEA - 1 && !is_water(above) : above != AIR);
+                for (const auto &d : { std::pair<int, int>{ 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } })
+                    if (i + d.first >= x && i + d.first < x + side && k + d.second >= z && k + d.second < z + side) assert(s.at(i + d.first, y, k + d.second) != AIR);
+            }
+            if (needs_ground(b)) assert(is_solid(below) || (below == b && (b == CACTUS || b == SUGAR_CANE)) || (b == LILY_PAD && is_water(below)));
+        }
+    }
+}
+
+// No region of natural land comes near the limit that refuses edits.
+static int most_faces(World &world, int x, int z) {
+    int most = 0;
+    const Extent e = extent_of(world.dimension);
+    for (int y = e.bottom; y < std::min(e.top, 256); y += REGION) most = std::max(most, count_faces(Sample(world, x - 1, y - 1, z - 1, REGION_SIDE, REGION_SIDE, REGION_SIDE).blocks.data()));
+    assert(most < MAX_FACES * 3 / 4);
+    return most;
+}
+
+// Every biome that is said to be built exists, and one can arrive in it.
+static void check_biomes(uint32_t seed) {
+    World world(OVERWORLD, seed, 16);
+    std::set<int> seen;
+    int land = 0, total = 0;
+    for (int z = -WORLD_RADIUS; z < WORLD_RADIUS; z += 40) for (int x = -WORLD_RADIUS; x < WORLD_RADIUS; x += 40) {
+        const Climate c = climate_at(seed, x, z);
+        const Biome b = biome_of(c);
+        assert(BIOMES[b].built && dimension_of(b) == OVERWORLD);
+        seen.insert(b);
+        ++total;
+        land += c.continents > part(-0.19);
+    }
+    const double share = double(land) / total;
+    assert(share > 0.55 && share < 0.88);
+    int most = 0;
+    double farthest = 0;
+    for (int b = 0; b < BIOME_COUNT; ++b) if (BIOMES[b].built && dimension_of(Biome(b)) == OVERWORLD) {
+        const Place p = find_biome(seed, Biome(b), 0, 0);
+        if (!p.found) { assert(b == MUSHROOM_FIELDS || b == WINDSWEPT_SAVANNA || !seen.count(b)); continue; } // Rare ones may lack a wide patch.
+        const Place to = world.landing(p.x, p.z);
+        assert(to.found && std::abs(to.x - p.x) <= 24 && std::abs(to.z - p.z) <= 24);
+        const Sample s(world, to.x, to.y - 1, to.z, 1, 3, 1);
+        assert(!is_solid(s.at(to.x, to.y, to.z)) && !is_solid(s.at(to.x, to.y + 1, to.z)) && s.at(to.x, to.y - 1, to.z) != AIR);
+        farthest = std::max(farthest, std::hypot(double(to.x), double(to.z)));
+        if (seed == 738) most = std::max(most, most_faces(world, floor_div(p.x, REGION) * REGION, floor_div(p.z, REGION) * REGION));
+        if (seed == 738) check_sense(seed, p.x - 24, p.z - 24);
+    }
+    const Place start = world.spawn();
+    assert(start.found && std::hypot(double(start.x), double(start.z)) < 1200 && is_mild(world.biome(start.x, start.z)));
+    assert(is_solid(world.block(start.x, start.y - 1, start.z)) && !is_solid(world.block(start.x, start.y, start.z)));
+    std::cout << "Seed " << seed << ": " << seen.size() << " biomes, " << std::setprecision(3) << 100 * share << "% land, all within " << farthest / 1000 << " km of the centre"
+              << (most ? ", at most " + std::to_string(most) + " faces in a region" : "") << "\n";
+}
+
+int main() {
+    // Independent reference points for rounding below zero.
+    assert(floor_div(-1, 16) == -1 && floor_div(-16, 16) == -1 && floor_div(-17, 16) == -2 && floor_div(15, 16) == 0);
+    for (const uint32_t seed : { 738u, 1u, 20261221u }) check_biomes(seed);
+    for (const uint32_t seed : { 738u, 0xFFFFFFFFu }) for (const int d : { OVERWORLD, NETHER, THE_END }) {
+        check_splits(Dimension(d), seed, -70, -20);
+        check_splits(Dimension(d), seed, WORLD_RADIUS - 40, -WORLD_RADIUS);
+    }
+    check_splits(OVERWORLD, 738, -880, -640); // Snow on trees.
+    check_splits(OVERWORLD, 738, -190, 270);  // Jungle.
+    for (const Dimension d : { NETHER, THE_END }) {
+        World world(d, 738, 1);
+        const Place p = world.spawn();
+        assert(p.found && is_solid(world.block(p.x, p.y - 1, p.z)) && !is_solid(world.block(p.x, p.y, p.z)) && !is_solid(world.block(p.x, p.y + 1, p.z)));
+        int most = 0;
+        for (int z = -64; z < 64; z += 32) for (int x = -64; x < 64; x += 32) most = std::max(most, most_faces(world, x, z));
+        std::cout << (d == NETHER ? "Nether" : "End") << ": at most " << most << " faces in a region\n";
+    }
+    if (world_fingerprint() != REFERENCE_FINGERPRINT) {
+        std::cout << "Generated worlds changed: 0x" << std::hex << world_fingerprint() << "\n";
+        return 1;
+    }
+    std::cout << "Generated worlds are complete, sensible and unchanged\n";
+}

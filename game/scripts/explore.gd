@@ -10,6 +10,10 @@ const BODY := AABB(Vector3(-0.3, 0, -0.3), Vector3(0.6, 1.8, 0.6))
 const REACH := 4.5
 # Java Edition's numbers, so that moving and building feel familiar.
 const WALK_SPEED := 4.317
+const SPRINT_SPEED := 5.612
+const FLY_SPEED := 10.92
+const FLY_CLIMB_SPEED := 7.5
+const DOUBLE_TAP_MS := 300 # Pressing Space twice within this time starts or ends flight.
 const SNEAK_SHARE := 0.3 # Of the walking speed.
 const EYE_M := 1.62
 const SNEAK_EYE_M := 1.27
@@ -18,11 +22,27 @@ const NEXT_BLOCK_SECONDS := 0.25 # The pause between blocks while the mining but
 const NEXT_PLACE_SECONDS := 0.2 # The same for placing.
 const JUMP_SPEED := 6.9
 const GRAVITY := 18.0
-const MINE_SECONDS: Array[float] = [0.0, 0.75, 0.35, 0.3, 0.6, 0.15]
-const CLEAR_SHARE := 0.8 # How much of the render distance is free of fog.
+const SWIM_SHARE := 0.5 # Of the walking speed.
+const RISE_SPEED := 2.6 # Swimming up, and the speeds of sinking and of diving.
+const SINK_SPEED := 1.4
+const DIVE_SPEED := 3.2
+const CLIMB_OUT_SPEED := 5.2 # Enough to get from the water onto a bank one block high.
+const FLOAT_M := 0.4 # Water this high above the feet carries the player.
+const SLOTS := 9
 const LOADING_VIEW_M := 32.0 # Little is drawn behind the loading screen, so that loading is quick.
+# What each world looks like from inside, how far one can see in it at most, and
+# which share of that is free of fog.
+const SKIES: Array[Dictionary] = [
+	{"name": "Overworld", "sky": Color("98c4d8"), "light": Color.WHITE, "far": INF, "clear": 0.8},
+	{"name": "Nether", "sky": Color("4a100c"), "light": Color("e6cdbd"), "far": 160.0, "clear": 0.1},
+	{"name": "The End", "sky": Color("1a1424"), "light": Color("f5f2e8"), "far": INF, "clear": 0.4},
+]
 
-var world := World.new()
+var art := Art.new()
+var carried: Array[int] = []
+var slots: Array[int] = [] # The kinds of block under the number keys. Zero is an empty hand.
+var world: World
+var visited: Array[CairnWorld] = [null, null, null] # The worlds as the player left them.
 var probe := CairnProbe.new()
 var player: Vector3
 var eye_m := EYE_M
@@ -37,8 +57,9 @@ var change_seconds := 0.0 # Until a moved slider takes effect.
 var catching_up := false # A new render distance is still loading.
 var first_full_frame := -1
 var marker := Art.outline()
+var samples := Node3D.new()
 var hud := Hud.new()
-var selected := World.TURF
+var slot := 0
 var closing := false
 var mover := VoxelBoxMover.new()
 
@@ -49,9 +70,14 @@ var wish := Vector2.ZERO
 var speed := WALK_SPEED
 var jumping := false
 var sneaking := false
+var sprinting := false
+var flying := false
+var space_pressed_at := -DOUBLE_TAP_MS
 var mining := false
 var placing := false
 
+var in_water := false
+var head_under := 0 # The liquid the player looks out of: water, lava or none.
 var target: VoxelRaycastResult
 var target_block := 0
 var mining_cell := Vector3i.ZERO
@@ -65,12 +91,20 @@ var message_seconds := 0.0
 var loading_seconds := 0.0
 
 func _ready() -> void:
-	probe.set_loading(true)
-	_add_sky()
-	add_child(world)
+	carried.resize(World.BLOCKS.size())
+	slots.resize(SLOTS)
+	mover.set_collision_mask(CairnMesher.TOUCH_WALK)
+	var sky := WorldEnvironment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_density = 1.0
+	env.fog_depth_curve = 1.0
+	sky.environment = env
+	add_child(sky)
+	_enter(CairnWorld.OVERWORLD)
 	player = world.spawn_point()
-	_request_distance()
-	_see(LOADING_VIEW_M)
+	_start_loading()
 	camera.rotation = Vector3(-0.1, 0, 0)
 	camera.current = true
 	add_child(camera)
@@ -79,45 +113,94 @@ func _ready() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	layer.add_child(hud)
-	hud.carried = world.carried
+	hud.game = self
 	hud.resume.connect(_pause.bind(false))
 	hud.exit_requested.connect(_leave)
 	hud.distance_changed.connect(func() -> void: change_seconds = 0.25)
+	hud.travel_requested.connect(func(dimension: CairnWorld.Dimension, biome: int) -> void:
+		if not travel(dimension, biome): _notice("There is none in this world"))
 	_pause(false)
-	# Draw the outline once behind the loading screen. Otherwise the first block the
-	# player aims at would stutter while the outline's shader compiles.
+	# Draw the outline and a bit of every material behind the loading screen. Otherwise
+	# the game would stutter when the player first sees water, a plant or the outline,
+	# while its shader compiles.
 	marker.position = camera.position - camera.basis.z * 3.0
 	marker.show()
+	for material: Material in art.materials:
+		var sample := MeshInstance3D.new()
+		sample.mesh = QuadMesh.new()
+		sample.material_override = material
+		sample.position = Vector3(0, 0, -3)
+		samples.add_child(sample)
+	camera.add_child(samples)
 
-func _add_sky() -> void:
-	var sky := WorldEnvironment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("98c4d8")
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("e5efff")
-	env.ambient_light_energy = 0.65
-	env.fog_enabled = true
-	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_light_color = env.background_color
-	env.fog_density = 1.0
-	env.fog_depth_curve = 1.0
-	sky.environment = env
-	add_child(sky)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-52, -32, 0)
-	sun.light_color = Color("ffeaca")
-	sun.shadow_enabled = false
-	add_child(sun)
+func _enter(dimension: CairnWorld.Dimension) -> void:
+	if world != null:
+		if world.blocks.dimension == dimension: return
+		visited[world.blocks.dimension] = world.blocks
+		world.queue_free()
+	world = World.new(dimension, carried, art.materials, visited[dimension])
+	add_child(world)
+	art.set_light(SKIES[dimension].light)
+
+func _start_loading() -> void:
+	probe.set_loading(true)
+	vertical = 0
+	flying = false
+	grounded = false
+	target = null
+	loading_seconds = 0
+	first_full_frame = -1
+	catching_up = false
+	hud.loading = true
+	_sync_pose()
+	_request_distance()
+	_see(LOADING_VIEW_M)
+
+# Goes to another place, in this world or another one. Returns whether there is
+# such a place. A biome of -1 stands for the world's own starting point.
+func travel(dimension: CairnWorld.Dimension, biome: int = -1) -> bool:
+	var from := Vector3i(player.floor())
+	var blocks := world.blocks if world.blocks.dimension == dimension else visited[dimension]
+	if blocks == null:
+		blocks = CairnWorld.new()
+		blocks.world_seed = World.SEED
+		blocks.dimension = dimension
+		visited[dimension] = blocks
+	var place: Variant = blocks.find_spawn() if biome < 0 else blocks.find_biome(biome, from)
+	if place == null: return false
+	_enter(dimension)
+	player = World.standing_on(place)
+	if dimension == CairnWorld.THE_END: camera.rotation = Vector3(0, atan2(player.x, player.z), 0) # Towards the pillars.
+	_start_loading()
+	return true
+
+# How far the player can see here with the chosen render distance.
+func _reach() -> float:
+	return minf(Settings.view_m(), SKIES[world.blocks.dimension].far)
 
 # The fog reaches full strength exactly where drawing stops.
 func _see(metres: float) -> void:
 	view_m = metres
 	camera.far = metres
-	env.fog_depth_begin = metres * CLEAR_SHARE
-	env.fog_depth_end = metres
+	_tint_view()
+
+func _tint_view() -> void:
+	var sky: Dictionary = SKIES[world.blocks.dimension]
+	var color: Color = sky.sky
+	var begin: float = view_m * sky.clear
+	var end := view_m
+	if head_under != 0:
+		var water: bool = World.BLOCKS[head_under].water
+		color = Color("1d3f78") if water else Color("a83a08")
+		begin = 0.0
+		end = minf(view_m, 40.0 if water else 3.0)
+	env.background_color = color
+	env.fog_light_color = color
+	env.fog_depth_begin = begin
+	env.fog_depth_end = end
 
 func _request_distance() -> void:
-	world.load_within(Settings.view_m())
+	world.load_within(_reach())
 	requested_frame = Engine.get_process_frames()
 
 # All terrain in range is loaded. The engine takes a frame to notice a new distance.
@@ -131,14 +214,14 @@ func _change_distance() -> void:
 	if hud.loading:
 		first_full_frame = -1
 		return
-	_see(minf(view_m, Settings.view_m()))
+	_see(minf(view_m, _reach()))
 	probe.set_loading(true)
 	catching_up = true
 
 func _catch_up(delta: float) -> void:
 	if not _has_settled(): return
-	if view_m < Settings.view_m():
-		_see(minf(view_m + 80 * delta, Settings.view_m()))
+	if view_m < _reach():
+		_see(minf(view_m + 80 * delta, _reach()))
 	else:
 		catching_up = false
 		probe.set_loading(false)
@@ -146,15 +229,28 @@ func _catch_up(delta: float) -> void:
 func _sync_pose() -> void:
 	camera.position = player + Vector3.UP * eye_m
 	world.viewer.position = player
+	var liquid := _liquid_at(camera.position)
+	if liquid == head_under: return
+	head_under = liquid
+	_tint_view()
 
-func _pause(value: bool) -> void:
+# The water or lava at a point, or 0. The topmost water does not fill its cell.
+func _liquid_at(point: Vector3) -> int:
+	var cell := Vector3i(point.floor())
+	if hud.loading or not world.is_loaded(AABB(Vector3(cell), Vector3.ONE)): return 0
+	var block := world.block_at(cell)
+	if not World.BLOCKS[block].water and not World.BLOCKS[block].lava: return 0
+	return block if point.y - cell.y < 0.875 or world.block_at(cell + Vector3i.UP) == block else 0
+
+func _pause(value: bool, show_bag: bool = false) -> void:
 	wish = Vector2.ZERO
 	jumping = false
 	sneaking = false
+	sprinting = false
 	placing = false
 	place_asked = false
 	_stop_mining()
-	hud.set_paused(value)
+	hud.set_paused(value, show_bag)
 	if not scripted:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if value else Input.MOUSE_MODE_CAPTURED
 
@@ -173,16 +269,23 @@ func _exit_tree() -> void:
 
 func _input(event: InputEvent) -> void:
 	if closing or scripted: return
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+	if event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_ESCAPE or (event.keycode == KEY_E and not hud.loading and (hud.bag_open or not hud.paused))):
 		get_viewport().set_input_as_handled()
-		_pause(not hud.paused)
+		_pause(not hud.paused, event.keycode == KEY_E)
 		return
 	if hud.paused or hud.loading: return
 	if event is InputEventMouseMotion:
 		camera.rotation.y -= event.relative.x * 0.002
 		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * 0.002, -1.56, 1.56)
 	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode > KEY_0 and event.keycode <= KEY_0 + World.KINDS: selected = event.keycode - KEY_0
+		if event.keycode > KEY_0 and event.keycode <= KEY_0 + SLOTS: slot = event.keycode - KEY_1
+		elif event.physical_keycode == KEY_SPACE:
+			# As in Java Edition's Creative mode. It helps to look at the land from above.
+			if Time.get_ticks_msec() - space_pressed_at < DOUBLE_TAP_MS:
+				flying = not flying
+				vertical = 0
+				space_pressed_at = -DOUBLE_TAP_MS
+			else: space_pressed_at = Time.get_ticks_msec()
 	elif event is InputEventMouseButton:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
@@ -192,9 +295,9 @@ func _input(event: InputEvent) -> void:
 			MOUSE_BUTTON_RIGHT:
 				_hold_placing(event.pressed)
 			MOUSE_BUTTON_WHEEL_DOWN:
-				if event.pressed: selected = selected % World.KINDS + 1
+				if event.pressed: slot = (slot + 1) % SLOTS
 			MOUSE_BUTTON_WHEEL_UP:
-				if event.pressed: selected = (selected + World.KINDS - 2) % World.KINDS + 1
+				if event.pressed: slot = (slot + SLOTS - 1) % SLOTS
 
 func _physics_process(delta: float) -> void:
 	if closing: return
@@ -211,18 +314,18 @@ func _physics_process(delta: float) -> void:
 				float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
 		jumping = Input.is_physical_key_pressed(KEY_SPACE)
 		sneaking = Input.is_physical_key_pressed(KEY_SHIFT)
+		sprinting = Input.is_physical_key_pressed(KEY_CTRL) and wish.y < 0
 	_move(delta)
 	target = aim()
-	target_block = 0 if target == null else world.tool.get_voxel(target.position)
+	target_block = 0 if target == null else world.block_at(target.position)
 	_mine(delta)
+	world.tidy()
 	place_pause = maxf(place_pause - delta, 0)
 	if place_asked or (placing and place_pause == 0): _place()
 	message_seconds -= delta
 	if message_seconds <= 0: hud.message = ""
 	marker.visible = target != null
 	if target != null: marker.position = Vector3(target.position)
-	hud.target_id = target_block
-	hud.selected = selected
 	hud.queue_redraw()
 
 func _finish_loading(delta: float) -> void:
@@ -230,16 +333,17 @@ func _finish_loading(delta: float) -> void:
 	if first_full_frame < 0:
 		# Normally everything in range is ready. On a very slow computer, start once
 		# the ground nearby is, and let the distance catch up during play.
-		var reach := Settings.view_m()
+		var reach := _reach()
 		if not _has_settled():
 			if loading_seconds < 20.0 or not _is_drawn(LOADING_VIEW_M): return
 			reach = LOADING_VIEW_M
 			while _is_drawn(reach + Settings.CHUNK_M): reach += Settings.CHUNK_M
 			catching_up = true
-		_see(minf(reach, Settings.view_m()))
+		_see(minf(reach, _reach()))
 		first_full_frame = Engine.get_process_frames()
 	# Draw everything a few times behind the loading screen before it shows.
 	if Engine.get_process_frames() < first_full_frame + 4: return
+	samples.hide()
 	hud.loading = false
 	probe.set_loading(catching_up)
 	hud.queue_redraw()
@@ -248,13 +352,23 @@ func _is_drawn(reach: float) -> bool:
 	return world.terrain.is_area_meshed(AABB(player - Vector3.ONE * reach, Vector3.ONE * reach * 2).intersection(world.bounds))
 
 func _move(delta: float) -> void:
-	eye_m = move_toward(eye_m, SNEAK_EYE_M if sneaking else EYE_M, 3 * delta)
+	eye_m = move_toward(eye_m, SNEAK_EYE_M if sneaking and not flying else EYE_M, 3 * delta)
+	in_water = _liquid_at(player + Vector3.UP * FLOAT_M) != 0
 	var motion := Vector3(wish.x, 0, wish.y).normalized().rotated(Vector3.UP, camera.rotation.y) * speed * delta
-	if sneaking:
-		motion *= SNEAK_SHARE
-		if grounded and not jumping: motion = _stay_on_ledge(motion)
-	if jumping and grounded: vertical = JUMP_SPEED
-	vertical = maxf(vertical - GRAVITY * delta, -30.0)
+	if sprinting and not sneaking: motion *= SPRINT_SPEED / WALK_SPEED
+	if flying:
+		motion *= FLY_SPEED / (SPRINT_SPEED if sprinting and not sneaking else WALK_SPEED)
+		vertical = FLY_CLIMB_SPEED * (float(jumping) - float(sneaking))
+	elif in_water:
+		motion *= SWIM_SHARE
+		var swim := RISE_SPEED if jumping else (-DIVE_SPEED if sneaking else -SINK_SPEED)
+		vertical = move_toward(vertical, swim, 40.0 * delta if vertical < swim else 14.0 * delta)
+	else:
+		if sneaking:
+			motion *= SNEAK_SHARE
+			if grounded and not jumping: motion = _stay_on_ledge(motion)
+		if jumping and grounded: vertical = JUMP_SPEED
+		vertical = maxf(vertical - GRAVITY * delta, -40.0)
 	motion.y = vertical * delta
 	var body := AABB(player + BODY.position, BODY.size)
 	if not world.is_loaded(body.merge(AABB(body.position + motion, BODY.size)).grow(0.1)):
@@ -267,7 +381,15 @@ func _move(delta: float) -> void:
 	player += actual
 	grounded = motion.y < 0 and actual.y > motion.y + 0.0001
 	if absf(actual.y - motion.y) > 0.0001: vertical = 0
+	if grounded: flying = false
+	var bank := Vector2(actual.x - motion.x, actual.z - motion.z).length() > 0.0001
+	if in_water and not flying and bank and (jumping or head_under == 0): vertical = CLIMB_OUT_SPEED
+	if player.y < world.bounds.position.y - 40: _return_from_the_void()
 	_sync_pose()
+
+func _return_from_the_void() -> void:
+	_notice("You fell out of the world")
+	travel(world.blocks.dimension)
 
 # Sneaking leans out over an edge but never steps off it. The two directions are
 # tried one at a time, so the player can still slide along the edge.
@@ -309,7 +431,8 @@ func _mine(delta: float) -> void:
 		mining_cell = target.position
 		mined_seconds = 0
 	mined_seconds += delta
-	hud.progress = minf(1, mined_seconds / MINE_SECONDS[target_block])
+	if World.BLOCKS[target_block].seconds == 0: return # Nothing gets through bedrock.
+	hud.progress = minf(1, mined_seconds / World.BLOCKS[target_block].seconds)
 	if hud.progress < 1: return
 	var result := world.mine(mining_cell, target_block)
 	if result == CairnWorld.EDIT_BUSY: return # The worker is reading this spot. Try again next tick.
@@ -317,8 +440,9 @@ func _mine(delta: float) -> void:
 	hud.progress = 0
 	pause_seconds = NEXT_BLOCK_SECONDS
 	if result == CairnWorld.EDIT_DONE:
-		if world.carried[selected] == 0: selected = target_block
-		_notice("+1 " + World.NAMES[target_block])
+		if not World.BLOCKS[target_block].loose:
+			_put_in_hand(target_block)
+			_notice("+1 " + World.BLOCKS[target_block].name)
 		marker.hide()
 		target = null
 	else:
@@ -339,19 +463,31 @@ func _hold_placing(down: bool) -> void:
 # Only a press that placed nothing at all says why, once the button is let go.
 func _place() -> void:
 	place_refusal = ""
+	var block := slots[slot]
+	var cell := Vector3i.ZERO
+	if target != null: cell = target.position if World.BLOCKS[target_block].loose else target.previous_position
 	if target == null: place_refusal = "Aim at a nearby block"
-	elif world.carried[selected] == 0: place_refusal = "Mine some %s first" % World.NAMES[selected].to_lower()
-	elif (target.previous_position - target.position).length_squared() != 1: place_refusal = "Aim at the side of a block"
-	elif AABB(player + BODY.position, BODY.size).intersects(AABB(Vector3(target.previous_position), Vector3.ONE)): place_refusal = "You are standing there"
+	elif block == 0: place_refusal = "Your hand is empty. Mine something first"
+	elif cell != target.position and (cell - target.position).length_squared() != 1: place_refusal = "Aim at the side of a block"
+	elif World.BLOCKS[block].needs_ground and not world.has_support(cell, block): place_refusal = "That needs ground below it"
+	elif World.BLOCKS[block].solid and AABB(player + BODY.position, BODY.size).intersects(AABB(Vector3(cell), Vector3.ONE)): place_refusal = "You are standing there"
 	else:
-		var result := world.place(target.previous_position, selected)
+		var result := world.place(cell, block)
 		if result == CairnWorld.EDIT_BUSY: return
 		place_refusal = World.explain(result)
 		if result == CairnWorld.EDIT_DONE:
 			place_count += 1
 			place_pause = NEXT_PLACE_SECONDS
+			if carried[block] == 0: slots[slot] = 0
 	place_asked = false
 	if not placing and place_count == 0 and not place_refusal.is_empty(): _notice(place_refusal)
+
+# A new kind of block goes into the hand if that is empty, or else into the first
+# free place. If all are taken it stays in the bag.
+func _put_in_hand(block: int) -> void:
+	if block in slots: return
+	var free := slot if slots[slot] == 0 else slots.find(0)
+	if free >= 0: slots[free] = block
 
 func _notice(text: String) -> void:
 	hud.message = text

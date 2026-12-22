@@ -12,11 +12,11 @@ const MIB := 1048576.0
 const SAMPLE_TICKS := 6
 # Limits from PERFORMANCE.md. Each heading is one direction of travel, in turn.
 const PHASES: Array[Dictionary] = [
-	{"id": "warm_up", "name": "Warm-up", "seconds": 10, "speed": 3.0, "headings": [-0.8]},
-	{"id": "normal", "name": "Normal play", "seconds": 60, "speed": 4.5, "headings": [-0.8, 0.0, 1.9], "edit_ticks": 20,
-		"fps": 60, "private_mib": 1536, "working_mib": 1280, "graphics_mib": 384, "draws": 400, "triangles": 350000},
-	{"id": "fast", "name": "Fast travel", "seconds": 60, "speed": 6.5, "glide": true, "headings": [-PI / 2, PI / 2, 0.0, PI, -PI / 2, -2.4], "edit_ticks": 15,
-		"fps": 30, "private_mib": 2048, "working_mib": 1536, "graphics_mib": 384, "draws": 600, "triangles": 550000},
+	{"id": "warm_up", "name": "Warm-up", "seconds": 10, "speed": 3.0, "headings": [PI]},
+	{"id": "normal", "name": "Normal play", "seconds": 60, "speed": 4.5, "headings": [PI, 3.4, 2.9], "edit_ticks": 20,
+		"fps": 60, "private_mib": 1536, "working_mib": 1280, "graphics_mib": 384, "draws": 450, "triangles": 350000},
+	{"id": "fast", "name": "Fast travel", "seconds": 60, "speed": 6.5, "glide": true, "headings": [2.36, 2.36, PI / 2, PI, -PI / 2, PI / 2], "edit_ticks": 15,
+		"fps": 30, "private_mib": 2048, "working_mib": 1536, "graphics_mib": 384, "draws": 650, "triangles": 550000},
 ]
 const SETTLE_SECONDS := 5.0
 
@@ -117,16 +117,17 @@ func _steer() -> void:
 	if PHASES[index].has("glide"):
 		# Keep the full speed over any ground, which walking cannot do uphill.
 		var step := Vector3.FORWARD.rotated(Vector3.UP, game.camera.rotation.y) * game.speed / Engine.physics_ticks_per_second
-		var ground := game.world.tool.raycast(game.player + step + Vector3.UP * 24, Vector3.DOWN, 48)
+		var ground := game.world.tool.raycast(game.player + step + Vector3.UP * 24, Vector3.DOWN, 48, CairnMesher.TOUCH_WALK)
 		game.player += step
 		if ground != null: game.player.y = move_toward(game.player.y, ground.position.y + 1.05, 0.2)
 		game.vertical = 0
 	else:
-		# Walk forward, hop up steps, and go another way if something is in front.
-		game.jumping = moved < game.speed / Engine.physics_ticks_per_second * 0.5
-		if ticks % 150 == 149:
-			if checkpoint.distance_to(game.player) < 3:
-				detour += 1.1
+		# Walk forward, hop up steps, and go round whatever is in front.
+		game.jumping = game.in_water or moved < game.speed / Engine.physics_ticks_per_second * 0.5
+		detour = move_toward(detour, 0, 0.3 / Engine.physics_ticks_per_second)
+		if ticks % 60 == 59:
+			if checkpoint.distance_to(game.player) < 1:
+				detour += 1.3
 				tally.detours += 1
 			checkpoint = game.player
 
@@ -142,7 +143,7 @@ func _edit() -> void:
 		borrowed_block = 0
 	else:
 		var side := (game.camera.basis.x * 1.6 + Vector3.DOWN).normalized()
-		var hit := game.world.tool.raycast(game.camera.position, side, 8.0)
+		var hit := game.world.tool.raycast(game.camera.position, side, 8.0, CairnMesher.TOUCH_WALK)
 		if hit == null: return
 		var block: int = game.world.tool.get_voxel(hit.position)
 		result = game.world.mine(hit.position, block)

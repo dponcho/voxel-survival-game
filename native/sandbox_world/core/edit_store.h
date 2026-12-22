@@ -1,5 +1,5 @@
 #pragma once
-#include "world_gen.h"
+#include "noise.h"
 #include <cstddef>
 #include <unordered_map>
 #include <vector>

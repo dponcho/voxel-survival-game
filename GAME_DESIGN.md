@@ -6,7 +6,7 @@ Design baseline: 2026-09-05; product direction revised 2026-09-26 at the user's 
 
 Build a complete first-person voxel survival sandbox for native Windows x64, closely following **Minecraft Java Edition's core survival and building mechanics, behaviour and visual language**, using project-owned code and original or appropriately licensed content. The player gathers wood, crafts tools, mines stone and ores, builds shelter, survives nights, farms, cooks and explores a persistent block world. Building and exploration remain open-ended.
 
-The user selected core survival/building for 1.0; automation circuits, enchanting, brewing, additional dimensions and boss progression are deferred until after 1.0. [The Java core reference contract](docs/JAVA_CORE_REFERENCE.md) defines required behaviour, verification and explicit differences. Similarity is a product goal; it does not override the hardware, persistence or portable-build requirements below.
+The user selected core survival/building for 1.0; automation circuits, enchanting, brewing and boss progression are deferred until after 1.0. On 2026-12-22 the user asked that world generation follow Java Edition as closely as possible, with all biomes up to version 1.19, the Nether and the End. [The Java core reference contract](docs/JAVA_CORE_REFERENCE.md) defines required behaviour, verification and explicit differences. Similarity is a product goal; it does not override the hardware, persistence or portable-build requirements below.
 
 The required machine is an Intel Core i7-7600U, 2 physical cores / 4 logical threads, Intel HD Graphics 620, and 8 GB of total system RAM. The acceptance targets are 1280 × 720 at 60 fps in normal gameplay and at least 30 fps during heavy chunk streaming. These are release requirements, not performance claims. [PERFORMANCE.md](PERFORMANCE.md) defines the measurement contract.
 
@@ -29,9 +29,9 @@ The initial product is single-player and offline. The following decisions bound 
 | Area | Complete 1.0 requirement |
 | --- | --- |
 | World | Seeded terrain, caves, deposits, plants, landmarks and persistent block edits |
-| World dimensions | 16,384 × 256 × 16,384 one-metre voxels; generated only where needed |
-| Coordinates | X/Z in [-8192, 8192); Y in [-64, 192); explicit world-edge treatment |
-| Regions | Meadow basin, dry escarpment, mistwood and frost upland, with gradual transitions |
+| World dimensions | 16,384 × 384 × 16,384 one-metre voxels; generated only where needed. The Nether and the End are worlds of their own, 128 voxels high |
+| Coordinates | X/Z in [-8192, 8192); Y in [-64, 320), sea level 63, as in Java Edition since 1.18; explicit world-edge treatment |
+| Biomes | Those of Java Edition 1.19, placed by the same kind of climate: oceans, rivers, plains, forests, taigas, savannas, jungles, deserts, badlands, swamps, mountains and caves; the five of the Nether and of the End |
 | Construction | Mine/place blocks, face-based placement, orientation, stairs/slabs, fences, doors, storage, beds, crafting tables and furnaces |
 | Survival | Health, hunger/saturation, armour, fall/fire/drowning damage, hostile nights, beds and respawn; no independent stamina/exposure system |
 | Crafting | 2×2 inventory grid, 3×3 crafting table, shaped/shapeless recipes with recipe-book assistance, fuel-based furnace smelting/cooking |
@@ -46,7 +46,7 @@ The initial product is single-player and offline. The following decisions bound 
 
 The horizontal world is deliberately finite for 1.0. It is not preallocated and is not described as infinite. A distant impassable storm boundary signals its edge; safe movement limits prevent walking into missing space. Deep bedrock and a construction ceiling define vertical limits. Expanding coordinates or adding a floating origin is a later architecture decision.
 
-The user explicitly defers automation circuits, enchanting, brewing, extra dimensions and boss progression until after 1.0. Multiplayer, mod loading, moving voxel vehicles, a fully simulated economy, structural collapse, unlimited creature swarms and general-purpose fluid simulation are also outside 1.0. Deliver core survival/building first; these exclusions do not permit omitting ordinary crafting, furnace cooking, farming, beds or bounded water/lava behaviour.
+The user explicitly defers automation circuits, enchanting, brewing and boss progression until after 1.0. How the player reaches the Nether and the End in ordinary play (portals, fortresses, strongholds) is designed when those structures are generated; until then the pause screen offers travel. Multiplayer, mod loading, moving voxel vehicles, a fully simulated economy, structural collapse, unlimited creature swarms and general-purpose fluid simulation are also outside 1.0. Deliver core survival/building first; these exclusions do not permit omitting ordinary crafting, furnace cooking, farming, beds or bounded water/lava behaviour.
 
 ## 4. Core loop and pacing
 
@@ -88,7 +88,7 @@ Death returns the player to a valid bed spawn or the validated world spawn. Carr
 
 ## 7. World systems
 
-Terrain uses large readable landforms, small native detail passes, sparse caves and structured deposits. Regional transitions and landmark placement are coordinate-based; visiting locations in a different order must not change their content. Landmarks may span chunks, so ownership and overlap are determined before generation, not by whichever worker finishes first.
+Terrain uses Java Edition's large landforms and biomes, small native detail passes, caves and structured deposits. Regional transitions and landmark placement are coordinate-based; visiting locations in a different order must not change their content. Landmarks may span chunks, so ownership and overlap are determined before generation, not by whichever worker finishes first.
 
 Day/night changes sky colour and a global lighting factor. Regional weather is a scheduled state machine, not a volumetric simulation. Rain and snow effects remain near the camera. Sky visibility, light-based hostile spawning and sleep-to-morning behaviour use bounded, cached queries invalidated by nearby edits; they do not scan all buildings every frame.
 
@@ -122,6 +122,6 @@ The main menu includes **Run performance check** and **Open diagnostics folder**
 
 ## 11. Definition of a complete game
 
-Version 1.0 requires every scoped core survival/building system to function together in a persistent world. A new player must be able to complete the wood/stone/metal progression, establish a farm/base, survive, die/recover, save/reload and continue freely without debug tools. A mandatory quest finale, boss or extra dimension is not required. Temporary art is replaced, sounds and licences are accounted for, recipes and tutorials are complete, and no essential feature is a placeholder.
+Version 1.0 requires every scoped core survival/building system to function together in a persistent world. A new player must be able to complete the wood/stone/metal progression, establish a farm/base, survive, die/recover, save/reload and continue freely without debug tools. A mandatory quest finale or boss is not required. Temporary art is replaced, sounds and licences are accounted for, recipes and tutorials are complete, and no essential feature is a placeholder.
 
 Completion also requires the target performance gates, save-integrity tests, clean-machine portable launch and repeatable cloud builds. A pleasant terrain demo is an engine milestone; it is not the completed survival sandbox. [ROADMAP.md](ROADMAP.md) gives the required progression from one to the other.

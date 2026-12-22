@@ -26,9 +26,10 @@ static func button(parent: Control, caption: String, pos: Vector2, primary: bool
 	item.position = pos
 	item.size = Vector2(290, 54)
 	item.add_theme_font_size_override("font_size", 20)
-	for state: String in ["normal", "hover", "pressed", "focus"]:
+	for state: String in ["normal", "hover", "pressed", "focus", "disabled"]:
 		var box := StyleBoxFlat.new()
 		box.bg_color = SUN if primary else Color("203c47")
+		if state == "disabled": box.bg_color = Color("1a2f38")
 		if state == "hover": box.bg_color = box.bg_color.lightened(0.16)
 		if state == "pressed": box.bg_color = box.bg_color.darkened(0.16)
 		if state == "focus":
@@ -39,6 +40,7 @@ static func button(parent: Control, caption: String, pos: Vector2, primary: bool
 		item.add_theme_stylebox_override(state, box)
 		item.add_theme_color_override("font_" + state + "_color", INK if primary else SNOW)
 	item.add_theme_color_override("font_color", INK if primary else SNOW)
+	item.add_theme_color_override("font_disabled_color", Color("6f8f98"))
 	parent.add_child(item)
 	return item
 
@@ -102,9 +104,9 @@ func _draw() -> void:
 		draw_rect(Rect2(stone.position, Vector2(15, 44)), Color("ac7457"))
 	draw_colored_polygon(PackedVector2Array([Vector2(0,0), Vector2(490,0), Vector2(585,570),
 			Vector2(1280,570), Vector2(1280,720), Vector2(0,720)]), INK)
-	draw_string(font, Vector2(92, 144), "P L A Y A B L E    /    0 4", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, SUN)
+	draw_string(font, Vector2(92, 144), "P L A Y A B L E    /    0 5", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, SUN)
 	draw_string(font, Vector2(86, 243), "CAIRN", HORIZONTAL_ALIGNMENT_LEFT, -1, 96, SNOW)
-	draw_string(font, Vector2(92, 292), "Walk the hills. Dig in. Build something.", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, SNOW)
+	draw_string(font, Vector2(92, 292), "Roam the wilds. Dig in. Build something.", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, SNOW)
 	draw_string(font, Vector2(92, 629), "Seeing farther needs a faster computer. The performance check shows what this one can do.", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("b3ccd0"))
 	draw_string(font, Vector2(92, 655), "Temporary world   /   Your blocks reset when you leave.", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("b3ccd0"))
 	draw_string(font, Vector2(92, 684), build, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("6f8f98"))

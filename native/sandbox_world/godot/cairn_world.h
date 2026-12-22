@@ -1,20 +1,29 @@
 #pragma once
 #include "../core/edit_store.h"
-#include "../core/world_gen.h"
+#include "../core/world.h"
 #include "modules/voxel/generators/voxel_generator.h"
+#include <atomic>
+#include <memory>
 #include <mutex>
 
-namespace zylann::voxel { class VoxelData; }
-
-// The seeded world plus every block the player has changed in it.
+// One of the three seeded worlds, plus every block the player has changed in it.
 class CairnWorld : public zylann::voxel::VoxelGenerator {
     GDCLASS(CairnWorld, zylann::voxel::VoxelGenerator);
 
 public:
+    enum Dimension { OVERWORLD = cairn::OVERWORLD, NETHER = cairn::NETHER, THE_END = cairn::THE_END };
     enum EditResult { EDIT_DONE, EDIT_BUSY, EDIT_NOT_LOADED, EDIT_CHANGED, EDIT_TOO_DETAILED, EDIT_FULL, EDIT_OUTSIDE };
 
+    CairnWorld() { rebuild(); }
     void set_world_seed(int64_t value);
     int64_t get_world_seed() const { return world_seed; }
+    void set_dimension(Dimension value);
+    Dimension get_dimension() const { return dimension; }
+
+    // The blocks and biomes the game knows, in the order of their numbers.
+    static Array list_blocks();
+    static PackedStringArray list_tiles();
+    static Array list_biomes();
 
     // Changes one loaded block, or leaves everything as it was and says why.
     // "before" is what the caller saw there. EDIT_BUSY means try again shortly.
@@ -22,12 +31,21 @@ public:
     int64_t get_edit_count() const;
     // Whether the player has changed anything in or right around a render region.
     bool is_region_edited(Vector3i region, int region_size) const;
+    // Whether a render region lies so deep that nobody can see into it from above.
+    bool is_region_buried(Vector3i region) const;
 
-    Vector3i find_spawn() const;
+    // The first free block above the ground, at the start of this world, near a
+    // place, and in the nearest patch of a biome. Null if there is none.
+    Variant find_spawn() const;
+    Variant find_landing(Vector3i near_position) const;
+    Variant find_biome(int biome, Vector3i near_position) const;
+    int get_biome(Vector3i position) const;
     AABB get_world_bounds() const;
-    // True when this machine builds exactly the world this version should.
-    bool matches_reference() const;
+    // True when this machine builds exactly the worlds this version should.
+    static bool matches_reference();
 
+    // Tells the mesher about the columns of a render region. Runs on the terrain worker.
+    void describe_region(Vector3i origin, cairn::Surroundings &place) const;
     Result generate_block(VoxelQueryData input) override;
     int get_used_channels_mask() const override;
 
@@ -35,8 +53,22 @@ protected:
     static void _bind_methods();
 
 private:
+    void rebuild();
+
     uint32_t world_seed = 1;
+    Dimension dimension = OVERWORLD;
+    // The terrain worker and the main thread each work with their own copy of the
+    // generator, so that neither ever waits for the other.
+    std::unique_ptr<cairn::World> worker_world, main_world;
+    mutable std::mutex worker_mutex;
+
+    // The lowest ground in each column of render regions the worker has looked at.
+    static constexpr int DEPTHS_ACROSS = 64;
+    struct Depth { std::atomic<uint64_t> value{ 0 }; };
+    std::unique_ptr<Depth[]> depths;
+
     cairn::EditStore edits;
     mutable std::mutex edits_mutex;
 };
 VARIANT_ENUM_CAST(CairnWorld::EditResult);
+VARIANT_ENUM_CAST(CairnWorld::Dimension);

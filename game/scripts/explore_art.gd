@@ -1,52 +1,59 @@
 extends RefCounted
 
-# Original 16 px tiles in one opaque picture that all blocks share: stone, turf
-# top, turf side, soil, bark, sawn wood and leaves. Distant blocks use smaller
-# copies of the picture, which keeps them from flickering. So that those copies
-# never mix two tiles, each tile fills a patch of 8 x 8 and blocks use its middle.
-const TILES := 8
-const PATCH := 8
-const ATLAS_SIZE := Vector2i(TILES * PATCH, PATCH)
+# The pictures of all blocks and the three materials they are drawn with. The
+# pictures are original and come from tools/art.
+const TILE := 16
+const ICON := 32
+const ACROSS := 16 # Pictures in one row of either file.
+const SHADERS: Array[String] = ["solid", "cutout", "water"]
 
-static func tile(index: int) -> Vector2i:
-	return Vector2i(index * PATCH + PATCH / 2, PATCH / 2)
+var materials: Array[Material] = [] # In the order CairnMesher asks for them.
+var icons: ImageTexture # One per block, for the screen.
 
-static func atlas() -> ImageTexture:
-	var image := Image.create(16 * TILES, 16, false, Image.FORMAT_RGB8)
-	var noise := RandomNumberGenerator.new()
-	noise.seed = 7291
-	for x: int in range(16):
-		var roots := noise.randi_range(3, 6)
-		for y: int in range(16):
-			var stone := Color("869199")
-			if (y == 4 and x < 7) or (y == 11 and x > 8): stone = Color("707b82")
-			var turf := Color("84af57") if (x + 2 * y) % 9 != 0 else Color("9abd60")
-			var soil := Color("956b49")
-			var shade := noise.randf_range(0.88, 1.10)
-			if x == 0 or y == 0: shade *= 0.94
-			image.set_pixel(x, y, stone * shade)
-			image.set_pixel(x + 16, y, turf * shade)
-			image.set_pixel(x + 32, y, (turf if y < roots else soil) * shade)
-			image.set_pixel(x + 48, y, soil * shade)
-	noise.seed = 4177
-	for x: int in range(16):
-		var furrow := x % 5 == 1 or x % 7 == 3
-		var gap := noise.randi_range(0, 15)
-		for y: int in range(16):
-			var bark := Color("4f3d2e") if furrow and absi(y - gap) > 1 else Color("6e553f")
-			image.set_pixel(x + 64, y, bark * noise.randf_range(0.9, 1.1))
-			var ring := maxi(absi(2 * x - 15), absi(2 * y - 15)) / 2
-			var wood := Color("6e553f") if ring == 7 else (Color("c09a66") if ring % 3 != 1 else Color("a37c4d"))
-			image.set_pixel(x + 80, y, wood * noise.randf_range(0.94, 1.06))
-			# Dark gaps and sunlit tips, so that solid leaves still look like leaves.
-			var spot := noise.randf()
-			var leaf := Color("31552f") if spot < 0.24 else (Color("6d9d4e") if spot > 0.84 else Color("4c7c3f"))
-			image.set_pixel(x + 96, y, leaf * noise.randf_range(0.92, 1.08))
-	var picture := Image.create(16 * ATLAS_SIZE.x, 16 * ATLAS_SIZE.y, false, Image.FORMAT_RGB8)
-	for x: int in range(ATLAS_SIZE.x): for y: int in range(ATLAS_SIZE.y):
-		picture.blit_rect(image, Rect2i(x / PATCH * 16, 0, 16, 16), Vector2i(x, y) * 16)
-	picture.generate_mipmaps()
-	return ImageTexture.create_from_image(picture)
+func _init() -> void:
+	var sheet := _read("blocks")
+	var layers: Array[Image] = []
+	for number: int in range(CairnWorld.list_tiles().size()):
+		layers.append(_shrink(sheet.get_region(Rect2i(number % ACROSS * TILE, number / ACROSS * TILE, TILE, TILE))))
+	var pictures := Texture2DArray.new()
+	pictures.create_from_images(layers)
+	for name: String in SHADERS:
+		var material := ShaderMaterial.new()
+		material.shader = load("res://art/%s.gdshader" % name)
+		material.set_shader_parameter("pictures", pictures)
+		materials.append(material)
+	icons = ImageTexture.create_from_image(_read("icons"))
+
+func set_light(color: Color) -> void:
+	for material: ShaderMaterial in materials: material.set_shader_parameter("light", color)
+
+static func icon_region(block: int) -> Rect2:
+	return Rect2(block % ACROSS * ICON, block / ACROSS * ICON, ICON, ICON)
+
+static func _read(name: String) -> Image:
+	var image := Image.new()
+	if image.load_png_from_buffer(FileAccess.get_file_as_bytes("res://art/%s.png" % name)) != OK: push_error("The pictures cannot be read")
+	image.convert(Image.FORMAT_RGBA8)
+	return image
+
+# Adds the smaller copies that distant blocks use. Averaging would thin out plants
+# until they vanish, so every copy of a picture with gaps keeps the same share of
+# them.
+static func _shrink(tile: Image) -> Image:
+	var gaps := tile.detect_alpha() == Image.ALPHA_BIT
+	if gaps: tile.fix_alpha_edges()
+	tile.generate_mipmaps()
+	if not gaps: return tile
+	var data := tile.get_data()
+	var share := 0
+	for i: int in range(TILE * TILE): share += int(data[i * 4 + 3] > 127)
+	for level: int in range(1, tile.get_mipmap_count() + 1):
+		var start := tile.get_mipmap_offset(level)
+		var size := (TILE >> level) * (TILE >> level)
+		var strongest := range(size)
+		strongest.sort_custom(func(a: int, b: int) -> bool: return data[start + a * 4 + 3] > data[start + b * 4 + 3])
+		for i: int in range(size): data[start + strongest[i] * 4 + 3] = 255 if i < roundi(size * share / float(TILE * TILE)) else 0
+	return Image.create_from_data(TILE, TILE, true, Image.FORMAT_RGBA8, data)
 
 static func outline() -> MeshInstance3D:
 	var vertices := PackedVector3Array()

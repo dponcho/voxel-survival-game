@@ -9,7 +9,7 @@
     "path": "engine/voxel_engine.cpp",
     "why": "Start a new share of terrain work each frame.",
     "old": "void VoxelEngine::process() {",
-    "replacement": "void VoxelEngine::process() {\n\tcairn::work.begin_frame();"
+    "replacement": "void VoxelEngine::process() {\n\tcairn::work.begin_frame(cairn::now_usec());"
   },
   {
     "path": "engine/voxel_engine.cpp",

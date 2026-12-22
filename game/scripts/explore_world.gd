@@ -1,53 +1,46 @@
 extends Node3D
 
-# The editable world and the blocks the player carries. It knows nothing about
-# the camera, the screen or input, so tests (and one day a host without a
-# screen) can change blocks under exactly the same rules as the player.
+# One of the three worlds, with its terrain and everything the player changed in
+# it. It knows nothing about the camera, the screen or input, so tests (and one day
+# a host without a screen) can change blocks under exactly the same rules as the
+# player.
 const SEED := 738
 const MARGIN_M := 16 # Terrain is requested this much farther out than it shows, so it is ready in time.
+const AIR := 0
 const STONE := 1
 const TURF := 2
 const SOIL := 3
 const WOOD := 4
 const LEAVES := 5
-const KINDS := 5
-const NAMES: Array[String] = ["", "Stone", "Turf", "Soil", "Wood", "Leaves"]
-const Art = preload("res://scripts/explore_art.gd")
+const WATER := 6
+const WATER_TOP := 7
 const Settings = preload("res://scripts/settings.gd")
+static var BLOCKS: Array = CairnWorld.list_blocks()
+static var BIOMES: Array = CairnWorld.list_biomes()
 
 var terrain := VoxelTerrain.new()
-var blocks := CairnWorld.new()
+var blocks: CairnWorld
 var tool: VoxelTool
 var viewer := VoxelViewer.new()
 var bounds: AABB
-var carried: Array[int] = [0, 0, 0, 0, 0, 0]
+var carried: Array[int] # How many of each block the player has, by its number.
+var materials: Array[Material]
+var loose_ends: Array[Vector3i] = [] # Cells above a mined block, where a plant may have lost its ground.
 
-func _init() -> void:
-	blocks.world_seed = SEED
+# "known" is this world as the player left it, if they have been here before.
+func _init(dimension: CairnWorld.Dimension, inventory: Array[int], drawn_with: Array[Material], known: CairnWorld = null) -> void:
+	blocks = known
+	if blocks == null:
+		blocks = CairnWorld.new()
+		blocks.world_seed = SEED
+		blocks.dimension = dimension
+	carried = inventory
+	materials = drawn_with
 	bounds = blocks.get_world_bounds()
 
 func _ready() -> void:
-	var material := StandardMaterial3D.new()
-	material.albedo_texture = Art.atlas()
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-	material.vertex_color_use_as_albedo = true
-	var models: Array[VoxelBlockyModel] = [VoxelBlockyModelEmpty.new()]
-	# The top, side and bottom tile of each block, in the order of the numbers above.
-	for tiles: Array in [[0, 0, 0], [1, 2, 3], [3, 3, 3], [5, 4, 5], [6, 6, 6]]:
-		var cube := VoxelBlockyModelCube.new()
-		cube.atlas_size_in_tiles = Art.ATLAS_SIZE
-		cube.set_material_override(0, material)
-		for side: int in range(6):
-			cube.set_tile(side, Art.tile(tiles[1]))
-		cube.set_tile(VoxelBlockyModel.SIDE_POSITIVE_Y, Art.tile(tiles[0]))
-		cube.set_tile(VoxelBlockyModel.SIDE_NEGATIVE_Y, Art.tile(tiles[2]))
-		models.append(cube)
-	var library := VoxelBlockyLibrary.new()
-	library.bake_tangents = false # Nothing here uses a normal map.
-	library.models = models
-	library.bake()
 	var mesher := CairnMesher.new()
-	mesher.library = library
+	mesher.materials = materials
 	for side: int in range(6):
 		mesher.set_shadow_occluder_side(side, false)
 	terrain.mesh_block_size = 32
@@ -63,14 +56,20 @@ func _ready() -> void:
 	add_child(viewer)
 
 func spawn_point() -> Vector3:
-	return Vector3(blocks.find_spawn()) + Vector3(0.5, 0.05, 0.5)
+	return standing_on(blocks.find_spawn())
+
+static func standing_on(cell: Vector3i) -> Vector3:
+	return Vector3(cell) + Vector3(0.5, 0.05, 0.5)
 
 # Keep terrain ready to be seen this far around the viewer.
 func load_within(metres: float) -> void:
 	viewer.view_distance = int(metres) + MARGIN_M
 
 func is_loaded(area: AABB) -> bool:
-	return bounds.encloses(area) and tool.is_area_editable(area)
+	if area.position.x < bounds.position.x or area.position.z < bounds.position.z or area.end.x > bounds.end.x or area.end.z > bounds.end.z:
+		return false
+	area = area.intersection(bounds) # Above and below the world there is nothing to load.
+	return not area.has_volume() or tool.is_area_editable(area)
 
 # Everything around the viewer is loaded and drawn, and nothing is still waiting.
 func is_settled(probe: CairnProbe) -> bool:
@@ -78,21 +77,46 @@ func is_settled(probe: CairnProbe) -> bool:
 	return (int(probe.activity().busy) == 0 and int(waiting.resident_mesh) > 0
 			and int(waiting.pending_data) + int(waiting.loading_data) + int(waiting.pending_mesh) == 0)
 
+func block_at(cell: Vector3i) -> int:
+	return tool.get_voxel(cell) if bounds.has_point(cell) else AIR
+
 # Mining and placing move exactly one block between the world and the player, or
 # change nothing at all and say why.
 func mine(cell: Vector3i, block: int) -> CairnWorld.EditResult:
-	var result := blocks.try_edit(terrain, cell, block, 0) as CairnWorld.EditResult
+	var result := blocks.try_edit(terrain, cell, block, _left_behind(cell)) as CairnWorld.EditResult
 	if result == CairnWorld.EDIT_DONE:
-		carried[block] += 1
+		if not BLOCKS[block].loose: carried[block] += 1
+		loose_ends.append(cell + Vector3i.UP)
 	return result
 
 func place(cell: Vector3i, block: int) -> CairnWorld.EditResult:
-	if carried[block] <= 0:
+	var before := block_at(cell)
+	if carried[block] <= 0 or not BLOCKS[before].loose:
 		return CairnWorld.EDIT_CHANGED
-	var result := blocks.try_edit(terrain, cell, 0, block) as CairnWorld.EditResult
+	var result := blocks.try_edit(terrain, cell, before, block) as CairnWorld.EditResult
 	if result == CairnWorld.EDIT_DONE:
 		carried[block] -= 1
 	return result
+
+# Water runs into a hole beside or below it.
+func _left_behind(cell: Vector3i) -> int:
+	var above := block_at(cell + Vector3i.UP)
+	for side: Vector3i in [Vector3i.UP, Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]:
+		if BLOCKS[block_at(cell + side)].water: return WATER_TOP if above == AIR else WATER
+	return AIR
+
+func has_support(cell: Vector3i, block: int) -> bool:
+	var below := block_at(cell + Vector3i.DOWN)
+	return BLOCKS[below].solid or below == block or BLOCKS[below].water
+
+# Plants whose ground was mined come loose, one after the other from below.
+func tidy() -> void:
+	if loose_ends.is_empty(): return
+	var cell: Vector3i = loose_ends[0]
+	var block := block_at(cell)
+	if BLOCKS[block].needs_ground and not has_support(cell, block):
+		if mine(cell, block) == CairnWorld.EDIT_BUSY: return
+	loose_ends.erase(cell)
 
 static func explain(result: CairnWorld.EditResult) -> String:
 	match result:
