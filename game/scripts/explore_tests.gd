@@ -1,0 +1,214 @@
+extends Node
+
+# Plays real sessions through the menu, mouse and keyboard, in the editor and in
+# both exported players, and checks what the player would see happen.
+const Explore = preload("res://scripts/explore.gd")
+const World = preload("res://scripts/explore_world.gd")
+var failures: Array[String] = []
+var checks := 0
+var probe := CairnProbe.new()
+var game: Explore
+
+func _ready() -> void:
+	_run.call_deferred()
+
+func _expect(ok: bool, label: String) -> void:
+	checks += 1
+	if not ok: failures.append(label)
+
+func _ticks(count: int) -> void:
+	for tick: int in range(count): await get_tree().physics_frame
+
+func _until(condition: Callable, seconds: float, label: String) -> bool:
+	var deadline := Time.get_ticks_msec() + int(seconds * 1000)
+	while not condition.call():
+		if Time.get_ticks_msec() > deadline:
+			failures.append("Timed out: " + label)
+			return false
+		await get_tree().process_frame
+	return true
+
+func _settled() -> bool:
+	return await _until(func() -> bool: return game.world.is_settled(probe), 45, "terrain settles")
+
+func _mouse(button: MouseButton, down: bool = true) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = button
+	event.pressed = down
+	get_viewport().push_input(event)
+
+func _key(code: Key, down: bool) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.physical_keycode = code
+	event.pressed = down
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+func _look(yaw: float, pitch: float) -> void:
+	game.camera.rotation = Vector3(pitch, yaw, 0)
+	await _ticks(2)
+
+func _start() -> bool:
+	get_parent().home.start.pressed.emit()
+	game = get_parent().session
+	if not is_instance_valid(game):
+		failures.append("Explore did not start")
+		return false
+	return await _until(func() -> bool: return not game.hud.loading and game.grounded, 60, "session starts")
+
+func _leave() -> void:
+	game._pause(true)
+	game.hud.exit_button.pressed.emit()
+	await _until(func() -> bool: return get_parent().home.visible, 10, "menu returns")
+	_expect(not is_instance_valid(game), "The session is gone after leaving")
+
+func _run() -> void:
+	if await _start():
+		await _start_checks()
+		await _mining_checks()
+		await _placing_checks()
+		await _walking_checks()
+		await _detail_checks()
+		await _return_checks()
+		await _leave()
+	if failures.is_empty() and await _start():
+		_expect(game.world.blocks.get_edit_count() == 0 and game.world.carried == [0, 0, 0, 0], "A new session starts fresh")
+		await _leave()
+	_expect(int(probe.terrain_work().faults) == 0, "The terrain engine reports no faults")
+	print("CAIRN_EXPLORE=" + JSON.stringify({"checks": checks, "failures": failures, "passed": failures.is_empty()}))
+	get_tree().quit(0 if failures.is_empty() else 1)
+
+func _start_checks() -> void:
+	var spawn := game.world.spawn_point()
+	_expect(game.player.distance_to(spawn) < 0.1, "The player starts on the ground at the spawn point")
+	_expect(game.world.tool.get_voxel(Vector3i(spawn.floor()) + Vector3i.DOWN) == World.TURF, "The spawn point is on turf")
+	for turn: int in range(4):
+		await _look(turn * PI / 2, -0.3)
+		var view: Dictionary = probe.missing_terrain(game.world.terrain, game.camera)
+		_expect(int(view.checked) > 10 and int(view.missing) == 0, "No terrain is missing at the start, direction %d" % turn)
+
+func _mining_checks() -> void:
+	await _look(0.3, -0.05)
+	_expect(game.target == null and not game.marker.visible, "Ground out of reach is not targeted")
+	await _look(0.3, -0.8)
+	var first: Vector3i = game.target.position
+	_expect(game.marker.visible and game.marker.position == Vector3(first), "The outline marks the targeted block")
+	_mouse(MOUSE_BUTTON_RIGHT)
+	await _ticks(2)
+	_expect(game.world.blocks.get_edit_count() == 0, "An empty hand places nothing")
+	_mouse(MOUSE_BUTTON_LEFT)
+	await _ticks(8)
+	_expect(game.hud.progress > 0 and game.hud.progress < 1, "Mining shows progress")
+	await _look(0.9, -0.8)
+	_expect(game.target.position != first and game.hud.progress < 0.2, "Aiming at another block starts over")
+	_mouse(MOUSE_BUTTON_LEFT, false)
+	await _ticks(2)
+	_expect(game.hud.progress == 0 and game.world.blocks.get_edit_count() == 0, "Letting go stops mining")
+	_mouse(MOUSE_BUTTON_LEFT)
+	game._notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_expect(game.hud.paused and not game.mining, "Losing focus pauses the game")
+	game.hud.resume_button.pressed.emit()
+	# Hold the button once: turf, then the two soil blocks under it.
+	await _look(0.3, -1.5)
+	var column: Vector3i = game.target.position
+	_mouse(MOUSE_BUTTON_LEFT)
+	await _until(func() -> bool: return game.world.blocks.get_edit_count() >= 3, 6, "one press keeps mining")
+	_mouse(MOUSE_BUTTON_LEFT, false)
+	await _ticks(2)
+	_expect(game.world.carried == [0, 0, 1, 2], "One long press mined turf and two soil blocks")
+	_expect(game.world.tool.get_voxel(column) == 0 and game.world.tool.get_voxel(column + Vector3i.DOWN) == 0, "The mined blocks are gone")
+	_expect(game.world.mine(column, World.TURF) == CairnWorld.EDIT_CHANGED and game.world.carried[World.TURF] == 1, "A block cannot be mined twice")
+
+func _placing_checks() -> void:
+	await _settled()
+	await _until(func() -> bool: return game.grounded, 5, "the player lands in the hole")
+	_key(KEY_1, true)
+	_key(KEY_1, false)
+	_expect(game.selected == World.STONE, "Number keys choose a block")
+	_mouse(MOUSE_BUTTON_WHEEL_UP)
+	_expect(game.selected == World.SOIL, "The wheel chooses a block")
+	await _look(0.3, -1.5)
+	_mouse(MOUSE_BUTTON_RIGHT)
+	await _ticks(2)
+	_expect(game.world.carried[World.SOIL] == 2 and game.hud.message == "Step out of the way", "A block cannot be placed inside the player")
+	# Stand on the surface again, at a corner where four regions meet, and build there.
+	var corner := Vector3(0.5, 0, 0.5)
+	for x: int in [32, 64, -32, -64]:
+		var top := game.world.tool.raycast(Vector3(x + 0.5, 140, 0.5), Vector3.DOWN, 150)
+		if top != null and top.position.y > 40: corner = Vector3(x + 0.5, top.position.y + 1, 0.5)
+	game.player = corner + Vector3(1.6, 0.05, 1.6)
+	await _settled()
+	await _until(func() -> bool: return game.grounded, 10, "the player lands")
+	var cell := Vector3i(corner.floor())
+	while game.world.tool.get_voxel(cell) != 0: cell.y += 1
+	while game.world.tool.get_voxel(cell + Vector3i.DOWN) == 0: cell.y -= 1
+	probe.start_edit_trace()
+	_expect(game.world.place(cell, World.SOIL) == CairnWorld.EDIT_DONE and game.world.carried[World.SOIL] == 1, "Placing uses exactly one block")
+	await _settled()
+	probe.finish_edit_trace()
+	var events: Array = probe.take_edit_events()
+	_expect(events.size() == 1 and events[0].outcome == "shown" and events[0].regions.size() >= 4, "A block at a region corner redraws every region it touches")
+	var fall := game.mover.get_motion(Vector3(cell) + Vector3(0.5, 3, 0.5), Vector3.DOWN * 3, game.BODY, game.world.terrain)
+	_expect(absf(fall.y + 2) < 0.05, "The placed block holds the player up")
+
+# Walk by keyboard only, in one direction, and climb whatever is in the way.
+func _walking_checks() -> void:
+	var from := game.player
+	var lowest := from.y
+	var highest := from.y
+	game.camera.rotation = Vector3(-0.2, 0.6, 0)
+	_key(KEY_W, true)
+	_key(KEY_SPACE, true)
+	for step: int in range(60):
+		await _ticks(10)
+		lowest = minf(lowest, game.player.y)
+		highest = maxf(highest, game.player.y)
+	_key(KEY_W, false)
+	_key(KEY_SPACE, false)
+	var walked := Vector2(game.player.x - from.x, game.player.z - from.z).length()
+	_expect(walked > 24, "Ten seconds of walking covers the ground (%.1f m)" % walked)
+	_expect(highest - lowest > 2.5, "Walking follows the hills (%.1f m)" % (highest - lowest))
+	_expect(game.blocked_moves == 0, "Terrain is always there before the player")
+
+# One region that is too detailed must not stop the rest of the world from updating.
+func _detail_checks() -> void:
+	var base := Vector3i(floori(game.player.x / 32.0) * 32, 128, floori(game.player.z / 32.0) * 32)
+	var placed := 0
+	var refused := CairnWorld.EDIT_DONE
+	for index: int in range(32 * 32 * 16):
+		var cell := base + Vector3i(index / 16 % 32, index % 16 * 2 + (index / 16 + index / 512) % 2, index / 512)
+		if cell.y in [base.y, base.y + 31] or posmod(cell.x, 32) in [0, 31] or posmod(cell.z, 32) in [0, 31]: continue
+		refused = game.world.blocks.try_edit(game.world.terrain, cell, 0, World.STONE) as CairnWorld.EditResult
+		while refused == CairnWorld.EDIT_BUSY:
+			await get_tree().process_frame
+			refused = game.world.blocks.try_edit(game.world.terrain, cell, 0, World.STONE) as CairnWorld.EditResult
+		if refused != CairnWorld.EDIT_DONE: break
+		placed += 1
+	_expect(refused == CairnWorld.EDIT_TOO_DETAILED, "An over-detailed region is refused")
+	_expect(placed == 16384 / 6, "It is refused exactly at the limit (%d blocks)" % placed)
+	await _settled()
+	var ground := game.world.tool.raycast(game.player + Vector3(2, 3, 2), Vector3.DOWN, 40)
+	probe.start_edit_trace()
+	_expect(ground != null and game.world.mine(ground.position, game.world.tool.get_voxel(ground.position)) == CairnWorld.EDIT_DONE, "Mining still works afterwards")
+	await _settled()
+	_expect(int(probe.edit_trace().shown) == 1, "Terrain still updates afterwards")
+	probe.finish_edit_trace()
+
+# Changes survive leaving the area and coming back.
+func _return_checks() -> void:
+	var home := game.player
+	var changed := Vector3i(home.floor()) + Vector3i(2, 3, 0)
+	while game.world.blocks.try_edit(game.world.terrain, changed, 0, World.STONE) == CairnWorld.EDIT_BUSY: await get_tree().process_frame
+	game.scripted = true
+	game.set_physics_process(false)
+	game.world.viewer.position = home + Vector3(900, 0, 0)
+	await _ticks(4)
+	await _settled()
+	_expect(not game.world.is_loaded(AABB(Vector3(changed), Vector3.ONE)), "Distant terrain is unloaded")
+	game.world.viewer.position = home
+	await _ticks(4)
+	await _settled()
+	_expect(game.world.tool.get_voxel(changed) == World.STONE, "A placed block is still there after coming back")
+	game.set_physics_process(true)
+	game.scripted = false

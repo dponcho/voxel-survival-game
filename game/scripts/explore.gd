@@ -1,0 +1,257 @@
+extends Node3D
+
+# The playable session: input, movement, camera and what the player is aiming at.
+signal leave
+const Art = preload("res://scripts/explore_art.gd")
+const Hud = preload("res://scripts/explore_hud.gd")
+const World = preload("res://scripts/explore_world.gd")
+const BODY := AABB(Vector3(-0.3, 0, -0.3), Vector3(0.6, 1.8, 0.6))
+const EYE := Vector3(0, 1.65, 0)
+const REACH := 4.5
+const WALK_SPEED := 3.0
+const JUMP_SPEED := 6.9
+const GRAVITY := 18.0
+const MINE_SECONDS: Array[float] = [0.0, 0.75, 0.35, 0.3]
+const NEXT_BLOCK_SECONDS := 0.25 # Java Edition's five-tick pause while the button stays down.
+
+var world := World.new()
+var probe := CairnProbe.new()
+var player: Vector3
+var vertical := 0.0
+var grounded := false
+var blocked_moves := 0
+var camera := Camera3D.new()
+var marker := Art.outline()
+var hud := Hud.new()
+var selected := World.TURF
+var closing := false
+var mover := VoxelBoxMover.new()
+
+# What the player wants to do. The keyboard and mouse fill these in, unless a
+# test or the performance check is steering.
+var scripted := false
+var wish := Vector2.ZERO
+var speed := WALK_SPEED
+var jumping := false
+var mining := false
+
+var target: VoxelRaycastResult
+var target_block := 0
+var mining_cell := Vector3i.ZERO
+var mined_seconds := 0.0
+var pause_seconds := 0.0
+var place_tries := 0
+var message_seconds := 0.0
+var loading_seconds := 0.0
+
+func _ready() -> void:
+	probe.set_loading(true)
+	_add_sky()
+	add_child(world)
+	player = world.spawn_point()
+	camera.rotation = Vector3(-0.1, PI * 0.25, 0)
+	camera.far = World.VIEW_M
+	camera.current = true
+	add_child(camera)
+	add_child(marker)
+	_sync_pose()
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	layer.add_child(hud)
+	hud.carried = world.carried
+	hud.resume.connect(_pause.bind(false))
+	hud.exit_requested.connect(_leave)
+	_pause(false)
+
+func _add_sky() -> void:
+	var sky := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("98c4d8")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("e5efff")
+	env.ambient_light_energy = 0.65
+	# The fog reaches full strength exactly where drawing stops.
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_light_color = env.background_color
+	env.fog_density = 1.0
+	env.fog_depth_begin = 48.0
+	env.fog_depth_end = World.VIEW_M
+	env.fog_depth_curve = 1.0
+	sky.environment = env
+	add_child(sky)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-52, -32, 0)
+	sun.light_color = Color("ffeaca")
+	sun.shadow_enabled = false
+	add_child(sun)
+
+func _sync_pose() -> void:
+	camera.position = player + EYE
+	world.viewer.position = player
+
+func _pause(value: bool) -> void:
+	wish = Vector2.ZERO
+	jumping = false
+	place_tries = 0
+	_stop_mining()
+	hud.set_paused(value)
+	if not scripted:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if value else Input.MOUSE_MODE_CAPTURED
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not closing and not scripted:
+		_pause(true)
+
+func _leave() -> void:
+	if closing: return
+	closing = true
+	_pause(true)
+	leave.emit()
+
+func _exit_tree() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func _input(event: InputEvent) -> void:
+	if closing or scripted: return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		_pause(not hud.paused)
+		return
+	if hud.paused or hud.loading: return
+	if event is InputEventMouseMotion:
+		camera.rotation.y -= event.relative.x * 0.002
+		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * 0.002, -1.56, 1.56)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_1: selected = World.STONE
+			KEY_2: selected = World.TURF
+			KEY_3: selected = World.SOIL
+	elif event is InputEventMouseButton:
+		match event.button_index:
+			MOUSE_BUTTON_LEFT:
+				_stop_mining()
+				mining = event.pressed
+			MOUSE_BUTTON_RIGHT:
+				if event.pressed:
+					_stop_mining()
+					place_tries = 8
+			MOUSE_BUTTON_WHEEL_DOWN:
+				if event.pressed: selected = selected % 3 + 1
+			MOUSE_BUTTON_WHEEL_UP:
+				if event.pressed: selected = (selected + 1) % 3 + 1
+
+func _physics_process(delta: float) -> void:
+	if closing or hud.paused: return
+	if hud.loading:
+		_finish_loading(delta)
+		return
+	if not scripted:
+		wish = Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
+				float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
+		jumping = Input.is_physical_key_pressed(KEY_SPACE)
+	_move(delta)
+	target = aim()
+	target_block = 0 if target == null else world.tool.get_voxel(target.position)
+	_mine(delta)
+	if place_tries > 0: _place()
+	message_seconds -= delta
+	if message_seconds <= 0: hud.message = ""
+	marker.visible = target != null
+	if target != null: marker.position = Vector3(target.position)
+	hud.target_id = target_block
+	hud.selected = selected
+	hud.queue_redraw()
+
+func _finish_loading(delta: float) -> void:
+	loading_seconds += delta
+	# Normally everything in range is ready. On a very slow computer, start once
+	# the ground nearby is, and let the distance catch up during play.
+	var nearby := AABB(player - Vector3.ONE * 24, Vector3.ONE * 48)
+	if not world.is_settled(probe):
+		if loading_seconds < 20.0 or not world.is_loaded(nearby) or not world.terrain.is_area_meshed(nearby): return
+	hud.loading = false
+	probe.set_loading(false)
+	hud.queue_redraw()
+
+func _move(delta: float) -> void:
+	var motion := Vector3(wish.x, 0, wish.y).normalized().rotated(Vector3.UP, camera.rotation.y) * speed * delta
+	if jumping and grounded: vertical = JUMP_SPEED
+	vertical = maxf(vertical - GRAVITY * delta, -30.0)
+	motion.y = vertical * delta
+	var body := AABB(player + BODY.position, BODY.size)
+	if not world.is_loaded(body.merge(AABB(body.position + motion, BODY.size)).grow(0.1)):
+		# Wait rather than step into terrain that is not there yet.
+		vertical = 0
+		blocked_moves += 1
+		_notice("Waiting for terrain" if world.bounds.grow(-2).has_point(player) else "That is the edge of the world")
+		return
+	var actual: Vector3 = mover.get_motion(player, motion, BODY, world.terrain)
+	player += actual
+	grounded = motion.y < 0 and actual.y > motion.y + 0.0001
+	if absf(actual.y - motion.y) > 0.0001: vertical = 0
+	_sync_pose()
+
+# The block under the crosshair, or null if there is none within reach.
+func aim() -> VoxelRaycastResult:
+	var origin := camera.position
+	var direction := -camera.basis.z.normalized()
+	# Check the whole line first, so that missing terrain cannot pass for air.
+	var end := origin + direction * REACH
+	var low := origin.min(end).floor()
+	var area := AABB(low, origin.max(end).floor() + Vector3.ONE - low).intersection(world.bounds)
+	if not area.has_volume() or not world.is_loaded(area) or not world.terrain.is_area_meshed(area):
+		return null
+	var hit := world.tool.raycast(origin, direction, REACH)
+	return hit if hit != null and hit.distance >= 0 and hit.distance <= REACH else null
+
+func _stop_mining() -> void:
+	mining = false
+	mined_seconds = 0
+	pause_seconds = 0
+	hud.progress = 0
+
+# Mining goes on from block to block for as long as the button is held.
+func _mine(delta: float) -> void:
+	pause_seconds = maxf(pause_seconds - delta, 0)
+	if not mining or target == null or target_block == 0 or pause_seconds > 0:
+		mined_seconds = 0
+		hud.progress = 0
+		return
+	if mining_cell != target.position:
+		mining_cell = target.position
+		mined_seconds = 0
+	mined_seconds += delta
+	hud.progress = minf(1, mined_seconds / MINE_SECONDS[target_block])
+	if hud.progress < 1: return
+	var result := world.mine(mining_cell, target_block)
+	if result == CairnWorld.EDIT_BUSY: return # The worker is reading this spot. Try again next tick.
+	mined_seconds = 0
+	hud.progress = 0
+	pause_seconds = NEXT_BLOCK_SECONDS
+	if result == CairnWorld.EDIT_DONE:
+		if world.carried[selected] == 0: selected = target_block
+		_notice("+1 " + World.NAMES[target_block])
+		marker.hide()
+		target = null
+	else:
+		_notice(World.explain(result))
+
+func _place() -> void:
+	place_tries -= 1
+	var refusal := ""
+	if target == null: refusal = "Aim at a nearby block"
+	elif world.carried[selected] == 0: refusal = "Mine some %s first" % World.NAMES[selected].to_lower()
+	elif (target.previous_position - target.position).length_squared() != 1: refusal = "Aim at the side of a block"
+	elif AABB(player + BODY.position, BODY.size).intersects(AABB(Vector3(target.previous_position), Vector3.ONE)): refusal = "Step out of the way"
+	else:
+		var result := world.place(target.previous_position, selected)
+		if result == CairnWorld.EDIT_BUSY: return
+		refusal = World.explain(result)
+	place_tries = 0
+	if not refusal.is_empty(): _notice(refusal)
+
+func _notice(text: String) -> void:
+	hud.message = text
+	message_seconds = 1.4
