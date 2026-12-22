@@ -38,8 +38,14 @@
   {
     "path": "terrain/fixed_lod/voxel_terrain.cpp",
     "why": "Throw away stale results, and ask again for a dropped one that is still wanted.",
-    "old": "\t\t\tif (data.type == VoxelEngine::BlockMeshOutput::TYPE_MESHED && data.visual_was_required &&\n\t\t\t\t!data.has_mesh_resource) {\n\t\t\t\tif (surface_index",
-    "replacement": "\t\t\tVoxelMeshBlockVT *block = self->_mesh_map.get_block(data.position);\n\t\t\tif (block == nullptr || block->cairn_revision != data.cairn_revision) {\n\t\t\t\t++cairn::stale_results;\n\t\t\t\treturn;\n\t\t\t}\n\t\t\tif (data.type == VoxelEngine::BlockMeshOutput::TYPE_DROPPED) {\n\t\t\t\tself->try_schedule_mesh_update(*block);\n\t\t\t\treturn;\n\t\t\t}\n\t\t\tif (data.type == VoxelEngine::BlockMeshOutput::TYPE_MESHED && data.visual_was_required &&\n\t\t\t\t!data.has_mesh_resource) {\n\t\t\t\tif (surface_index"
+    "old": "\t\t\tif (data.type == VoxelEngine::BlockMeshOutput::TYPE_MESHED && data.visual_was_required &&\n\t\t\t\t!data.has_mesh_resource) {\n\t\t\t\tfor (; surface_index",
+    "replacement": "\t\t\tVoxelMeshBlockVT *block = self->_mesh_map.get_block(data.position);\n\t\t\tif (block == nullptr || block->cairn_revision != data.cairn_revision) {\n\t\t\t\t++cairn::stale_results;\n\t\t\t\treturn;\n\t\t\t}\n\t\t\tif (data.type == VoxelEngine::BlockMeshOutput::TYPE_DROPPED) {\n\t\t\t\tself->try_schedule_mesh_update(*block);\n\t\t\t\treturn;\n\t\t\t}\n\t\t\tif (data.type == VoxelEngine::BlockMeshOutput::TYPE_MESHED && data.visual_was_required &&\n\t\t\t\t!data.has_mesh_resource) {\n\t\t\t\tfor (; surface_index"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "A region that already shows a mesh was changed by the player. It may use more of the frame, so that the change shows at once.",
+    "old": "if (!cairn::work.may_upload(bytes) && !cairn::shutting_down) {",
+    "replacement": "if (!(block->is_loaded ? cairn::work.may_show_change() : cairn::work.may_upload(bytes)) && !cairn::shutting_down) {"
   },
   {
     "path": "terrain/fixed_lod/voxel_terrain.cpp",

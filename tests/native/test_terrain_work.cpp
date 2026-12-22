@@ -39,5 +39,14 @@ int main() {
     int fitted = 0;
     while (work.may_upload(100) && fitted < 100) { work.record(TerrainWork::UPLOAD, 50, 100); ++fitted; }
     assert(fitted == 6);
+
+    // A region the player changed gets more of the frame, and nothing else does.
+    work.begin_frame();
+    work.reset_totals();
+    int shown = 0;
+    while (work.may_show_change() && shown < 100) { work.record(TerrainWork::UPLOAD, 400, 5000); ++shown; }
+    assert(shown == 9 && !work.may_upload(1) && !work.may_continue());
+    work.begin_frame();
+    assert(work.busy_frames == 1 && work.frames_over_time == 0);
     std::cout << "Terrain work is paced and never stalls\n";
 }

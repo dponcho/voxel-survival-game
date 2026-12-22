@@ -92,7 +92,7 @@ longer matches exactly once.
 | File | Purpose |
 | --- | --- |
 | `1-bounded-work.json` | Spread terrain work over frames; load the nearest terrain first; never wait for the worker |
-| `2-mesh-revisions.json` | Drop outdated mesh results; measure how long an edit takes to show; let the performance check find gaps |
+| `2-mesh-revisions.json` | Drop outdated mesh results; show the player's changes in the next frame and measure how long they take; let the performance check find gaps |
 | `3-viewer-demand.json` | Measure view distance from the player's real position |
 
 ## Trying native changes on Linux

@@ -75,7 +75,7 @@ One terrain worker has a target average service utilization below 70% during ord
 
 Terrain-work targets:
 
-- Check both elapsed time and admitted bytes before starting more work in a frame. The first upload and the first release always go ahead, so the queues always drain.
+- Check both elapsed time and admitted bytes before starting more work in a frame. The first upload and the first release always go ahead, so the queues always drain. A region the player just changed may take up to 4 ms of its frame, so that the change shows in the next frame.
 - Split mesh uploads at 1,024 triangles, at most 256 KiB. Aim for 0.75 ms per operation. Longer ones are counted.
 - Aim for 512 KiB of new uploads per frame during play.
 - Limit resource destruction using the same main-thread allowance and account for work deferred inside the renderer.
