@@ -19,6 +19,8 @@ constexpr bool is_snowy(Biome b) {
     return b == SNOWY_PLAINS || b == SNOWY_TAIGA || b == FROZEN_RIVER || b == ICE_SPIKES || b == GROVE || b == SNOWY_SLOPES || b == JAGGED_PEAKS || b == FROZEN_PEAKS || b == SNOWY_BEACH;
 }
 
+constexpr bool is_swamp(Biome b) { return b == SWAMP || b == MANGROVE_SWAMP; }
+
 // ---- The shape of the land ------------------------------------------------
 
 // How high the ground lies, by how far inland it is, how worn down and how close
@@ -173,6 +175,12 @@ inline int pillar_height(uint32_t seed, int x, int z) {
     if (n < part(0.25)) return 0;
     return int(std::clamp<int64_t>(clamp_share(n, part(0.25), part(0.45)) * 26, 0, std::max<int64_t>(14 * ONE + 10 * noise2(seed ^ 0x223u, x, z, 60), 0)) >> 16);
 }
+// Swamps are riddled with shallow pools. Mangroves stand in wider and deeper ones.
+inline int pool_depth(uint32_t seed, Biome b, int x, int z) {
+    if (!is_swamp(b)) return 0;
+    const int64_t n = noise2(seed ^ 0x321u, x, z, 13);
+    return b == SWAMP ? n > part(0.02) : (n > part(-0.12)) + (n > part(0.2));
+}
 struct Berg { int bottom = 0, top = 0; }; // Ice from the bottom up to below the top.
 inline Berg iceberg_at(uint32_t seed, Biome b, int x, int z) {
     if (b != FROZEN_OCEAN && b != DEEP_FROZEN_OCEAN) return {};
@@ -211,6 +219,7 @@ inline Block skin_block(uint32_t seed, const Skin &s, int y, int depth) {
             case WARM_OCEAN: case LUKEWARM_OCEAN: case DEEP_LUKEWARM_OCEAN: case BEACH: case DESERT: return SAND;
             case BADLANDS: case WOODED_BADLANDS: case ERODED_BADLANDS: return RED_SAND;
             case SWAMP: return s.patch > part(0.2) ? CLAY : SOIL;
+            case MANGROVE_SWAMP: return MUD;
             case STONY_SHORE: return s.patch > 0 ? GRAVEL : STONE;
             case OCEAN: case DEEP_OCEAN: case COLD_OCEAN: case DEEP_COLD_OCEAN: case FROZEN_OCEAN: case DEEP_FROZEN_OCEAN:
                 return s.patch > part(0.3) ? SAND : s.patch < part(-0.42) ? SOIL : GRAVEL;
@@ -228,6 +237,8 @@ inline Block skin_block(uint32_t seed, const Skin &s, int y, int depth) {
             return y < SEA - 8 ? STONE : terracotta_band(seed, y);
         }
         case MUSHROOM_FIELDS: return layers(MYCELIUM, SOIL);
+        case MANGROVE_SWAMP: return layers(MUD, MUD);
+        case BAMBOO_JUNGLE: return layers(s.patch > part(-0.08) ? PODZOL : TURF, SOIL);
         case SNOWY_PLAINS: case SNOWY_TAIGA: case FROZEN_RIVER: return layers(SNOWY_TURF, SOIL);
         case ICE_SPIKES: return layers(SNOW, SOIL);
         case GROVE: return s.steep && s.patch > 0 ? STONE : layers(SNOW, s.patch > part(-0.2) ? SNOW : SOIL);
@@ -243,7 +254,7 @@ inline Block skin_block(uint32_t seed, const Skin &s, int y, int depth) {
     }
 }
 constexpr bool is_frozen(Biome b) { return is_snowy(b) || b == FROZEN_OCEAN || b == DEEP_FROZEN_OCEAN; }
-constexpr bool feeds_plants(uint16_t block) { return block == TURF || block == SOIL || block == COARSE_SOIL || block == PODZOL || block == SNOWY_TURF || block == MYCELIUM; }
+constexpr bool feeds_plants(uint16_t block) { return block == TURF || block == SOIL || block == COARSE_SOIL || block == PODZOL || block == SNOWY_TURF || block == MYCELIUM || block == MUD; }
 
 // ---- What grows on it -----------------------------------------------------
 
@@ -262,8 +273,10 @@ inline Growth growth_of(Biome b) {
         case OLD_PINE_TAIGA: case OLD_SPRUCE_TAIGA: return { 330, { SPRUCE, PINE, BOULDER }, { 8, 8, 3 } };
         case JUNGLE: return { 600, { JUNGLE_TREE, JUNGLE_BUSH, BIG_OAK }, { 46, 46, 8 } };
         case SPARSE_JUNGLE: return { 110, { JUNGLE_TREE, JUNGLE_BUSH, BIG_OAK }, { 40, 50, 10 } };
+        case BAMBOO_JUNGLE: return { 90, { JUNGLE_BUSH, JUNGLE_TREE, BIG_OAK }, { 70, 15, 15 } };
         case SAVANNA: case SAVANNA_PLATEAU: case WINDSWEPT_SAVANNA: return { 75, { ACACIA_TREE, OAK }, { 4, 1 } };
         case SWAMP: return { 135, { SWAMP_OAK }, { 1 } };
+        case MANGROVE_SWAMP: return { 270, { TALL_MANGROVE, MANGROVE }, { 3, 1 } };
         case PLAINS: case SUNFLOWER_PLAINS: return { 5, { OAK, BIG_OAK }, { 2, 1 } };
         case MEADOW: return { 4, { BIRCH, BIG_OAK }, { 1, 1 } };
         case WINDSWEPT_HILLS: case WINDSWEPT_GRAVELLY_HILLS: return { 30, { SPRUCE, OAK }, { 2, 1 } };
@@ -284,6 +297,7 @@ inline Growth giants_of(Biome b) {
         case OLD_SPRUCE_TAIGA: return { 480, { MEGA_SPRUCE, MEGA_PINE }, { 9, 1 } };
         case JUNGLE: return { 420, { MEGA_JUNGLE }, { 1 } };
         case SPARSE_JUNGLE: return { 20, { MEGA_JUNGLE }, { 1 } };
+        case BAMBOO_JUNGLE: return { 170, { MEGA_JUNGLE }, { 1 } };
         case ICE_SPIKES: return { 640, { ICE_SPIKE, TALL_ICE_SPIKE }, { 9, 1 } };
         default: return { 0, {}, {} };
     }
@@ -301,7 +315,7 @@ inline Block small_plant(uint32_t seed, Biome b, Block ground, int x, int z) {
     }
     // Pumpkins lie in rare patches, melons in many a jungle.
     const uint32_t field = hash_cell(seed ^ 0x406u, floor_div(x, 40), floor_div(z, 40));
-    const bool melons = b == JUNGLE || b == SPARSE_JUNGLE;
+    const bool melons = b == JUNGLE || b == SPARSE_JUNGLE || b == BAMBOO_JUNGLE;
     if (field % (melons ? 5 : 22) == 0 && b != MUSHROOM_FIELDS && !is_snowy(b)) {
         const int dx = floor_div(x, 40) * 40 + 8 + int(field >> 8) % 24 - x, dz = floor_div(z, 40) * 40 + 8 + int(field >> 16) % 24 - z;
         if (dx * dx + dz * dz < 22 && roll > 860) return melons ? MELON : PUMPKIN;
@@ -336,7 +350,9 @@ inline Block small_plant(uint32_t seed, Biome b, Block ground, int x, int z) {
         case OLD_PINE_TAIGA: case OLD_SPRUCE_TAIGA:
             return roll < 110 ? FERN : roll < 150 ? GRASS : roll < 165 ? LARGE_FERN : roll < 171 ? DEAD_BUSH : roll < 183 ? one_of({ BROWN_MUSHROOM, BROWN_MUSHROOM, RED_MUSHROOM }) : AIR;
         case SWAMP: return roll < 110 ? GRASS : roll < 122 ? BLUE_ORCHID : roll < 128 ? BROWN_MUSHROOM : roll < 131 ? RED_MUSHROOM : roll < 134 ? DEAD_BUSH : AIR;
+        case MANGROVE_SWAMP: return roll < 60 ? GRASS : roll < 66 ? DEAD_BUSH : AIR;
         case JUNGLE: case SPARSE_JUNGLE: return roll < 190 ? GRASS : roll < 240 ? FERN : roll < 250 ? TALL_GRASS : AIR;
+        case BAMBOO_JUNGLE: return roll < 130 ? GRASS : roll < 200 ? FERN : roll < 225 ? LARGE_FERN : AIR;
         case SAVANNA: case SAVANNA_PLATEAU: case WINDSWEPT_SAVANNA: return roll < 260 ? GRASS : roll < 315 ? TALL_GRASS : AIR;
         case WINDSWEPT_HILLS: case WINDSWEPT_GRAVELLY_HILLS: return roll < 45 ? GRASS : AIR;
         case WOODED_BADLANDS: return roll < 60 ? GRASS : roll < 75 ? DEAD_BUSH : AIR;
@@ -370,7 +386,8 @@ inline void plant_features(Square &s, uint32_t seed) {
             if (std::abs(t - base) > 2) return;
             base = std::min(base, t);
         }
-        if (base < SEA - (what == SWAMP_OAK ? 2 : 1)) return;
+        const int wade = what == SWAMP_OAK ? 1 : what == MANGROVE || what == TALL_MANGROVE ? 3 : 0; // How deep it can stand in water.
+        if (base < SEA - 1 - wade) return;
         const Block ground = ground_block(s, seed, i, k);
         if (what == CACTUS_COLUMN) {
             // A cactus needs free cells on all four sides.
@@ -402,6 +419,13 @@ inline void plant_features(Square &s, uint32_t seed) {
         bool taken = false; // By the trunk of a giant.
         for (size_t g = 0; g < giants && !taken; ++g) taken = std::abs(s.features[g].x - s.x - a) < 4 && std::abs(s.features[g].z - s.z - b) < 4;
         if (!taken) plant(growth_of(s.biome_at(a, b)), roll, a, b);
+    }
+    // Bamboo grows in thickets where the ground is podzol, with ways through between them.
+    for (int k = 0; k < Square::SIZE; k += 2) for (int i = 0; i < Square::SIZE; i += 2) if (s.biome_at(i, k) == BAMBOO_JUNGLE) {
+        const uint32_t roll = hash_cell(seed ^ 0x503u, s.x + i, s.z + k);
+        const int a = i + int(roll >> 30 & 1), b = k + int(roll >> 31);
+        const int64_t patch = skin_of(s, seed, a, b, s.top_at(a, b)).patch;
+        plant({ int(clamp_share(patch, part(-0.3), part(0.2)) * 780 >> 16), { BAMBOO_POST }, { 1 } }, roll, a, b);
     }
 }
 
@@ -435,8 +459,7 @@ inline void build_square(Square &s, uint32_t seed, int square_x, int square_z) {
         const auto field = [&](int64_t Climate::*f) { return s.blend(i, k, [&](int at) { return climate[at].*f; }); };
         const Biome b = biome_of({ field(&Climate::temperature), field(&Climate::humidity), field(&Climate::continents), field(&Climate::erosion), field(&Climate::ridges) });
         int top = c.top();
-        // Swamps are riddled with shallow pools.
-        if (b == SWAMP && (top == SEA - 1 || top == SEA) && noise2(seed ^ 0x321u, s.x + i, s.z + k, 13) > part(0.02)) top = SEA - 2;
+        if (top == SEA - 1 || top == SEA) if (const int pool = pool_depth(seed, b, s.x + i, s.z + k)) top = SEA - 1 - pool;
         if (b == ERODED_BADLANDS && top >= SEA) top += pillar_height(seed, s.x + i, s.z + k);
         s.top[(k + 1) * Square::WIDE + i + 1] = int16_t(top);
         s.deep = std::min(s.deep, c.low - 10);
@@ -549,11 +572,17 @@ struct BlockBox {
 // Where two features meet, or a feature meets a plant or water, the stronger stays.
 inline int strength(uint16_t block) {
     switch (shape_of(block)) {
-        case Shape::NONE: case Shape::PLANT: case Shape::TALL_PLANT: case Shape::COVER: return 0;
-        case Shape::VINE: return 1;
-        case Shape::LIQUID: return 2;
-        default: return is_leaves(block) ? 2 : 3;
+        case Shape::NONE: return 0;
+        case Shape::PLANT: case Shape::TALL_PLANT: case Shape::COVER: return block == SUGAR_CANE ? 2 : 1;
+        case Shape::VINE: return 2;
+        case Shape::LIQUID: case Shape::STALK: return 3;
+        default: return is_leaves(block) ? 3 : block == ROOTED_SOIL ? 5 : 4;
     }
+}
+// What becomes of a cell when a feature grows into it. Mud holds together with the roots in it.
+inline uint16_t grown(uint16_t cell, uint16_t block) {
+    if (cell == MUD && block == MANGROVE_ROOTS) return MUDDY_ROOTS;
+    return strength(block) > strength(cell) ? block : cell;
 }
 // Calls visit(feature) for all features that can reach into this rectangle, always in the same order.
 template <class Visit>
@@ -604,7 +633,7 @@ inline void fill_column(const BlockBox &box, const Square &s, uint32_t seed, int
             const Block ground = skin_block(seed, skin_of(s, seed, i, k, top), top, 0), plant = small_plant(seed, b, ground, wx, wz);
             if (plant != AIR) cell[top + 1] = plant;
             else if (is_snowy(b) && ground != SNOWY_TURF && ground != SNOW && ground != ICE && ground != PACKED_ICE) cell[top + 1] = SNOW_COVER;
-        } else if (!mouth && b == SWAMP && top < SEA - 1 && SEA >= first && SEA <= last && hash_cell(seed ^ 0x405u, wx, wz) % 1000 < 70) cell[SEA] = LILY_PAD;
+        } else if (!mouth && is_swamp(b) && top < SEA - 1 && SEA >= first && SEA <= last && hash_cell(seed ^ 0x405u, wx, wz) % 1000 < 70) cell[SEA] = LILY_PAD;
     }
     for (y = std::min(y, top); y >= first; --y) cell[y] = STONE;
     // The lowest caves stand in lava.
@@ -652,7 +681,7 @@ inline void build_overworld_box(SquareCache &squares, const BlockBox &box) {
         build_feature(f, [&](int dx, int dy, int dz, uint16_t block) {
             if (!box.contains(f.x + dx, f.y + dy, f.z + dz)) return;
             uint16_t &cell = box.at(f.x + dx, f.y + dy, f.z + dz);
-            if (strength(block) > strength(cell)) cell = block;
+            cell = grown(cell, block);
         });
     });
     each_square([&](Square &s) {
@@ -691,21 +720,25 @@ bool search_around(int x, int z, int rings, int step, Visit visit) {
     return false;
 }
 // Where to arrive near a place, if possible in the same biome: in a clearing, or
-// else anywhere under open sky, on the ground or on the water.
+// else anywhere under open sky, on dry ground or else on the water.
 inline Place landing_near(SquareCache &squares, int x, int z) {
     const auto biome = [&](int wx, int wz) { const Square &s = squares.around(wx, wz); return s.biome_at(wx - s.x, wz - s.z); };
     const auto is_open = [&](int wx, int wz) {
         const Square &s = squares.around(wx, wz);
         bool open = !s.mouth[(wz - s.z) * Square::SIZE + wx - s.x];
-        features_near(squares, wx, wz, 1, 1, [&](const Feature &) { open = false; });
+        // Wide crowns grow into each other and still leave gaps, so every block counts.
+        features_near(squares, wx, wz, 1, 1, [&](const Feature &f) {
+            if (open) build_feature(f, [&](int dx, int, int dz, uint16_t) { open = open && (f.x + dx != wx || f.z + dz != wz); });
+        });
         return open;
     };
+    const auto is_dry = [&](int wx, int wz) { const Square &s = squares.around(wx, wz); return s.top_at(wx - s.x, wz - s.z) >= SEA - 1; };
     const Biome wanted = biome(x, z);
     Place p;
-    for (const int rule : { 0, 1, 2 }) {
+    for (const int rule : { 0, 1, 2, 3 }) {
         p.found = search_around(x, z, 24, 1, [&](int wx, int wz) {
             p.x = wx; p.z = wz;
-            return (rule == 2 || biome(wx, wz) == wanted) && (rule == 0 ? is_clearing(squares, wx, wz) : is_open(wx, wz));
+            return (rule == 3 || biome(wx, wz) == wanted) && (rule == 0 ? is_clearing(squares, wx, wz) : (rule > 1 || is_dry(wx, wz)) && is_open(wx, wz));
         });
         if (p.found) break;
     }

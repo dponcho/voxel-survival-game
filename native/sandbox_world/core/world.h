@@ -69,21 +69,28 @@ private:
 };
 
 // A checksum over sample boxes from three seeds, both sides of zero and the far
-// corners, in all three worlds. Tests compare it on Linux and Windows.
+// corners, in all three worlds, and over a piece of every biome, so that every kind
+// of tree and plant counts. Tests compare it on Linux and Windows.
 inline uint64_t world_fingerprint() {
     uint64_t hash = 0xCBF29CE484222325u;
     static constexpr int corner[][2] = { { 0, 0 }, { -48, -16 }, { 4096, -4099 }, { WORLD_RADIUS - 32, -WORLD_RADIUS }, { -WORLD_RADIUS, WORLD_RADIUS - 32 } };
     std::vector<uint16_t> blocks;
+    const auto add = [&](World &world, int x, int z) {
+        constexpr int side = 32;
+        const Extent e = extent_of(world.dimension);
+        const int height = std::min(e.top, 192) - e.bottom;
+        blocks.assign(size_t(side) * side * height, AIR);
+        world.build({ x, e.bottom, z, side, height, side, blocks.data() });
+        for (const uint16_t block : blocks) hash = (hash ^ block) * 0x100000001B3u;
+    };
     for (const uint32_t seed : { 1u, 20261221u, 0xFFFFFFFFu }) for (int d = 0; d < DIMENSIONS; ++d) {
         World world(Dimension(d), seed, 8);
-        const Extent e = extent_of(Dimension(d));
-        const int height = std::min(e.top, 192) - e.bottom;
-        for (const auto &at : corner) {
-            constexpr int side = 32;
-            blocks.assign(size_t(side) * side * height, AIR);
-            world.build({ at[0], e.bottom, at[1], side, height, side, blocks.data() });
-            for (const uint16_t block : blocks) hash = (hash ^ block) * 0x100000001B3u;
-        }
+        for (const auto &at : corner) add(world, at[0], at[1]);
+    }
+    for (int b = 0; b < BIOME_COUNT; ++b) if (BIOMES[b].built) {
+        World world(Dimension(dimension_of(Biome(b))), 738, 8);
+        const Place p = world.arrive_in(Biome(b), 0, 0);
+        if (p.found) add(world, p.x - 16, p.z - 16);
     }
     return hash;
 }

@@ -281,6 +281,65 @@ static void check_outer_end(uint32_t seed, EndShare &share) {
     });
 }
 
+// The four biomes far out can all be found, and one arrives in the middle of them.
+static void check_end_biomes(uint32_t seed) {
+    assert(end_biome(seed, 0, 0) == THE_END_BIOME && end_biome(seed, -400, 400) == THE_END_BIOME);
+    for (const Biome wanted : { SMALL_END_ISLANDS, END_BARRENS, END_MIDLANDS, END_HIGHLANDS }) {
+        const Place p = find_end_biome(seed, wanted, 60, -20), again = find_end_biome(seed, wanted, 60, -20);
+        assert(p.found && p.x == again.x && p.y == again.y && p.z == again.z);
+        assert(end_biome(seed, p.x, p.z) == wanted && std::max(std::abs(p.x), std::abs(p.z)) < 2000);
+        const Blocks b = Blocks::whole<TheEnd>(seed, p.x - 1, 0, p.z - 1, 3, HEIGHT, 3);
+        for (int k = -1; k <= 1; ++k) for (int i = -1; i <= 1; ++i) for (int y = p.y - 1; y < HEIGHT; ++y)
+            assert(b.at(p.x + i, y, p.z + k) == (y < p.y ? uint16_t(END_STONE) : uint16_t(AIR)));
+    }
+}
+struct ChorusShare { long trees = 0, columns = 0; int highest = 0; };
+// Chorus grows on the highlands only, in trees that hold together by the same rules by
+// which the game lets them fall, with a flower at every end.
+static void check_chorus(uint32_t seed, ChorusShare &share) {
+    constexpr int side = 160, edge = 8;
+    const Place p = find_end_biome(seed, END_HIGHLANDS, 0, 0);
+    const Blocks b = Blocks::whole<TheEnd>(seed, p.x - side / 2, 0, p.z - side / 2, side, HEIGHT, side);
+    static constexpr int ways[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+    for (int k = b.z0; k < b.z0 + side; ++k) for (int i = b.x0; i < b.x0 + side; ++i) {
+        const EndColumn column = end_outer_column(seed, i, k);
+        assert(column.top == 0 || b.at(i, column.top - 1, k) == END_STONE);
+        assert(b.at(i, column.top, k) != END_STONE);
+    }
+    for (int k = b.z0 + edge; k < b.z0 + side - edge; ++k) for (int i = b.x0 + edge; i < b.x0 + side - edge; ++i) {
+        share.columns += end_biome(seed, i, k) == END_HIGHLANDS;
+        for (int y = 1; y < HEIGHT - 1; ++y) {
+            const uint16_t block = b.at(i, y, k), below = b.at(i, y - 1, k), above = b.at(i, y + 1, k);
+            assert(block == AIR || block == END_STONE || block == CHORUS_PLANT || block == CHORUS_FLOWER);
+            if (block == CHORUS_FLOWER) assert(below == CHORUS_PLANT && above == AIR);
+            if (block != CHORUS_PLANT) continue;
+            bool held = below == END_STONE || below == CHORUS_PLANT;
+            int arms = 0;
+            for (const auto &way : ways) {
+                const uint16_t beside = b.at(i + way[0], y, k + way[1]);
+                assert(beside != CHORUS_FLOWER);
+                arms += beside == CHORUS_PLANT;
+                held = held || (beside == CHORUS_PLANT && is_solid(b.at(i + way[0], y - 1, k + way[1])));
+            }
+            assert(held && (arms > 0 || above == CHORUS_PLANT || above == CHORUS_FLOWER || above == END_STONE));
+        }
+    }
+    for_pieces(b, [](uint16_t block) { return block == CHORUS_PLANT || block == CHORUS_FLOWER; }, [&](const std::vector<size_t> &piece) {
+        int foot = HEIGHT, top = 0, west = side, east = 0, north = side, south = 0;
+        bool stands = false, cut = false;
+        for (const size_t cell : piece) {
+            const int y = int(cell % HEIGHT), i = int(cell / HEIGHT) % side, k = int(cell / HEIGHT) / side;
+            stands = stands || b.cells[cell - 1] == END_STONE;
+            cut = cut || i == 0 || k == 0 || i == side - 1 || k == side - 1;
+            foot = std::min(foot, y); top = std::max(top, y);
+            west = std::min(west, i); east = std::max(east, i); north = std::min(north, k); south = std::max(south, k);
+        }
+        assert(cut || (stands && std::max(east - west, south - north) <= 2 * ChorusTree::REACH && top - foot < ChorusTree::TALL));
+        share.trees += !cut;
+        share.highest = std::max(share.highest, top - foot + 1);
+    });
+}
+
 // The densest render region of 32 blocks across stays far below the 16,384 faces
 // from which on the game refuses changes.
 static void check_detail(const Blocks &b) {
@@ -305,13 +364,14 @@ static uint64_t fingerprint(const std::vector<std::pair<int, int>> &corners, int
         for (const uint16_t block : Blocks::whole<World>(seed, at.first, 0, at.second, side, HEIGHT, side).cells) hash = (hash ^ block) * 0x100000001B3u;
     return hash;
 }
-constexpr uint64_t NETHER_FINGERPRINT = 0xbedc63552970de9u, END_FINGERPRINT = 0x7744146ed852d741u;
+constexpr uint64_t NETHER_FINGERPRINT = 0xbedc63552970de9u, END_FINGERPRINT = 0x706f6328bb4a5ed7u;
 
 int main() {
     static constexpr uint32_t seeds[] = { 1u, 738u, 20261221u, 0xFFFFFFFFu };
     assert(nether_biome(1, 0, 0) == NETHER_WASTES);
     NetherShare nether;
     EndShare end;
+    ChorusShare chorus;
     for (const uint32_t seed : seeds) {
         // Around the origin, across chunk borders, far out and at the corners of the world.
         for (const auto &at : { std::pair<int, int>{ -20, -20 }, { 27, -61 }, { 4090, -4099 }, { EDGE - 40, -EDGE }, { -EDGE, EDGE - 40 } }) {
@@ -319,14 +379,18 @@ int main() {
             check_pieces<TheEnd>(seed, at.first, at.second);
         }
         check_pieces<TheEnd>(seed, 73, -30); // The coast of the main island.
-        check_pieces<TheEnd>(seed, 1501, 900);
+        const Place highlands = find_end_biome(seed, END_HIGHLANDS, 0, 0);
+        check_pieces<TheEnd>(seed, highlands.x - 13, highlands.z - 20);
         check_nether(seed, -72, -72, nether);
         check_nether(seed, 3000, -EDGE, nether);
         check_nether_walk(seed);
         check_detail(Blocks::whole<Nether>(seed, -65, 0, 299, 130, HEIGHT, 130));
         check_detail(Blocks::whole<TheEnd>(seed, -65, 0, -65, 130, HEIGHT, 130));
+        check_detail(Blocks::whole<TheEnd>(seed, highlands.x - 65, 0, highlands.z - 65, 130, HEIGHT, 130));
         check_main_island(seed, end);
         check_outer_end(seed, end);
+        check_end_biomes(seed);
+        check_chorus(seed, chorus);
     }
     for (int n = 0; n < 20; ++n) {
         const uint32_t seed = hash_cell(2026u, n, 0);
@@ -345,9 +409,11 @@ int main() {
     assert(open > 25 && open < 60 && high > 20 && sea > 10 && sea < 60);
     const int nearest = int(end_root(end.nearest)), farthest = int(end_root(end.farthest));
     std::cout << "End: the main island's coast is " << nearest << " to " << farthest << " blocks from the middle, its stone from y " << end.lowest
-              << " to " << end.highest << "; " << end.islands << " islands farther out, " << end.specks << " of them specks, checksum 0x"
+              << " to " << end.highest << "; " << end.islands << " islands farther out, " << end.specks << " of them specks, a chorus tree for every "
+              << chorus.columns / chorus.trees << " columns of highlands, at most " << chorus.highest << " blocks high, checksum 0x"
               << std::hex << in_end << std::dec << "\n";
     assert(nearest >= 75 && farthest <= 125 && end.lowest >= 5 && end.highest <= 72 && end.islands > 40 && end.specks * 4 < end.islands);
+    assert(chorus.trees * 400 > chorus.columns && chorus.trees * 60 < chorus.columns && chorus.highest >= 12);
     if (in_nether != NETHER_FINGERPRINT || in_end != END_FINGERPRINT) {
         std::cout << "Generated worlds changed\n";
         return 1;

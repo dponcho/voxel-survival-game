@@ -49,7 +49,13 @@ static const Rule RULES[FEATURE_KINDS] = {
     { MOSSY_COBBLE, AIR, 1, 3, false, 0, false, false },             // BOULDER
     { PACKED_ICE, AIR, 6, 14, false, 0, false, false },              // ICE_SPIKE
     { PACKED_ICE, AIR, 20, 34, false, 0, false, false },             // TALL_ICE_SPIKE
+    { BAMBOO, BAMBOO_TOP, 5, 16, false, 3, false, false },           // BAMBOO_POST
+    { MANGROVE_WOOD, MANGROVE_LEAVES, 3, 5, true, 3, false, true },  // MANGROVE
+    { MANGROVE_WOOD, MANGROVE_LEAVES, 6, 10, true, 4, false, true }, // TALL_MANGROVE
+    { OAK_WOOD, AZALEA_LEAVES, 4, 6, true, 3, false, false },        // AZALEA_TREE
 };
+// Mangroves stand on roots that go into the ground around an open middle.
+static bool is_rooted(int kind) { return kind == MANGROVE || kind == TALL_MANGROVE; }
 
 // One feature in a box with a free border all around.
 struct Drawing {
@@ -81,7 +87,7 @@ struct Drawing {
 static void check_kind(int kind, int rolls, int close_looks) {
     const Rule &rule = RULES[kind];
     const Reach &reach = FEATURE_REACH[kind];
-    const bool is_tree = kind <= DARK_OAK_TREE;
+    const bool is_tree = kind <= DARK_OAK_TREE || kind >= MANGROVE;
     int across = 0, down = 0, up = 0, least = 99, most = 0;
     std::vector<Drawing> different;
     Drawing d;
@@ -100,14 +106,19 @@ static void check_kind(int kind, int rolls, int close_looks) {
         std::fill(d.blocks.begin(), d.blocks.end(), uint16_t(AIR));
         int top = 0, logs = 0, lowest = 99, west = 0, east = 0, north = 0, south = 0;
         for (const Cell &c : cells) {
-            assert(c.block != AIR && (c.block == rule.wood || c.block == rule.leaves || is_vine(c.block)));
+            assert(c.block != AIR && (c.block == rule.wood || c.block == rule.leaves || is_vine(c.block) ||
+                    (is_rooted(kind) && (c.block == MANGROVE_ROOTS || c.block == MOSS_COVER)) ||
+                    (kind == AZALEA_TREE && (c.block == FLOWERING_LEAVES || (c.block == ROOTED_SOIL && c.x == 0 && c.y < 0 && c.z == 0)))));
             assert(d.blocks[Drawing::index(c)] == AIR); // Each cell is set once.
             d.blocks[Drawing::index(c)] = c.block;
             top = std::max(top, c.y);
-            if (c.block == rule.leaves) lowest = std::min(lowest, c.y);
+            if (c.block == rule.leaves || c.block == FLOWERING_LEAVES) lowest = std::min(lowest, c.y);
             west = std::min(west, c.x); east = std::max(east, c.x); north = std::min(north, c.z); south = std::max(south, c.z);
         }
-        while (d.at(0, logs, 0) == rule.wood) ++logs;
+        int foot = 0; // The lowest block of the trunk.
+        while (is_rooted(kind) && d.at(0, foot, 0) != rule.wood) ++foot;
+        while (d.at(0, foot + logs, 0) == rule.wood) ++logs;
+        if (is_rooted(kind)) assert(foot >= 2 && foot <= 5 && d.at(0, foot - 1, 0) == MANGROVE_ROOTS && d.at(0, 0, 0) != rule.wood);
         const int height = rule.by_logs ? logs : top + 1;
         least = std::min(least, height); most = std::max(most, height);
         assert(logs > 0 && lowest >= rule.clear);
@@ -119,8 +130,8 @@ static void check_kind(int kind, int rolls, int close_looks) {
         const int span = std::max(east - west, south - north) + 1;
         if (kind == BOULDER) assert(span >= 2 && span <= 4 && d.at(0, -1, 0) == MOSSY_COBBLE);
 
-        // Everything holds together, down to the first block.
-        const std::vector<int> held = d.walk(cells, [](const Cell &c) { return c.x == 0 && c.y == 0 && c.z == 0; },
+        // Everything holds together, down to the first block or to the ends of the roots.
+        const std::vector<int> held = d.walk(cells, [&](const Cell &c) { return is_rooted(kind) ? c.y == -reach.down : c.x == 0 && c.y == 0 && c.z == 0; },
                 [&](const Cell &from, const Cell &to, bool beside) { return beside || (rule.diagonal && from.block == rule.wood && to.block == rule.wood); });
         // Leaves too far from a log of their tree would wither.
         const std::vector<int> fed = d.walk(cells, [&](const Cell &c) { return c.block == rule.wood; },
@@ -128,6 +139,7 @@ static void check_kind(int kind, int rolls, int close_looks) {
         for (const Cell &c : cells) {
             assert(held[Drawing::index(c)] >= 0);
             if (is_leaves(c.block)) assert(fed[Drawing::index(c)] >= 0 && fed[Drawing::index(c)] <= 6);
+            if (c.block == MOSS_COVER) assert(d.at(c.x, c.y - 1, c.z) == MANGROVE_ROOTS);
             if (!is_vine(c.block)) continue;
             const uint16_t behind = d.at(c.x + (c.block == VINE_EAST) - (c.block == VINE_WEST), c.y, c.z + (c.block == VINE_SOUTH) - (c.block == VINE_NORTH));
             assert(is_cube(behind) || d.at(c.x, c.y + 1, c.z) == c.block);
