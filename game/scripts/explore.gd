@@ -259,7 +259,8 @@ func _liquid_at(point: Vector3) -> int:
 	if hud.loading or not world.is_loaded(AABB(Vector3(cell), Vector3.ONE)): return 0
 	var block := world.block_at(cell)
 	if not World.BLOCKS[block].water and not World.BLOCKS[block].lava: return 0
-	return block if point.y - cell.y < 0.875 or world.block_at(cell + Vector3i.UP) == block else 0
+	var above: Dictionary = World.BLOCKS[world.block_at(cell + Vector3i.UP)]
+	return block if point.y - cell.y < 0.875 or above.water or above.lava else 0
 
 func _pause(value: bool, show_bag: bool = false) -> void:
 	wish = Vector2.ZERO

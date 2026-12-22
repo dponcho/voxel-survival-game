@@ -132,12 +132,12 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
     using namespace detail;
     const TileTable &tile = tiles();
     const auto cell_shade = [&](int x, int y, int z) -> int {
-        // "x" to "z" count from the border. Water and rock overhead take away light.
+        // "x" to "z" count from the border. Rock and seawater overhead take away light.
         const int world_y = place.height + y - 1, column = z * Surroundings::COLUMNS + x, down = place.sky[column] - world_y;
         int shade = 255;
         if (down > 3) shade = std::max<int>(place.dark[column], 255 - 5 * (down - 3));
         const uint16_t b = blocks[step_to(x, y, z)];
-        if (is_water(b)) shade = std::min(shade, std::max(70, 235 - 8 * (place.sea - 1 - world_y)));
+        if (is_water(b) && down <= 0) shade = std::min(shade, std::max(70, 235 - 8 * (place.sea - 1 - world_y)));
         return shade;
     };
     const auto colour = [&](FaceCorner &c, Tint tint, int column_x, int column_z) {
@@ -193,15 +193,15 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
         add(material, corners);
     };
     // An upright picture from one side to the other. Seen from both sides.
-    const auto add_upright = [&](int x, float y, int z, float x0, float z0, float x1, float z1, int number, Tint tint, int shade) {
+    const auto add_upright = [&](int x, float y, int z, float x0, float z0, float x1, float z1, int number, Tint tint, int shade, int high = 1) {
         FaceCorner corners[4];
         for (int i = 0; i < 4; ++i) {
             const bool right = i == 1 || i == 2, below = i >= 2;
             FaceCorner &c = corners[i];
             c.x = float(x - 1) + (right ? x1 : x0);
-            c.y = y + (below ? 0.0f : 1.0f);
+            c.y = y + float(below ? 0 : high);
             c.z = float(z - 1) + (right ? z1 : z0);
-            picture(c, right ? 1.0f : 0.0f, below ? 1.0f : 0.0f, number);
+            picture(c, right ? 1.0f : 0.0f, float(below ? high : 0), number);
             colour(c, tint, x - 1 + int(right ? x1 : x0), z - 1 + int(right ? z1 : z0));
             c.shade = uint8_t(shade);
         }
@@ -229,10 +229,10 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
         }
     };
     // Two crossed pictures. The offset moves them off the middle.
-    const auto add_crossed = [&](int x, float y, int z, float off_x, float off_z, int number, Tint tint, int shade) {
+    const auto add_crossed = [&](int x, float y, int z, float off_x, float off_z, int number, Tint tint, int shade, int high = 1) {
         constexpr float from = 0.146f, to = 0.854f; // One block apart along the diagonal.
-        add_upright(x, y, z, from + off_x, from + off_z, to + off_x, to + off_z, number, tint, shade);
-        add_upright(x, y, z, from + off_x, to + off_z, to + off_x, from + off_z, number, tint, shade);
+        add_upright(x, y, z, from + off_x, from + off_z, to + off_x, to + off_z, number, tint, shade, high);
+        add_upright(x, y, z, from + off_x, to + off_z, to + off_x, from + off_z, number, tint, shade, high);
     };
     // A flat picture that covers a square of blocks, seen from above.
     const auto add_flat = [&](Material material, int x, int z, int size, float y, int number, Tint tint, int shade) {
@@ -275,7 +275,7 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
                         bool wide = true;
                         for (int k = 0; k < 4 && wide; ++k) for (int i = 0; i < 4 && wide; ++i) wide = is_open_water(step_to(first_x + i, y, first_z + k));
                         if (!wide || (x == first_x && z == first_z))
-                            add_flat(CLEAR, x, z, wide ? 4 : 1, float(y - 1) + level, tile.top[b], type.tint, 255);
+                            add_flat(CLEAR, x, z, wide ? 4 : 1, float(y - 1) + level, tile.top[b], type.tint, cell_shade(x, y + 1, z));
                     } else if (face_shows(b, blocks[at + 1], 0)) add_side(material, x, y, z, b, 0, 0, 0, level);
                     for (int face = 1; face < 6; ++face) {
                         const FaceShape &f = FACES[face];
@@ -291,6 +291,16 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
                     const int shade = glows(b) ? 255 : cell_shade(x, y, z);
                     for (int part = 0; part < (type.shape == Shape::TALL_PLANT ? 2 : 1); ++part)
                         add_crossed(x, float(y - 1 + part), z, off_x, off_z, part == 1 || type.shape == Shape::PLANT ? tile.top[b] : tile.side[b], type.tint, shade);
+                    break;
+                }
+                case Shape::WATER_PLANT: {
+                    if (y > 1 && b == KELP && column[y - 1] == KELP) break;
+                    // Kelp is drawn as one plant from its lowest block in this region up.
+                    int high = 1;
+                    while (b == KELP && y + high <= REGION && column[y + high] == KELP) ++high;
+                    const int stem = b == KELP ? high - int(column[y + high] != KELP) : 0;
+                    if (stem > 0) add_crossed(x, float(y - 1), z, 0, 0, tile.side[b], type.tint, cell_shade(x, y + stem / 2, z), stem);
+                    if (stem < high) add_crossed(x, float(y - 1 + stem), z, 0, 0, tile.top[b], type.tint, cell_shade(x, y + stem, z));
                     break;
                 }
                 case Shape::HANGING: add_crossed(x, float(y - 1), z, 0, 0, tile.top[b], type.tint, glows(b) ? 255 : cell_shade(x, y, z)); break;

@@ -19,6 +19,7 @@ enum class Shape : uint8_t {
     BRANCH,     // A thick, solid post that reaches out to its own kind and to the ground.
     HANGING,    // Two crossed pictures that hang from the block above. Walked through.
     PAD,        // A flat leaf on top of two crossed pictures. Walked through.
+    WATER_PLANT, // Water with two crossed pictures in it.
 };
 // What colours a block besides its picture. The colour follows the biome.
 enum class Tint : uint8_t { PLAIN, GRASS, LEAVES, WATER };
@@ -162,7 +163,19 @@ enum class Tint : uint8_t { PLAIN, GRASS, LEAVES, WATER };
     X(FIRE, "Fire", PLANT, PLAIN, "fire", "fire", "fire", 50) \
     X(SOUL_FIRE, "Soul fire", PLANT, PLAIN, "soul_fire", "soul_fire", "soul_fire", 50) \
     X(CHORUS_PLANT, "Chorus plant", BRANCH, PLAIN, "chorus_plant", "chorus_plant", "chorus_plant", 200) \
-    X(CHORUS_FLOWER, "Chorus flower", CACTUS, PLAIN, "chorus_flower", "chorus_flower", "chorus_flower", 200)
+    X(CHORUS_FLOWER, "Chorus flower", CACTUS, PLAIN, "chorus_flower", "chorus_flower", "chorus_flower", 200) \
+    X(SEAGRASS, "Seagrass", WATER_PLANT, PLAIN, "seagrass", "", "", 50) \
+    X(KELP, "Kelp", WATER_PLANT, PLAIN, "kelp_top", "kelp", "", 50) \
+    X(BLUE_CORAL, "Blue coral", CUBE, PLAIN, "blue_coral", "blue_coral", "blue_coral", 600) \
+    X(PINK_CORAL, "Pink coral", CUBE, PLAIN, "pink_coral", "pink_coral", "pink_coral", 600) \
+    X(PURPLE_CORAL, "Purple coral", CUBE, PLAIN, "purple_coral", "purple_coral", "purple_coral", 600) \
+    X(RED_CORAL, "Red coral", CUBE, PLAIN, "red_coral", "red_coral", "red_coral", 600) \
+    X(YELLOW_CORAL, "Yellow coral", CUBE, PLAIN, "yellow_coral", "yellow_coral", "yellow_coral", 600) \
+    X(BLUE_FAN, "Blue coral fan", WATER_PLANT, PLAIN, "blue_fan", "", "", 50) \
+    X(PINK_FAN, "Pink coral fan", WATER_PLANT, PLAIN, "pink_fan", "", "", 50) \
+    X(PURPLE_FAN, "Purple coral fan", WATER_PLANT, PLAIN, "purple_fan", "", "", 50) \
+    X(RED_FAN, "Red coral fan", WATER_PLANT, PLAIN, "red_fan", "", "", 50) \
+    X(YELLOW_FAN, "Yellow coral fan", WATER_PLANT, PLAIN, "yellow_fan", "", "", 50)
 
 // Numbers are for good once a world has been saved: add new blocks at the end.
 enum Block : uint16_t {
@@ -192,13 +205,13 @@ constexpr bool is_solid(uint16_t block) {
         default: return false;
     }
 }
-constexpr bool is_water(uint16_t block) { return block == WATER || block == WATER_TOP; }
+constexpr bool is_water(uint16_t block) { return block == WATER || block == WATER_TOP || shape_of(block) == Shape::WATER_PLANT; }
 constexpr bool is_lava(uint16_t block) { return block == LAVA || block == LAVA_TOP; }
 // Grass, vines, water and a thin cover of snow give way to a block placed there,
 // and leave nothing behind when mined.
 constexpr bool is_loose(uint16_t block) {
     const Shape s = shape_of(block);
-    return s == Shape::NONE || s == Shape::LIQUID || s == Shape::VINE || block == SNOW_COVER || block == GRASS || block == FERN ||
+    return s == Shape::NONE || s == Shape::LIQUID || s == Shape::WATER_PLANT || s == Shape::VINE || block == SNOW_COVER || block == GRASS || block == FERN ||
             block == DEAD_BUSH || block == TALL_GRASS || block == LARGE_FERN || block == HANGING_ROOTS || block == SCULK_VEIN ||
             block == CRIMSON_ROOTS || block == WARPED_ROOTS || block == NETHER_SPROUTS || block == FIRE || block == SOUL_FIRE;
 }
@@ -207,7 +220,7 @@ constexpr bool hangs(uint16_t block) { return shape_of(block) == Shape::HANGING 
 // What falls apart without a block below it.
 constexpr bool needs_ground(uint16_t block) {
     const Shape s = shape_of(block);
-    return s == Shape::PLANT || s == Shape::TALL_PLANT || s == Shape::COVER || s == Shape::CACTUS || s == Shape::STALK || s == Shape::PAD ||
+    return s == Shape::PLANT || s == Shape::TALL_PLANT || s == Shape::COVER || s == Shape::CACTUS || s == Shape::STALK || s == Shape::PAD || s == Shape::WATER_PLANT ||
             (s == Shape::SPIKE && !hangs(block)) || s == Shape::BRANCH;
 }
 constexpr bool is_leaves(uint16_t block) {

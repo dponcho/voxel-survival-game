@@ -56,7 +56,7 @@ static void check_sense(uint32_t seed, int x, int z) {
                 for (const auto &d : { std::pair<int, int>{ 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } })
                     if (i + d.first >= x && i + d.first < x + side && k + d.second >= z && k + d.second < z + side) assert(holds(s.at(i + d.first, y, k + d.second)));
             }
-            if (needs_ground(b)) assert(is_solid(below) || (below == b && (b == CACTUS || b == SUGAR_CANE)) || (b == LILY_PAD && is_water(below)));
+            if (needs_ground(b)) assert(is_solid(below) || (below == b && (b == CACTUS || b == SUGAR_CANE || b == KELP)) || (b == LILY_PAD && is_water(below)));
             if (hangs(b)) assert(is_solid(above) || hangs(above));
         }
     }

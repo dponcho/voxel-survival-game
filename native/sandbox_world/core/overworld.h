@@ -357,6 +357,37 @@ inline Block small_plant(uint32_t seed, Biome b, Block ground, int x, int z) {
     }
 }
 
+// What grows on the bed of seas, rivers and swamps. "top" is the highest block of the bed.
+inline void plant_seabed(const ColumnWriter &out, uint32_t seed, Biome b, int x, int z, int top) {
+    const int room = SEA - 2 - top; // Cells above the bed that are under water all the way up.
+    if (room < 1) return;
+    const uint32_t roll = hash_cell(seed ^ 0x411u, x, z);
+    const int pick = int(roll % 1000);
+    const auto grass = [&](int share) { if (pick < share) out.put(top + 1, SEAGRASS); };
+    const auto kelp = [&](int share) {
+        if (noise2(seed ^ 0x412u, x, z, 28) < part(0.12)) return false;
+        if (pick < share) out.fill(top + 1, top + 1 + std::min(room, 3 + int(roll >> 12) % 17), KELP);
+        return true;
+    };
+    switch (b) {
+        case WARM_OCEAN: {
+            if (noise2(seed ^ 0x413u, x, z, 40) < part(-0.05)) return grass(130);
+            // A reef: knobs of coral, each of one colour, with fans on and between them.
+            const uint32_t knob = hash_cell(seed ^ 0x414u, floor_div(x + int(noise2(seed ^ 0x415u, x, z, 11) * 6 >> 16), 7), floor_div(z + int(noise2(seed ^ 0x416u, x, z, 11) * 6 >> 16), 7));
+            const int64_t rise = noise2(seed ^ 0x417u, x, z, 8) - part(0.1);
+            const int height = rise > 0 ? std::min(room - 1, 1 + int(rise * (6 + int(knob >> 8 & 7)) >> 16) + int(roll >> 12 & 1)) : 0;
+            out.fill(top + 1, top + 1 + height, uint16_t(BLUE_CORAL + knob % 5));
+            if (pick < 330) out.put(top + 1 + height, uint16_t(BLUE_FAN + (roll >> 14) % 5));
+            return;
+        }
+        case LUKEWARM_OCEAN: case DEEP_LUKEWARM_OCEAN: if (!kelp(60)) grass(330); return;
+        case OCEAN: case DEEP_OCEAN: case COLD_OCEAN: case DEEP_COLD_OCEAN: if (!kelp(170)) grass(150); return;
+        case RIVER: return grass(260);
+        case SWAMP: case MANGROVE_SWAMP: return grass(200);
+        default: return;
+    }
+}
+
 inline Skin skin_of(const Square &s, uint32_t seed, int i, int k, int top) {
     const int x = s.x + i, z = s.z + k, here = s.top_at(i, k);
     int drop = 0;
@@ -612,7 +643,7 @@ inline int strength(uint16_t block) {
     switch (shape_of(block)) {
         case Shape::NONE: case Shape::PLANT: case Shape::TALL_PLANT: case Shape::COVER: return 0;
         case Shape::VINE: return 1;
-        case Shape::LIQUID: return 2;
+        case Shape::LIQUID: case Shape::WATER_PLANT: return 2;
         default: return is_leaves(block) ? 2 : 3;
     }
 }
@@ -706,7 +737,11 @@ inline void fill_column(const BlockBox &box, const Square &s, uint32_t seed, int
             const Block ground = skin_block(seed, skin_of(s, seed, i, k, top), top, 0), plant = small_plant(seed, b, ground, wx, wz);
             if (plant != AIR) cell[top + 1] = plant;
             else if (is_snowy(b) && ground != SNOWY_TURF && ground != SNOW && ground != ICE && ground != PACKED_ICE) cell[top + 1] = SNOW_COVER;
-        } else if (!mouth && b == SWAMP && top < SEA - 1 && SEA >= first && SEA <= last && hash_cell(seed ^ 0x405u, wx, wz) % 1000 < 70) cell[SEA] = LILY_PAD;
+        } else if (!mouth && top < SEA - 1) {
+            const ColumnWriter out{ cell, first, last };
+            if (b == SWAMP && hash_cell(seed ^ 0x405u, wx, wz) % 1000 < 70) out.put(SEA, LILY_PAD);
+            plant_seabed(out, seed, b, wx, wz, top);
+        }
     }
     const int slate = int(hash_cell(seed ^ 0x315u, wx, wz) % DEEPSLATE_TOP); // Below this all rock is deepslate.
     for (y = std::min(y, top); y >= first; --y) cell[y] = y < slate ? DEEPSLATE : STONE;

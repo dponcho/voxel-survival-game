@@ -117,7 +117,7 @@ func has_support(cell: Vector3i, block: int) -> bool:
 		return above.solid or above.hangs
 	if not BLOCKS[block].needs_ground: return true
 	var below := block_at(cell + Vector3i.DOWN)
-	if BLOCKS[below].solid or below == block or BLOCKS[below].water: return true
+	if BLOCKS[below].solid or below == block or (BLOCKS[below].water and not BLOCKS[block].water): return true
 	return BLOCKS[block].branches and SIDES.any(func(side: Vector3i) -> bool:
 		return BLOCKS[block_at(cell + side)].branches and BLOCKS[block_at(cell + side + Vector3i.DOWN)].solid)
 

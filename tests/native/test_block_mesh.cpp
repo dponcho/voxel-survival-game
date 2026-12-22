@@ -157,6 +157,14 @@ static void posts() {
     check(tree, 2 * (5 + 4), branch);
     tree.at(9, 9, 8) = CHORUS_PLANT; // An arm to the side adds the tops of its two halves.
     check(tree, (5 + 4) + (4 + 8) + (5 + 4), branch + (branch + 2 * 0.1875 * 0.625));
+    // Plants in the water add no faces to it, and kelp is one stem with a tip however high it grows.
+    Region sea;
+    for (int z = 0; z < REGION_SIDE; ++z) for (int x = 0; x < REGION_SIDE; ++x) { sea.at(x, 0, z) = SAND; for (int y = 1; y < 20; ++y) sea.at(x, y, z) = WATER; sea.at(x, 20, z) = WATER_TOP; }
+    const size_t before = sea.faces().size();
+    sea.at(4, 1, 4) = SEAGRASS;
+    assert(sea.faces().size() == before + 2);
+    for (int y = 1; y < 15; ++y) sea.at(9, y, 9) = KELP;
+    assert(sea.faces().size() == before + 2 + 4);
     // The upper side of a slab is half way up. Roots hide nothing, but show no faces between each other.
     Region other;
     other.at(8, 8, 8) = SCULK_SENSOR;

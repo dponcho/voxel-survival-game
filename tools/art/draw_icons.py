@@ -12,7 +12,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 TILE, ICON, ACROSS = 16, 32, 16
 TINTS = {"PLAIN": (255, 255, 255), "GRASS": (143, 187, 88), "LEAVES": (88, 156, 56), "WATER": (63, 116, 212)}
-FLAT = ("PLANT", "TALL_PLANT", "VINE", "HANGING", "SPIKE", "PAD")
+FLAT = ("PLANT", "WATER_PLANT", "TALL_PLANT", "VINE", "HANGING", "SPIKE", "PAD")
 LINE = re.compile(r'X\((\w+), "[^"]*", (\w+), (\w+), "(\w*)", "(\w*)", "(\w*)", \d+\)')
 
 
