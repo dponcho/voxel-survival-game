@@ -32,13 +32,13 @@ def setup():
                "runner_image": os.environ.get("ImageVersion", "unknown")})
 
 
-def apply_patches(module, folder):
+def apply_patches(source_root, folder):
     """Every change must match exactly once. Skipping one would build something untested."""
     for patch_file in sorted(folder.glob("*.json")):
         for change in read_json(patch_file):
-            target = (module / change["path"]).resolve()
-            if not target.is_relative_to(module.resolve()):
-                raise RuntimeError("Patch path escapes the pinned module")
+            target = (source_root / change["path"]).resolve()
+            if not target.is_relative_to(source_root.resolve()):
+                raise RuntimeError("Patch path escapes the pinned source")
             source = target.read_text(encoding="utf-8")
             if source.count(change["old"]) != 1:
                 raise RuntimeError(f'{patch_file.name} does not match {change["path"]}: {change["why"]}')
@@ -60,6 +60,7 @@ def build():
     (module / "build_identity.gen.h").write_text(
         "#pragma once\n" + "\n".join(f'#define CAIRN_{key.upper()} "{value}"'
                                     for key, value in identity.items()) + "\n", encoding="utf-8")
+    apply_patches(engine, ROOT / "build/patches/godot")
     apply_patches(engine / "modules/voxel", ROOT / "build/patches/voxel")
     BUNDLE.mkdir(parents=True, exist_ok=True)
     for target in config["targets"]:

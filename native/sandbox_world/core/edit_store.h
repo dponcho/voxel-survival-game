@@ -40,6 +40,16 @@ public:
     bool has_room() const { return count < capacity; }
     size_t size() const { return count; }
 
+    // True if any chunk touching this box holds a record.
+    bool near_box(int x, int y, int z, int size_x, int size_y, int size_z) const {
+        if (count == 0) return false;
+        for (int cz = floor_div(z, CHUNK); cz * CHUNK < z + size_z; ++cz)
+            for (int cx = floor_div(x, CHUNK); cx * CHUNK < x + size_x; ++cx)
+                for (int cy = floor_div(y, CHUNK); cy * CHUNK < y + size_y; ++cy)
+                    if (chunks.find(Key{ cx, cy, cz }) != chunks.end()) return true;
+        return false;
+    }
+
     // Calls visit(x, y, z, value) for every record inside the box, in world space.
     template <class Visit>
     void for_box(int x, int y, int z, int size_x, int size_y, int size_z, Visit visit) const {

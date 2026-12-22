@@ -8,6 +8,14 @@
 using namespace cairn;
 
 int main() {
+    // Asking whether anything has changed near a box answers by whole chunks.
+    EditStore near_store;
+    assert(!near_store.near_box(-100, -100, -100, 200, 200, 200));
+    near_store.set(-1, 5, 20, 1, 0); // In the chunk from (-16, 0, 16) to (-1, 15, 31).
+    assert(near_store.near_box(-1, 5, 20, 1, 1, 1) && near_store.near_box(-40, 0, 0, 25, 1, 17) && !near_store.near_box(0, 0, 16, 32, 16, 16));
+    assert(!near_store.near_box(-16, 16, 16, 16, 16, 16) && !near_store.near_box(-48, 0, 16, 32, 16, 16));
+    near_store.set(-1, 5, 20, 0, 0);
+    assert(!near_store.near_box(-1, 5, 20, 1, 1, 1));
     // Compare against a plain map through random edits, many of them undone.
     EditStore store;
     std::map<std::tuple<int, int, int>, uint16_t> expected;

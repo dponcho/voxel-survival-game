@@ -20,6 +20,8 @@ public:
     // "before" is what the caller saw there. EDIT_BUSY means try again shortly.
     int try_edit(Object *terrain, Vector3i position, int before, int after);
     int64_t get_edit_count() const;
+    // Whether the player has changed anything in or right around a render region.
+    bool is_region_edited(Vector3i region, int region_size) const;
 
     Vector3i find_spawn() const;
     AABB get_world_bounds() const;

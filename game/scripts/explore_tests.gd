@@ -69,13 +69,15 @@ func _run() -> void:
 		await _start_checks()
 		await _mining_checks()
 		await _placing_checks()
+		await _bridging_checks()
+		await _tree_checks()
 		await _walking_checks()
 		await _distance_checks()
 		await _detail_checks()
 		await _return_checks()
 		await _leave()
 	if failures.is_empty() and await _start():
-		_expect(game.world.blocks.get_edit_count() == 0 and game.world.carried == [0, 0, 0, 0], "A new session starts fresh")
+		_expect(game.world.blocks.get_edit_count() == 0 and game.world.carried == [0, 0, 0, 0, 0, 0], "A new session starts fresh")
 		await _leave()
 	_expect(int(probe.terrain_work().faults) == 0, "The terrain engine reports no faults")
 	print("CAIRN_EXPLORE=" + JSON.stringify({"checks": checks, "failures": failures, "passed": failures.is_empty()}))
@@ -96,9 +98,8 @@ func _mining_checks() -> void:
 	await _look(0.3, -0.8)
 	var first: Vector3i = game.target.position
 	_expect(game.marker.visible and game.marker.position == Vector3(first), "The outline marks the targeted block")
-	_mouse(MOUSE_BUTTON_RIGHT)
-	await _ticks(2)
-	_expect(game.world.blocks.get_edit_count() == 0, "An empty hand places nothing")
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(game.world.blocks.get_edit_count() == 0 and game.hud.message == "Mine some turf first", "An empty hand places nothing")
 	_mouse(MOUSE_BUTTON_LEFT)
 	await _ticks(8)
 	_expect(game.hud.progress > 0 and game.hud.progress < 1, "Mining shows progress")
@@ -118,7 +119,7 @@ func _mining_checks() -> void:
 	await _until(func() -> bool: return game.world.blocks.get_edit_count() >= 3, 6, "one press keeps mining")
 	_mouse(MOUSE_BUTTON_LEFT, false)
 	await _ticks(2)
-	_expect(game.world.carried == [0, 0, 1, 2], "One long press mined turf and two soil blocks")
+	_expect(game.world.carried == [0, 0, 1, 2, 0, 0], "One long press mined turf and two soil blocks")
 	_expect(game.world.tool.get_voxel(column) == 0 and game.world.tool.get_voxel(column + Vector3i.DOWN) == 0, "The mined blocks are gone")
 	_expect(game.world.mine(column, World.TURF) == CairnWorld.EDIT_CHANGED and game.world.carried[World.TURF] == 1, "A block cannot be mined twice")
 
@@ -129,11 +130,13 @@ func _placing_checks() -> void:
 	_key(KEY_1, false)
 	_expect(game.selected == World.STONE, "Number keys choose a block")
 	_mouse(MOUSE_BUTTON_WHEEL_UP)
-	_expect(game.selected == World.SOIL, "The wheel chooses a block")
+	_expect(game.selected == World.LEAVES, "The wheel goes round to the last block")
+	for step: int in range(2): _mouse(MOUSE_BUTTON_WHEEL_DOWN)
+	_expect(game.selected == World.TURF, "The wheel chooses a block")
+	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
 	await _look(0.3, -1.5)
-	_mouse(MOUSE_BUTTON_RIGHT)
-	await _ticks(2)
-	_expect(game.world.carried[World.SOIL] == 2 and game.hud.message == "Step out of the way", "A block cannot be placed inside the player")
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(game.world.carried[World.SOIL] == 2 and game.hud.message == "You are standing there", "A block cannot be placed inside the player")
 	# Stand on the surface again, at a corner where four regions meet, and build there.
 	var corner := Vector3(0.5, 0, 0.5)
 	for x: int in [32, 64, -32, -64]:
@@ -153,6 +156,90 @@ func _placing_checks() -> void:
 	_expect(events.size() == 1 and events[0].outcome == "shown" and events[0].regions.size() >= 4, "A block at a region corner redraws every region it touches")
 	var fall := game.mover.get_motion(Vector3(cell) + Vector3(0.5, 3, 0.5), Vector3.DOWN * 3, game.BODY, game.world.terrain)
 	_expect(absf(fall.y + 2) < 0.05, "The placed block holds the player up")
+
+# Build out over a drop and straight up, the way Java Edition players do.
+func _bridging_checks() -> void:
+	var slab := Vector3i(game.player.floor()) + Vector3i(0, 9, 0)
+	while game.world.blocks.try_edit(game.world.terrain, slab, 0, World.STONE) == CairnWorld.EDIT_BUSY: await get_tree().process_frame
+	game.world.carried[World.STONE] = 20
+	_key(KEY_1, true)
+	_key(KEY_1, false)
+	await _stand_on(slab)
+	await _look(PI / 2, -1.4) # Facing -X, so that S backs out over +X.
+	_key(KEY_SHIFT, true)
+	_key(KEY_S, true)
+	await _ticks(90)
+	var edge := game.player.x - slab.x - 1
+	_expect(game.grounded and edge > 0.2 and edge < 0.31, "Sneaking stops at the very edge (%.2f m past it)" % edge)
+	_expect(is_equal_approx(game.eye_m, game.SNEAK_EYE_M), "Sneaking lowers the view")
+	_mouse(MOUSE_BUTTON_RIGHT)
+	await _ticks(210)
+	_mouse(MOUSE_BUTTON_RIGHT, false)
+	_key(KEY_S, false)
+	await _ticks(2)
+	var length := 0
+	while game.world.tool.get_voxel(slab + Vector3i(length + 1, 0, 0)) == World.STONE: length += 1
+	_expect(length >= 4 and game.world.carried[World.STONE] == 20 - length, "Holding the button while backing out builds a bridge (%d blocks)" % length)
+	_expect(absf(game.player.y - slab.y - 1) < 0.01 and game.hud.message.is_empty(), "The player never leaves the bridge")
+	_key(KEY_SHIFT, false)
+	_key(KEY_S, true)
+	await _ticks(45)
+	_key(KEY_S, false)
+	_expect(game.player.y < slab.y, "Without Shift the player walks off the end")
+	await _stand_on(slab)
+	await _look(0, -1.55)
+	_key(KEY_SPACE, true)
+	_mouse(MOUSE_BUTTON_RIGHT)
+	await _ticks(180)
+	_key(KEY_SPACE, false)
+	_mouse(MOUSE_BUTTON_RIGHT, false)
+	await _until(func() -> bool: return game.grounded, 5, "the player lands on the pillar")
+	_expect(game.player.y > slab.y + 3.9 and game.hud.message.is_empty(), "Jumping with the button held builds upwards (%.0f blocks)" % (game.player.y - slab.y - 1))
+
+func _stand_on(cell: Vector3i) -> void:
+	game.player = Vector3(cell) + Vector3(0.5, 1.05, 0.5)
+	game.vertical = 0
+	await _ticks(10)
+
+# Find the nearest tree, cut a log out of it by hand and put it back beside it.
+func _tree_checks() -> void:
+	var spawn := Vector3i(game.world.spawn_point().floor())
+	game.player = game.world.spawn_point()
+	await _settled()
+	var trunk := Vector3i.MIN
+	var nearest := INF
+	for x: int in range(-24, 25): for z: int in range(-24, 25): for y: int in range(-12, 13):
+		var cell := spawn + Vector3i(x, y, z)
+		if Vector2(x, z).length() < nearest and game.world.tool.get_voxel(cell) == World.WOOD and game.world.tool.get_voxel(cell + Vector3i.DOWN) == World.TURF:
+			nearest = Vector2(x, z).length()
+			trunk = cell
+	_expect(nearest > 3 and nearest < 24, "There are trees near the start, but not over it (%.0f m)" % nearest)
+	if nearest == INF: return
+	var logs := 0
+	while game.world.tool.get_voxel(trunk + Vector3i(0, logs, 0)) == World.WOOD: logs += 1
+	_expect(logs >= 6 and game.world.tool.get_voxel(trunk + Vector3i(0, logs, 0)) == World.LEAVES and game.world.tool.get_voxel(trunk + Vector3i(2, logs - 3, 0)) == World.LEAVES, "A tree has a trunk (%d logs) and a crown" % logs)
+	# Stand beside it, wherever the ground is there, and look at the trunk.
+	game.player = Vector3(trunk) + Vector3(2.5, 2.05, 0.5)
+	await _ticks(2)
+	await _until(func() -> bool: return game.grounded, 5, "the player lands beside the tree")
+	await _look(PI / 2, 0)
+	_expect(game.target_block == World.WOOD, "The trunk can be aimed at")
+	var cut: Vector3i = game.target.position
+	_mouse(MOUSE_BUTTON_LEFT)
+	await _until(func() -> bool: return game.world.carried[World.WOOD] == 1, 3, "a log is cut")
+	_mouse(MOUSE_BUTTON_LEFT, false)
+	_expect(game.world.tool.get_voxel(cut) == 0 and game.world.tool.get_voxel(cut + Vector3i.UP) == World.WOOD, "Only that log is gone")
+	_key(KEY_4, true)
+	_key(KEY_4, false)
+	await _look(PI / 2, -0.75)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(game.world.carried[World.WOOD] == 0, "The log can be placed again")
+
+func _click(button: MouseButton) -> void:
+	_mouse(button)
+	await _ticks(3)
+	_mouse(button, false)
+	await _ticks(2)
 
 # Walk by keyboard only, in one direction, and climb whatever is in the way.
 func _walking_checks() -> void:

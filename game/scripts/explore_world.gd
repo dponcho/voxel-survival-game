@@ -8,7 +8,10 @@ const MARGIN_M := 16 # Terrain is requested this much farther out than it shows,
 const STONE := 1
 const TURF := 2
 const SOIL := 3
-const NAMES: Array[String] = ["", "Stone", "Turf", "Soil"]
+const WOOD := 4
+const LEAVES := 5
+const KINDS := 5
+const NAMES: Array[String] = ["", "Stone", "Turf", "Soil", "Wood", "Leaves"]
 const Art = preload("res://scripts/explore_art.gd")
 const Settings = preload("res://scripts/settings.gd")
 
@@ -17,7 +20,7 @@ var blocks := CairnWorld.new()
 var tool: VoxelTool
 var viewer := VoxelViewer.new()
 var bounds: AABB
-var carried: Array[int] = [0, 0, 0, 0]
+var carried: Array[int] = [0, 0, 0, 0, 0, 0]
 
 func _init() -> void:
 	blocks.world_seed = SEED
@@ -29,10 +32,10 @@ func _ready() -> void:
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	material.vertex_color_use_as_albedo = true
 	var models: Array[VoxelBlockyModel] = [VoxelBlockyModelEmpty.new()]
-	# Atlas tiles, left to right: stone, turf top, turf side, soil.
-	for tiles: Array in [[0, 0, 0], [1, 2, 3], [3, 3, 3]]:
+	# The top, side and bottom tile of each block, in the order of the numbers above.
+	for tiles: Array in [[0, 0, 0], [1, 2, 3], [3, 3, 3], [5, 4, 5], [6, 6, 6]]:
 		var cube := VoxelBlockyModelCube.new()
-		cube.atlas_size_in_tiles = Vector2i(4, 1)
+		cube.atlas_size_in_tiles = Vector2i(Art.TILES, 1)
 		cube.set_material_override(0, material)
 		for side: int in range(6):
 			cube.set_tile(side, Vector2i(tiles[1], 0))

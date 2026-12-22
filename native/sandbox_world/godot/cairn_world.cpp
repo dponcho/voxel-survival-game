@@ -3,6 +3,7 @@
 #include "region_blocks.h"
 #include "modules/voxel/storage/voxel_data.h"
 #include "modules/voxel/terrain/fixed_lod/voxel_terrain.h"
+#include "servers/rendering/rendering_server.h"
 
 using cairn::BLOCK_CHANNEL;
 using zylann::Box3i;
@@ -51,6 +52,20 @@ int64_t CairnWorld::get_edit_count() const {
     std::lock_guard<std::mutex> lock(edits_mutex);
     return int64_t(edits.size());
 }
+bool CairnWorld::is_region_edited(Vector3i region, int region_size) const {
+    const Vector3i corner = region * region_size - Vector3i(1, 1, 1);
+    std::lock_guard<std::mutex> lock(edits_mutex);
+    return edits.near_box(corner.x, corner.y, corner.z, region_size + 2, region_size + 2, region_size + 2);
+}
+
+void cairn::limit_draw_distance(RID instance, Vector3i region, int region_size, const zylann::voxel::VoxelGenerator *generator) {
+    if (!instance.is_valid() || (region.y + 1) * region_size > SURFACE_BOTTOM - 8) return;
+    const CairnWorld *world = Object::cast_to<CairnWorld>(generator);
+    const bool always = world == nullptr || world->is_region_edited(region, region_size);
+    RenderingServer::get_singleton()->instance_geometry_set_visibility_range(
+            instance, 0, always ? 0 : BURIED_VIEW_M, 0, 0, RenderingServerEnums::VISIBILITY_RANGE_FADE_DISABLED);
+}
+
 Vector3i CairnWorld::find_spawn() const {
     const cairn::Spawn spawn = cairn::world_spawn(world_seed);
     ERR_FAIL_COND_V_MSG(!spawn.found, Vector3i(), "No level ground near the world's centre");
@@ -115,13 +130,9 @@ int CairnWorld::get_used_channels_mask() const { return 1 << BLOCK_CHANNEL; }
 CairnWorld::Result CairnWorld::generate_block(VoxelQueryData input) {
     auto &buffer = input.voxel_buffer;
     const Vector3i origin = input.origin_in_voxels, size = buffer.get_size();
-    for (int z = 0; z < size.z; ++z) for (int x = 0; x < size.x; ++x) {
-        const cairn::Column column = cairn::world_column(world_seed, origin.x + x, origin.z + z);
-        for (int y = 0; y < size.y; ++y) {
-            const uint16_t block = cairn::column_block(column, origin.y + y);
-            if (block != cairn::AIR) buffer.set_voxel(block, x, y, z, BLOCK_CHANNEL);
-        }
-    }
+    cairn::build_box(world_seed, origin.x, origin.y, origin.z, size.x, size.y, size.z, [&](int x, int y, int z, uint16_t block) {
+        buffer.set_voxel(block, x, y, z, BLOCK_CHANNEL);
+    });
     {
         std::lock_guard<std::mutex> lock(edits_mutex);
         edits.for_box(origin.x, origin.y, origin.z, size.x, size.y, size.z, [&](int x, int y, int z, uint16_t block) {

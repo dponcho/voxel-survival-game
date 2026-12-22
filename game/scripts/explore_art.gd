@@ -1,8 +1,10 @@
 extends RefCounted
 
-# Four original 16 px tiles in one shared opaque atlas. No file I/O, no RNG state.
+# Original 16 px tiles, side by side in one opaque picture that all blocks share:
+# stone, turf top, turf side, soil, bark, sawn wood and leaves.
+const TILES := 8
 static func atlas() -> ImageTexture:
-	var image := Image.create(64, 16, false, Image.FORMAT_RGB8)
+	var image := Image.create(16 * TILES, 16, false, Image.FORMAT_RGB8)
 	var noise := RandomNumberGenerator.new()
 	noise.seed = 7291
 	for x: int in range(16):
@@ -18,6 +20,20 @@ static func atlas() -> ImageTexture:
 			image.set_pixel(x + 16, y, turf * shade)
 			image.set_pixel(x + 32, y, (turf if y < roots else soil) * shade)
 			image.set_pixel(x + 48, y, soil * shade)
+	noise.seed = 4177
+	for x: int in range(16):
+		var furrow := x % 5 == 1 or x % 7 == 3
+		var gap := noise.randi_range(0, 15)
+		for y: int in range(16):
+			var bark := Color("4f3d2e") if furrow and absi(y - gap) > 1 else Color("6e553f")
+			image.set_pixel(x + 64, y, bark * noise.randf_range(0.9, 1.1))
+			var ring := maxi(absi(2 * x - 15), absi(2 * y - 15)) / 2
+			var wood := Color("6e553f") if ring == 7 else (Color("c09a66") if ring % 3 != 1 else Color("a37c4d"))
+			image.set_pixel(x + 80, y, wood * noise.randf_range(0.94, 1.06))
+			# Dark gaps and sunlit tips, so that solid leaves still look like leaves.
+			var spot := noise.randf()
+			var leaf := Color("31552f") if spot < 0.24 else (Color("6d9d4e") if spot > 0.84 else Color("4c7c3f"))
+			image.set_pixel(x + 96, y, leaf * noise.randf_range(0.92, 1.08))
 	return ImageTexture.create_from_image(image)
 
 static func outline() -> MeshInstance3D:

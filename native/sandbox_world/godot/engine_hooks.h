@@ -15,8 +15,16 @@
 #include <cstdint>
 #include <utility>
 
+namespace zylann::voxel { class VoxelGenerator; }
+
 namespace cairn {
 constexpr uint32_t MAX_RETIRED_MESHES = 128;
+
+// A region deep under the surface holds only caves, which nobody can see from far
+// away. It is drawn only this near, measured to its middle, unless the player has
+// dug there: then it may lie open to the sky.
+constexpr float BURIED_VIEW_M = 128;
+void limit_draw_distance(RID instance, Vector3i region, int region_size, const zylann::voxel::VoxelGenerator *generator);
 
 inline TerrainWork work;
 inline EditVisibility edit_visibility;

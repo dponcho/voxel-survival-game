@@ -1,0 +1,20 @@
+[
+  {
+    "path": "platform/windows/display_server_windows.cpp",
+    "why": "Godot 4.7.2 began to read captured mouse movement in bulk, and movement can then stop arriving for a while (godotengine/godot#126574). Handle every message in the order it came, as Godot 4.7.1 did. Its reading of Shift relies on that order too. The price is speed with mice that report more than about 2,000 times a second.",
+    "old": "\tprocess_raw_input();\n\n\t// The pump throttles only what the hardware can flood, and drains the rest.\n\t// See <https://ph3at.github.io/posts/Windows-Input/> for more information.\n\t//\n\t// - WM_INPUT is never dispatched from here: pulling raw input through\n\t//   PeekMessage() one message at a time is what collapses the pump at high\n\t//   polling rates (2,000 Hz and above). It stays in the queue for the next\n\t//   buffered read in process_raw_input().\n\t// - WM_MOUSEMOVE and WM_NCMOUSEMOVE are synthesized on demand from the\n\t//   hardware input stream, so while the mouse is moving, the queue never\n\t//   reads empty and an unbounded pump spins until the mouse stops. They are\n\t//   dispatched at most once per frame each. No motion is lost: they carry\n\t//   the latest (coalesced) cursor position, and the relative motion derived\n\t//   from successive positions preserves the total delta. Captured mouse\n\t//   mode gets its sub-frame motion from raw input.\n\t// - Everything else (keys, characters, mouse buttons, wheel, system\n\t//   messages) is discrete and low-rate, and is drained fully. Capping these\n\t//   would split the WM_CHAR posted by TranslateMessage() from its\n\t//   WM_KEYDOWN across frames, which breaks the pairing logic in\n\t//   _process_key_events() and makes keys fire twice.\n\tMSG msg = {};\n\tauto peek_discrete = [&] {\n\t\tBOOL ret = PeekMessageW(&msg, nullptr, 0, WM_NCMOUSEMOVE - 1, PM_REMOVE);\n\t\tif (!ret) {\n\t\t\tret = PeekMessageW(&msg, nullptr, WM_NCMOUSEMOVE + 1, WM_INPUT - 1, PM_REMOVE);\n\t\t}\n\t\tif (!ret) {\n\t\t\tret = PeekMessageW(&msg, nullptr, WM_INPUT + 1, WM_MOUSEMOVE - 1, PM_REMOVE);\n\t\t}\n\t\tif (!ret) {\n\t\t\tret = PeekMessageW(&msg, nullptr, WM_MOUSEMOVE + 1, std::numeric_limits<UINT>::max(), PM_REMOVE);\n\t\t}\n\t\treturn ret;\n\t};\n\twhile (peek_discrete()) {\n\t\tTranslateMessage(&msg);\n\t\tDispatchMessageW(&msg);\n\t}\n\tif (PeekMessageW(&msg, nullptr, WM_MOUSEMOVE, WM_MOUSEMOVE, PM_REMOVE)) {\n\t\tTranslateMessage(&msg);\n\t\tDispatchMessageW(&msg);\n\t}\n\tif (PeekMessageW(&msg, nullptr, WM_NCMOUSEMOVE, WM_NCMOUSEMOVE, PM_REMOVE)) {\n\t\tTranslateMessage(&msg);\n\t\tDispatchMessageW(&msg);\n\t}\n",
+    "replacement": "\tMSG msg = {};\n\twhile (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {\n\t\tTranslateMessage(&msg);\n\t\tDispatchMessageW(&msg);\n\t}\n"
+  },
+  {
+    "path": "platform/windows/display_server_windows.cpp",
+    "why": "Windows may combine several flags. Comparing with one exact value throws away movement that carries another flag.",
+    "old": "if (p_raw.data.mouse.usFlags == MOUSE_MOVE_RELATIVE) {",
+    "replacement": "if (!(p_raw.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) {"
+  },
+  {
+    "path": "platform/windows/display_server_windows.cpp",
+    "why": "The other half of the change above.",
+    "old": "} else if (p_raw.data.mouse.usFlags == MOUSE_MOVE_ABSOLUTE) {",
+    "replacement": "} else {"
+  }
+]
