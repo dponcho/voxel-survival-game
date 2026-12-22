@@ -40,7 +40,7 @@ struct Surroundings {
     int height = 0;                         // Of the region's lowest blocks.
     uint8_t dark[COLUMNS * COLUMNS];        // The shade far below the surface. 255 is no darker at all.
     Surroundings() {
-        std::memset(dark, 140, sizeof dark);
+        std::memset(dark, 175, sizeof dark);
         std::memset(colours, 255, sizeof colours);
         std::fill_n(sky, COLUMNS * COLUMNS, int16_t(-10000));
     }
