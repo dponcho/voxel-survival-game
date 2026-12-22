@@ -45,7 +45,7 @@ No finite benchmark proves every possible operating-system event or construction
 | Lighting | Simple sky/day factor, native block light, vertex AO; no light node per lamp |
 | Anti-aliasing | Off initially; no rendering below 720p |
 | Post effects | SSAO, glow, SSR, depth of field, motion blur and volumetric effects off |
-| Texture policy | Small shared atlases; nearest-style art with measured mip/padding handling |
+| Texture policy | One small shared picture with nearest filtering, and smaller copies of it for distant blocks |
 | Water | Flat/simple local surfaces, no reflections/refractions or full-screen effects |
 | Particles / audio | Pooled and capped |
 

@@ -29,18 +29,18 @@ func _init() -> void:
 func _ready() -> void:
 	var material := StandardMaterial3D.new()
 	material.albedo_texture = Art.atlas()
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	material.vertex_color_use_as_albedo = true
 	var models: Array[VoxelBlockyModel] = [VoxelBlockyModelEmpty.new()]
 	# The top, side and bottom tile of each block, in the order of the numbers above.
 	for tiles: Array in [[0, 0, 0], [1, 2, 3], [3, 3, 3], [5, 4, 5], [6, 6, 6]]:
 		var cube := VoxelBlockyModelCube.new()
-		cube.atlas_size_in_tiles = Vector2i(Art.TILES, 1)
+		cube.atlas_size_in_tiles = Art.ATLAS_SIZE
 		cube.set_material_override(0, material)
 		for side: int in range(6):
-			cube.set_tile(side, Vector2i(tiles[1], 0))
-		cube.set_tile(VoxelBlockyModel.SIDE_POSITIVE_Y, Vector2i(tiles[0], 0))
-		cube.set_tile(VoxelBlockyModel.SIDE_NEGATIVE_Y, Vector2i(tiles[2], 0))
+			cube.set_tile(side, Art.tile(tiles[1]))
+		cube.set_tile(VoxelBlockyModel.SIDE_POSITIVE_Y, Art.tile(tiles[0]))
+		cube.set_tile(VoxelBlockyModel.SIDE_NEGATIVE_Y, Art.tile(tiles[2]))
 		models.append(cube)
 	var library := VoxelBlockyLibrary.new()
 	library.bake_tangents = false # Nothing here uses a normal map.

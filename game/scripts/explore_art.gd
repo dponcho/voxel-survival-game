@@ -1,8 +1,16 @@
 extends RefCounted
 
-# Original 16 px tiles, side by side in one opaque picture that all blocks share:
-# stone, turf top, turf side, soil, bark, sawn wood and leaves.
+# Original 16 px tiles in one opaque picture that all blocks share: stone, turf
+# top, turf side, soil, bark, sawn wood and leaves. Distant blocks use smaller
+# copies of the picture, which keeps them from flickering. So that those copies
+# never mix two tiles, each tile fills a patch of 8 x 8 and blocks use its middle.
 const TILES := 8
+const PATCH := 8
+const ATLAS_SIZE := Vector2i(TILES * PATCH, PATCH)
+
+static func tile(index: int) -> Vector2i:
+	return Vector2i(index * PATCH + PATCH / 2, PATCH / 2)
+
 static func atlas() -> ImageTexture:
 	var image := Image.create(16 * TILES, 16, false, Image.FORMAT_RGB8)
 	var noise := RandomNumberGenerator.new()
@@ -34,7 +42,11 @@ static func atlas() -> ImageTexture:
 			var spot := noise.randf()
 			var leaf := Color("31552f") if spot < 0.24 else (Color("6d9d4e") if spot > 0.84 else Color("4c7c3f"))
 			image.set_pixel(x + 96, y, leaf * noise.randf_range(0.92, 1.08))
-	return ImageTexture.create_from_image(image)
+	var picture := Image.create(16 * ATLAS_SIZE.x, 16 * ATLAS_SIZE.y, false, Image.FORMAT_RGB8)
+	for x: int in range(ATLAS_SIZE.x): for y: int in range(ATLAS_SIZE.y):
+		picture.blit_rect(image, Rect2i(x / PATCH * 16, 0, 16, 16), Vector2i(x, y) * 16)
+	picture.generate_mipmaps()
+	return ImageTexture.create_from_image(picture)
 
 static func outline() -> MeshInstance3D:
 	var vertices := PackedVector3Array()
