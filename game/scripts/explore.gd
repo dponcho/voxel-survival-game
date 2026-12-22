@@ -442,7 +442,7 @@ func _mine(delta: float) -> void:
 	pause_seconds = NEXT_BLOCK_SECONDS
 	if result == CairnWorld.EDIT_DONE:
 		if not World.BLOCKS[target_block].loose:
-			_put_in_hand(target_block)
+			_put_in_hand(World.BLOCKS[target_block].yields)
 			_notice("+1 " + World.BLOCKS[target_block].name)
 		marker.hide()
 		target = null
@@ -470,7 +470,7 @@ func _place() -> void:
 	if target == null: place_refusal = "Aim at a nearby block"
 	elif block == 0: place_refusal = "Your hand is empty. Mine something first"
 	elif cell != target.position and (cell - target.position).length_squared() != 1: place_refusal = "Aim at the side of a block"
-	elif World.BLOCKS[block].needs_ground and not world.has_support(cell, block): place_refusal = "That needs ground below it"
+	elif not world.has_support(cell, world.form_for(cell, block)): place_refusal = "That needs a block above it" if World.BLOCKS[block].hangs else "That needs ground below it"
 	elif World.BLOCKS[block].solid and AABB(player + BODY.position, BODY.size).intersects(AABB(Vector3(cell), Vector3.ONE)): place_refusal = "You are standing there"
 	else:
 		var result := world.place(cell, block)

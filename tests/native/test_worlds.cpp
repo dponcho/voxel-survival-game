@@ -99,7 +99,7 @@ static void check_biomes(uint32_t seed) {
         if (seed == 738) check_sense(seed, p.x - 24, p.z - 24);
     }
     const Place start = world.spawn();
-    assert(start.found && std::hypot(double(start.x), double(start.z)) < 1200 && is_mild(world.biome(start.x, start.z)));
+    assert(start.found && std::hypot(double(start.x), double(start.z)) < 1200 && is_mild(world.biome(start.x, start.y, start.z)));
     assert(is_solid(world.block(start.x, start.y - 1, start.z)) && !is_solid(world.block(start.x, start.y, start.z)));
     std::cout << "Seed " << seed << ": " << seen.size() << " biomes, " << std::setprecision(3) << 100 * share << "% land, all within " << farthest / 1000 << " km of the centre"
               << (most ? ", at most " + std::to_string(most) + " faces in a region" : "") << "\n";

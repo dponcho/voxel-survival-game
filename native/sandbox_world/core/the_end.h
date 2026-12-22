@@ -168,4 +168,14 @@ inline Place end_spawn(uint32_t seed) {
     }
     return {};
 }
+// The only place that chooses a biome.
+inline Biome end_biome(uint32_t seed, int x, int z) {
+    (void)seed; (void)x; (void)z;
+    return THE_END_BIOME;
+}
+// Where to arrive in the nearest patch of a biome.
+inline Place find_end_biome(uint32_t seed, Biome wanted, int near_x, int near_z) {
+    (void)near_x; (void)near_z;
+    return wanted == THE_END_BIOME ? end_spawn(seed) : Place();
+}
 } // namespace cairn

@@ -85,6 +85,10 @@ Array CairnWorld::list_blocks() {
         d["solid"] = cairn::is_solid(uint16_t(b));
         d["loose"] = cairn::is_loose(uint16_t(b));
         d["needs_ground"] = cairn::needs_ground(uint16_t(b));
+        d["hangs"] = cairn::hangs(uint16_t(b));
+        d["branches"] = type.shape == cairn::Shape::BRANCH;
+        d["yields"] = cairn::yields(uint16_t(b));
+        d["hangs_as"] = cairn::hangs_as(uint16_t(b));
         d["water"] = cairn::is_water(uint16_t(b));
         d["lava"] = cairn::is_lava(uint16_t(b));
         result.push_back(d);
@@ -144,11 +148,9 @@ Variant CairnWorld::find_spawn() const { return to_variant(main_world->spawn());
 Variant CairnWorld::find_landing(Vector3i near_position) const { return to_variant(main_world->landing(near_position.x, near_position.z)); }
 Variant CairnWorld::find_biome(int biome, Vector3i near_position) const {
     ERR_FAIL_INDEX_V(biome, int(cairn::BIOME_COUNT), Variant());
-    if (dimension != OVERWORLD) return find_spawn();
-    const cairn::Place p = cairn::find_biome(world_seed, cairn::Biome(biome), near_position.x, near_position.z);
-    return p.found ? to_variant(main_world->landing(p.x, p.z)) : Variant();
+    return to_variant(main_world->arrive_in(cairn::Biome(biome), near_position.x, near_position.z));
 }
-int CairnWorld::get_biome(Vector3i position) const { return main_world->biome(position.x, position.z); }
+int CairnWorld::get_biome(Vector3i position) const { return main_world->biome(position.x, position.y, position.z); }
 AABB CairnWorld::get_world_bounds() const {
     constexpr int r = cairn::WORLD_RADIUS;
     const cairn::Extent e = cairn::extent_of(cairn::Dimension(dimension));

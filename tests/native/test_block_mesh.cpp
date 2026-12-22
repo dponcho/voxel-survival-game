@@ -31,7 +31,7 @@ static void normal_of(const Face &f, double (&n)[3]) {
 }
 static int picture_of(const Face &f) {
     const int number = int(f.corners[0].v / 64);
-    for (const FaceCorner &c : f.corners) assert(int(c.v / 64) == number && c.v - number * 64 >= 0 && c.v - number * 64 <= 4 && c.u >= 0 && c.u <= 4);
+    for (const FaceCorner &c : f.corners) assert(int(c.v / 64) == number && c.v - number * 64 >= 0 && c.v - number * 64 <= REGION && c.u >= 0 && c.u <= 4);
     assert(number < tiles().count);
     return number;
 }
@@ -107,7 +107,8 @@ static void other_shapes() {
     const auto alone = [](uint16_t block) { Region r; r.at(8, 8, 8) = block; return r.faces(); };
     assert(alone(GRASS).size() == 2 && alone(SUNFLOWER).size() == 4 && alone(VINE_NORTH).size() == 1 && alone(LILY_PAD).size() == 1);
     assert(alone(CACTUS).size() == 6 && alone(SNOW_COVER).size() == 5 && alone(WATER_TOP).size() == 6);
-    for (const uint16_t plant : { GRASS, POPPY, LARGE_FERN, VINE_EAST, LILY_PAD }) for (const Face &f : alone(plant)) assert(f.material == CUTOUT);
+    assert(alone(GLOW_BERRIES).size() == 2 && alone(STALACTITE).size() == 2 && alone(BIG_DRIPLEAF).size() == 3 && alone(SCULK_VEIN).size() == 1);
+    for (const uint16_t plant : { GRASS, POPPY, LARGE_FERN, VINE_EAST, LILY_PAD, SCULK_VEIN, WEEPING_VINES, BIG_DRIPLEAF, AZALEA }) for (const Face &f : alone(plant)) assert(f.material == CUTOUT);
     // Snow hides the top of the block it lies on, and plants hide nothing.
     Region r;
     r.at(8, 7, 8) = TURF;
@@ -121,6 +122,52 @@ static void other_shapes() {
     for (const Face &f : r.faces()) assert(picture_of(f) == tiles().top[POPPY] ? f.corners[0].r == 255 : f.corners[0].r == 9);
 }
 
+// Posts and branches are closed, and every face of them looks outwards.
+static void posts() {
+    // The faces around a line up through a cell: how many there are, and the area that faces each way.
+    const auto check = [](const Region &r, size_t count, double top) {
+        double up = 0, sides[3] = {};
+        const auto faces = r.faces();
+        size_t solid = 0;
+        for (const Face &f : faces) {
+            picture_of(f);
+            if (f.material != SOLID) continue;
+            ++solid;
+            double n[3];
+            normal_of(f, n);
+            up += std::max(0.0, n[1]);
+            for (int axis = 0; axis < 3; ++axis) sides[axis] += n[axis];
+        }
+        assert(solid == count && std::abs(up - top) < 1e-5 && std::abs(sides[0]) < 1e-5 && std::abs(sides[2]) < 1e-5);
+    };
+    Region r;
+    for (int y = 4; y < 12; ++y) r.at(8, y, 8) = BAMBOO;
+    constexpr double stalk = 0.1875 * 0.1875, branch = 0.625 * 0.625;
+    check(r, 5, stalk); // All eight are one post with a top.
+    r.at(8, 12, 8) = BAMBOO_TOP;
+    check(r, 5, stalk);
+    assert(r.faces().size() == 5 + 2);
+    Region tall; // The post goes on in the region above and the one below.
+    for (int y = 0; y < REGION_SIDE; ++y) tall.at(3, y, 3) = BAMBOO;
+    check(tall, 4, 0);
+    Region tree;
+    tree.at(8, 8, 8) = CHORUS_PLANT;
+    check(tree, 6, branch);
+    tree.at(8, 9, 8) = CHORUS_PLANT;
+    check(tree, 2 * (5 + 4), branch);
+    tree.at(9, 9, 8) = CHORUS_PLANT; // An arm to the side adds the tops of its two halves.
+    check(tree, (5 + 4) + (4 + 8) + (5 + 4), branch + (branch + 2 * 0.1875 * 0.625));
+    // The upper side of a slab is half way up. Roots hide nothing, but show no faces between each other.
+    Region other;
+    other.at(8, 8, 8) = SCULK_SENSOR;
+    for (const Face &f : other.faces()) for (const FaceCorner &c : f.corners) assert(c.y == 7.0f || c.y == 7.5f);
+    other.at(8, 8, 8) = STONE;
+    other.at(9, 8, 8) = MANGROVE_ROOTS;
+    assert(other.faces().size() == 6 + 5);
+    other.at(10, 8, 8) = MANGROVE_ROOTS;
+    assert(other.faces().size() == 6 + 4 + 5);
+}
+
 static void pictures() {
     const TileTable &t = tiles();
     assert(t.count > 90 && t.count < 256);
@@ -130,6 +177,8 @@ static void pictures() {
         assert(BLOCKS[b].mining_ms >= 0 && BLOCKS[b].name[0]);
     }
     assert(is_loose(GRASS) && !is_loose(POPPY) && needs_ground(POPPY) && needs_ground(CACTUS) && !needs_ground(STONE) && is_solid(CACTUS) && !is_cube(CACTUS));
+    assert(hangs(GLOW_BERRIES) && !needs_ground(GLOW_BERRIES) && hangs(STALACTITE_TIP) && !hangs(STALAGMITE) && needs_ground(STALAGMITE) && is_solid(STALACTITE));
+    for (int b = 0; b < BLOCK_COUNT; ++b) assert(yields(yields(uint16_t(b))) == yields(uint16_t(b)) && !(hangs(uint16_t(b)) && needs_ground(uint16_t(b))));
 }
 
 int main() {
@@ -137,6 +186,7 @@ int main() {
     shades();
     water();
     other_shapes();
+    posts();
     pictures();
     std::cout << "Block faces, shades and pictures verified\n";
 }

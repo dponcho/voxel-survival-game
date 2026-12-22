@@ -14,6 +14,7 @@ const WOOD := 4
 const LEAVES := 5
 const WATER := 6
 const WATER_TOP := 7
+const SIDES: Array[Vector3i] = [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]
 const Settings = preload("res://scripts/settings.gd")
 static var BLOCKS: Array = CairnWorld.list_blocks()
 static var BIOMES: Array = CairnWorld.list_biomes()
@@ -25,7 +26,7 @@ var viewer := VoxelViewer.new()
 var bounds: AABB
 var carried: Array[int] # How many of each block the player has, by its number.
 var materials: Array[Material]
-var loose_ends: Array[Vector3i] = [] # Cells above a mined block, where a plant may have lost its ground.
+var loose_ends: Array[Vector3i] = [] # Cells around a mined block, where something may have lost its hold.
 
 # "known" is this world as the player left it, if they have been here before.
 func _init(dimension: CairnWorld.Dimension, inventory: Array[int], drawn_with: Array[Material], known: CairnWorld = null) -> void:
@@ -85,15 +86,18 @@ func block_at(cell: Vector3i) -> int:
 func mine(cell: Vector3i, block: int) -> CairnWorld.EditResult:
 	var result := blocks.try_edit(terrain, cell, block, _left_behind(cell)) as CairnWorld.EditResult
 	if result == CairnWorld.EDIT_DONE:
-		if not BLOCKS[block].loose: carried[block] += 1
+		if not BLOCKS[block].loose: carried[BLOCKS[block].yields] += 1
 		loose_ends.append(cell + Vector3i.UP)
+		loose_ends.append(cell + Vector3i.DOWN)
+		if BLOCKS[block].branches:
+			for side: Vector3i in SIDES: loose_ends.append(cell + side)
 	return result
 
 func place(cell: Vector3i, block: int) -> CairnWorld.EditResult:
 	var before := block_at(cell)
 	if carried[block] <= 0 or not BLOCKS[before].loose:
 		return CairnWorld.EDIT_CHANGED
-	var result := blocks.try_edit(terrain, cell, before, block) as CairnWorld.EditResult
+	var result := blocks.try_edit(terrain, cell, before, form_for(cell, block)) as CairnWorld.EditResult
 	if result == CairnWorld.EDIT_DONE:
 		carried[block] -= 1
 	return result
@@ -101,20 +105,33 @@ func place(cell: Vector3i, block: int) -> CairnWorld.EditResult:
 # Water runs into a hole beside or below it.
 func _left_behind(cell: Vector3i) -> int:
 	var above := block_at(cell + Vector3i.UP)
-	for side: Vector3i in [Vector3i.UP, Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]:
+	for side: Vector3i in [Vector3i.UP] + SIDES:
 		if BLOCKS[block_at(cell + side)].water: return WATER_TOP if above == AIR else WATER
 	return AIR
 
+# Some blocks need ground below them and some a block to hang from. A branch can
+# also hold on to one beside it that has something below.
 func has_support(cell: Vector3i, block: int) -> bool:
+	if BLOCKS[block].hangs:
+		var above: Dictionary = BLOCKS[block_at(cell + Vector3i.UP)]
+		return above.solid or above.hangs
+	if not BLOCKS[block].needs_ground: return true
 	var below := block_at(cell + Vector3i.DOWN)
-	return BLOCKS[below].solid or below == block or BLOCKS[below].water
+	if BLOCKS[below].solid or below == block or BLOCKS[below].water: return true
+	return BLOCKS[block].branches and SIDES.any(func(side: Vector3i) -> bool:
+		return BLOCKS[block_at(cell + side)].branches and BLOCKS[block_at(cell + side + Vector3i.DOWN)].solid)
 
-# Plants whose ground was mined come loose, one after the other from below.
+# What a block looks like in this place. A stalagmite put under a ceiling hangs.
+func form_for(cell: Vector3i, block: int) -> int:
+	var hanging: int = BLOCKS[block].hangs_as
+	return hanging if hanging != 0 and not has_support(cell, block) and has_support(cell, hanging) else block
+
+# What lost its hold comes loose, one block after the other.
 func tidy() -> void:
 	if loose_ends.is_empty(): return
 	var cell: Vector3i = loose_ends[0]
 	var block := block_at(cell)
-	if BLOCKS[block].needs_ground and not has_support(cell, block):
+	if not has_support(cell, block):
 		if mine(cell, block) == CairnWorld.EDIT_BUSY: return
 	loose_ends.erase(cell)
 

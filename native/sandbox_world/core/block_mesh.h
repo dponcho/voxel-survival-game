@@ -2,6 +2,7 @@
 #include "blocks.h"
 #include "noise.h"
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 namespace cairn {
@@ -92,25 +93,35 @@ constexpr int step_to(int x, int y, int z) { return y + REGION_SIDE * (x + REGIO
 constexpr uint8_t CORNER_SHADE[4] = { 255, 206, 160, 118 }; // By how many of the three blocks around it stand in the way.
 constexpr uint8_t multiply(int a, int b) { return uint8_t((a * b + 127) / 255); }
 
-constexpr bool glows(uint16_t b) { return is_lava(b) || b == GLOWSTONE || b == MAGMA; }
+constexpr bool glows(uint16_t b) {
+    return is_lava(b) || b == GLOWSTONE || b == MAGMA || b == FUNGUS_LIGHT || b == GLOW_BERRIES || b == FIRE || b == SOUL_FIRE;
+}
 // Pictures without an up or down are turned at random, so that wide ground does not show a grid.
 constexpr bool any_way_up(uint16_t b) {
     switch (b) {
         case STONE: case SOIL: case SAND: case RED_SAND: case GRAVEL: case CLAY: case SNOW: case COARSE_SOIL: case TERRACOTTA:
         case WHITE_TERRACOTTA: case ORANGE_TERRACOTTA: case YELLOW_TERRACOTTA: case BROWN_TERRACOTTA: case RED_TERRACOTTA:
         case GREY_TERRACOTTA: case MOSSY_COBBLE: case CALCITE: case OBSIDIAN: case BEDROCK: case ICE: case PACKED_ICE: case NETHER_ROCK: case SOUL_SAND:
-        case GLOWSTONE: case MAGMA: case END_STONE: case QUARTZ_ORE: return true;
+        case GLOWSTONE: case MAGMA: case END_STONE: case QUARTZ_ORE: case MUD: case MOSS: case MOSS_COVER: case ROOTED_SOIL: case DRIPSTONE:
+        case SCULK: case SOUL_SOIL: case BLACKSTONE: case CRIMSON_CAP: case WARPED_CAP: case FUNGUS_LIGHT: return true;
         default: return is_leaves(b);
     }
 }
-constexpr bool any_way_round(uint16_t b) { return any_way_up(b) || b == TURF || b == PODZOL || b == MYCELIUM || b == SNOWY_TURF || is_lava(b); }
+constexpr bool any_way_round(uint16_t b) {
+    return any_way_up(b) || b == TURF || b == PODZOL || b == MYCELIUM || b == SNOWY_TURF || b == CRIMSON_TURF || b == WARPED_TURF || b == DEEPSLATE ||
+            b == SCULK_CATALYST || is_lava(b);
+}
+constexpr bool is_thin_cover(uint16_t b) { return b == SNOW_COVER || b == MOSS_COVER; }
+// A branch grows together with these.
+constexpr bool joins_branch(uint16_t beside, int face) { return beside == CHORUS_PLANT || beside == CHORUS_FLOWER || (face == 1 && is_cube(beside)); }
 } // namespace detail
 
 // Whether a face of block "b" can be seen through the cell beside it.
 constexpr bool face_shows(uint16_t b, uint16_t beside, int face) {
     if (is_cube(beside)) return false;
     if (shape_of(b) == Shape::LIQUID) return is_water(b) ? !is_water(beside) : !is_lava(beside);
-    return !(face == 0 && beside == SNOW_COVER);
+    if (b == beside && shape_of(b) == Shape::LATTICE) return false; // One bush or tangle of roots.
+    return !(face == 0 && detail::is_thin_cover(beside));
 }
 
 // Calls add(material, corners) for every face of a region that can be seen. "blocks"
@@ -195,6 +206,33 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
         }
         add(CUTOUT, corners);
     };
+    // Some faces of a box inside one cell, or of one that reaches up through several.
+    // Every face shows the part of the picture that lies at its place in the cell.
+    const auto add_box = [&](Material material, int x, int y, int z, const float (&from)[3], const float (&to)[3], int faces, const int (&numbers)[3], Tint tint, int shade_low, int shade_high) {
+        for (int face = 0; face < 6; ++face) if (faces >> face & 1) {
+            const FaceShape &f = FACES[face];
+            FaceCorner corners[4];
+            for (int i = 0; i < 4; ++i) {
+                const int *p = f.corners[i];
+                FaceCorner &c = corners[i];
+                const float at[3] = { p[0] ? to[0] : from[0], p[1] ? to[1] : from[1], p[2] ? to[2] : from[2] };
+                c.x = float(x - 1) + at[0];
+                c.y = float(y - 1) + at[1];
+                c.z = float(z - 1) + at[2];
+                const float along = f.out[0] ? at[2] : at[0]; // Mirrored on two of the sides, which does not show.
+                picture(c, along, face < 2 ? at[2] : std::ceil(to[1]) - at[1], numbers[std::min(face, 2)]);
+                colour(c, tint, x - 1 + p[0], z - 1 + p[2]);
+                c.shade = multiply(f.shade, p[1] ? shade_high : shade_low);
+            }
+            add(material, corners);
+        }
+    };
+    // Two crossed pictures. The offset moves them off the middle.
+    const auto add_crossed = [&](int x, float y, int z, float off_x, float off_z, int number, Tint tint, int shade) {
+        constexpr float from = 0.146f, to = 0.854f; // One block apart along the diagonal.
+        add_upright(x, y, z, from + off_x, from + off_z, to + off_x, to + off_z, number, tint, shade);
+        add_upright(x, y, z, from + off_x, to + off_z, to + off_x, from + off_z, number, tint, shade);
+    };
     // A flat picture that covers a square of blocks, seen from above.
     const auto add_flat = [&](Material material, int x, int z, int size, float y, int number, Tint tint, int shade) {
         FaceCorner corners[4];
@@ -247,25 +285,79 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
                 case Shape::PLANT: case Shape::TALL_PLANT: {
                     // Small plants stand a little off the middle, each its own way.
                     const uint32_t roll = hash_cell(position_seed, x, z);
-                    const float off_x = b == SUGAR_CANE ? 0 : float(int(roll & 7) - 3) / 24.0f, off_z = b == SUGAR_CANE ? 0 : float(int(roll >> 3 & 7) - 3) / 24.0f;
-                    constexpr float from = 0.146f, to = 0.854f; // One block apart along the diagonal.
-                    const int shade = cell_shade(x, y, z);
-                    for (int part = 0; part < (type.shape == Shape::TALL_PLANT ? 2 : 1); ++part) {
-                        const int number = part == 1 || type.shape == Shape::PLANT ? tile.top[b] : tile.side[b];
-                        add_upright(x, float(y - 1 + part), z, from + off_x, from + off_z, to + off_x, to + off_z, number, type.tint, shade);
-                        add_upright(x, float(y - 1 + part), z, from + off_x, to + off_z, to + off_x, from + off_z, number, type.tint, shade);
-                    }
+                    const bool straight = b == SUGAR_CANE || b == TWISTING_VINES;
+                    const float off_x = straight ? 0 : float(int(roll & 7) - 3) / 24.0f, off_z = straight ? 0 : float(int(roll >> 3 & 7) - 3) / 24.0f;
+                    const int shade = glows(b) ? 255 : cell_shade(x, y, z);
+                    for (int part = 0; part < (type.shape == Shape::TALL_PLANT ? 2 : 1); ++part)
+                        add_crossed(x, float(y - 1 + part), z, off_x, off_z, part == 1 || type.shape == Shape::PLANT ? tile.top[b] : tile.side[b], type.tint, shade);
                     break;
                 }
+                case Shape::HANGING: add_crossed(x, float(y - 1), z, 0, 0, tile.top[b], type.tint, glows(b) ? 255 : cell_shade(x, y, z)); break;
+                case Shape::SPIKE: {
+                    const uint32_t roll = hash_cell(position_seed, x, z);
+                    add_crossed(x, float(y - 1), z, float(int(roll & 7) - 3) / 24.0f, float(int(roll >> 3 & 7) - 3) / 24.0f, tile.top[b], type.tint, cell_shade(x, y, z));
+                    break;
+                }
+                case Shape::PAD: {
+                    const int shade = cell_shade(x, y, z);
+                    add_crossed(x, float(y - 1), z, 0, 0, tile.side[b], type.tint, shade);
+                    add_flat(CUTOUT, x, z, 1, float(y - 1) + 0.94f, tile.top[b], type.tint, shade);
+                    break;
+                }
+                case Shape::STALK: {
+                    // A whole post at once, from its lowest block in this region up.
+                    const uint32_t roll = hash_cell(position_seed, x, z);
+                    const float off_x = float(int(roll & 3)) / 16.0f + 0.3125f, off_z = float(int(roll >> 2 & 3)) / 16.0f + 0.3125f;
+                    if (b == BAMBOO_TOP) add_crossed(x, float(y - 1), z, off_x + 0.09375f - 0.5f, off_z + 0.09375f - 0.5f, tile.bottom[b], type.tint, cell_shade(x, y, z));
+                    if (y > 1 && shape_of(column[y - 1]) == Shape::STALK) break;
+                    int high = 1;
+                    while (y + high <= REGION && shape_of(column[y + high]) == Shape::STALK) ++high;
+                    const bool ends = shape_of(column[y + high]) != Shape::STALK;
+                    const float from[3] = { off_x, 0, off_z }, to[3] = { off_x + 0.1875f, float(high), off_z + 0.1875f };
+                    add_box(SOLID, x, y, z, from, to, ends ? 0b111101 : 0b111100, { tile.top[b], tile.bottom[b], tile.side[b] }, type.tint, cell_shade(x, y, z), cell_shade(x, y + high - 1, z));
+                    break;
+                }
+                case Shape::BRANCH: {
+                    constexpr float LOW = 0.1875f, HIGH = 1 - LOW;
+                    const int shade = cell_shade(x, y, z), number = tile.side[b];
+                    int bare = 0;
+                    for (int face = 0; face < 6; ++face) {
+                        const FaceShape &f = FACES[face];
+                        if (!joins_branch(blocks[at + step_to(f.out[0], f.out[1], f.out[2])], face)) { bare |= 1 << face; continue; }
+                        // An arm to the edge of the cell.
+                        float from[3] = { LOW, LOW, LOW }, to[3] = { HIGH, HIGH, HIGH };
+                        int sides = 0b111111;
+                        for (int axis = 0; axis < 3; ++axis) if (f.out[axis] != 0) {
+                            if (f.out[axis] > 0) { from[axis] = HIGH; to[axis] = 1; }
+                            else { from[axis] = 0; to[axis] = LOW; }
+                            sides &= ~(axis == 1 ? 0b11 : axis == 0 ? 0b1100 : 0b110000);
+                        }
+                        add_box(SOLID, x, y, z, from, to, sides, { number, number, number }, type.tint, shade, shade);
+                    }
+                    add_box(SOLID, x, y, z, { LOW, LOW, LOW }, { HIGH, HIGH, HIGH }, bare, { number, number, number }, type.tint, shade, shade);
+                    break;
+                }
+                case Shape::LATTICE:
+                    for (int face = 0; face < 6; ++face) {
+                        const FaceShape &f = FACES[face];
+                        if (face_shows(b, blocks[at + step_to(f.out[0], f.out[1], f.out[2])], face)) add_side(CUTOUT, x, y, z, b, face, 0, 0, 1);
+                    }
+                    break;
+                case Shape::SLAB:
+                    for (int face = 0; face < 6; ++face) {
+                        const FaceShape &f = FACES[face];
+                        if (face == 0 || face_shows(b, blocks[at + step_to(f.out[0], f.out[1], f.out[2])], face)) add_side(SOLID, x, y, z, b, face, 0, 0, 0.5f);
+                    }
+                    break;
                 case Shape::COVER:
-                    if (b == LILY_PAD) {
-                        add_flat(CUTOUT, x, z, 1, float(y - 1) - 0.08f, tile.top[b], type.tint, 235);
+                    if (b == LILY_PAD || b == SCULK_VEIN) {
+                        add_flat(CUTOUT, x, z, 1, float(y - 1) + (b == LILY_PAD ? -0.08f : 0.02f), tile.top[b], type.tint, b == LILY_PAD ? 235 : cell_shade(x, y, z));
                         break;
                     }
                     for (int face = 0; face < 6; ++face) if (face != 1) {
                         const FaceShape &f = FACES[face];
                         const uint16_t beside = blocks[at + step_to(f.out[0], f.out[1], f.out[2])];
-                        if (face == 0 || (!is_cube(beside) && beside != b)) add_side(SOLID, x, y, z, b, face, 0, 0, 0.125f);
+                        if (face == 0 || (!is_cube(beside) && beside != b)) add_side(SOLID, x, y, z, b, face, 0, 0, b == SNOW_COVER ? 0.125f : 0.0625f);
                     }
                     break;
                 case Shape::VINE: {

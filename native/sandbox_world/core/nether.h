@@ -428,4 +428,8 @@ inline Place nether_spawn(uint32_t seed, int near_x, int near_z) {
     }
     return {};
 }
+// Where to arrive in the nearest patch of a biome.
+inline Place find_nether_biome(uint32_t seed, Biome wanted, int near_x, int near_z) {
+    return wanted == NETHER_WASTES ? nether_spawn(seed, near_x, near_z) : Place();
+}
 } // namespace cairn

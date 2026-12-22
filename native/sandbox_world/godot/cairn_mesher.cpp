@@ -23,30 +23,39 @@ Ref<zylann::voxel::VoxelBlockyLibraryBase> CairnMesher::touch_shapes() {
     Ref<zylann::voxel::VoxelBlockyLibrary> library;
     library.instantiate();
     library->set_bake_tangents(false);
-    for (const cairn::BlockType &type : cairn::BLOCKS) {
-        if (type.shape == Shape::NONE || type.shape == Shape::LIQUID) {
+    for (int b = 0; b < cairn::BLOCK_COUNT; ++b) {
+        const Shape shape = cairn::shape_of(uint16_t(b));
+        if (shape == Shape::NONE || shape == Shape::LIQUID) {
             Ref<zylann::voxel::VoxelBlockyModelEmpty> nothing;
             nothing.instantiate();
             library->add_model(nothing);
             continue;
         }
-        const bool solid = type.shape == Shape::CUBE || type.shape == Shape::CACTUS;
         AABB box(Vector3(), Vector3(1, 1, 1));
-        if (type.shape == Shape::PLANT || type.shape == Shape::TALL_PLANT) box = AABB(Vector3(0.15, 0, 0.15), Vector3(0.7, 0.8, 0.7));
-        else if (type.shape == Shape::COVER) box.size.y = 0.125;
-        else if (type.shape == Shape::CACTUS) box = AABB(Vector3(0.0625, 0, 0.0625), Vector3(0.875, 1, 0.875));
-        else if (type.shape == Shape::VINE) {
-            const int b = int(&type - cairn::BLOCKS);
-            constexpr real_t THIN = 0.0625;
-            if (b == cairn::VINE_WEST || b == cairn::VINE_EAST) box.size.x = THIN;
-            else box.size.z = THIN;
-            if (b == cairn::VINE_EAST) box.position.x = 1 - THIN;
-            if (b == cairn::VINE_SOUTH) box.position.z = 1 - THIN;
+        const auto narrow = [&](real_t gap) { box = AABB(Vector3(gap, 0, gap), Vector3(1 - 2 * gap, 1, 1 - 2 * gap)); };
+        constexpr real_t THIN = 0.0625;
+        switch (shape) {
+            case Shape::PLANT: case Shape::TALL_PLANT: narrow(0.15); box.size.y = 0.8; break;
+            case Shape::HANGING: narrow(0.15); box.position.y = 0.2; box.size.y = 0.8; break;
+            case Shape::PAD: narrow(0.05); box.size.y = 0.95; break;
+            case Shape::COVER: box.size.y = b == cairn::SNOW_COVER || b == cairn::LILY_PAD ? 2 * THIN : THIN; break;
+            case Shape::SLAB: box.size.y = 0.5; break;
+            case Shape::CACTUS: narrow(THIN); break;
+            case Shape::STALK: narrow(0.3); break;
+            case Shape::SPIKE: narrow(0.25); break;
+            case Shape::BRANCH: narrow(0.1875); break;
+            case Shape::VINE:
+                if (b == cairn::VINE_WEST || b == cairn::VINE_EAST) box.size.x = THIN;
+                else box.size.z = THIN;
+                if (b == cairn::VINE_EAST) box.position.x = 1 - THIN;
+                if (b == cairn::VINE_SOUTH) box.position.z = 1 - THIN;
+                break;
+            default: break;
         }
         Ref<zylann::voxel::VoxelBlockyModelCube> model;
         model.instantiate();
         model->set_collision_aabbs(zylann::Span<const AABB>(&box, 1));
-        model->set_collision_mask(solid ? TOUCH_WALK | TOUCH_AIM : TOUCH_AIM);
+        model->set_collision_mask(cairn::is_solid(uint16_t(b)) ? TOUCH_WALK | TOUCH_AIM : TOUCH_AIM);
         library->add_model(model);
     }
     library->bake();

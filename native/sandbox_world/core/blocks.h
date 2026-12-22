@@ -12,6 +12,13 @@ enum class Shape : uint8_t {
     COVER,      // A thin layer on the block below. Walked through.
     VINE,       // One picture flat against a side. Walked through.
     CACTUS,     // A solid cube, a little narrower than its cell.
+    LATTICE,    // A solid cube with holes in its picture. It hides nothing.
+    SLAB,       // The lower half of a cube, solid.
+    STALK,      // A thin, solid post. Blocks above each other are drawn as one.
+    SPIKE,      // Two crossed pictures around a thin, solid middle.
+    BRANCH,     // A thick, solid post that reaches out to its own kind and to the ground.
+    HANGING,    // Two crossed pictures that hang from the block above. Walked through.
+    PAD,        // A flat leaf on top of two crossed pictures. Walked through.
 };
 // What colours a block besides its picture. The colour follows the biome.
 enum class Tint : uint8_t { PLAIN, GRASS, LEAVES, WATER };
@@ -102,7 +109,60 @@ enum class Tint : uint8_t { PLAIN, GRASS, LEAVES, WATER };
     X(GLOWSTONE, "Glowstone", CUBE, PLAIN, "glowstone", "glowstone", "glowstone", 300) \
     X(QUARTZ_ORE, "Quartz ore", CUBE, PLAIN, "quartz_ore", "quartz_ore", "quartz_ore", 800) \
     X(MAGMA, "Magma", CUBE, PLAIN, "magma", "magma", "magma", 400) \
-    X(END_STONE, "End stone", CUBE, PLAIN, "end_stone", "end_stone", "end_stone", 800)
+    X(END_STONE, "End stone", CUBE, PLAIN, "end_stone", "end_stone", "end_stone", 800) \
+    X(BAMBOO, "Bamboo", STALK, PLAIN, "bamboo_end", "bamboo", "bamboo_leaves", 200) \
+    X(BAMBOO_TOP, "Bamboo", STALK, PLAIN, "bamboo_end", "bamboo", "bamboo_leaves", 200) \
+    X(MANGROVE_WOOD, "Mangrove wood", CUBE, PLAIN, "mangrove_end", "mangrove_bark", "mangrove_end", 600) \
+    X(MANGROVE_LEAVES, "Mangrove leaves", CUBE, LEAVES, "mangrove_leaves", "mangrove_leaves", "mangrove_leaves", 150) \
+    X(MANGROVE_ROOTS, "Mangrove roots", LATTICE, PLAIN, "mangrove_roots_top", "mangrove_roots", "mangrove_roots_top", 400) \
+    X(MUD, "Mud", CUBE, PLAIN, "mud", "mud", "mud", 300) \
+    X(MUDDY_ROOTS, "Muddy roots", CUBE, PLAIN, "muddy_roots_top", "muddy_roots", "muddy_roots_top", 400) \
+    X(MOSS, "Moss", CUBE, PLAIN, "moss", "moss", "moss", 250) \
+    X(MOSS_COVER, "Moss carpet", COVER, PLAIN, "moss", "moss", "moss", 100) \
+    X(AZALEA, "Azalea", LATTICE, PLAIN, "azalea_top", "azalea_side", "azalea_top", 100) \
+    X(FLOWERING_AZALEA, "Flowering azalea", LATTICE, PLAIN, "flowering_azalea_top", "flowering_azalea_side", "azalea_top", 100) \
+    X(AZALEA_LEAVES, "Azalea leaves", CUBE, PLAIN, "azalea_leaves", "azalea_leaves", "azalea_leaves", 150) \
+    X(FLOWERING_LEAVES, "Flowering azalea leaves", CUBE, PLAIN, "flowering_leaves", "flowering_leaves", "flowering_leaves", 150) \
+    X(ROOTED_SOIL, "Rooted soil", CUBE, PLAIN, "rooted_soil", "rooted_soil", "rooted_soil", 300) \
+    X(HANGING_ROOTS, "Hanging roots", HANGING, PLAIN, "hanging_roots", "", "", 50) \
+    X(CAVE_VINES, "Cave vines", HANGING, PLAIN, "cave_vines", "", "", 50) \
+    X(GLOW_BERRIES, "Glow berries", HANGING, PLAIN, "glow_berries", "", "", 50) \
+    X(SPORE_BLOSSOM, "Spore blossom", HANGING, PLAIN, "spore_blossom", "", "", 50) \
+    X(SMALL_DRIPLEAF, "Small dripleaf", TALL_PLANT, PLAIN, "small_dripleaf_top", "small_dripleaf_bottom", "", 50) \
+    X(BIG_DRIPLEAF, "Big dripleaf", PAD, PLAIN, "big_dripleaf", "dripleaf_stem", "", 50) \
+    X(DRIPSTONE, "Dripstone", CUBE, PLAIN, "dripstone", "dripstone", "dripstone", 750) \
+    X(STALAGMITE, "Stalagmite", SPIKE, PLAIN, "stalagmite", "", "", 400) \
+    X(STALAGMITE_TIP, "Stalagmite", SPIKE, PLAIN, "stalagmite_tip", "", "", 400) \
+    X(STALACTITE, "Stalactite", SPIKE, PLAIN, "stalactite", "", "", 400) \
+    X(STALACTITE_TIP, "Stalactite", SPIKE, PLAIN, "stalactite_tip", "", "", 400) \
+    X(DEEPSLATE, "Deepslate", CUBE, PLAIN, "deepslate_top", "deepslate", "deepslate_top", 1100) \
+    X(SCULK, "Sculk", CUBE, PLAIN, "sculk", "sculk", "sculk", 200) \
+    X(SCULK_VEIN, "Sculk vein", COVER, PLAIN, "sculk_vein", "", "", 100) \
+    X(SCULK_SENSOR, "Sculk sensor", SLAB, PLAIN, "sculk_sensor_top", "sculk_sensor_side", "sculk", 400) \
+    X(SCULK_SHRIEKER, "Sculk shrieker", SLAB, PLAIN, "sculk_shrieker_top", "sculk_shrieker_side", "sculk", 600) \
+    X(SCULK_CATALYST, "Sculk catalyst", CUBE, PLAIN, "sculk_catalyst_top", "sculk_catalyst_side", "sculk", 600) \
+    X(SOUL_SOIL, "Soul soil", CUBE, PLAIN, "soul_soil", "soul_soil", "soul_soil", 350) \
+    X(BASALT, "Basalt", CUBE, PLAIN, "basalt_top", "basalt_side", "basalt_top", 700) \
+    X(BLACKSTONE, "Blackstone", CUBE, PLAIN, "blackstone", "blackstone", "blackstone", 750) \
+    X(BONE, "Bone block", CUBE, PLAIN, "bone_top", "bone_side", "bone_top", 700) \
+    X(CRIMSON_TURF, "Crimson turf", CUBE, PLAIN, "crimson_turf_top", "crimson_turf_side", "nether_rock", 300) \
+    X(WARPED_TURF, "Warped turf", CUBE, PLAIN, "warped_turf_top", "warped_turf_side", "nether_rock", 300) \
+    X(CRIMSON_STEM, "Crimson stem", CUBE, PLAIN, "crimson_stem_end", "crimson_stem_side", "crimson_stem_end", 600) \
+    X(WARPED_STEM, "Warped stem", CUBE, PLAIN, "warped_stem_end", "warped_stem_side", "warped_stem_end", 600) \
+    X(CRIMSON_CAP, "Crimson wart", CUBE, PLAIN, "crimson_cap", "crimson_cap", "crimson_cap", 300) \
+    X(WARPED_CAP, "Warped wart", CUBE, PLAIN, "warped_cap", "warped_cap", "warped_cap", 300) \
+    X(FUNGUS_LIGHT, "Fungus light", CUBE, PLAIN, "fungus_light", "fungus_light", "fungus_light", 300) \
+    X(CRIMSON_ROOTS, "Crimson roots", PLANT, PLAIN, "crimson_roots", "crimson_roots", "crimson_roots", 50) \
+    X(WARPED_ROOTS, "Warped roots", PLANT, PLAIN, "warped_roots", "warped_roots", "warped_roots", 50) \
+    X(NETHER_SPROUTS, "Nether sprouts", PLANT, PLAIN, "nether_sprouts", "nether_sprouts", "nether_sprouts", 50) \
+    X(CRIMSON_FUNGUS, "Crimson fungus", PLANT, PLAIN, "crimson_fungus", "crimson_fungus", "crimson_fungus", 50) \
+    X(WARPED_FUNGUS, "Warped fungus", PLANT, PLAIN, "warped_fungus", "warped_fungus", "warped_fungus", 50) \
+    X(WEEPING_VINES, "Weeping vines", HANGING, PLAIN, "weeping_vines", "", "", 50) \
+    X(TWISTING_VINES, "Twisting vines", PLANT, PLAIN, "twisting_vines", "twisting_vines", "twisting_vines", 50) \
+    X(FIRE, "Fire", PLANT, PLAIN, "fire", "fire", "fire", 50) \
+    X(SOUL_FIRE, "Soul fire", PLANT, PLAIN, "soul_fire", "soul_fire", "soul_fire", 50) \
+    X(CHORUS_PLANT, "Chorus plant", BRANCH, PLAIN, "chorus_plant", "chorus_plant", "chorus_plant", 200) \
+    X(CHORUS_FLOWER, "Chorus flower", CACTUS, PLAIN, "chorus_flower", "chorus_flower", "chorus_flower", 200)
 
 // Numbers are for good once a world has been saved: add new blocks at the end.
 enum Block : uint16_t {
@@ -126,7 +186,12 @@ inline constexpr BlockType BLOCKS[BLOCK_COUNT] = {
 
 constexpr Shape shape_of(uint16_t block) { return block < BLOCK_COUNT ? BLOCKS[block].shape : Shape::CUBE; }
 constexpr bool is_cube(uint16_t block) { return shape_of(block) == Shape::CUBE; }
-constexpr bool is_solid(uint16_t block) { return is_cube(block) || block == CACTUS; }
+constexpr bool is_solid(uint16_t block) {
+    switch (shape_of(block)) {
+        case Shape::CUBE: case Shape::CACTUS: case Shape::LATTICE: case Shape::SLAB: case Shape::STALK: case Shape::SPIKE: case Shape::BRANCH: return true;
+        default: return false;
+    }
+}
 constexpr bool is_water(uint16_t block) { return block == WATER || block == WATER_TOP; }
 constexpr bool is_lava(uint16_t block) { return block == LAVA || block == LAVA_TOP; }
 // Grass, vines, water and a thin cover of snow give way to a block placed there,
@@ -134,14 +199,33 @@ constexpr bool is_lava(uint16_t block) { return block == LAVA || block == LAVA_T
 constexpr bool is_loose(uint16_t block) {
     const Shape s = shape_of(block);
     return s == Shape::NONE || s == Shape::LIQUID || s == Shape::VINE || block == SNOW_COVER || block == GRASS || block == FERN ||
-            block == DEAD_BUSH || block == TALL_GRASS || block == LARGE_FERN;
+            block == DEAD_BUSH || block == TALL_GRASS || block == LARGE_FERN || block == HANGING_ROOTS || block == SCULK_VEIN ||
+            block == CRIMSON_ROOTS || block == WARPED_ROOTS || block == NETHER_SPROUTS || block == FIRE || block == SOUL_FIRE;
 }
+// What falls apart without a block above it.
+constexpr bool hangs(uint16_t block) { return shape_of(block) == Shape::HANGING || block == STALACTITE || block == STALACTITE_TIP; }
 // What falls apart without a block below it.
 constexpr bool needs_ground(uint16_t block) {
     const Shape s = shape_of(block);
-    return s == Shape::PLANT || s == Shape::TALL_PLANT || s == Shape::COVER || s == Shape::CACTUS;
+    return s == Shape::PLANT || s == Shape::TALL_PLANT || s == Shape::COVER || s == Shape::CACTUS || s == Shape::STALK || s == Shape::PAD ||
+            (s == Shape::SPIKE && !hangs(block)) || s == Shape::BRANCH;
 }
 constexpr bool is_leaves(uint16_t block) {
-    return block == OAK_LEAVES || block == BIRCH_LEAVES || block == SPRUCE_LEAVES || block == JUNGLE_LEAVES || block == ACACIA_LEAVES || block == DARK_OAK_LEAVES;
+    switch (block) {
+        case OAK_LEAVES: case BIRCH_LEAVES: case SPRUCE_LEAVES: case JUNGLE_LEAVES: case ACACIA_LEAVES: case DARK_OAK_LEAVES: case MANGROVE_LEAVES:
+        case AZALEA_LEAVES: case FLOWERING_LEAVES: return true;
+        default: return false;
+    }
+}
+// What a block turns into when it is put under another one instead of on the ground. Zero is nothing.
+constexpr uint16_t hangs_as(uint16_t block) { return block == STALAGMITE_TIP ? STALACTITE_TIP : 0; }
+// What the player gets for a block, where that is not the block itself.
+constexpr uint16_t yields(uint16_t block) {
+    switch (block) {
+        case BAMBOO_TOP: return BAMBOO;
+        case CAVE_VINES: return GLOW_BERRIES;
+        case STALAGMITE: case STALACTITE: case STALACTITE_TIP: return STALAGMITE_TIP;
+        default: return block;
+    }
 }
 } // namespace cairn

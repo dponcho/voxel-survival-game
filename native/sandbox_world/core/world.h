@@ -37,9 +37,11 @@ public:
         build({ x, y, z, 1, 1, 1, &result });
         return result;
     }
-    Biome biome(int x, int z) {
+    // Caves have biomes of their own, so the height matters too.
+    Biome biome(int x, int y, int z) {
+        (void)y;
         if (dimension == NETHER) return nether_biome(seed, x, z);
-        if (dimension == THE_END) return THE_END_BIOME;
+        if (dimension == THE_END) return end_biome(seed, x, z);
         const Square &s = squares.around(x, z);
         return s.biome_at(x - s.x, z - s.z);
     }
@@ -53,6 +55,13 @@ public:
     // Where to arrive near a place in this world.
     Place landing(int x, int z) {
         return dimension == OVERWORLD ? landing_near(squares, x, z) : dimension == NETHER ? nether_spawn(seed, x, z) : end_spawn(seed);
+    }
+    // Where to arrive in the nearest patch of a biome.
+    Place arrive_in(Biome wanted, int x, int z) {
+        if (dimension == NETHER) return find_nether_biome(seed, wanted, x, z);
+        if (dimension == THE_END) return find_end_biome(seed, wanted, x, z);
+        const Place p = find_biome(seed, wanted, x, z);
+        return p.found ? landing(p.x, p.z) : Place();
     }
 
 private:
