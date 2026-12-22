@@ -61,17 +61,19 @@ The most of eight views in one place, measured in a Linux build of the world of 
 
 | Chunks | Distance | Plains at the start: draw calls, triangles, graphics memory | Middle of a jungle |
 | ---: | ---: | ---: | ---: |
-| 4 | 64 m | 192, 151,000, 32 MiB | 309, 256,000, 49 MiB |
-| 6 | 96 m | 335, 277,000, 46 MiB | 519, 451,000, 72 MiB |
-| 8 | 128 m | 481, 406,000, 63 MiB | 696, 609,000, 97 MiB |
-| 10 | 160 m | 640, 540,000, 85 MiB | 938, 824,000, 125 MiB |
-| 12 | 192 m | 802, 666,000, 107 MiB | 1,201, 1,038,000, 155 MiB |
-| 16 | 256 m | 1,154, 916,000, 162 MiB | 1,751, 1,487,000, 222 MiB |
-| 24 | 384 m | 2,258, 1,738,000, 323 MiB | 3,108, 2,636,000, 404 MiB |
+| 4 | 64 m | 193, 151,000, 32 MiB | 297, 248,000, 49 MiB |
+| 6 | 96 m | 324, 269,000, 47 MiB | 497, 433,000, 72 MiB |
+| 8 | 128 m | 467, 395,000, 64 MiB | 664, 583,000, 97 MiB |
+| 10 | 160 m | 638, 542,000, 86 MiB | 902, 795,000, 125 MiB |
+| 12 | 192 m | 814, 680,000, 109 MiB | 1,170, 1,017,000, 155 MiB |
+| 16 | 256 m | 1,191, 957,000, 165 MiB | 1,735, 1,479,000, 223 MiB |
+| 24 | 384 m | 2,306, 1,790,000, 329 MiB | 3,157, 2,696,000, 407 MiB |
 
 That is two to four times what the bare hills cost before. The laptop once averaged 76 fps with 1.27 million triangles in view, so 12 chunks should now be about as fast there as 24 were. Two things pay for part of the difference: no light is worked out per pixel any more, and a corner takes 24 bytes instead of 28. The Nether is drawn to 160 m at most, where its fog ends.
 
-Regions deeper than the ground around them are drawn only within 128 m, because they hold nothing but caves and nobody can see those from farther away. A region the player has dug into is always drawn. If a long render distance is too slow, first merge equal faces that lie side by side, and then hide the caves nearer the surface.
+Regions deeper than the ground around them are drawn only within 80 m, because they hold nothing but caves. The longest view into one was 64 m, from 3,600 places in caves and 70,000 near their mouths. A region the player has dug into is always drawn.
+
+If a long render distance is too slow, look at the trees first: they are 60% of what a jungle shows and 40% of the plains. Merging equal faces that lie side by side, up to 4 × 4, would leave about 77% of a jungle's faces and 66% of the plains'. Caves near the surface are only about a tenth.
 
 ## 3. Frame and worker allocations
 

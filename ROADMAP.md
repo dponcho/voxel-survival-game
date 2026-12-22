@@ -49,7 +49,7 @@ The test terrain was simple, and there was no saving, lighting or wildlife. The 
 
 | Part | State |
 | --- | --- |
-| Seeded terrain by climate, as in Java Edition since 1.18: seas, rivers, plains, hills, mountains, cliffs and overhangs, three cave networks with walk-in mouths | Done. The same world is verified on Linux and Windows |
+| Seeded terrain by climate, as in Java Edition since 1.18: seas, rivers, plains, hills, mountains, cliffs and overhangs, three cave networks with walk-in mouths, ravines | Done. The same world is verified on Linux and Windows |
 | Biomes | 47 of 52 in the overworld, 1 of 5 in the Nether and 1 of 5 in the End. [NEXT_TASK.md](docs/NEXT_TASK.md) lists the rest |
 | Trees and plants | Done for these biomes: 13 kinds of trees, giant mushrooms, cacti, sugar cane, boulders, ice spikes, flowers and grasses. Leaves stay when the trunk is cut |
 | The Nether and the End as worlds of their own | Done. Reached from the pause screen for now |
@@ -57,7 +57,7 @@ The test terrain was simple, and there was no saving, lighting or wildlife. The 
 | Safe spawn | Done: a clearing in a mild biome near the centre |
 | Edit admission and detail limit | Done, including unloading and coming back |
 | Render distance setting | Done: 4 to 24 chunks, six unless the player changes it |
-| Ores, wide caves, ravines, structures | Not started |
+| Ores, wide caves, structures | Not started |
 | Sunlight and lamps; caves are as bright as the surface today | Not started |
 | Same output when requests are reordered or cancelled | Done. Each block depends only on the seed and its position, and a test builds all three worlds whole and in uneven pieces |
 

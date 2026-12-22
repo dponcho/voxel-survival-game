@@ -11,6 +11,8 @@ Updated 2026-12-22 on branch `playable-world`.
 - **47 of the 52 overworld biomes are built:** everything known by 1.8, the ocean kinds of
   1.13 and the mountain biomes of 1.18. The Nether has the Nether wastes, and the End its
   main island with the pillars and the small islands far out.
+- **Caves and ravines** open to the surface every 50 to 100 blocks. Next to water they stay
+  closed, because water does not flow yet.
 - **Travel** on the pause screen takes the player to the nearest place of any biome and to
   the other two worlds. Pressing Space twice starts flight. Both are there to look at the
   world and stand in for portals and maps until those exist.
@@ -44,8 +46,8 @@ special, and the performance check still passes on the laptop.
 
 ## After that
 
-1. What else the generator of Java Edition makes: ores, wide caves and ravines, kelp and
-   coral, villages and the other structures.
+1. What else the generator of Java Edition makes: ores, wide caves, kelp and coral, villages
+   and the other structures.
 2. **Saving.** The user chose to wait until generation is close to Java's, because the first
    saved world freezes the generator it was made with. The plan is unchanged: one SQLite
    store as in [ARCHITECTURE.md, section 9](../ARCHITECTURE.md#9-persistence-and-recovery),

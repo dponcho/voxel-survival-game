@@ -108,12 +108,12 @@ As built (generator version 3), the code is in `native/sandbox_world/core/`:
 | `noise.h` | Hashes and smooth noise in two and three dimensions, integers only |
 | `blocks.h` | Every block: name, shape, what colours it, pictures, mining time |
 | `biomes.h` | Every biome of Java Edition 1.19 with its colours, the five climate fields, and the tables that turn a climate into a biome |
-| `overworld.h` | The height and roughness of the land by the same climate, ground cover, plants, caves, and the search for places |
+| `overworld.h` | The height and roughness of the land by the same climate, ground cover, plants, caves, ravines, and the search for places |
 | `features.h` | Trees, giant mushrooms, cacti, sugar cane, boulders and ice spikes |
 | `nether.h`, `the_end.h` | The other two worlds |
 | `world.h` | One interface to all three, and the checksum that Linux and Windows compare |
 
-The overworld works in squares of 16 × 16 columns. Climate and the noise behind lumps and overhangs are worked out on a coarse grid and blended. A square holds its heights, biomes, caves and features, and boxes of blocks are cut from it. It never depends on which box asked first. Features that reach into a box come from the squares around it, always in the same order; where two meet, wood wins over leaves and leaves over vines. The terrain worker and the main thread each keep their own recent squares, so neither waits for the other.
+The overworld works in squares of 16 × 16 columns. Climate and the noise behind lumps and overhangs are worked out on a coarse grid and blended. A square holds its heights, biomes, caves and features, and boxes of blocks are cut from it. It never depends on which box asked first. Features that reach into a box come from the squares around it, always in the same order; where two meet, wood wins over leaves and leaves over vines. The terrain worker and the main thread each keep their own recent squares, so neither waits for the other. A cave or ravine that would break through next to water is left closed there, because water does not flow yet.
 
 To add a biome: give it a line in `CAIRN_BIOMES`, a place in the tables of `BiomePicker` or `nether_biome`, its ground in `skin_block`, its trees in `growth_of` and its plants in `small_plant`. To add a block: a line at the end of `CAIRN_BLOCKS`, a picture in `tools/art/draw_blocks.py`, then run both scripts in `tools/art`.
 

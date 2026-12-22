@@ -91,6 +91,7 @@ inline int64_t lump_noise(uint32_t seed, int x, int y, int z) {
 }
 
 constexpr int CAVE_LAYERS = 3;
+constexpr int HOLLOWS = CAVE_LAYERS + 1; // The last one is for ravines.
 constexpr int LAVA_LEVEL = -54; // Caves are filled with lava up to here.
 constexpr int GRID = 4, LAYER = 8; // Lump noise is worked out this far apart and blended.
 
@@ -105,7 +106,7 @@ struct Square {
     int16_t top[WIDE * WIDE];          // The highest solid block, with a border of one block around the square.
     uint8_t biome[SIZE * SIZE];
     bool mouth[SIZE * SIZE];           // A cave is open to the sky here, and its floor is the top.
-    int16_t cave_floor[CAVE_LAYERS][SIZE * SIZE], cave_top[CAVE_LAYERS][SIZE * SIZE];
+    int16_t cave_floor[HOLLOWS][SIZE * SIZE], cave_top[HOLLOWS][SIZE * SIZE];
     int lowest = 0, highest = 0;       // Of all tops.
     int deep = 0;                      // Below this there is only stone, with caves in it.
     bool snowy = false;                // Snow falls on some of its columns.
@@ -425,7 +426,10 @@ inline void build_square(Square &s, uint32_t seed, int square_x, int square_z) {
         s.lumps[size_t(j) * N * N + size_t(k * N + i)] = int32_t(lump_noise(seed, s.x + (i - 1) * GRID, s.lump_bottom + j * LAYER, s.z + (k - 1) * GRID));
 
     s.deep = SEA - 8; // Terracotta reaches down to here.
-    int surely[SIZE * SIZE]; // The ground around here is no lower than this.
+    // The rock below the lowest water of each column. A cave that broke through it
+    // would leave water standing in the air.
+    constexpr int DRY = 10000;
+    int bed[Square::WIDE * Square::WIDE];
     for (int k = -1; k <= SIZE; ++k) for (int i = -1; i <= SIZE; ++i) {
         Column c(s, seed, i, k);
         const auto field = [&](int64_t Climate::*f) { return s.blend(i, k, [&](int at) { return climate[at].*f; }); };
@@ -436,20 +440,29 @@ inline void build_square(Square &s, uint32_t seed, int square_x, int square_z) {
         if (b == ERODED_BADLANDS && top >= SEA) top += pillar_height(seed, s.x + i, s.z + k);
         s.top[(k + 1) * Square::WIDE + i + 1] = int16_t(top);
         s.deep = std::min(s.deep, c.low - 10);
-        if (i < 0 || k < 0 || i >= SIZE || k >= SIZE) continue;
-        s.biome[k * SIZE + i] = b;
-        surely[k * SIZE + i] = c.low;
+        int &rock = bed[(k + 1) * Square::WIDE + i + 1] = top < SEA - 1 ? top : DRY;
+        for (int y = std::min(top, SEA - 1); y > c.low; --y) if (!c.solid(y)) rock = y - 1; // Water under an overhang.
+        if (i >= 0 && k >= 0 && i < SIZE && k < SIZE) s.biome[k * SIZE + i] = b;
     }
 
     // Three stacked cave networks. A tunnel follows a contour line of smooth noise.
-    int32_t cave_ground[CAVE_LAYERS][25], cave_line[CAVE_LAYERS][25];
+    // Ravines follow one too, but only here and there.
+    int32_t cave_ground[CAVE_LAYERS][25], cave_line[CAVE_LAYERS][25], ravine_line[25], ravine_bend[25], ravine_depth[25];
     for (int n = 0; n < CAVE_LAYERS; ++n) for (int k = 0; k < 5; ++k) for (int i = 0; i < 5; ++i) {
-        constexpr int base[CAVE_LAYERS] = { 48, 14, -30 };
+        constexpr int base[CAVE_LAYERS] = { 50, 14, -30 };
         const uint32_t salt = seed ^ (0x1000u * uint32_t(n + 1));
         const int x = s.x + i * GRID, z = s.z + k * GRID;
         cave_ground[n][k * 5 + i] = int32_t(base[n] * 256 + (30 * noise2(salt ^ 1u, x, z, 96) + 5 * noise2(salt ^ 2u, x, z, 32)) * 256 / ONE);
         cave_line[n][k * 5 + i] = int32_t(noise2(salt ^ 3u, x, z, 84) + noise2(salt ^ 4u, x, z, 30) / 4);
+        if (n > 0) continue;
+        // The upper network follows the land up into the hills.
+        cave_ground[n][k * 5 + i] += std::max(0, s.corners[(k + 1) * N + i + 1].base - 69 * 256);
+        ravine_line[k * 5 + i] = int32_t(noise2(seed ^ 0x331u, x, z, 230));
+        ravine_bend[k * 5 + i] = int32_t(noise2(seed ^ 0x332u, x, z, 26) / 24);
+        ravine_depth[k * 5 + i] = int32_t(std::min<int64_t>(256 * (noise2(seed ^ 0x333u, x, z, 170) - part(0.4)) / 700, 256 * 36));
     }
+    int16_t natural[Square::WIDE * Square::WIDE];
+    std::copy(std::begin(s.top), std::end(s.top), natural);
     s.lowest = WORLD_TOP;
     s.highest = WORLD_BOTTOM;
     s.snowy = false;
@@ -460,20 +473,39 @@ inline void build_square(Square &s, uint32_t seed, int square_x, int square_z) {
             return (g[0] * (GRID - u) * (GRID - w) + g[1] * u * (GRID - w) + g[5] * (GRID - u) * w + g[6] * u * w) / (GRID * GRID);
         };
         int16_t &top = s.top[(k + 1) * Square::WIDE + i + 1];
+        int highest_roof = DRY, around = DRY; // The lowest ground around.
+        for (int b = 0; b < 3; ++b) for (int a = 0; a < 3; ++a) {
+            const int beside = (k + b) * Square::WIDE + i + a;
+            highest_roof = std::min(highest_roof, bed[beside] - 3);
+            around = std::min<int>(around, natural[beside]);
+        }
         s.mouth[at] = false;
-        for (int n = 0; n < CAVE_LAYERS; ++n) {
-            const int away = std::abs(blend(cave_line[n])), floor = blend(cave_ground[n]) >> 8;
-            constexpr int half_width = 2900;
+        const auto dig = [&](int n, int floor, int roof) {
             s.cave_floor[n][at] = s.cave_top[n][at] = int16_t(floor);
-            if (away >= half_width || floor >= top || floor < WORLD_BOTTOM + 6) continue;
-            const int roof = floor + 3 + (half_width - away) * 4 / half_width;
-            // Near water a cave needs a thick roof. Elsewhere a thin one is left open,
-            // which makes a cave mouth.
-            if (surely[at] < SEA + 3 && roof > surely[at] - 5) continue;
+            if (roof <= floor || floor >= top || floor < WORLD_BOTTOM + 6 || roof > highest_roof) return;
             s.cave_top[n][at] = int16_t(roof);
-            if (roof <= top - 1) continue;
+            if (roof <= std::min<int>(top, around) - 1) return;
+            // So thin a roof is left open, which makes a cave mouth.
             top = int16_t(floor - 1);
             s.mouth[at] = true;
+        };
+        const int64_t depth = blend(ravine_depth);
+        if (depth > 0) {
+            // The slope of the noise turns its value into a distance, so a ravine is
+            // equally wide all along: up to 5 blocks to each side if it is deep. It
+            // ends where the noise is level.
+            const int32_t *g = &ravine_line[gk * 5 + gi];
+            const int64_t sx = (g[1] + g[6] - g[0] - g[5]) / (2 * GRID), sz = (g[5] + g[6] - g[0] - g[1]) / (2 * GRID), slope = sx * sx + sz * sz;
+            const int64_t deep = depth * std::min<int64_t>(slope, 450 * 450) / (450 * 450), half = 512 + deep / 12;
+            const int64_t cut = blend(ravine_line) + blend(ravine_bend), limit = half * half / 256 * slope / 256; // Both sides of this are squared.
+            const int64_t out = cut * cut < limit ? cut * cut * 256 / limit : 256;
+            const int ravine = int(deep * (256 - out * out / 256) >> 16); // Steep at the edges and flat in the middle.
+            dig(CAVE_LAYERS, top + 1 - ravine, ravine > 2 ? top + 1 : -DRY);
+        } else dig(CAVE_LAYERS, top + 1, -DRY);
+        for (int n = 0; n < CAVE_LAYERS; ++n) {
+            constexpr int half_cave = 2900;
+            const int away = std::abs(blend(cave_line[n])), floor = blend(cave_ground[n]) >> 8;
+            dig(n, floor, away < half_cave ? floor + 3 + (half_cave - away) * 4 / half_cave : -DRY);
         }
         s.lowest = std::min<int>(s.lowest, top);
         s.highest = std::max<int>({ s.highest, top, iceberg_at(seed, s.biome_at(i, k), s.x + i, s.z + k).top });
@@ -547,8 +579,8 @@ inline void fill_column(const BlockBox &box, const Square &s, uint32_t seed, int
         if (!mouth) for (int w = std::max(first, top + 1); w <= std::min(last, SEA - 1); ++w)
             cell[w] = w < SEA - 1 ? WATER : has_ice_sheet(seed, b, wx, wz) ? ICE : WATER_TOP;
         // Follow the column down from the open. Every run of rock below air or water
-        // gets its own cover.
-        bool open = !mouth;
+        // gets its own cover, except the floor of a deep cave mouth.
+        bool open = !mouth || top > natural - 4;
         int run = natural;
         Skin skin = skin_of(s, seed, i, k, natural);
         for (y = std::max(top, natural); y >= std::max(first, s.deep); --y) {
@@ -572,11 +604,11 @@ inline void fill_column(const BlockBox &box, const Square &s, uint32_t seed, int
             const Block ground = skin_block(seed, skin_of(s, seed, i, k, top), top, 0), plant = small_plant(seed, b, ground, wx, wz);
             if (plant != AIR) cell[top + 1] = plant;
             else if (is_snowy(b) && ground != SNOWY_TURF && ground != SNOW && ground != ICE && ground != PACKED_ICE) cell[top + 1] = SNOW_COVER;
-        } else if (b == SWAMP && top < SEA - 1 && SEA >= first && SEA <= last && hash_cell(seed ^ 0x405u, wx, wz) % 1000 < 70) cell[SEA] = LILY_PAD;
+        } else if (!mouth && b == SWAMP && top < SEA - 1 && SEA >= first && SEA <= last && hash_cell(seed ^ 0x405u, wx, wz) % 1000 < 70) cell[SEA] = LILY_PAD;
     }
-    for (; y >= first; --y) cell[y] = STONE;
+    for (y = std::min(y, top); y >= first; --y) cell[y] = STONE;
     // The lowest caves stand in lava.
-    for (int n = 0; n < CAVE_LAYERS; ++n)
+    for (int n = 0; n < HOLLOWS; ++n)
         for (int w = std::max<int>(first, s.cave_floor[n][at]); w < std::min<int>(last + 1, s.cave_top[n][at]); ++w)
             cell[w] = w > LAVA_LEVEL ? AIR : w == LAVA_LEVEL ? LAVA_TOP : LAVA;
     for (int w = first; w <= std::min(last, WORLD_BOTTOM + int(hash_cell(seed ^ 0x314u, wx, wz) & 3)); ++w) cell[w] = BEDROCK;
@@ -627,7 +659,8 @@ inline void build_overworld_box(SquareCache &squares, const BlockBox &box) {
         if (!s.snowy) return;
         measure_canopy(squares, s);
         each_column(s, [&](int i, int k) {
-            const int y = s.canopy[size_t(k * SIZE + i)] + 1;
+            // Snow lies on the trees, and it falls into cave mouths.
+            const int at = k * SIZE + i, y = std::max<int>(s.canopy[size_t(at)], s.mouth[at] ? s.top_at(i, k) : WORLD_BOTTOM) + 1;
             if (y <= WORLD_BOTTOM + 1 || y < box.y || y >= end_y || !is_snowy(s.biome_at(i, k))) return;
             uint16_t &cell = box.at(s.x + i, y, s.z + k);
             if (cell == AIR) cell = SNOW_COVER;

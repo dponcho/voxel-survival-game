@@ -105,10 +105,30 @@ static void check_biomes(uint32_t seed) {
               << (most ? ", at most " + std::to_string(most) + " faces in a region" : "") << "\n";
 }
 
+// Caves and ravines can be entered from the surface, all over the world.
+static void check_openings(uint32_t seed) {
+    SquareCache squares(seed);
+    int far_from_one = 0, places = 0;
+    for (int z = -2000; z < 2000; z += 250) for (int x = -2000; x < 2000; x += 250) {
+        bool land = false, open = false;
+        for (int k = 0; k < 160; k += 16) for (int i = 0; i < 160; i += 16) {
+            const Square &s = squares.around(x + i, z + k);
+            land = land || s.lowest >= SEA;
+            for (const bool mouth : s.mouth) open = open || mouth;
+        }
+        places += land;
+        far_from_one += land && !open;
+    }
+    assert(places > 100 && far_from_one * 6 < places);
+}
+
 int main() {
     // Independent reference points for rounding below zero.
     assert(floor_div(-1, 16) == -1 && floor_div(-16, 16) == -1 && floor_div(-17, 16) == -2 && floor_div(15, 16) == 0);
-    for (const uint32_t seed : { 738u, 1u, 20261221u }) check_biomes(seed);
+    for (const uint32_t seed : { 738u, 1u, 20261221u }) {
+        check_biomes(seed);
+        check_openings(seed);
+    }
     for (const uint32_t seed : { 738u, 0xFFFFFFFFu }) for (const int d : { OVERWORLD, NETHER, THE_END }) {
         check_splits(Dimension(d), seed, -70, -20);
         check_splits(Dimension(d), seed, WORLD_RADIUS - 40, -WORLD_RADIUS);

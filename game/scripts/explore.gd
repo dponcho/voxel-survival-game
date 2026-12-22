@@ -283,6 +283,7 @@ func _input(event: InputEvent) -> void:
 			# As in Java Edition's Creative mode. It helps to look at the land from above.
 			if Time.get_ticks_msec() - space_pressed_at < DOUBLE_TAP_MS:
 				flying = not flying
+				if flying: _notice("Flying. Press Space twice to stop")
 				vertical = 0
 				space_pressed_at = -DOUBLE_TAP_MS
 			else: space_pressed_at = Time.get_ticks_msec()
