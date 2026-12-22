@@ -77,6 +77,7 @@ func _run() -> void:
 		await _return_checks()
 		await _plant_checks()
 		await _water_checks()
+		await _cave_checks()
 		await _travel_checks()
 		await _leave()
 	if failures.is_empty() and await _start():
@@ -269,6 +270,12 @@ func _tree_checks() -> void:
 	await _click(MOUSE_BUTTON_RIGHT)
 	_expect(game.carried[World.WOOD] == 0 and game.slots[0] == 0, "The log can be placed again, and the hand is empty then")
 
+# The number of a block that the player can carry.
+func _number(block: String) -> int:
+	for b: int in range(World.BLOCKS.size()):
+		if World.BLOCKS[b].name == block and World.BLOCKS[b].yields == b: return b
+	return -1
+
 # Travels the way the menu does and waits until the place is ready.
 func _go(dimension: CairnWorld.Dimension, biome: String = "") -> bool:
 	var number := -1
@@ -284,11 +291,8 @@ func _plant_checks() -> void:
 	await _until(func() -> bool: return not game.hud.loading, 60, "back at the start")
 	var middle := Vector3i(game.world.spawn_point().floor())
 	await _make_lawn(middle, 3)
-	var poppy := -1
-	var grass := -1
-	for b: int in range(World.BLOCKS.size()):
-		if World.BLOCKS[b].name == "Poppy": poppy = b
-		if World.BLOCKS[b].name == "Grass": grass = b
+	var poppy := _number("Poppy")
+	var grass := _number("Grass")
 	var cell := middle + Vector3i(2, 0, 0)
 	_expect(game.world.has_support(cell, poppy) and not game.world.has_support(cell + Vector3i.UP, poppy), "Flowers need ground")
 	await _edit(cell, poppy)
@@ -325,6 +329,39 @@ func _water_checks() -> void:
 	_key(KEY_SPACE, false)
 	_expect(not game.in_water, "The player stands dry")
 	_expect(game.world.mine(cell, World.STONE) == CairnWorld.EDIT_DONE and game.world.block_at(cell) == World.WATER_TOP, "Water fills the hole again")
+
+# Caves are dark, and what holds on to a block falls when that is gone.
+func _cave_checks() -> void:
+	if not await _go(CairnWorld.OVERWORLD, "Lush caves"): return
+	await _ticks(10)
+	var here := Vector3i(game.player.floor())
+	_expect(World.BIOMES[game.world.blocks.get_biome(here)].name == "Lush caves" and here.y < 40, "The player arrives in a cave")
+	_expect(game.gloom == 1 and game.env.background_color.v < 0.1 and game.camera.far <= game.CAVE_VIEW_M, "It is dark there")
+	_expect(int(probe.missing_terrain(game.world.terrain, game.camera).missing) == 0, "Nothing is missing in the cave")
+	await _make_lawn(here, 5)
+	var hold := here + Vector3i(2, 4, 0)
+	var berries := _number("Glow berries")
+	await _edit(hold, World.STONE)
+	for down: int in range(1, 4): await _edit(hold + Vector3i.DOWN * down, berries)
+	_expect(not game.world.has_support(hold + Vector3i.UP, berries), "Vines need something to hang from")
+	var had := game.carried[berries]
+	game.world.mine(hold, World.STONE)
+	await _until(func() -> bool: return game.world.block_at(hold + Vector3i.DOWN * 3) == 0, 3, "the vines fall")
+	_expect(game.carried[berries] == had + 3, "The player gets the berries")
+	var spike := _number("Stalagmite")
+	var ground := here + Vector3i(2, 0, 2)
+	await _edit(hold, World.STONE)
+	game.carried[spike] = 2
+	_expect(game.world.place(ground, spike) == CairnWorld.EDIT_DONE and game.world.block_at(ground) == spike, "A stalagmite stands on the ground")
+	_expect(game.world.place(hold + Vector3i.DOWN, spike) == CairnWorld.EDIT_DONE and World.BLOCKS[game.world.block_at(hold + Vector3i.DOWN)].hangs, "Under a ceiling it hangs")
+	var plant := _number("Chorus plant")
+	var root := here + Vector3i(-2, 0, 0)
+	for cell: Vector3i in [root, root + Vector3i.UP, root + Vector3i(-1, 1, 0), root + Vector3i(-1, 2, 0)]: await _edit(cell, plant)
+	_expect(game.world.has_support(root + Vector3i(-1, 1, 0), plant) and not game.world.has_support(root + Vector3i(-2, 1, 0), plant), "A branch holds on to a stem beside it, but not to another branch")
+	game.world.mine(root, plant)
+	await _until(func() -> bool: return game.world.block_at(root + Vector3i(-1, 2, 0)) == 0, 3, "the plant falls")
+	_expect(game.carried[plant] == 4, "Cutting its root fells the whole plant")
+	await _settled()
 
 # Each world is kept while the player is in another one.
 func _travel_checks() -> void:

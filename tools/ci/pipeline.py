@@ -19,7 +19,7 @@ from build_support import (ROOT, LOCK, BUNDLE, REPORTS, read_json, write_json, d
 
 # Raise this with the number of checks in explore_tests.gd, so that a session
 # that stops early cannot pass.
-MIN_EXPLORE_CHECKS = 88
+MIN_EXPLORE_CHECKS = 98
 
 
 def input_hash(root=ROOT):
