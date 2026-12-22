@@ -378,15 +378,20 @@ def gravel(p):
 
 # Rock and ice
 
+def cracks(p, dark, light, *places):
+    """Each starts at x and y, and has light on its lower lip."""
+    for x, y, dx, dy, length in places:
+        for i in range(length):
+            a, b = math.floor(x + dx * i + 0.5), math.floor(y + dy * i + 0.5)
+            p.tone(a, b, dark)
+            p.tone(a + (dy > dx), b + (dx >= dy), light)
+
+
 @draws
 def stone(p):
     p.mottle(["7b868e", "818c94", "869199", "8c979e", "939da3"], 0.15, 0.3, 0.12)
-    for x, y, dx, dy, length in ((1, 3, 1, 0.3, 6), (11, 5, 0.3, 1, 5), (13, 13, 1, -0.4, 5), (5, 9, 0.5, 1, 5),
-                                 (8, 1, 1, 0.5, 3)):
-        for i in range(length):  # Cracks, with light on the lower lip.
-            a, b = math.floor(x + dx * i + 0.5), math.floor(y + dy * i + 0.5)
-            p.tone(a, b, 0.89)
-            p.tone(a + (dy > dx), b + (dx >= dy), 1.03)
+    cracks(p, 0.89, 1.03, (1, 3, 1, 0.3, 6), (11, 5, 0.3, 1, 5), (13, 13, 1, -0.4, 5), (5, 9, 0.5, 1, 5),
+           (8, 1, 1, 0.5, 3))
     p.settle()
 
 
@@ -466,11 +471,8 @@ def deepslate(p):
 @draws
 def deepslate_top(p):
     p.mottle(SLATE[1:], 0.2, 0.3, 0.1)
-    for x, y, dx, dy, length in (1, 2, 1, 0.4, 6), (10, 5, 0.4, 1, 6), (3, 9, 1, -0.3, 5), (6, 13, 1, 0.3, 6), (14, 13, 1, 0.5, 3):
-        for i in range(length):
-            a, b = math.floor(x + dx * i + 0.5), math.floor(y + dy * i + 0.5)
-            p.tone(a, b, 0.84)
-            p.tone(a + (dy > dx), b + (dx >= dy), 1.05)
+    cracks(p, 0.84, 1.05, (1, 2, 1, 0.4, 6), (10, 5, 0.4, 1, 6), (3, 9, 1, -0.3, 5), (6, 13, 1, 0.3, 6),
+           (14, 13, 1, 0.5, 3))
     p.settle(0.6)
 
 
@@ -515,13 +517,14 @@ def blackstone(p):
 
 SCULK = ["06141b", "0a1c25", "0e2630", "13303b"]
 GLIMMER = ["17525e", "23808a", "3fb6b4", "7fe3d4"]
+IVORY = ["8f8f7e", "b4b19c", "d0ccb6", "e6e2cf"]
 
 
 def glimmers(p, places):
     """Lone lights, each with a faint glow around it."""
     for i, (x, y) in enumerate(places):
         for dx, dy in (1, 0), (-1, 0), (0, 1), (0, -1):
-            if (x + dx) % SIZE < SIZE and (i + dx + 2 * dy) % 3:
+            if (i + dx + 2 * dy) % 3:
                 p.put(x + dx, y + dy, GLIMMER[0])
         p.put(x, y, GLIMMER[1 + i % 3])
 
@@ -557,29 +560,24 @@ def sculk_sensor_top(p):
             p.put(x + dx, y + dy, GLIMMER[1])
 
 
-def half(draw):
-    """The side of a block that is half as high as a cube. Only the lower half shows."""
-    def both(p):
-        sculk(p)
-        draw(p, SIZE // 2)
-    DRAWINGS[draw.__name__] = both
-    return both
+# These two blocks are half as high as a cube, so only the lower half of their sides shows.
 
-
-@half
-def sculk_sensor_side(p, top):
+@draws
+def sculk_sensor_side(p):
+    sculk(p)
+    top = SIZE // 2
     for x in range(SIZE):
         p.put(x, top, step(0.5 + p.spread(0.4), ["1a4651", "20545e", "276a72"]))
         p.put(x, top + 1, SCULK[0])
 
 
-@half
-def sculk_shrieker_side(p, top):
+@draws
+def sculk_shrieker_side(p):
     """Pale teeth around the rim."""
-    for x in range(SIZE):
-        tooth = (3, 4, 2, 0, 0, 3, 4, 3, 0, 2, 4, 3, 0, 0, 2, 4)[x]
+    sculk(p)
+    for x, tooth in enumerate((3, 4, 2, 0, 0, 3, 4, 3, 0, 2, 4, 3, 0, 0, 2, 4)):
         for y in range(tooth):
-            p.put(x, top + y, step(0.95 - 0.22 * y + p.spread(0.1), ["8f8f7e", "b4b19c", "d0ccb6", "e6e2cf"]))
+            p.put(x, SIZE // 2 + y, step(0.95 - 0.22 * y + p.spread(0.1), IVORY))
 
 
 @draws
@@ -592,8 +590,7 @@ def sculk_shrieker_top(p):
         far = (across ** 3 + down ** 3) ** (1 / 3)
         if far > 5.2:
             tooth = math.cos(8 * math.atan2(y - 7.5, x - 7.5)) > 0.2 or far > 6.6
-            return step((0.75 if tooth else 0.3) + 0.2 * fine(x, y) - 0.03 * (x + y - 15) + p.spread(0.06),
-                        ["8f8f7e", "b4b19c", "d0ccb6", "e6e2cf"])
+            return step((0.75 if tooth else 0.3) + 0.2 * fine(x, y) - 0.03 * (x + y - 15) + p.spread(0.06), IVORY)
         return step(1 - far / 5.4 + p.spread(0.12), [SCULK[0], SCULK[1], GLIMMER[0], "1d6974", GLIMMER[1]])
     p.fill(colour)
 
@@ -607,7 +604,7 @@ def sculk_catalyst_top(p):
         for x in range(SIZE):
             lump, dx, dy, gap = lumps(x, y)
             if gap > 1.7:
-                p.put(x, y, step(light[lump] - 0.06 * (dx + dy) + p.spread(0.1), ["8f8f7e", "b4b19c", "d0ccb6", "e6e2cf"]))
+                p.put(x, y, step(light[lump] - 0.06 * (dx + dy) + p.spread(0.1), IVORY))
 
 
 @draws
@@ -616,7 +613,7 @@ def sculk_catalyst_side(p):
     crown = [4, 5, 5, 3, 2, 3, 5, 6, 6, 4, 3, 2, 4, 5, 3, 3]
     for x, deep in enumerate(crown):
         for y in range(deep):
-            p.put(x, y, step(0.9 - 0.13 * y + p.spread(0.12), ["8f8f7e", "b4b19c", "d0ccb6", "e6e2cf"]))
+            p.put(x, y, step(0.9 - 0.13 * y + p.spread(0.12), IVORY))
         p.put(x, deep, SCULK[0])
 
 
@@ -731,8 +728,11 @@ def nether_turf(colours, light):
 def nether_turf_side(colours):
     def draw(p):
         threads = p.noise(8)
-        fringe(p, lambda x, y, tip: shade(step(0.6 + 0.35 * threads(x, y) + p.spread(0.12) - 0.05 * y, colours), 0.86 if tip else 1),
-               [4, 3, 5, 6, 4, 3, 4, 7, 5, 3, 4, 5, 3, 4, 6, 5], "nether_rock")
+
+        def colour(x, y, tip):
+            level = 0.6 + 0.35 * threads(x, y) + p.spread(0.12) - 0.05 * y
+            return shade(step(level, colours), 0.86 if tip else 1)
+        fringe(p, colour, [4, 3, 5, 6, 4, 3, 4, 7, 5, 3, 4, 5, 3, 4, 6, 5], "nether_rock")
     return draw
 
 
@@ -774,11 +774,7 @@ def fungus_light(p):
 @draws
 def soul_soil(p):
     p.mottle(["45362b", "4f3f32", "594839", "635141"], 0.16, 0.26, 0.12)
-    for x, y, dx, dy, length in (2, 3, 1, 0.5, 5), (10, 1, 0.4, 1, 5), (5, 10, 1, -0.4, 5), (13, 9, 0.6, 1, 5):
-        for i in range(length):  # Cracks.
-            a, b = math.floor(x + dx * i + 0.5), math.floor(y + dy * i + 0.5)
-            p.tone(a, b, 0.82)
-            p.tone(a + (dy > dx), b + (dx >= dy), 1.05)
+    cracks(p, 0.82, 1.05, (2, 3, 1, 0.5, 5), (10, 1, 0.4, 1, 5), (5, 10, 1, -0.4, 5), (13, 9, 0.6, 1, 5))
     p.settle(0.6)
 
 
@@ -789,7 +785,8 @@ BONES = ["bdb596", "cdc6a8", "d9d3b8", "e4dfc8", "eeead8"]
 def bone_side(p):
     """Long fibres, and a swelling where one bone meets the next."""
     fibres, fine = p.noise(8, 2), p.noise(16, 6)
-    p.fill(lambda x, y: 0.6 + 0.3 * fibres(x, y) + 0.15 * fine(x, y) - 0.3 * (y in (2, 13)) + 0.12 * (y in (0, 1, 14, 15)) + p.spread(0.05), BONES)
+    joint = {0: 0.12, 1: 0.12, 2: -0.3, 13: -0.3, 14: 0.12, 15: 0.12}
+    p.fill(lambda x, y: 0.6 + joint.get(y, 0) + 0.3 * fibres(x, y) + 0.15 * fine(x, y) + p.spread(0.05), BONES)
     for x, y, length in (3, 5, 4), (8, 8, 3), (13, 4, 5), (6, 9, 3), (11, 9, 2):
         p.line(x, y, 0, 1, [BONES[0]] * length)
 
@@ -800,7 +797,8 @@ def bone_top(p):
 
     def level(x, y):
         far = (abs(x - 7.5) ** 3 + abs(y - 7.5) ** 3) ** (1 / 3)
-        return (0.05 if far < 2.4 else 0.35 if far < 3.4 else 0.35 if far > 7.2 else 0.72 if far % 2.6 < 1.7 else 0.5) + 0.15 * fine(x, y) + p.spread(0.05)
+        ring = 0.05 if far < 2.4 else 0.35 if far < 3.4 or far > 7.2 else 0.72 if far % 2.6 < 1.7 else 0.5
+        return ring + 0.15 * fine(x, y) + p.spread(0.05)
     p.fill(level, ["a89f80"] + BONES[1:])
 
 
@@ -830,7 +828,8 @@ def chorus_flower(p):
         petal = abs(math.sin(2 * math.atan2(y - 7.5, x - 7.5)))  # From the middle to the corners.
         if max(across, down) > 6 or far > 6.6:
             return step(0.45 - 0.05 * (max(across, down) > 7) + 0.3 * fine(x, y) + p.spread(0.1), CHORUS)
-        return step(0.95 - 0.09 * far + 0.25 * (petal < 0.35) - 0.3 * (far < 1.6) + 0.12 * fine(x, y), ["a184ad", "b79cc0", "cdb6d2", "e0cfe2", "f0e5f0"])
+        return step(0.95 - 0.09 * far + 0.25 * (petal < 0.35) - 0.3 * (far < 1.6) + 0.12 * fine(x, y),
+                    ["a184ad", "b79cc0", "cdb6d2", "e0cfe2", "f0e5f0"])
     p.fill(colour)
 
 
@@ -880,8 +879,10 @@ DRAWINGS.update(
     acacia_leaves=leaves(["+o", "+/o", "+./.o", ".+/o."], greys(0.70, 0.79, 0.86, 0.92, 0.98), 30, 42, 0.35, 0.35),
     dark_oak_leaves=leaves([".++./+ooo/ooo-/.--.", ".++./++oo/ooo-/---."],
                            greys(0.70, 0.83, 0.90, 0.94, 0.97), 8, 12, 0.2, 0.65),
-    mangrove_leaves=leaves(["+o/oo/.-", "+oo/.o-", ".+/oo/o-"], greys(0.62, 0.76, 0.86, 0.93, 0.98, 1), 14, 20, 0.25, 0.55),
-    azalea_leaves=leaves(["+o./.o-", ".+/oo/-.", "+o"], ["4d6126", "5d742e", "6d8636", "7f993f", "93ad4c"], 18, 26, 0.3, 0.45),
+    mangrove_leaves=leaves(["+o/oo/.-", "+oo/.o-", ".+/oo/o-"],
+                           greys(0.62, 0.76, 0.86, 0.93, 0.98, 1), 14, 20, 0.25, 0.55),
+    azalea_leaves=leaves(["+o./.o-", ".+/oo/-.", "+o"],
+                         ["4d6126", "5d742e", "6d8636", "7f993f", "93ad4c"], 18, 26, 0.3, 0.45),
     birch_leaves=leaves(["+./oo", "+o/.-", ".+/oo"],
                         ["668f44", "78a34f", "87b25b", "97c069", "a8cf7a"], 22, 30, 0.3, 0.5),
     spruce_leaves=leaves(["+../.o./..-", "+/o/-", "+o-", "..-/.o./+.."],
@@ -1269,8 +1270,8 @@ def tangle(p, strands, colours):
             left = x + round(reach * math.sin((waves * y + turn) * math.pi / 8))
             p.put(left, y, step(0.75 + p.spread(0.2), colours))
             p.put(left + 1, y, step(0.35 + p.spread(0.2), colours))
-            if (left + 2) % SIZE < SIZE and p.pixels.get(((left + 2) % SIZE, y)):
-                p.tone(left + 2, y, 0.75)
+            if ((left + 2) % SIZE, y) in p.pixels:
+                p.tone(left + 2, y, 0.75)  # Its shadow.
 
 
 SIDE_ROOTS = [(1, 0, 1.4, 1), (12, 9, 2.4, 1), (5, 4, 2.6, 1), (9, 13, 1.5, 1)]
@@ -1327,8 +1328,8 @@ def azalea_crown(source):
 
 def azalea_trunk(source):
     def draw(p):
-        tips = [p.pick((8, 9, 9, 10, 11)) for _ in range(SIZE)]
-        leafy(p, source, lambda x, y: y < tips[x] - (abs(x - 7.5) > 7) - 2 * (x % 5 == 3) and (y < 6 or p.random() < 0.85))
+        tips = [p.pick((8, 9, 9, 10, 11)) - (abs(x - 7.5) > 7) - 2 * (x % 5 == 3) for x in range(SIZE)]
+        leafy(p, source, lambda x, y: y < tips[x] and (y < 6 or p.random() < 0.85))
         for y in range(9, SIZE):
             p.put(7, y, "7d6249")
             p.put(8, y, "5c4734")
@@ -1358,7 +1359,8 @@ def strands(p, places, colours):
             p.put(x + round(reach * math.sin((y + turn) * math.pi / 8)), y, colours[y // 2 % 2])
 
 
-def cave_vine(p):
+@draws
+def cave_vines(p):
     strands(p, ((4, 0, 1.2), (8, 7, 1.4), (12, 3, 1.1)), VINES[:2])
     light, dark = [".4.", "434", "232", ".1."], [".3.", "323", "121"]
     for x, y, leaf in ((2, 1, light), (6, 3, dark), (10, 0, light), (12, 5, dark), (4, 7, dark), (8, 9, light),
@@ -1367,23 +1369,20 @@ def cave_vine(p):
 
 
 @draws
-def cave_vines(p):
-    cave_vine(p)
-
-
-@draws
 def glow_berries(p):
     """The same vine in fruit."""
-    cave_vine(p)
+    cave_vines(p)
+    tones = {"s": VINES[1], "y": "f6b545", "Y": "ffcd62", "W": "fff0b0", "o": "e88f2c", "d": "c86e1f"}
     for x, y in (3, 4), (9, 5), (12, 9), (6, 11), (2, 14), (10, 14):
-        p.stamp(x, y, [".s.", "yYo", "YWY", "oYd"], {"s": VINES[1], "y": "f6b545", "Y": "ffcd62", "W": "fff0b0", "o": "e88f2c", "d": "c86e1f"})
+        p.stamp(x, y, [".s.", "yYo", "YWY", "oYd"], tones)
 
 
 @draws
 def weeping_vines(p):
     strands(p, ((3, 2, 1.3), (8, 9, 1.5), (12, 5, 1.2)), ["6e1519", "82191d"])
     light, dark = ["..e", ".ed", "dc.", "c.."], ["d..", "cd.", ".cb", "..b"]
-    for i, (x, y) in enumerate(((2, 0), (6, 2), (11, 1), (0, 5), (9, 6), (12, 8), (4, 8), (7, 11), (1, 12), (11, 13))):
+    places = (2, 0), (6, 2), (11, 1), (0, 5), (9, 6), (12, 8), (4, 8), (7, 11), (1, 12), (11, 13)
+    for i, (x, y) in enumerate(places):
         p.stamp(x, y, (light, dark)[i % 2], {"b": "6e1519", "c": "8c1c20", "d": "a92a28", "e": "c5463a"})
 
 
@@ -1391,14 +1390,16 @@ def weeping_vines(p):
 def twisting_vines(p):
     strands(p, ((4, 4, 1.4), (9, 0, 1.5), (12, 10, 1.1)), ["136a66", "1a7f78"])
     light, dark = ["e..", "de.", ".cd", "..c"], ["..d", ".dc", "bc.", "b.."]
-    for i, (x, y) in enumerate(((5, 0), (1, 2), (10, 3), (3, 6), (8, 7), (12, 6), (5, 10), (10, 11), (1, 11), (13, 14))):
+    places = (5, 0), (1, 2), (10, 3), (3, 6), (8, 7), (12, 6), (5, 10), (10, 11), (1, 11), (13, 14)
+    for i, (x, y) in enumerate(places):
         p.stamp(x, y, (light, dark)[i % 2], {"b": "136a66", "c": "1d8a81", "d": "2ea698", "e": "57c6b2"})
 
 
 @draws
 def hanging_roots(p):
     tones = ["7d5a41", "9a7354", "b58d69", "caa580"]
-    for x, length, lean, sway in (1, 6, 0.5, 0), (4, 12, 0.7, 2), (7, 9, -0.6, 4), (10, 14, 0.5, 1), (12, 7, 0.8, 5), (14, 10, -1, 3):
+    for x, length, lean, sway in ((1, 6, 0.5, 0), (4, 12, 0.7, 2), (7, 9, -0.6, 4), (10, 14, 0.5, 1),
+                                  (12, 7, 0.8, 5), (14, 10, -1, 3)):
         for y in range(length):
             left = x + round(lean * y / 4 + 0.7 * math.sin((y + sway) * 0.8))
             p.put(left, y, step(0.95 - 0.8 * y / length + p.spread(0.12), tones))
@@ -1444,7 +1445,8 @@ def spike(p, half_width, up):
         y, wide = SIZE - 1 - n if up else n, half_width(n)
         for x in range(math.ceil(7.5 - wide), math.floor(7.5 + wide) + 1):
             across = (x - 7.5) / max(wide, 1)
-            p.put(x, y, step(0.62 - 0.32 * across - 0.12 * (abs(across) > 0.75) + 0.22 * ridge(x, y) - 0.1 * (y % 5 == 4) + p.spread(0.07), LIME))
+            light = 0.62 - 0.32 * across - 0.12 * (abs(across) > 0.75) - 0.1 * (y % 5 == 4)
+            p.put(x, y, step(light + 0.22 * ridge(x, y) + p.spread(0.07), LIME))
 
 
 def thick(n):
@@ -1465,7 +1467,8 @@ def sculk_vein(p):
             (x, y), turn = start, first + 2 * math.pi * arm / 3
             for k in range(7):
                 for wide in range(1 + (k < 4)):
-                    p.put(math.floor(x + 0.5) + wide, math.floor(y + 0.5), step(0.7 - 0.35 * wide + p.spread(0.3), SCULK))
+                    tone = step(0.7 - 0.35 * wide + p.spread(0.3), SCULK)
+                    p.put(math.floor(x + 0.5) + wide, math.floor(y + 0.5), tone)
                 turn += p.spread(0.6)
                 x, y = x + math.cos(turn), y + math.sin(turn)
     net = list(p.pixels)
@@ -1487,7 +1490,8 @@ def big_dripleaf(p):
             if far > 7.9 or (y > 12 and abs(dx) < 0.6 * (y - 12)):
                 continue
             rib = abs(dx) < 1 or abs(abs(dx) - 0.8 * (11 - y)) < 0.8
-            p.put(x, y, step(0.95 if far > 6.9 else 0.78 if rib else 0.42 + 0.02 * (y - x) + 0.15 * fine(x, y) + p.spread(0.06), DRIPLEAF))
+            flesh = 0.42 + 0.02 * (y - x) + 0.15 * fine(x, y) + p.spread(0.06)
+            p.put(x, y, step(0.95 if far > 6.9 else 0.78 if rib else flesh, DRIPLEAF))
 
 
 @draws
@@ -1531,10 +1535,10 @@ def bamboo_end(p):
 def bamboo_leaves(p):
     """Long pointed leaves around the cane, which stands in the middle."""
     tones = ["456d29", "558334", "68993f", "7eb04d", "94c25f"]
-    for x, y, lean, height, light in ((8, 12, -8, 2.5, 0.05), (7, 13, 8, 2.5, 0.1), (8, 14, -5, 5, 0.2), (7, 14, 4, 6, 0.25),
-                                      (8, 8, -8, 4, 0.35), (7, 9, 8, 4, 0.4), (8, 5, -7, 4, 0.55), (7, 5, 7, 3.5, 0.6), (7, 7, -2.5, 6.5, 0.7)):
-        path = curve(x, y, height, lean, 0.74)
-        for a, b, t in path:
+    for x, y, lean, height, light in ((8, 12, -8, 2.5, 0.05), (7, 13, 8, 2.5, 0.1), (8, 14, -5, 5, 0.2),
+                                      (7, 14, 4, 6, 0.25), (8, 8, -8, 4, 0.35), (7, 9, 8, 4, 0.4),
+                                      (8, 5, -7, 4, 0.55), (7, 5, 7, 3.5, 0.6), (7, 7, -2.5, 6.5, 0.7)):
+        for a, b, t in curve(x, y, height, lean, 0.74):
             p.put(a, b, step(light + 0.25, tones))
             if 0.1 < t < 0.85:
                 p.put(a, b + 1, step(light, tones))
