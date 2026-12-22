@@ -1,20 +1,33 @@
+#include "../../native/sandbox_world/core/block_mesh.h"
 #include "../../native/sandbox_world/core/nether.h"
 #include "../../native/sandbox_world/core/the_end.h"
 #include <cassert>
 #include <cstdlib>
 #include <iomanip>
 #include <iostream>
+#include <memory>
 #include <utility>
 #include <vector>
 
 using namespace cairn;
 
-constexpr int HEIGHT = 128, EDGE = 8192;
+constexpr int HEIGHT = 128, EDGE = 8192, NETHER_WORLD = 1;
 static_assert(NETHER_BOTTOM == 0 && NETHER_TOP == HEIGHT && END_BOTTOM == 0 && END_TOP == HEIGHT);
 
 struct Nether {
     template <class Set>
-    static void build(uint32_t seed, int x, int y, int z, int sx, int sy, int sz, Set set) { build_nether_box(seed, x, y, z, sx, sy, sz, set); }
+    static void build(uint32_t seed, int x, int y, int z, int sx, int sy, int sz, Set set) {
+        static std::unique_ptr<NetherSquares> squares;
+        if (!squares || squares->seed != seed) squares = std::make_unique<NetherSquares>(seed, 32);
+        build_nether_box(*squares, x, y, z, sx, sy, sz, set);
+    }
+};
+struct FreshNether { // Remembers nothing from one box to the next.
+    template <class Set>
+    static void build(uint32_t seed, int x, int y, int z, int sx, int sy, int sz, Set set) {
+        NetherSquares squares(seed, 4);
+        build_nether_box(squares, x, y, z, sx, sy, sz, set);
+    }
 };
 struct TheEnd {
     template <class Set>
@@ -105,27 +118,43 @@ static void for_pieces(const Blocks &b, Inside inside, Visit visit) {
     }
 }
 
-struct NetherShare { long open = 0, all = 0, columns = 0, high = 0, sea = 0, glowstone = 0; };
+// What one walks through unharmed: air and plants.
+static bool is_free(uint16_t block) { return !is_solid(block) && !is_lava(block) && block != FIRE && block != SOUL_FIRE; }
+
+struct NetherShare {
+    long open = 0, all = 0, columns = 0, high = 0, sea = 0, glowstone = 0;
+    long kinds[BIOME_COUNT][BLOCK_COUNT]{}, places[BIOME_COUNT]{}; // Blocks of every kind above the lava in each biome, and its columns.
+};
 static void check_nether(uint32_t seed, int x, int z, NetherShare &share) {
     constexpr int side = 144;
     const Blocks b = Blocks::whole<Nether>(seed, x, 0, z, side, HEIGHT, side);
     for (int k = z; k < z + side; ++k) for (int i = x; i < x + side; ++i) {
         assert(b.at(i, 0, k) == BEDROCK && b.at(i, HEIGHT - 1, k) == BEDROCK);
         int run = 0, highest = 0;
+        const Biome biome = nether_biome(seed, i, k);
+        ++share.places[biome];
         for (int y = 0; y < HEIGHT; ++y) {
             const uint16_t block = b.at(i, y, k);
-            assert(block == AIR || is_cube(block) || is_lava(block));
-            // Lava fills every hollow below its surface and is nowhere else, so it has
-            // nowhere to flow. Its top layer is another block where nothing lies on it.
-            assert(is_lava(block) || block != AIR || y >= NETHER_LAVA);
-            assert(!is_lava(block) || y < NETHER_LAVA);
-            assert((block == LAVA_TOP) == (is_lava(block) && y == NETHER_LAVA - 1 && !is_solid(b.at(i, y + 1, k))));
+            if (y >= NETHER_LAVA) ++share.kinds[biome][block];
+            // Lava fills every hollow below its surface. Its top layer is another block
+            // unless rock lies on it. Above that there are only pools one block deep.
+            assert(y >= NETHER_LAVA || is_solid(block) || is_lava(block));
+            assert(!is_lava(block) || y < NETHER_LAVA || (block == LAVA_TOP && biome == BASALT_DELTAS && (!is_solid(b.at(i, y + 1, k)) || b.at(i, y + 1, k) == GLOWSTONE)));
+            assert(y >= NETHER_LAVA || block != LAVA_TOP || y == NETHER_LAVA - 1);
+            assert(block != LAVA || y < NETHER_LAVA - 1 || is_solid(b.at(i, y + 1, k)));
             assert(block != BEDROCK || y < 4 || y >= HEIGHT - 4);
             assert(block != GRAVEL || (y >= 29 && y <= 36));
-            assert(block != MAGMA || (y >= 26 && y <= 38));
+            assert(block != MAGMA || (y >= 26 && y <= 38) || biome == BASALT_DELTAS);
             assert(block != GLOWSTONE || y > NETHER_LAVA);
+            // Plants stand on something, and vines hang from something.
+            if (needs_ground(block)) assert(is_solid(b.at(i, y - 1, k)) || b.at(i, y - 1, k) == block);
+            if (hangs(block)) assert(is_solid(b.at(i, y + 1, k)) || b.at(i, y + 1, k) == block);
+            // Ground and plants keep to their biome.
+            assert(block != CRIMSON_TURF || biome == CRIMSON_FOREST);
+            assert((block != WARPED_TURF && block != TWISTING_VINES && block != NETHER_SPROUTS) || biome == WARPED_FOREST);
+            assert((block != SOUL_SOIL && block != SOUL_FIRE) || biome == SOUL_SAND_VALLEY);
             if (y >= 32 && y < 110) { ++share.all; share.open += block == AIR; }
-            run = block == AIR ? run + 1 : 0;
+            run = is_free(block) ? run + 1 : 0;
             highest = std::max(highest, run);
         }
         ++share.columns;
@@ -157,12 +186,53 @@ static void check_nether(uint32_t seed, int x, int z, NetherShare &share) {
         ++share.glowstone;
     });
 }
+// Every biome has the blocks one expects of it, and enough of them to be noticed.
+static void check_nether_biomes(const NetherShare &share) {
+    struct Typical { Biome biome; uint16_t block; double least; }; // Of this block for every 1,000 columns.
+    static constexpr Typical typical[] = { { NETHER_WASTES, NETHER_ROCK, 10000 }, { NETHER_WASTES, SOUL_SAND, 100 }, { NETHER_WASTES, GRAVEL, 20 }, { NETHER_WASTES, FIRE, 1 },
+        { SOUL_SAND_VALLEY, SOUL_SAND, 1500 }, { SOUL_SAND_VALLEY, SOUL_SOIL, 1500 }, { SOUL_SAND_VALLEY, BASALT, 100 }, { SOUL_SAND_VALLEY, BONE, 20 }, { SOUL_SAND_VALLEY, SOUL_FIRE, 5 },
+        { CRIMSON_FOREST, CRIMSON_TURF, 700 }, { CRIMSON_FOREST, CRIMSON_STEM, 50 }, { CRIMSON_FOREST, CRIMSON_CAP, 800 }, { CRIMSON_FOREST, WEEPING_VINES, 200 }, { CRIMSON_FOREST, FUNGUS_LIGHT, 15 },
+        { CRIMSON_FOREST, CRIMSON_ROOTS, 80 }, { CRIMSON_FOREST, CRIMSON_FUNGUS, 10 }, { WARPED_FOREST, WARPED_TURF, 700 }, { WARPED_FOREST, WARPED_STEM, 50 }, { WARPED_FOREST, WARPED_CAP, 400 },
+        { WARPED_FOREST, TWISTING_VINES, 40 }, { WARPED_FOREST, WARPED_ROOTS, 50 }, { WARPED_FOREST, NETHER_SPROUTS, 40 }, { WARPED_FOREST, WARPED_FUNGUS, 10 }, { WARPED_FOREST, FUNGUS_LIGHT, 15 },
+        { BASALT_DELTAS, BASALT, 3000 }, { BASALT_DELTAS, BLACKSTONE, 1500 }, { BASALT_DELTAS, MAGMA, 100 }, { BASALT_DELTAS, LAVA_TOP, 40 } };
+    for (const Typical &t : typical) {
+        assert(share.places[t.biome] > 5000);
+        const double there = 1000.0 * double(share.kinds[t.biome][t.block]) / double(share.places[t.biome]);
+        if (there < t.least) std::cout << BIOMES[t.biome].name << " has only " << there << " blocks of " << BLOCKS[t.block].name << " for every 1,000 columns" << std::endl;
+        assert(there >= t.least);
+    }
+}
+// How much of the Nether each biome takes, and how wide the patch is that a random place lies in.
+static void check_nether_climate() {
+    constexpr int step = 16, apart = 512;
+    long share[BIOME_COUNT]{}, all = 0, wide[BIOME_COUNT]{};
+    for (const uint32_t seed : { 738u, 1u, 77u }) for (int z = -EDGE; z < EDGE; z += apart) {
+        int last = -1, from = 0;
+        for (int x = -EDGE; x < EDGE; x += step) {
+            const int b = nether_biome(seed, x, z);
+            ++share[b];
+            ++all;
+            if (b == last) continue;
+            const long run = (x - from) / step;
+            if (last >= 0 && run * step >= 150) wide[last] += run;
+            last = b;
+            from = x;
+        }
+    }
+    std::cout << "Biomes of the Nether:";
+    for (const Biome b : { NETHER_WASTES, SOUL_SAND_VALLEY, CRIMSON_FOREST, WARPED_FOREST, BASALT_DELTAS }) {
+        const double part = double(share[b]) / double(all), large = double(wide[b]) / double(share[b]);
+        std::cout << " " << BIOMES[b].name << " " << int(100 * part + 0.5) << "%" << (b == BASALT_DELTAS ? "\n" : ",");
+        assert(b == NETHER_WASTES ? part > 0.28 && part < 0.42 : part > 0.11 && part < 0.21);
+        assert(large > 0.6); // Most of it lies in patches at least 150 blocks wide.
+    }
+}
 
 // Whether a player fits on the block at x, y, z and does not get hurt by it.
 static bool can_stand(const Blocks &b, int x, int y, int z) {
     if (x <= b.x0 || z <= b.z0 || x >= b.x0 + b.sx - 1 || z >= b.z0 + b.sz - 1 || y < 1 || y >= HEIGHT - 2) return false;
     const uint16_t ground = b.at(x, y - 1, z);
-    return is_solid(ground) && ground != MAGMA && b.at(x, y, z) == AIR && b.at(x, y + 1, z) == AIR;
+    return is_solid(ground) && ground != MAGMA && is_free(b.at(x, y, z)) && is_free(b.at(x, y + 1, z));
 }
 // Walks from here with steps of one block, without digging or building.
 struct Walk { size_t places = 0; int west = 0, east = 0, north = 0, south = 0; }; // How far it leads.
@@ -183,7 +253,7 @@ static Walk walk_from(const Blocks &b, int x, int y, int z) {
             const Step to{ from.x + way[0], from.y + up, from.z + way[1] };
             if (!can_stand(b, to.x, to.y, to.z)) continue;
             const Step &lower = up > 0 ? from : to;
-            if (up != 0 && b.at(lower.x, lower.y + 2, lower.z) != AIR) continue;
+            if (up != 0 && !is_free(b.at(lower.x, lower.y + 2, lower.z))) continue;
             char &there = seen[b.cell(to.x - b.x0, to.y - b.y0, to.z - b.z0)];
             if (there) continue;
             there = 1;
@@ -193,19 +263,32 @@ static Walk walk_from(const Blocks &b, int x, int y, int z) {
     walk.places = found.size();
     return walk;
 }
-static void check_nether_spawn(uint32_t seed, int near_x, int near_z) {
-    const Place s = nether_spawn(seed, near_x, near_z), again = nether_spawn(seed, near_x, near_z);
+static void check_nether_place(uint32_t seed, const Place &s, const Place &again) {
     assert(s.found && s.x == again.x && s.y == again.y && s.z == again.z);
-    assert(std::abs(s.x - near_x) < 100 && std::abs(s.z - near_z) < 100);
     assert(s.x > -EDGE && s.z > -EDGE && s.x < EDGE - 1 && s.z < EDGE - 1);
     assert(s.y > NETHER_LAVA && s.y < HEIGHT - 8);
     const Blocks b = Blocks::whole<Nether>(seed, s.x - 24, 0, s.z - 24, 49, HEIGHT, 49);
     for (int k = -1; k <= 1; ++k) for (int i = -1; i <= 1; ++i) {
         const uint16_t ground = b.at(s.x + i, s.y - 1, s.z + k);
         assert(is_solid(ground) && ground != MAGMA && ground != BEDROCK);
-        for (int up = 0; up < 3; ++up) assert(b.at(s.x + i, s.y + up, s.z + k) == AIR);
+        for (int up = 0; up < 3; ++up) assert(is_free(b.at(s.x + i, s.y + up, s.z + k)));
     }
-    assert(walk_from(b, s.x, s.y, s.z).places >= 60);
+    assert(b.at(s.x, s.y, s.z) == AIR && walk_from(b, s.x, s.y, s.z).places >= 60);
+}
+static void check_nether_spawn(uint32_t seed, int near_x, int near_z) {
+    const Place s = nether_spawn(seed, near_x, near_z);
+    assert(std::abs(s.x - near_x) < 100 && std::abs(s.z - near_z) < 100);
+    check_nether_place(seed, s, nether_spawn(seed, near_x, near_z));
+}
+// One arrives inside the biome one asked for, and not too far away.
+static void check_nether_arrival(uint32_t seed, int near_x, int near_z) {
+    for (const Biome b : { NETHER_WASTES, SOUL_SAND_VALLEY, CRIMSON_FOREST, WARPED_FOREST, BASALT_DELTAS }) {
+        assert(BIOMES[b].built && dimension_of(b) == NETHER_WORLD);
+        const Place s = find_nether_biome(seed, b, near_x, near_z);
+        check_nether_place(seed, s, find_nether_biome(seed, b, near_x, near_z));
+        for (int k = -4; k <= 4; k += 4) for (int i = -4; i <= 4; i += 4) assert(nether_biome(seed, s.x + i, s.z + k) == b);
+        assert(std::abs(s.x - near_x) < 1500 && std::abs(s.z - near_z) < 1500);
+    }
 }
 // The Nether can be explored on foot: ledges, shores and paths lead out of sight.
 static void check_nether_walk(uint32_t seed) {
@@ -281,20 +364,18 @@ static void check_outer_end(uint32_t seed, EndShare &share) {
     });
 }
 
-// The densest render region of 32 blocks across stays far below the 16,384 faces
+// The densest render region of 32 blocks across stays well below the number of faces
 // from which on the game refuses changes.
-static void check_detail(const Blocks &b) {
-    for (int k = 1; k + 33 <= b.sz; k += 32) for (int i = 1; i + 33 <= b.sx; i += 32) for (int j = 0; j < HEIGHT; j += 32) {
-        int faces = 0;
-        for (int z = k; z < k + 32; ++z) for (int x = i; x < i + 32; ++x) for (int y = std::max(j, 1); y < std::min(j + 32, HEIGHT - 1); ++y) {
-            const size_t here = b.cell(x, y, z), along_x = size_t(b.sy), along_z = along_x * size_t(b.sx);
-            const uint16_t block = b.cells[here];
-            if (block == AIR) continue;
-            for (const size_t beside : { here - 1, here + 1, here - along_x, here + along_x, here - along_z, here + along_z })
-                faces += b.cells[beside] == AIR || (is_cube(block) && !is_cube(b.cells[beside]));
-        }
-        assert(faces < 8192);
+static int most_faces(const Blocks &b) {
+    int most = 0;
+    std::vector<uint16_t> blocks(REGION_CELLS);
+    for (int k = 0; k + REGION_SIDE <= b.sz; k += REGION) for (int i = 0; i + REGION_SIDE <= b.sx; i += REGION) for (int j = 0; j < HEIGHT; j += REGION) {
+        for (int z = 0; z < REGION_SIDE; ++z) for (int x = 0; x < REGION_SIDE; ++x) for (int y = 0; y < REGION_SIDE; ++y)
+            blocks[size_t(detail::step_to(x, y, z))] = j + y < 1 || j + y > HEIGHT ? uint16_t(BEDROCK) : b.cells[b.cell(i + x, j + y - 1, k + z)];
+        most = std::max(most, count_faces(blocks.data()));
     }
+    assert(most < MAX_FACES * 3 / 4);
+    return most;
 }
 
 // A checksum over sample boxes from three seeds, both sides of zero and the far corners.
@@ -305,13 +386,14 @@ static uint64_t fingerprint(const std::vector<std::pair<int, int>> &corners, int
         for (const uint16_t block : Blocks::whole<World>(seed, at.first, 0, at.second, side, HEIGHT, side).cells) hash = (hash ^ block) * 0x100000001B3u;
     return hash;
 }
-constexpr uint64_t NETHER_FINGERPRINT = 0xbedc63552970de9u, END_FINGERPRINT = 0x7744146ed852d741u;
+constexpr uint64_t NETHER_FINGERPRINT = 0x9532ecb03f287111u, END_FINGERPRINT = 0x7744146ed852d741u;
 
 int main() {
     static constexpr uint32_t seeds[] = { 1u, 738u, 20261221u, 0xFFFFFFFFu };
-    assert(nether_biome(1, 0, 0) == NETHER_WASTES);
-    NetherShare nether;
+    static NetherShare nether;
     EndShare end;
+    int most = 0;
+    check_nether_climate();
     for (const uint32_t seed : seeds) {
         // Around the origin, across chunk borders, far out and at the corners of the world.
         for (const auto &at : { std::pair<int, int>{ -20, -20 }, { 27, -61 }, { 4090, -4099 }, { EDGE - 40, -EDGE }, { -EDGE, EDGE - 40 } }) {
@@ -322,9 +404,15 @@ int main() {
         check_pieces<TheEnd>(seed, 1501, 900);
         check_nether(seed, -72, -72, nether);
         check_nether(seed, 3000, -EDGE, nether);
+        for (const Biome b : { SOUL_SAND_VALLEY, CRIMSON_FOREST, WARPED_FOREST, BASALT_DELTAS }) {
+            const Place p = find_nether_biome(seed, b, 0, 0);
+            check_nether(seed, p.x - 72, p.z - 72, nether);
+            check_pieces<Nether>(seed, p.x - 20, p.z - 20);
+            most = std::max(most, most_faces(Blocks::whole<Nether>(seed, p.x - 65, 0, p.z - 65, 130, HEIGHT, 130)));
+        }
+        check_nether_arrival(seed, int(seed % 5000), -int(seed % 3000));
         check_nether_walk(seed);
-        check_detail(Blocks::whole<Nether>(seed, -65, 0, 299, 130, HEIGHT, 130));
-        check_detail(Blocks::whole<TheEnd>(seed, -65, 0, -65, 130, HEIGHT, 130));
+        most_faces(Blocks::whole<TheEnd>(seed, -65, 0, -65, 130, HEIGHT, 130));
         check_main_island(seed, end);
         check_outer_end(seed, end);
     }
@@ -335,12 +423,15 @@ int main() {
         else check_nether_spawn(seed, n % 5 == 0 ? -EDGE : x, n % 3 == 0 ? EDGE - 1 : z);
         check_end_spawn(seed);
     }
+    check_nether_biomes(nether);
+    // What the generator remembers does not matter.
+    assert((Blocks::whole<FreshNether>(738, 100, 20, -210, 9, 90, 40).cells == Blocks::whole<Nether>(738, 100, 20, -210, 9, 90, 40).cells));
     const uint64_t in_nether = fingerprint<Nether>({ { 0, 0 }, { -48, -16 }, { 4096, -4099 }, { EDGE - 32, -EDGE }, { -EDGE, EDGE - 32 } }, 32);
     const uint64_t in_end = fingerprint<TheEnd>({ { -64, -64 }, { 40, 24 }, { 900, -900 }, { EDGE - 96, -EDGE }, { -EDGE, EDGE - 96 } }, 96);
     const auto percent = [](long part, long whole) { return 100 * double(part) / double(whole); };
     const double open = percent(nether.open, nether.all), high = percent(nether.high, nether.columns), sea = percent(nether.sea, nether.columns);
     std::cout << std::setprecision(3) << "Nether: " << open << "% open between y 32 and 110, " << high << "% of it under caverns 40 blocks high or more, "
-              << sea << "% lava sea, a cluster of glowstone in every " << nether.columns / nether.glowstone << " columns, checksum 0x"
+              << sea << "% lava sea, a cluster of glowstone in every " << nether.columns / nether.glowstone << " columns, at most " << most << " faces in a region, checksum 0x"
               << std::hex << in_nether << std::dec << "\n";
     assert(open > 25 && open < 60 && high > 20 && sea > 10 && sea < 60);
     const int nearest = int(end_root(end.nearest)), farthest = int(end_root(end.farthest));
