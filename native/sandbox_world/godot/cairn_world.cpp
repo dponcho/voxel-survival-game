@@ -38,6 +38,7 @@ void CairnWorld::_bind_methods() {
     ClassDB::bind_method(D_METHOD("find_landing", "near_position"), &CairnWorld::find_landing);
     ClassDB::bind_method(D_METHOD("find_biome", "biome", "near_position"), &CairnWorld::find_biome);
     ClassDB::bind_method(D_METHOD("get_biome", "position"), &CairnWorld::get_biome);
+    ClassDB::bind_method(D_METHOD("get_depth", "position"), &CairnWorld::get_depth);
     ClassDB::bind_method(D_METHOD("get_world_bounds"), &CairnWorld::get_world_bounds);
     ClassDB::bind_static_method("CairnWorld", D_METHOD("list_blocks"), &CairnWorld::list_blocks);
     ClassDB::bind_static_method("CairnWorld", D_METHOD("list_tiles"), &CairnWorld::list_tiles);
@@ -151,6 +152,7 @@ Variant CairnWorld::find_biome(int biome, Vector3i near_position) const {
     return to_variant(main_world->arrive_in(cairn::Biome(biome), near_position.x, near_position.z));
 }
 int CairnWorld::get_biome(Vector3i position) const { return main_world->biome(position.x, position.y, position.z); }
+int CairnWorld::get_depth(Vector3i position) const { return main_world->depth(position.x, position.y, position.z); }
 AABB CairnWorld::get_world_bounds() const {
     constexpr int r = cairn::WORLD_RADIUS;
     const cairn::Extent e = cairn::extent_of(cairn::Dimension(dimension));

@@ -64,10 +64,10 @@ namespace cairn {
     X(END_MIDLANDS, "End midlands", 9, false, 0x86b75a, 0x639a40, 0x5a5ab8) \
     X(END_HIGHLANDS, "End highlands", 9, false, 0x86b75a, 0x639a40, 0x5a5ab8) \
     X(END_BARRENS, "End barrens", 9, false, 0x86b75a, 0x639a40, 0x5a5ab8) \
-    X(LUSH_CAVES, "Lush caves", 18, false, 0x86b75a, 0x639a40, 0x3f74d4) \
-    X(DRIPSTONE_CAVES, "Dripstone caves", 18, false, 0x86b75a, 0x639a40, 0x3f74d4) \
+    X(LUSH_CAVES, "Lush caves", 18, true, 0x86b75a, 0x639a40, 0x3f74d4) \
+    X(DRIPSTONE_CAVES, "Dripstone caves", 18, true, 0x86b75a, 0x639a40, 0x3f74d4) \
     X(MANGROVE_SWAMP, "Mangrove swamp", 19, false, 0x6d7a41, 0x7f9c35, 0x3a7a6a) \
-    X(DEEP_DARK, "Deep dark", 19, false, 0x86b75a, 0x639a40, 0x3f74d4)
+    X(DEEP_DARK, "Deep dark", 19, true, 0x86b75a, 0x639a40, 0x3f74d4)
 
 enum Biome : uint8_t {
 #define X(id, name, since, built, grass, leaves, water) id,

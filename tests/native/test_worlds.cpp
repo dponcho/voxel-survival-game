@@ -40,7 +40,7 @@ static void check_splits(Dimension d, uint32_t seed, int x, int z) {
     }
 }
 
-// Water has a bed and banks, plants have ground, and the world has a floor.
+// Water and lava have a bed and banks, plants have ground or something to hang from, and the world has a floor.
 static void check_sense(uint32_t seed, int x, int z) {
     World world(OVERWORLD, seed, 16);
     constexpr int side = 48;
@@ -50,13 +50,14 @@ static void check_sense(uint32_t seed, int x, int z) {
         for (int y = WORLD_BOTTOM + 1; y < WORLD_TOP - 1; ++y) {
             const uint16_t b = s.at(i, y, k), below = s.at(i, y - 1, k), above = s.at(i, y + 1, k);
             assert(b < BLOCK_COUNT);
-            if (is_water(b)) {
-                assert(y < SEA && !(is_loose(below) && !is_water(below)));
-                assert(b == WATER_TOP ? y == SEA - 1 && !is_water(above) : above != AIR);
+            if (is_water(b) || is_lava(b)) {
+                const auto holds = [&](uint16_t other) { return is_cube(other) || shape_of(other) == Shape::LATTICE || (is_water(b) ? is_water(other) : is_lava(other)); };
+                assert(y < SEA && holds(below) && (b == WATER_TOP || b == LAVA_TOP ? !holds(above) || is_cube(above) : holds(above)));
                 for (const auto &d : { std::pair<int, int>{ 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } })
-                    if (i + d.first >= x && i + d.first < x + side && k + d.second >= z && k + d.second < z + side) assert(s.at(i + d.first, y, k + d.second) != AIR);
+                    if (i + d.first >= x && i + d.first < x + side && k + d.second >= z && k + d.second < z + side) assert(holds(s.at(i + d.first, y, k + d.second)));
             }
             if (needs_ground(b)) assert(is_solid(below) || (below == b && (b == CACTUS || b == SUGAR_CANE)) || (b == LILY_PAD && is_water(below)));
+            if (hangs(b)) assert(is_solid(above) || hangs(above));
         }
     }
 }
@@ -87,7 +88,7 @@ static void check_biomes(uint32_t seed) {
     assert(share > 0.55 && share < 0.88);
     int most = 0;
     double farthest = 0;
-    for (int b = 0; b < BIOME_COUNT; ++b) if (BIOMES[b].built && dimension_of(Biome(b)) == OVERWORLD) {
+    for (int b = 0; b < BIOME_COUNT; ++b) if (BIOMES[b].built && dimension_of(Biome(b)) == OVERWORLD && !is_cave_biome(Biome(b))) {
         const Place p = find_biome(seed, Biome(b), 0, 0);
         if (!p.found) { assert(b == MUSHROOM_FIELDS || b == WINDSWEPT_SAVANNA || !seen.count(b)); continue; } // Rare ones may lack a wide patch.
         const Place to = world.landing(p.x, p.z);
@@ -103,6 +104,60 @@ static void check_biomes(uint32_t seed) {
     assert(is_solid(world.block(start.x, start.y - 1, start.z)) && !is_solid(world.block(start.x, start.y, start.z)));
     std::cout << "Seed " << seed << ": " << seen.size() << " biomes, " << std::setprecision(3) << 100 * share << "% land, all within " << farthest / 1000 << " km of the centre"
               << (most ? ", at most " + std::to_string(most) + " faces in a region" : "") << "\n";
+}
+
+// Every biome of caves has halls to arrive in, dressed as they should be.
+static void check_cave_biomes(uint32_t seed) {
+    World world(OVERWORLD, seed, 16);
+    struct Look { Biome biome; std::vector<Block> blocks; };
+    for (const Look &look : { Look{ LUSH_CAVES, { MOSS, MOSS_COVER, CAVE_VINES, GLOW_BERRIES, AZALEA, GRASS } },
+                 Look{ DRIPSTONE_CAVES, { DRIPSTONE, STALAGMITE_TIP, STALACTITE_TIP } }, Look{ DEEP_DARK, { SCULK, SCULK_VEIN, SCULK_SENSOR, DEEPSLATE } } }) {
+        std::set<uint16_t> seen;
+        for (const auto &from : { std::pair<int, int>{ 0, 0 }, { 3000, -3000 }, { -3000, 2000 } }) {
+            const Place p = world.arrive_in(look.biome, from.first, from.second);
+            assert(p.found && world.biome(p.x, p.y, p.z) == look.biome && world.depth(p.x, p.y, p.z) > CAVE_BIOME_DEPTH);
+            assert(!is_cave_biome(world.biome(p.x, 200, p.z)) && world.depth(p.x, 200, p.z) == 0);
+            const Sample s(world, p.x - 32, p.y - 16, p.z - 32, 64, 48, 64);
+            assert(is_solid(s.at(p.x, p.y - 1, p.z)) && !is_solid(s.at(p.x, p.y, p.z)) && !is_solid(s.at(p.x, p.y + 1, p.z)));
+            seen.insert(s.blocks.begin(), s.blocks.end());
+            check_sense(seed, p.x - 24, p.z - 24);
+            most_faces(world, floor_div(p.x, REGION) * REGION, floor_div(p.z, REGION) * REGION);
+        }
+        for (const Block b : look.blocks) assert(seen.count(b));
+    }
+}
+
+// How much of all halls below a piece of land one can get to without digging.
+static double reachable_halls(uint32_t seed, int x, int z) {
+    World world(OVERWORLD, seed, 32);
+    SquareCache squares(seed, 32);
+    constexpr int side = 384, high = 200;
+    const Sample s(world, x, WORLD_BOTTOM, z, side, high, side);
+    std::vector<uint8_t> seen(s.blocks.size());
+    std::vector<size_t> next;
+    const auto visit = [&](int i, int j, int k) {
+        if (i < 0 || j < 0 || k < 0 || i >= side || j >= high || k >= side) return;
+        const size_t at = j + size_t(high) * (i + size_t(side) * k);
+        if (seen[at] || is_solid(s.blocks[at])) return;
+        seen[at] = 1;
+        next.push_back(at);
+    };
+    for (int k = 0; k < side; ++k) for (int i = 0; i < side; ++i) visit(i, high - 1, k);
+    while (!next.empty()) {
+        const size_t at = next.back();
+        next.pop_back();
+        const int j = int(at % high), i = int(at / high % side), k = int(at / high / side);
+        visit(i + 1, j, k); visit(i - 1, j, k); visit(i, j + 1, k); visit(i, j - 1, k); visit(i, j, k + 1); visit(i, j, k - 1);
+    }
+    int halls = 0, reached = 0;
+    for (int k = 0; k < side; ++k) for (int i = 0; i < side; ++i) {
+        const Square &square = squares.around(x + i, z + k);
+        const Span hall = square.hollows[HALL][(z + k - square.z) * Square::SIZE + x + i - square.x];
+        if (!hall.is_open()) continue;
+        ++halls;
+        reached += seen[(hall.floor + hall.top) / 2 - WORLD_BOTTOM + size_t(high) * (i + size_t(side) * k)];
+    }
+    return halls > 0 ? double(reached) / halls : 0;
 }
 
 // Caves and ravines can be entered from the surface, all over the world.
@@ -128,7 +183,9 @@ int main() {
     for (const uint32_t seed : { 738u, 1u, 20261221u }) {
         check_biomes(seed);
         check_openings(seed);
+        check_cave_biomes(seed);
     }
+    assert(reachable_halls(738, -400, -200) > 0.7 && reachable_halls(5, -400, -200) > 0.7);
     for (const uint32_t seed : { 738u, 0xFFFFFFFFu }) for (const int d : { OVERWORLD, NETHER, THE_END }) {
         check_splits(Dimension(d), seed, -70, -20);
         check_splits(Dimension(d), seed, WORLD_RADIUS - 40, -WORLD_RADIUS);

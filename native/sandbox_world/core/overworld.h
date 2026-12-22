@@ -2,6 +2,7 @@
 #include "biomes.h"
 #include "block_mesh.h"
 #include "blocks.h"
+#include "caves.h"
 #include "features.h"
 #include <algorithm>
 #include <cstdlib>
@@ -14,6 +15,7 @@ constexpr int WORLD_BOTTOM = -64;
 constexpr int WORLD_TOP = 320;
 constexpr int WORLD_RADIUS = 8192; // X and Z run from -8192 to 8191.
 constexpr int SEA = 63;            // The first level above the water.
+constexpr int CAVE_BIOME_DEPTH = 12; // Below the surface.
 
 constexpr bool is_snowy(Biome b) {
     return b == SNOWY_PLAINS || b == SNOWY_TAIGA || b == FROZEN_RIVER || b == ICE_SPIKES || b == GROVE || b == SNOWY_SLOPES || b == JAGGED_PEAKS || b == FROZEN_PEAKS || b == SNOWY_BEACH;
@@ -90,9 +92,6 @@ inline int64_t lump_noise(uint32_t seed, int x, int y, int z) {
     return std::clamp<int64_t>(n / 90, -ONE, ONE);
 }
 
-constexpr int CAVE_LAYERS = 3;
-constexpr int HOLLOWS = CAVE_LAYERS + 1; // The last one is for ravines.
-constexpr int LAVA_LEVEL = -54; // Caves are filled with lava up to here.
 constexpr int GRID = 4, LAYER = 8; // Lump noise is worked out this far apart and blended.
 
 // Everything the generator knows about a 16 x 16 square of the world. Boxes of
@@ -106,7 +105,11 @@ struct Square {
     int16_t top[WIDE * WIDE];          // The highest solid block, with a border of one block around the square.
     uint8_t biome[SIZE * SIZE];
     bool mouth[SIZE * SIZE];           // A cave is open to the sky here, and its floor is the top.
-    int16_t cave_floor[HOLLOWS][SIZE * SIZE], cave_top[HOLLOWS][SIZE * SIZE];
+    Span hollows[HOLLOWS][SIZE * SIZE];
+    Span shell[SIZE * SIZE];           // A hall as it would be without its pillars.
+    int8_t pond[SIZE * SIZE];          // How deep the pond on the floor of a hall is. On its shore minus one, and elsewhere zero.
+    bool molten[SIZE * SIZE];          // It is a pond of lava.
+    CaveClimate caves[SIZE * SIZE];
     int lowest = 0, highest = 0;       // Of all tops.
     int deep = 0;                      // Below this there is only stone, with caves in it.
     bool snowy = false;                // Snow falls on some of its columns.
@@ -115,6 +118,13 @@ struct Square {
 
     int top_at(int i, int k) const { return top[(k + 1) * WIDE + i + 1]; }
     Biome biome_at(int i, int k) const { return Biome(biome[k * SIZE + i]); }
+    // How high the land is here, not counting anything smaller than a hill.
+    int surface_at(int i, int k) const { return int(blend(i, k, [&](int at) { return corners[at].base; }) >> 8); }
+    // The biome at a height. Caves have their own, from some way below the ground.
+    Biome biome_at(int i, int y, int k) const {
+        const Biome above = biome_at(i, k);
+        return y < surface_at(i, k) - CAVE_BIOME_DEPTH ? caves[k * SIZE + i].at(y, above) : above;
+    }
     // Blends a value of the four corners around a column.
     template <class Get>
     int64_t blend(int i, int k, Get get) const {
@@ -442,34 +452,47 @@ inline void build_square(Square &s, uint32_t seed, int square_x, int square_z) {
         s.deep = std::min(s.deep, c.low - 10);
         int &rock = bed[(k + 1) * Square::WIDE + i + 1] = top < SEA - 1 ? top : DRY;
         for (int y = std::min(top, SEA - 1); y > c.low; --y) if (!c.solid(y)) rock = y - 1; // Water under an overhang.
-        if (i >= 0 && k >= 0 && i < SIZE && k < SIZE) s.biome[k * SIZE + i] = b;
+        if (i < 0 || k < 0 || i >= SIZE || k >= SIZE) continue;
+        s.biome[k * SIZE + i] = b;
+        s.caves[k * SIZE + i] = cave_climate(field(&Climate::humidity), field(&Climate::continents), field(&Climate::erosion));
     }
 
-    // Three stacked cave networks. A tunnel follows a contour line of smooth noise.
-    // Ravines follow one too, but only here and there.
-    int32_t cave_ground[CAVE_LAYERS][25], cave_line[CAVE_LAYERS][25], ravine_line[25], ravine_bend[25], ravine_depth[25];
-    for (int n = 0; n < CAVE_LAYERS; ++n) for (int k = 0; k < 5; ++k) for (int i = 0; i < 5; ++i) {
-        constexpr int base[CAVE_LAYERS] = { 50, 14, -30 };
-        const uint32_t salt = seed ^ (0x1000u * uint32_t(n + 1));
-        const int x = s.x + i * GRID, z = s.z + k * GRID;
-        cave_ground[n][k * 5 + i] = int32_t(base[n] * 256 + (30 * noise2(salt ^ 1u, x, z, 96) + 5 * noise2(salt ^ 2u, x, z, 32)) * 256 / ONE);
-        cave_line[n][k * 5 + i] = int32_t(noise2(salt ^ 3u, x, z, 84) + noise2(salt ^ 4u, x, z, 30) / 4);
-        if (n > 0) continue;
+    // The noise behind tunnels, ravines and halls, on a coarse grid. A tunnel follows a
+    // contour line of smooth noise. Ravines follow one too, but only here and there.
+    struct Grid { int32_t at[25]; };
+    Grid tunnel_floor[TUNNELS], tunnel_line[TUNNELS], ravine_line, ravine_bend, ravine_depth, hall_size, hall_middle, pillars;
+    for (int k = 0; k < 5; ++k) for (int i = 0; i < 5; ++i) {
+        const int at = k * 5 + i, x = s.x + i * GRID, z = s.z + k * GRID;
+        for (int n = 0; n < TUNNELS; ++n) {
+            // The lower networks climb and sink so far that they meet the one above and the halls.
+            constexpr int base[TUNNELS] = { 50, 14, -26 }, swing[TUNNELS] = { 30, 58, 40 }, period[TUNNELS] = { 96, 150, 120 };
+            const uint32_t salt = seed ^ (0x1000u * uint32_t(n + 1));
+            tunnel_floor[n].at[at] = int32_t(base[n] * 256 + (swing[n] * noise2(salt ^ 1u, x, z, period[n]) + 5 * noise2(salt ^ 2u, x, z, 32)) * 256 / ONE);
+            tunnel_line[n].at[at] = int32_t(noise2(salt ^ 3u, x, z, 84) + noise2(salt ^ 4u, x, z, 30) / 4);
+        }
         // The upper network follows the land up into the hills.
-        cave_ground[n][k * 5 + i] += std::max(0, s.corners[(k + 1) * N + i + 1].base - 69 * 256);
-        ravine_line[k * 5 + i] = int32_t(noise2(seed ^ 0x331u, x, z, 230));
-        ravine_bend[k * 5 + i] = int32_t(noise2(seed ^ 0x332u, x, z, 26) / 24);
-        ravine_depth[k * 5 + i] = int32_t(std::min<int64_t>(256 * (noise2(seed ^ 0x333u, x, z, 170) - part(0.4)) / 700, 256 * 36));
+        tunnel_floor[0].at[at] += std::max(0, s.corners[(k + 1) * N + i + 1].base - 69 * 256);
+        ravine_line.at[at] = int32_t(noise2(seed ^ 0x331u, x, z, 230));
+        ravine_bend.at[at] = int32_t(noise2(seed ^ 0x332u, x, z, 26) / 24);
+        ravine_depth.at[at] = int32_t(std::min<int64_t>(256 * (noise2(seed ^ 0x333u, x, z, 170) - part(0.4)) / 700, 256 * 36));
+        hall_size.at[at] = int32_t(hall_noise(seed, x, z));
+        hall_middle.at[at] = int32_t(hall_height(seed, x, z));
+        pillars.at[at] = int32_t(noise2(seed ^ 0x346u, x, z, 26));
     }
+    std::vector<Pond> ponds;
+    for (int cz = floor_div(s.z - POND_REACH, POND_CELL); cz * POND_CELL < s.z + SIZE + POND_REACH; ++cz)
+        for (int cx = floor_div(s.x - POND_REACH, POND_CELL); cx * POND_CELL < s.x + SIZE + POND_REACH; ++cx)
+            if (const Pond p = pond_in(seed, cx, cz); p.radius > 0) ponds.push_back(p);
+
     int16_t natural[Square::WIDE * Square::WIDE];
     std::copy(std::begin(s.top), std::end(s.top), natural);
     s.lowest = WORLD_TOP;
     s.highest = WORLD_BOTTOM;
     s.snowy = false;
     for (int k = 0; k < SIZE; ++k) for (int i = 0; i < SIZE; ++i) {
-        const int at = k * SIZE + i, gi = i / GRID, gk = k / GRID, u = i % GRID, w = k % GRID;
-        const auto blend = [&](const int32_t (&grid)[25]) {
-            const int32_t *g = &grid[gk * 5 + gi];
+        const int at = k * SIZE + i, x = s.x + i, z = s.z + k, gi = i / GRID, gk = k / GRID, u = i % GRID, w = k % GRID;
+        const auto blend = [&](const Grid &grid) {
+            const int32_t *g = &grid.at[gk * 5 + gi];
             return (g[0] * (GRID - u) * (GRID - w) + g[1] * u * (GRID - w) + g[5] * (GRID - u) * w + g[6] * u * w) / (GRID * GRID);
         };
         int16_t &top = s.top[(k + 1) * Square::WIDE + i + 1];
@@ -479,11 +502,40 @@ inline void build_square(Square &s, uint32_t seed, int square_x, int square_z) {
             highest_roof = std::min(highest_roof, bed[beside] - 3);
             around = std::min<int>(around, natural[beside]);
         }
+
+        // A hall, with uneven ground and ceiling, and pillars that widen at both ends.
+        const Hall hall = hall_of(blend(hall_size), blend(hall_middle));
+        s.hollows[HALL][at] = s.shell[at] = {};
+        s.pond[at] = 0;
+        int level = DRY, depth_here = 0; // Of a pond that reaches this far.
+        for (const Pond &p : ponds) {
+            const int64_t away = (int64_t(x - p.x) * (x - p.x) + int64_t(z - p.z) * (z - p.z)) << 16, edge = 256 * p.radius + (noise2(seed ^ 0x352u, x, z, 9) * 380 >> 16);
+            if (level != DRY || away >= (edge + 512) * (edge + 512)) continue;
+            level = p.level;
+            for (int64_t e = edge; e > 0 && away < e * e && depth_here < POND_DEPTH; e -= 512) ++depth_here;
+            s.molten[at] = p.level < -16 && p.roll >> 30 == 0 && !s.caves[at].lush;
+        }
+        if (hall.size > 3 * 256) {
+            int floor = (hall.floor() + int(noise2(seed ^ 0x344u, x, z, 19) * 640 >> 16)) >> 8;
+            int roof = (hall.ceiling() + int(noise2(seed ^ 0x345u, x, z, 11) * 1000 >> 16)) >> 8;
+            roof = std::min({ roof, around - 9, highest_roof });
+            if (level != DRY) floor = depth_here > 0 ? level : std::max(floor, level);
+            if (roof - floor >= 3) s.shell[at] = { int16_t(floor), int16_t(roof) };
+            const int pillar = std::max(0, int((blend(pillars) - part(0.2)) * 170 >> 16));
+            floor += pillar * 2 / 5;
+            roof -= pillar * 3 / 5;
+            if (roof - floor >= 3) {
+                s.hollows[HALL][at] = { int16_t(floor), int16_t(roof) };
+                if (level != DRY && floor == level) s.pond[at] = int8_t(depth_here > 0 ? depth_here : -1);
+            }
+        }
+
         s.mouth[at] = false;
         const auto dig = [&](int n, int floor, int roof) {
-            s.cave_floor[n][at] = s.cave_top[n][at] = int16_t(floor);
+            s.hollows[n][at] = {};
             if (roof <= floor || floor >= top || floor < WORLD_BOTTOM + 6 || roof > highest_roof) return;
-            s.cave_top[n][at] = int16_t(roof);
+            if (floor < level && roof > level - POND_DEPTH - 2 && level != DRY) return; // It would drain the pond.
+            s.hollows[n][at] = { int16_t(floor), int16_t(roof) };
             if (roof <= std::min<int>(top, around) - 1) return;
             // So thin a roof is left open, which makes a cave mouth.
             top = int16_t(floor - 1);
@@ -494,18 +546,27 @@ inline void build_square(Square &s, uint32_t seed, int square_x, int square_z) {
             // The slope of the noise turns its value into a distance, so a ravine is
             // equally wide all along: up to 5 blocks to each side if it is deep. It
             // ends where the noise is level.
-            const int32_t *g = &ravine_line[gk * 5 + gi];
+            const int32_t *g = &ravine_line.at[gk * 5 + gi];
             const int64_t sx = (g[1] + g[6] - g[0] - g[5]) / (2 * GRID), sz = (g[5] + g[6] - g[0] - g[1]) / (2 * GRID), slope = sx * sx + sz * sz;
             const int64_t deep = depth * std::min<int64_t>(slope, 450 * 450) / (450 * 450), half = 512 + deep / 12;
             const int64_t cut = blend(ravine_line) + blend(ravine_bend), limit = half * half / 256 * slope / 256; // Both sides of this are squared.
             const int64_t out = cut * cut < limit ? cut * cut * 256 / limit : 256;
             const int ravine = int(deep * (256 - out * out / 256) >> 16); // Steep at the edges and flat in the middle.
-            dig(CAVE_LAYERS, top + 1 - ravine, ravine > 2 ? top + 1 : -DRY);
-        } else dig(CAVE_LAYERS, top + 1, -DRY);
-        for (int n = 0; n < CAVE_LAYERS; ++n) {
-            constexpr int half_cave = 2900;
-            const int away = std::abs(blend(cave_line[n])), floor = blend(cave_ground[n]) >> 8;
-            dig(n, floor, away < half_cave ? floor + 3 + (half_cave - away) * 4 / half_cave : -DRY);
+            dig(RAVINE, top + 1 - ravine, ravine > 2 ? top + 1 : -DRY);
+        } else s.hollows[RAVINE][at] = {};
+        Span *in_middle = nullptr; // The tunnel above, if this is the middle of it.
+        for (int n = 0; n < TUNNELS; ++n) {
+            constexpr int half_width = 2900;
+            const int away = std::abs(blend(tunnel_line[n])), floor = blend(tunnel_floor[n]) >> 8;
+            dig(n, floor, away < half_width ? floor + 3 + (half_width - away) * 4 / half_width : -DRY);
+            Span &here = s.hollows[n][at];
+            if (away >= half_width / 2 || !here.is_open()) continue;
+            // Where two tunnels cross close above each other, a shaft joins them.
+            if (in_middle != nullptr && level == DRY && in_middle->floor > here.top && in_middle->floor <= here.top + 16) {
+                if (s.mouth[at] && top == in_middle->floor - 1) top = int16_t(here.floor - 1);
+                in_middle->floor = here.floor;
+            }
+            in_middle = &here;
         }
         s.lowest = std::min<int>(s.lowest, top);
         s.highest = std::max<int>({ s.highest, top, iceberg_at(seed, s.biome_at(i, k), s.x + i, s.z + k).top });
@@ -566,6 +627,47 @@ void features_near(SquareCache &squares, int x, int z, int size_x, int size_z, V
             }
 }
 
+// Hollows out one column that is filled with rock so far, and covers floors and ceilings.
+inline void cut_hollows(const BlockBox &box, const Square &s, uint32_t seed, int i, int k) {
+    const int x = s.x + i, z = s.z + k, at = k * Square::SIZE + i, surface = s.surface_at(i, k);
+    const ColumnWriter out{ &box.at(x, box.y, z) - box.y, std::max(box.y, WORLD_BOTTOM), std::min(box.y + box.size_y, WORLD_TOP) - 1 };
+    const auto biome_of_floor = [&](int floor) { return floor < surface - CAVE_BIOME_DEPTH ? s.caves[at].at(floor, OCEAN) : OCEAN; };
+    const Span &shell = s.shell[at], &hall = s.hollows[HALL][at];
+    if (shell.is_open()) {
+        // Pillars are of the same rock as the cave around them.
+        const Biome b = biome_of_floor(shell.floor);
+        const int open_from = hall.is_open() ? hall.floor : shell.top;
+        if (b == DRIPSTONE_CAVES) out.fill(shell.floor, shell.top, DRIPSTONE);
+        else if (b == LUSH_CAVES) out.fill(shell.floor, std::min(open_from, shell.floor + 5), MOSS);
+    }
+    // Hollows that meet are one.
+    Span spans[HOLLOWS];
+    int count = 0;
+    for (int n = 0; n < HOLLOWS; ++n) if (s.hollows[n][at].is_open()) spans[count++] = s.hollows[n][at];
+    std::sort(spans, spans + count, [](const Span &a, const Span &b) { return a.floor < b.floor; });
+    for (int n = 0; n < count;) {
+        Span whole = spans[n++];
+        for (; n < count && spans[n].floor <= whole.top; ++n) whole.top = std::max(whole.top, spans[n].top);
+        // The lowest ones stand in lava.
+        out.fill(whole.floor, std::min<int>(whole.top, LAVA_LEVEL), LAVA);
+        if (whole.floor <= LAVA_LEVEL && whole.top > LAVA_LEVEL) out.put(LAVA_LEVEL, LAVA_TOP);
+        out.fill(std::max<int>(whole.floor, LAVA_LEVEL + 1), whole.top, AIR);
+        const bool open_above = s.mouth[at] && whole.floor == s.top_at(i, k) + 1;
+        const int pond = hall.is_open() && whole.floor == hall.floor ? s.pond[at] : 0;
+        const Biome b = biome_of_floor(whole.floor);
+        if (whole.floor > LAVA_LEVEL) dress_hollow(out, seed, b, x, z, whole, open_above, pond != 0);
+        if (pond > 0) {
+            out.fill(whole.floor - pond - 2, whole.floor - pond, b == LUSH_CAVES ? CLAY : b == DRIPSTONE_CAVES ? DRIPSTONE : GRAVEL);
+            out.fill(whole.floor - pond, whole.floor - 1, s.molten[at] ? LAVA : WATER);
+            out.put(whole.floor - 1, s.molten[at] ? LAVA_TOP : WATER_TOP);
+        } else if (pond < 0 && b == LUSH_CAVES) {
+            const uint32_t roll = hash_cell(seed ^ 0x353u, x, z);
+            out.put(whole.floor - 1, CLAY);
+            if (roll % 100 < 16) out.put(whole.floor, BIG_DRIPLEAF);
+        }
+    }
+}
+
 inline void fill_column(const BlockBox &box, const Square &s, uint32_t seed, int i, int k) {
     const int wx = s.x + i, wz = s.z + k, at = k * Square::SIZE + i, top = s.top_at(i, k);
     const int first = std::max(box.y, WORLD_BOTTOM), last = std::min(box.y + box.size_y, WORLD_TOP) - 1;
@@ -606,11 +708,9 @@ inline void fill_column(const BlockBox &box, const Square &s, uint32_t seed, int
             else if (is_snowy(b) && ground != SNOWY_TURF && ground != SNOW && ground != ICE && ground != PACKED_ICE) cell[top + 1] = SNOW_COVER;
         } else if (!mouth && b == SWAMP && top < SEA - 1 && SEA >= first && SEA <= last && hash_cell(seed ^ 0x405u, wx, wz) % 1000 < 70) cell[SEA] = LILY_PAD;
     }
-    for (y = std::min(y, top); y >= first; --y) cell[y] = STONE;
-    // The lowest caves stand in lava.
-    for (int n = 0; n < HOLLOWS; ++n)
-        for (int w = std::max<int>(first, s.cave_floor[n][at]); w < std::min<int>(last + 1, s.cave_top[n][at]); ++w)
-            cell[w] = w > LAVA_LEVEL ? AIR : w == LAVA_LEVEL ? LAVA_TOP : LAVA;
+    const int slate = int(hash_cell(seed ^ 0x315u, wx, wz) % DEEPSLATE_TOP); // Below this all rock is deepslate.
+    for (y = std::min(y, top); y >= first; --y) cell[y] = y < slate ? DEEPSLATE : STONE;
+    if (first < top) cut_hollows(box, s, seed, i, k);
     for (int w = first; w <= std::min(last, WORLD_BOTTOM + int(hash_cell(seed ^ 0x314u, wx, wz) & 3)); ++w) cell[w] = BEDROCK;
 }
 
@@ -726,6 +826,34 @@ inline Place find_biome(uint32_t seed, Biome wanted, int x, int z) {
     }
     return p;
 }
+constexpr bool is_cave_biome(Biome b) { return b == LUSH_CAVES || b == DRIPSTONE_CAVES || b == DEEP_DARK; }
+// Where to arrive in the nearest hall of a biome of caves: on level, dry ground.
+inline Place find_cave(SquareCache &squares, Biome wanted, int near_x, int near_z) {
+    Place p;
+    const auto is_good = [&](int x, int z) {
+        const Square &s = squares.around(x, z);
+        const int i = x - s.x, k = z - s.z, at = k * Square::SIZE + i;
+        const Span hall = s.hollows[HALL][at];
+        if (hall.top - hall.floor < 6 || s.pond[at] != 0 || s.biome_at(i, hall.floor, k) != wanted) return false;
+        uint16_t blocks[4 * 3 * 3]{};
+        const BlockBox box{ x - 1, hall.floor - 1, z - 1, 3, 4, 3, blocks };
+        build_overworld_box(squares, box);
+        for (int c = z - 1; c <= z + 1; ++c) for (int a = x - 1; a <= x + 1; ++a) {
+            if (!is_cube(box.at(a, hall.floor - 1, c))) return false;
+            for (int y = hall.floor; y < hall.floor + 3; ++y) if (is_solid(box.at(a, y, c)) || shape_of(box.at(a, y, c)) == Shape::LIQUID) return false;
+        }
+        p = { x, hall.floor, z, true };
+        return true;
+    };
+    // Look for halls first: that takes only a few noises.
+    search_around(near_x, near_z, 2 * WORLD_RADIUS / 32, 32, [&](int x, int z) {
+        const Hall h = hall_of(hall_noise(squares.seed, x, z), hall_height(squares.seed, x, z));
+        if (h.size < 10 * 256) return false;
+        const Climate c = climate_at(squares.seed, x, z);
+        return cave_climate(c.humidity, c.continents, c.erosion).at(h.floor() >> 8, OCEAN) == wanted && search_around(x, z, 10, 1, is_good);
+    });
+    return p;
+}
 constexpr bool is_mild(Biome b) {
     return b == PLAINS || b == SUNFLOWER_PLAINS || b == FOREST || b == FLOWER_FOREST || b == BIRCH_FOREST || b == OLD_BIRCH_FOREST || b == MEADOW || b == TAIGA || b == SAVANNA;
 }
@@ -749,7 +877,9 @@ inline void describe_overworld(SquareCache &squares, int x, int y, int z, Surrou
     place.height = y;
     for (int k = 0; k < REGION_SIDE; ++k) for (int i = 0; i < REGION_SIDE; ++i) {
         const Square &s = squares.around(x + i - 1, z + k - 1);
-        place.sky[k * REGION_SIDE + i] = int16_t(s.top_at(x + i - 1 - s.x, z + k - 1 - s.z) + 1);
+        const int a = x + i - 1 - s.x, c = z + k - 1 - s.z;
+        place.sky[k * REGION_SIDE + i] = int16_t(s.top_at(a, c) + 1);
+        place.dark[k * REGION_SIDE + i] = uint8_t(place.dark[k * REGION_SIDE + i] + s.caves[c * Square::SIZE + a].light);
     }
     int raw[WIDE * WIDE][3][3], smooth[POINTS * POINTS][3][3];
     for (int k = 0; k < WIDE; ++k) for (int i = 0; i < WIDE; ++i) {

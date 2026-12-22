@@ -38,8 +38,9 @@ struct Surroundings {
     int16_t sky[COLUMNS * COLUMNS];         // From this height up, light falls straight down. Border included.
     int sea = -10000;                       // The first level above the sea.
     int height = 0;                         // Of the region's lowest blocks.
-    uint8_t dark = 140;                     // The shade far below the surface. 255 is no darker at all.
+    uint8_t dark[COLUMNS * COLUMNS];        // The shade far below the surface. 255 is no darker at all.
     Surroundings() {
+        std::memset(dark, 140, sizeof dark);
         std::memset(colours, 255, sizeof colours);
         std::fill_n(sky, COLUMNS * COLUMNS, int16_t(-10000));
     }
@@ -132,9 +133,9 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
     const TileTable &tile = tiles();
     const auto cell_shade = [&](int x, int y, int z) -> int {
         // "x" to "z" count from the border. Water and rock overhead take away light.
-        const int world_y = place.height + y - 1, down = place.sky[z * Surroundings::COLUMNS + x] - world_y;
+        const int world_y = place.height + y - 1, column = z * Surroundings::COLUMNS + x, down = place.sky[column] - world_y;
         int shade = 255;
-        if (down > 3) shade = std::max<int>(place.dark, 255 - 5 * (down - 3));
+        if (down > 3) shade = std::max<int>(place.dark[column], 255 - 5 * (down - 3));
         const uint16_t b = blocks[step_to(x, y, z)];
         if (is_water(b)) shade = std::min(shade, std::max(70, 235 - 8 * (place.sea - 1 - world_y)));
         return shade;

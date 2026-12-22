@@ -40,6 +40,8 @@ public:
     Variant find_landing(Vector3i near_position) const;
     Variant find_biome(int biome, Vector3i near_position) const;
     int get_biome(Vector3i position) const;
+    // How much natural land lies above a place. Zero under the open sky.
+    int get_depth(Vector3i position) const;
     AABB get_world_bounds() const;
     // True when this machine builds exactly the worlds this version should.
     static bool matches_reference();

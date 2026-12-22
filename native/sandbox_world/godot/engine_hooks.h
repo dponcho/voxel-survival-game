@@ -20,10 +20,11 @@ namespace zylann::voxel { class VoxelGenerator; }
 namespace cairn {
 constexpr uint32_t MAX_RETIRED_MESHES = 128;
 
-// A region deep under the surface holds only caves, and no view along a cave is
-// longer than this. It is drawn only this near, measured to its middle, unless the
-// player has dug there: then it may lie open to the sky.
-constexpr float BURIED_VIEW_M = 80;
+// A region deep under the surface holds only caves, and in caves fog ends the view
+// after 96 m (CAVE_VIEW_M in explore.gd). So it is drawn only this near, measured to
+// its middle, which can be 28 m behind its nearest block. If the player has dug
+// there it is always drawn, because it may lie open to the sky.
+constexpr float BURIED_VIEW_M = 124;
 void limit_draw_distance(RID instance, Vector3i region, int region_size, const zylann::voxel::VoxelGenerator *generator);
 
 inline TerrainWork work;

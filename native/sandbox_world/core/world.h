@@ -39,11 +39,17 @@ public:
     }
     // Caves have biomes of their own, so the height matters too.
     Biome biome(int x, int y, int z) {
-        (void)y;
         if (dimension == NETHER) return nether_biome(seed, x, z);
         if (dimension == THE_END) return end_biome(seed, x, z);
         const Square &s = squares.around(x, z);
-        return s.biome_at(x - s.x, z - s.z);
+        return s.biome_at(x - s.x, y, z - s.z);
+    }
+    // How many blocks of land lie above a place. Zero if it is open to the sky.
+    int depth(int x, int y, int z) {
+        if (dimension != OVERWORLD) return 0;
+        const Square &s = squares.around(x, z);
+        const int i = x - s.x, k = z - s.z;
+        return y > s.top_at(i, k) ? 0 : std::max(0, s.surface_at(i, k) - y);
     }
     void describe(int x, int y, int z, Surroundings &place) {
         place.height = y;
@@ -60,6 +66,7 @@ public:
     Place arrive_in(Biome wanted, int x, int z) {
         if (dimension == NETHER) return find_nether_biome(seed, wanted, x, z);
         if (dimension == THE_END) return find_end_biome(seed, wanted, x, z);
+        if (is_cave_biome(wanted)) return find_cave(squares, wanted, x, z);
         const Place p = find_biome(seed, wanted, x, z);
         return p.found ? landing(p.x, p.z) : Place();
     }
@@ -87,5 +94,5 @@ inline uint64_t world_fingerprint() {
     }
     return hash;
 }
-constexpr uint64_t REFERENCE_FINGERPRINT = 0x3d06309792ac5152u;
+constexpr uint64_t REFERENCE_FINGERPRINT = 0xc648e5343e753d94u;
 } // namespace cairn

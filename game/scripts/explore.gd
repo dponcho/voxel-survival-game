@@ -31,12 +31,17 @@ const FLOAT_M := 0.4 # Water this high above the feet carries the player.
 const SLOTS := 9
 const LOADING_VIEW_M := 32.0 # Little is drawn behind the loading screen, so that loading is quick.
 # What each world looks like from inside, how far one can see in it at most, and
-# which share of that is free of fog.
+# which share of that is free of fog. In some biomes the air has another colour.
 const SKIES: Array[Dictionary] = [
-	{"name": "Overworld", "sky": Color("98c4d8"), "light": Color.WHITE, "far": INF, "clear": 0.8},
-	{"name": "Nether", "sky": Color("4a100c"), "light": Color("e6cdbd"), "far": 160.0, "clear": 0.1},
-	{"name": "The End", "sky": Color("1a1424"), "light": Color("f5f2e8"), "far": INF, "clear": 0.4},
+	{"name": "Overworld", "sky": Color("98c4d8"), "light": Color.WHITE, "far": INF, "clear": 0.8, "air": {}},
+	{"name": "Nether", "sky": Color("4a100c"), "light": Color("e6cdbd"), "far": 160.0, "clear": 0.1, "air": {
+		"Soul sand valley": Color("1c4a48"), "Crimson forest": Color("4c0608"), "Warped forest": Color("1c0f30"), "Basalt deltas": Color("655d6c")}},
+	{"name": "The End", "sky": Color("1a1424"), "light": Color("f5f2e8"), "far": INF, "clear": 0.4, "air": {}},
 ]
+const CAVE_AIR := Color("0b0c10")
+# The farthest anyone sees in a cave. Regions deep underground are not drawn much
+# farther (see BURIED_VIEW_M in engine_hooks.h), and the fog hides where they end.
+const CAVE_VIEW_M := 96.0
 
 var art := Art.new()
 var carried: Array[int] = []
@@ -78,6 +83,8 @@ var placing := false
 
 var in_water := false
 var head_under := 0 # The liquid the player looks out of: water, lava or none.
+var air := Color.BLACK # The colour of the distance here.
+var gloom := 0.0 # From 0 under the open sky to 1 deep underground.
 var target: VoxelRaycastResult
 var target_block := 0
 var mining_cell := Vector3i.ZERO
@@ -181,14 +188,12 @@ func _reach() -> float:
 # The fog reaches full strength exactly where drawing stops.
 func _see(metres: float) -> void:
 	view_m = metres
-	camera.far = metres
 	_tint_view()
 
 func _tint_view() -> void:
-	var sky: Dictionary = SKIES[world.blocks.dimension]
-	var color: Color = sky.sky
-	var begin: float = view_m * sky.clear
-	var end := view_m
+	var color := air.lerp(CAVE_AIR, gloom)
+	var begin: float = lerpf(view_m * SKIES[world.blocks.dimension].clear, 0, gloom)
+	var end := lerpf(view_m, minf(view_m, CAVE_VIEW_M), gloom)
 	if head_under != 0:
 		var water: bool = World.BLOCKS[head_under].water
 		color = Color("1d3f78") if water else Color("a83a08")
@@ -198,6 +203,20 @@ func _tint_view() -> void:
 	env.fog_light_color = color
 	env.fog_depth_begin = begin
 	env.fog_depth_end = end
+	camera.far = end
+
+# The air takes on the colour of the biome, and caves are dark. After an arrival
+# that happens at once.
+func _change_air(delta: float) -> void:
+	var sky: Dictionary = SKIES[world.blocks.dimension]
+	var here := Vector3i(camera.position.floor())
+	var wanted: Color = sky.air.get(World.BIOMES[world.blocks.get_biome(here)].name, sky.sky)
+	var cover := clampf((world.blocks.get_depth(here) - 6) / 14.0, 0, 1)
+	if cover > 0 and world.tool.raycast(camera.position, Vector3.UP, 100) == null: cover = 0 # The player has dug it open.
+	if air.is_equal_approx(wanted) and gloom == cover: return
+	air = air.lerp(wanted, minf(delta * 2, 1))
+	gloom = move_toward(gloom, cover, delta)
+	_tint_view()
 
 func _request_distance() -> void:
 	world.load_within(_reach())
@@ -317,6 +336,7 @@ func _physics_process(delta: float) -> void:
 		sneaking = Input.is_physical_key_pressed(KEY_SHIFT)
 		sprinting = Input.is_physical_key_pressed(KEY_CTRL) and wish.y < 0
 	_move(delta)
+	_change_air(delta)
 	target = aim()
 	target_block = 0 if target == null else world.block_at(target.position)
 	_mine(delta)
@@ -346,6 +366,7 @@ func _finish_loading(delta: float) -> void:
 	if Engine.get_process_frames() < first_full_frame + 4: return
 	samples.hide()
 	hud.loading = false
+	_change_air(INF)
 	probe.set_loading(catching_up)
 	hud.queue_redraw()
 

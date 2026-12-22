@@ -75,7 +75,7 @@ static void shades() {
     deep.at(5, 5, 5) = STONE;
     deep.at(9, 5, 5) = GLOWSTONE;
     std::fill_n(deep.place.sky, REGION_SIDE * REGION_SIDE, int16_t(200));
-    for (const Face &f : deep.faces()) assert(f.corners[0].x > 7 ? f.corners[0].shade == 255 : f.corners[0].shade <= deep.place.dark);
+    for (const Face &f : deep.faces()) assert(f.corners[0].x > 7 ? f.corners[0].shade == 255 : f.corners[0].shade <= deep.place.dark[0]);
 }
 
 static void water() {
