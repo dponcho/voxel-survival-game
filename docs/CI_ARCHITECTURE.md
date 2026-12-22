@@ -38,6 +38,7 @@ workflow is manual-only. Ordinary CI keeps an already running workflow alive
 when another commit arrives, allowing the completed native work to be reused.
 All actions remain pinned, and workflows use read-only permissions except the
 existing authorized tagged-release attachment job.
+A failed step shows its reason and the end of its log on the pull request page.
 
 ## Trust and unavoidable misses
 

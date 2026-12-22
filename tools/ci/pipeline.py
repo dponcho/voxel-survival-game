@@ -283,6 +283,14 @@ def package():
     shutil.make_archive(str(dist / "Cairn-symbols"), "zip", BUNDLE / "symbols")
 
 
+def explain_failure(command, error):
+    """Show the reason on the pull request page, not only deep inside a log."""
+    logs = sorted(REPORTS.glob("*.log"), key=lambda path: path.stat().st_mtime)
+    ending = logs[-1].read_text(encoding="utf-8", errors="replace")[-1500:] if logs else ""
+    text = f"{error}\n{ending}".replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+    print(f"::error title=pipeline {command}::{text}", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("command", choices=["key", "setup", "build", "verify", "qualify", "prepare", "package"])
@@ -294,8 +302,12 @@ def main():
             output.write("key=" + value + "\n")
             output.write("artifact=Cairn-native-" + value + "\n")
     else:
-        {"setup": setup, "build": build, "verify": verify_bundle, "qualify": qualify,
-         "prepare": prepare, "package": package}[args.command]()
+        try:
+            {"setup": setup, "build": build, "verify": verify_bundle, "qualify": qualify,
+             "prepare": prepare, "package": package}[args.command]()
+        except Exception as error:
+            explain_failure(args.command, error)
+            raise
 
 
 if __name__ == "__main__":
