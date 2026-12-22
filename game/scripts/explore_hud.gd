@@ -90,12 +90,14 @@ func _show_bag() -> void:
 	var at := 0
 	for block: int in range(World.BLOCKS.size()):
 		if game.carried[block] == 0: continue
-		var item := Menu.button(bag_page, str(game.carried[block]), Vector2(190 + at % 6 * 152, 180 + at / 6 * 62))
+		# There is room for one of everything.
+		var item := Menu.button(bag_page, str(game.carried[block]), Vector2(122 + at % 10 * 104, 166 + at / 10 * 38))
 		var picture := AtlasTexture.new()
 		picture.atlas = game.art.icons
 		picture.region = Art.icon_region(block)
 		item.icon = picture
-		item.size = Vector2(142, 52)
+		item.add_theme_font_size_override("font_size", 15)
+		item.size = Vector2(100, 34)
 		item.tooltip_text = World.BLOCKS[block].name
 		item.pressed.connect(func() -> void:
 			var already: int = game.slots.find(block)

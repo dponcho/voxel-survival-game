@@ -6,7 +6,7 @@ and building conventions, with original content.
 ## Play
 
 Choose **Explore**. You start on a grassy strip between the sea and a river, with forests
-behind it. The world has nearly all biomes of Java Edition 1.19, the Nether and the End.
+behind it. The world has all biomes of Java Edition 1.19, those of the Nether and the End included.
 
 | Do this | With |
 | --- | --- |

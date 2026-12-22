@@ -1,4 +1,4 @@
-CAIRN - playable prototype 05
+CAIRN - playable prototype 06
 
 Extract this ZIP completely, then open Cairn.exe. No installation, account,
 network connection or download is needed.
@@ -17,10 +17,9 @@ EXPLORE
   E              everything you carry; pick a block to take it into your hand
   Esc            pause, travel, change the render distance, or leave
 
-You start on a grassy strip between the sea and a river. The world has nearly
-all biomes of Java Edition 1.19. Travel on the pause screen takes you to the
-nearest place of each, and to the Nether and the End. The grey names in that
-list are still to come.
+You start on a grassy strip between the sea and a river. The world has all
+biomes of Java Edition 1.19. Travel on the pause screen takes you to the
+nearest place of each, in caves, in the Nether and in the End too.
 To bridge over a drop, hold Shift, back out over the edge, look down at the
 block you stand on and hold the right button.
 The world is temporary: leaving resets it and everything you carry.
