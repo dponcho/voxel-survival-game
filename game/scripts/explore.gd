@@ -62,6 +62,10 @@ func _ready() -> void:
 	hud.resume.connect(_pause.bind(false))
 	hud.exit_requested.connect(_leave)
 	_pause(false)
+	# Draw the outline once behind the loading screen. Otherwise the first block the
+	# player aims at would stutter while the outline's shader compiles.
+	marker.position = camera.position - camera.basis.z * 3.0
+	marker.show()
 
 func _add_sky() -> void:
 	var sky := WorldEnvironment.new()

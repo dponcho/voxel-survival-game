@@ -40,17 +40,20 @@ func _line(text: String, y: float, size_px: int, tint: Color = LIGHT) -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(0, y), text, HORIZONTAL_ALIGNMENT_CENTER, 1280, size_px, tint)
 
 func _draw() -> void:
-	if paused or loading:
-		draw_rect(Rect2(0, 0, 1280, 720), Color("10242ee8") if paused else Menu.INK)
-		if paused:
-			_line("Paused", 246, 38)
-			_line("Leaving resets this world and everything you carry.", 283, 17)
-		else:
-			_line("Building the hills…", 340, 30, GOLD)
-			_line("Hold the left mouse button to mine. Right-click to place.", 386, 18)
-			_line("Esc opens the menu", 430, 15)
+	if paused:
+		draw_rect(Rect2(0, 0, 1280, 720), Color("10242ee8"))
+		_line("Paused", 246, 38)
+		_line("Leaving resets this world and everything you carry.", 283, 17)
 		return
+	_draw_play()
+	if loading:
+		# On top of the play screen, which has then been drawn once before it shows.
+		draw_rect(Rect2(0, 0, 1280, 720), Menu.INK)
+		_line("Building the hills…", 340, 30, GOLD)
+		_line("Hold the left mouse button to mine. Right-click to place.", 386, 18)
+		_line("Esc opens the menu", 430, 15)
 
+func _draw_play() -> void:
 	var font := ThemeDB.fallback_font
 	if not banner.is_empty():
 		draw_rect(Rect2(340, 20, 600, 38), PANEL)

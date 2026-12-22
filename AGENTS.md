@@ -38,6 +38,7 @@ Do not create a new repository, publish source, change repository visibility or 
 - Keep scene-tree and renderer mutations on their allowed engine threads. Cross-thread messages carry session epoch, coordinate and revision; stale completions are rejected.
 - Stock `VoxelMesherBlocky` does not provide greedy meshing or the complete proposed block-light system. Implement and test required native extensions explicitly.
 - No compute-shader, Forward+, Vulkan or discrete-GPU assumption may enter the target gameplay path.
+- Draw every new material and screen once behind the loading screen. OpenGL compiles a shader the first time something is drawn with it, and that stutters if it happens during play.
 
 ## Determinism and saves
 
