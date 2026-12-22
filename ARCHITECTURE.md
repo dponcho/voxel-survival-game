@@ -1,6 +1,6 @@
 # Architecture
 
-Design baseline: 2026-09-05. Status: implementation specification, not a tested engine. [GAME_DESIGN.md](GAME_DESIGN.md) owns product scope; [PERFORMANCE.md](PERFORMANCE.md) owns budgets; [TESTING.md](TESTING.md) owns evidence requirements.
+Design baseline: 2026-09-05; gameplay-state requirements clarified 2026-09-26; streaming policy settled 2026-12-21. Status: implementation specification; [docs/M1_RESULT.md](docs/M1_RESULT.md) and [docs/NEXT_TASK.md](docs/NEXT_TASK.md) record what exists. [GAME_DESIGN.md](GAME_DESIGN.md) owns product scope; [PERFORMANCE.md](PERFORMANCE.md) owns budgets; [TESTING.md](TESTING.md) owns evidence requirements.
 
 ## 1. Engine decision
 
@@ -82,7 +82,7 @@ Voxel Tools documents 16³ storage chunks and a choice of 16 or 32 for render bl
 
 Empty and uniform channels remain compressed. Unused channels allocate no dense payload. A fully materialized 16³ chunk at four bytes per voxel has 16 KiB of channel payload; metadata, neighbourhood copies, meshes and allocator overhead are separate budgets.
 
-Start with 96 m visual radius and 128 m data prefetch radius, with integer chunk alignment and a halo. Use one visual viewer and a data-only viewer. Measure the actual union of their requests, including vertical extent and padding. A simple cube bound of 19³ data chunks is 6,859 chunks, or about 107.2 MiB of four-byte payload, before overhead; the resident cap is 8,192 chunks. Do not allocate full-height columns on each horizontal request.
+Use a 96 m visual radius and request terrain out to 112 m, with a one-block data halo for meshing. One viewer covers both. Measure the actual request, including vertical extent and padding. A simple cube bound of 19³ data chunks is 6,859 chunks, or about 107.2 MiB of four-byte payload, before overhead; the resident cap is 8,192 chunks. Do not allocate full-height columns on each horizontal request.
 
 Do not assume `view_distance_vertical_ratio` trims `VoxelTerrain`: its documented support is restricted to a `VoxelLodTerrain` mode. Any anisotropic loading policy for this backend needs explicit native support. [VoxelViewer API](https://voxel-tools.readthedocs.io/en/latest/api/VoxelViewer/).
 
@@ -127,6 +127,10 @@ These are project requirements. They are not all stock Voxel Tools settings. M1 
 
 Keep safety data resident around the player, independent of whether a GPU mesh exists. Movement checks a swept readiness volume. If necessary data is missing, halt movement at the last safe boundary and prioritize recovery. Ordinary 6.5 m/s traversal must not routinely hit that boundary; the streaming benchmark checks throughput as well as fps. Teleports and world loads use an explicit loading state until their safety region is ready.
 
+As built, one viewer asks for terrain out to 112 m while fog and the camera's far plane end the view at 96 m. The 16 m between them is the time terrain has to arrive before it can be seen, about 2.5 seconds at 6.5 m/s. At most 512 render regions and 5,832 data blocks are resident. Data blocks are requested nearest first. Render regions are meshed in this order: regions the player just changed, then missing ones from the nearest outwards. Behind the loading screen more work is admitted at once.
+
+Limits on terrain work pace it and never stop it. Every frame may finish at least one upload and one release however long they take, and no counter or error state may suspend terrain updates. Going over a limit is counted and reported.
+
 Edits are validated commands: reach, inventory, collision, bounds, readiness and complexity admission. A successful command assigns a revision, changes voxel/inventory state consistently, marks affected border meshes and lighting, and queues its persistence payload. Coalesce repeated edits to the same chunk. Main-thread reads/edits must not wait behind a long worker-held spatial lock; use short snapshots, retry/try-lock paths or narrowly scoped native adaptation where required.
 
 Never discard unsaved state during eviction. Once its complete transaction is durably journalled, in-memory chunk data may be evicted even if snapshot compaction is pending. Reload reconstructs the snapshot plus all later committed records. Bound mesh destruction as well as creation; releasing hundreds of buffers at once is not free.
@@ -135,15 +139,15 @@ Never discard unsaved state during eviction. Once its complete transaction is du
 
 Start with `VoxelTerrain`, `VoxelMesherBlocky`, shared `VoxelBlockyLibrary` resources, hidden-face removal and frustum culling. **The stock blocky mesher does not do greedy meshing.** Its vertex ambient occlusion is useful, but it is not the game's full sunlight/emissive-light system. [Blocky meshing](https://voxel-tools.readthedocs.io/en/latest/blocky_terrain/).
 
-Keep at most three terrain material families: opaque, cutout and water. Empty surfaces create no draw calls. Prefer opaque geometry for leaves and small plants where it remains attractive; keep cutout coverage bounded. Use a minimal atlas shader, no normal maps or real-time shadows on the target preset, and linear/distance fog. Use ordinary frustum/backface/hidden-face culling first; dynamic occluder baking is not part of the initial implementation.
+Keep at most three terrain material families: opaque/emissive, cutout and water. The core block set includes stairs/slabs and bounded water/lava/falling-block behaviour; collision shapes, orientation and fluid/light state must remain data-driven with no node per voxel. Empty surfaces create no draw calls. Prefer opaque geometry for leaves and small plants where it remains attractive; keep cutout coverage bounded. Use a minimal atlas shader, no normal maps or real-time shadows on the target preset, and linear/distance fog. Use ordinary frustum/backface/hidden-face culling first; dynamic occluder baking is not part of the initial implementation.
 
 The project owns a native light field and the shader/mesh attribute path that consumes it. Implement this explicitly in M2/M5; do not assume the upstream mesher automatically reads a custom light channel. Seed skylight from bounded column summaries, propagate at most 15 intensity levels, and propagate removals as well as additions. Persist/reconstruct boundary conditions so load order cannot leave lighting seams. Changing time of day changes a shader multiplier, not every chunk mesh.
 
-If geometry cost fails M1, introduce a native greedy cube-face path. Merge only faces with identical material, orientation, transparency class, tiling semantics and compatible light/AO values. Keep non-cube models on their bounded model path. A large atlas quad needs tile-local repeating coordinates with correct filtering; stretching a single tile across the quad is a visual bug. Test seams and lighting before accepting the optimization.
+If geometry cost makes whole frames late, introduce a native greedy cube-face path. Merge only faces with identical material, orientation, transparency class, tiling semantics and compatible light/AO values. Keep non-cube models on their bounded model path. A large atlas quad needs tile-local repeating coordinates with correct filtering; stretching a single tile across the quad is a visual bug. Test seams and lighting before accepting the optimization.
 
 An upload budget is both time- and byte-limited. A per-frame deadline cannot preempt a driver call. Measure worst-case individual uploads; split oversized work into bounded spatial payloads or revise the mesher before they enter the render thread. If the selected stock backend cannot enforce that policy, the native integration is incomplete. Keep the previous mesh until replacement is ready; revision checks prevent stale replacement. Also measure deferred driver work at frame end.
 
-Arbitrary checkerboard constructions can overwhelm any practical geometry budget. Define and enforce a local exposed-face limit before admitting edits, using the same rules in both game modes. Initial limits are in PERFORMANCE.md. Reject a complexity-increasing edit with a clear message if necessary; never silently delete existing geometry. The supported envelope is tested, and out-of-envelope stress must fail gracefully.
+Arbitrary checkerboard constructions can overwhelm any practical geometry budget. Define and enforce a local exposed-face limit before admitting edits, using the same rules in both game modes. Initial limits are in PERFORMANCE.md. `CairnWorld.try_edit` counts the faces an edit would leave in every region it touches and refuses it with a clear message if one would pass the limit; never silently delete existing geometry. The supported envelope is tested, and out-of-envelope stress must fail gracefully.
 
 ## 8. Collision and simulation
 
@@ -169,6 +173,8 @@ Logical schema:
 | `state_snapshots` | Player, inventory, entities, containers and progression at an identified sequence |
 
 Journal authoritative after-values and explicit IDs, including all sides of inventory/world changes. Replaying must not call a recipe RNG or generation function to rediscover an outcome. Commit coupled state changes atomically. A block removed and its item awarded are one logical transaction. Snapshots are acceleration data; transactions after their incorporated sequence remain recoverable. Prune journal prefixes only after every affected snapshot and the pruning watermark are committed consistently.
+
+The Java-style core contract uses nine hotbar plus twenty-seven backpack slots, armour/offhand slots, 2×2/3×3 crafting grids and input/fuel/output furnace state. Grid consumption/output, tool durability, death inventory clearing plus item-drop creation, pickup and drop expiry all use the transaction model above. Unloaded crops/furnaces pause; loaded-time item expiry never advances from the system clock. Drop-cap saturation retains bounded authoritative pending contents instead of deleting inventory. The core reference is a behaviour contract, not Minecraft save or protocol compatibility.
 
 Target a durable batch at least once per second in active play. Distinguish visible changes from durable changes in diagnostics. The 2-second/8-MiB pending ceiling pauses new mutations if the writer stalls. Save and Quit waits asynchronously for a barrier covering all accepted commands and the final player state, then closes cleanly. On failure, keep the session recoverable and show the problem rather than claiming success.
 
@@ -227,9 +233,9 @@ GitHub-hosted machines can validate builds and logic, but their hardware is not 
 
 | Risk | Resolution required before expansion |
 | --- | --- |
-| OpenGL upload/deletion stalls | M1 individual-operation and whole-frame traces; bounded native work if upstream controls are insufficient |
-| CPU oversubscription/thermal throttling | M1 one/two-worker comparison and sustained target benchmark |
-| Geometry explosion | M1 exposed-face stress, then mesh splitting/greedy path and admission limits |
+| OpenGL upload/deletion stalls | Settled in M1: work is split and paced, and the whole frame decides. Recheck with the in-game performance check as content grows |
+| CPU oversubscription/thermal throttling | M1 chose one worker; a sustained target run remains for M7 |
+| Geometry explosion | Mesh splitting and an edit limit are in place; add greedy meshing if whole-frame results need it |
 | Module build drift or missing runtime dependency | M0 clean-cache build, matching classes and DLL audit |
 | Inconsistent saves between systems | M3 crash-injected atomic transaction/replay proof |
 | False determinism | M2 Windows/Linux golden hashes under reordered and cancelled requests |

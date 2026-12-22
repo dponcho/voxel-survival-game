@@ -1,6 +1,8 @@
 # Performance contract
 
-Design baseline: 2026-09-05. **No performance result has been measured for this project.** Every number below is a requirement, admission limit or initial engineering allocation. Settings become a certified profile only after the exported Windows build passes on the specified machine.
+Design baseline: 2026-09-05; decision rule revised 2026-12-21.
+
+**What decides.** Performance is judged on what a player would notice: whole-frame time, memory and missing terrain. The user chose this rule on 2026-12-21. The smaller engine limits in sections 3 and 4 and the latency goals in section 6 stay in force as targets that pace the work. Going over one is reported as worth a look and never decides a result by itself. The 720p, 60 fps and 30 fps requirements are unchanged. [M1_RESULT.md](docs/M1_RESULT.md) applies the rule to the engine experiment.
 
 ## 1. Fixed target and meaning of a pass
 
@@ -18,9 +20,11 @@ Normal gameplay includes movement through already prepared and normally streamin
 
 For an uncapped workload run, require average fps at or above the target **and** p99 frame time within its deadline **and no game-attributable frame beyond the deadline**. Report p50, p95, p99, p99.9, maximum and every deadline miss. An acceptable average or p99 cannot conceal a failed minimum. The normal budget is stricter than a 30-fps floor: gameplay work must fit its 60-fps deadline.
 
-Also run a 60-Hz paced pass to check actual frame pacing and input response. Distinguish CPU work, GPU execution and presentation intervals. Timer noise, OS scheduling and display refresh can affect observations; retain raw measurements. A raw deadline miss needs investigation and a repeat, not silent trimming. If attribution cannot be established, mark the run inconclusive. A cloud benchmark is never target-hardware certification.
+A run whose only fault is a few isolated late frames is repeated once, because the operating system can cause them; it is not trimmed or passed. If late frames come back in the second run, treat them as the game's and find the cause. When pacing at 60 Hz is measured, count a refresh as missed when an interval passes 1.5 refresh periods. The target screen refreshes every 16.658 ms, so comparing intervals with 16.667 ms only measures timer jitter. A cloud benchmark is never target-hardware certification.
 
 Explicit world-opening, teleport and migration screens are not gameplay phases. Label and time them separately. Streaming at ordinary movement speeds may not be hidden by repeatedly entering loading screens, pausing simulation or reducing speed. A protective stop at genuinely missing terrain prevents a fall but is still a streaming-throughput failure in the standard route.
+
+Missing terrain means a render region inside the 96 m view that has no finished mesh, or a player held back because terrain is not there. Neither may happen on the check's route.
 
 No finite benchmark proves every possible operating-system event or construction will meet a deadline. Release acceptance means the defined supported envelope has passed, with its limits disclosed. The requested targets must not be softened to average-only metrics or hidden resolution reductions.
 
@@ -32,9 +36,10 @@ No finite benchmark proves every possible operating-system event or construction
 | Resolution / scale | 1280 × 720 / 1.0 |
 | Display pacing | 60-Hz target; uncapped/VSync-off only for workload diagnosis |
 | Visual radius | 96 m, six 16-voxel data-chunk widths |
-| Data prefetch radius | 128 m plus the measured required halo |
-| Data / render block | 16³ / 32³; compare 16³ render blocks in M1 |
-| Terrain CPU workers | One on this 4-logical-thread machine |
+| Distance fog | Depth fog from 48 m, opaque at 96 m where the camera stops drawing |
+| Loading radius | 112 m, plus one data block around every meshed region |
+| Data / render block | 16³ / 32³, chosen in M1 |
+| Terrain CPU workers | One, chosen in M1 |
 | Terrain triangle colliders | Disabled; voxel/AABB contact instead |
 | Shadows | Disabled |
 | Lighting | Simple sky/day factor, native block light, vertex AO; no light node per lamp |
@@ -46,11 +51,11 @@ No finite benchmark proves every possible operating-system event or construction
 
 The reference radius does not shrink during certification. Optional stronger-hardware presets are separate profiles. An emergency profile may sacrifice distance or effects to remain responsive, but its results do not prove this profile passed. Never silently lower 720p, skip gameplay simulation or change fixed tick rates to manufacture a pass.
 
-Voxel Tools provides minimum/ratio/margin thread controls and `voxel/threads/main/time_budget_ms`. Initially use a combination yielding one terrain worker on four logical CPUs, verify it through runtime stats, and set the main-thread budget to 1.0 ms. The heavy preset may admit up to 2.0 ms. Verify actual counts and work: these controls do not bound one non-preemptible operation. [Voxel Tools performance controls](https://voxel-tools.readthedocs.io/en/latest/performance/).
+Voxel Tools provides minimum/ratio/margin thread controls and `voxel/threads/main/time_budget_ms`. The project settings yield one terrain worker, which the startup check verifies. Terrain aims for 1.0 ms of the main thread per frame during play and 8 ms behind the loading screen. These controls do not bound one non-preemptible operation. [Voxel Tools performance controls](https://voxel-tools.readthedocs.io/en/latest/performance/).
 
 ## 3. Frame and worker allocations
 
-All values are initial **engineering budgets**, not measured costs. CPU and GPU stages overlap; adding their times is not a valid estimate of fps. The whole-frame gate remains authoritative.
+All values are **engineering targets**, not measured costs, and they never decide a result by themselves. CPU and GPU stages overlap; adding their times is not a valid estimate of fps. The whole-frame gate remains authoritative.
 
 | Main-thread category | Normal allocation | Heavy allocation |
 | --- | ---: | ---: |
@@ -68,11 +73,11 @@ Retain reserve for driver behaviour, thermal throttling and unmodelled work. Do 
 
 One terrain worker has a target average service utilization below 70% during ordinary travel. Record service time and arrival rate for generation and meshing separately. Sustained queue growth is a failure even when immediate fps remains good. No frame-thread waits on a worker, file flush, large allocation or bulk spatial write lock are allowed in gameplay.
 
-Initial terrain-work rules:
+Terrain-work targets:
 
-- Check both elapsed time and admitted bytes before starting work; normal 1.0 ms, heavy 2.0 ms.
-- Initial maximum individual mesh upload payload: 256 KiB. Qualify a single operation at no more than 0.75 ms on target; reduce/split it if that bound fails.
-- Initial total new upload payload per frame: 512 KiB normal, 1 MiB heavy, still subordinate to the time budget.
+- Check both elapsed time and admitted bytes before starting more work in a frame. The first upload and the first release always go ahead, so the queues always drain.
+- Split mesh uploads at 1,024 triangles, at most 256 KiB. Aim for 0.75 ms per operation. Longer ones are counted.
+- Aim for 512 KiB of new uploads per frame during play.
 - Limit resource destruction using the same main-thread allowance and account for work deferred inside the renderer.
 - Do not assume changing a budget property splits a large stock mesh. Missing subdivision/admission hooks are native implementation work.
 
@@ -156,8 +161,8 @@ If rendering or workload budgets still fail, optimize the identified cost or red
 
 ## 8. Qualification procedure
 
-Use release exports without an editor, debugger or diagnostic instrumentation that materially changes cost. Lightweight metrics remain enabled; measure their overhead. Run on AC power with the normal intended Windows power profile, after thermal warm-up. Record OS build, renderer/driver identity, available RAM, power state, monitor refresh and detected hardware; do not require the user to install diagnostic utilities. Memory channel configuration is unknown unless measured and should not be assumed.
+**Performance check** in the main menu is the measurement. It plays a fixed two-minute route through the real world with real edits and vertical sync off, judges frame time, memory and missing terrain, and lists every target it went over. Run it from the exported release build on AC power with the normal power profile and the game in front. Nothing needs to be installed.
 
-The built-in check performs a 3-minute warm-up followed by the scenario suite in TESTING.md. Certification uses three complete runs, including one after a fresh process launch and one following sustained gameplay. Preserve raw results, worst runs and settings. First-use shaders, new content and a cold-start path receive separate coverage; warm-up is not permission to hide repeatable first-encounter stutters.
+Run it on the target laptop when a milestone changes what a frame costs: terrain, rendering, simulation or saving. M8 needs three passes of the final build, including one after a fresh start and one after sustained play. Keep failed and repeated runs.
 
-Changing the engine/driver path, mesher, worker count, rendering settings, world generator or content envelope invalidates the relevant baseline. Gameplay/UI changes run their affected scenarios. Work above these budgets returns to optimization before more content is layered on.
+Changing the engine/driver path, mesher, worker count, rendering settings, world generator or content envelope makes earlier results history. Work above the whole-frame limits returns to optimization before more content is layered on.
