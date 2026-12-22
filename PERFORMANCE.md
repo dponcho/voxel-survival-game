@@ -61,15 +61,15 @@ One view from the start, measured in a Linux build:
 
 | Chunks | Distance | Draw calls | Triangles | Graphics memory |
 | ---: | ---: | ---: | ---: | ---: |
-| 4 | 64 m | 66 | 40,000 | 26 MiB |
-| 6 | 96 m | 120 | 82,000 | 37 MiB |
-| 8 | 128 m | 205 | 151,000 | 51 MiB |
-| 10 | 160 m | 314 | 232,000 | 65 MiB |
-| 12 | 192 m | 420 | 315,000 | 85 MiB |
-| 16 | 256 m | 683 | 512,000 | 132 MiB |
-| 24 | 384 m | 1,342 | 1,029,000 | 252 MiB |
+| 4 | 64 m | 96 | 60,000 | 32 MiB |
+| 6 | 96 m | 167 | 121,000 | 47 MiB |
+| 8 | 128 m | 272 | 215,000 | 67 MiB |
+| 10 | 160 m | 376 | 308,000 | 88 MiB |
+| 12 | 192 m | 494 | 416,000 | 118 MiB |
+| 16 | 256 m | 727 | 616,000 | 183 MiB |
+| 24 | 384 m | 1,455 | 1,267,000 | 368 MiB |
 
-About half of the block faces belong to caves hidden underground. If a long render distance becomes too slow as content grows, stop drawing those first.
+Trees add about a quarter to the block faces of the whole world and half as many again to a view at six chunks. To pay for part of that, regions deeper than any untouched surface are drawn only within 128 m, because they hold nothing but caves and nobody can see those from farther away. A region the player has dug into is always drawn. At 24 chunks this saves a quarter of the draw calls. If a long render distance becomes too slow as content grows, hide the caves nearer the surface next.
 
 ## 3. Frame and worker allocations
 
@@ -105,8 +105,8 @@ Pushing work to a thread does not remove its CPU, memory-bandwidth or power cost
 
 | Counter | Normal scenario | Heavy / enforced ceiling |
 | --- | ---: | ---: |
-| Submitted triangles, all scene passes | 250,000 | 450,000 |
-| Draw calls, including actors/interface | 250 | 400 |
+| Submitted triangles, all scene passes | 350,000 | 550,000 |
+| Draw calls, including actors/interface | 400 | 600 |
 | Resident data chunks | Within demand | 8,192 |
 | Resident render regions | Within demand | 512 |
 | Resident render objects after payload splitting | Within demand | 768 |
@@ -119,11 +119,13 @@ Pushing work to a thread does not remove its CPU, memory-bandwidth or power cost
 | Light cells processed per frame, shared total | 2,048 | 4,096 |
 | Fluid cells processed per update at 10 Hz | 128 | 256 |
 
+The first two rows were 250,000 and 250 until trees arrived on 2026-12-22. By then the laptop had shown at longer render distances that it can draw several times as much and still average over 60 fps. The whole-frame limits did not move.
+
 CPU-time budgets override cell/count budgets when a cell is more expensive than expected. Deferred work remains represented by bounded dirty-region state, so reaching a cap neither loses updates nor allocates another unbounded queue.
 
 Use 48 m for full creature simulation and a 64 m wake/persistence transition band initially. New spawning cannot exceed the active cap. Inert stateful blocks update on demand; they are not individual frame callbacks. Limit a mining/placement command to its validated area, and coalesce edit bursts before remeshing.
 
-Initial construction guard: at most **16,384 exposed cube faces per 32³ render region**, plus equivalent measured cost for custom models. Track the aggregate view envelope as well; a local cap alone does not ensure the total triangle/draw budget. Maintain conservative region summaries and check every maximum-radius observation window affected by an edit, not only the player's current view. Start with 200,000 terrain triangles per such window, reserving the remaining normal allowance for actors and other geometry; generated terrain must satisfy the same envelope. Admission predicts affected border regions and draw-resource counts. Refuse an edit that exceeds the supported construction envelope rather than accepting it and omitting geometry. Dense permitted construction must still pass the normal frame gate; heavy allowances cover transient streaming work. If this starting cap is too high, reduce it before certification or improve the mesher; do not silently reinterpret existing worlds.
+Initial construction guard: at most **16,384 exposed cube faces per 32³ render region**, plus equivalent measured cost for custom models. Track the aggregate view envelope as well; a local cap alone does not ensure the total triangle/draw budget. Maintain conservative region summaries and check every maximum-radius observation window affected by an edit, not only the player's current view. Start with 280,000 terrain triangles per such window, reserving the remaining normal allowance for actors and other geometry; generated terrain must satisfy the same envelope. Admission predicts affected border regions and draw-resource counts. Refuse an edit that exceeds the supported construction envelope rather than accepting it and omitting geometry. Dense permitted construction must still pass the normal frame gate; heavy allowances cover transient streaming work. If this starting cap is too high, reduce it before certification or improve the mesher; do not silently reinterpret existing worlds.
 
 The stock mesher is a baseline without greedy merging. Greedy meshing is an optimization to implement and test if needed, not a property assumed in these numbers. [Upstream blocky mesher](https://voxel-tools.readthedocs.io/en/latest/blocky_terrain/).
 

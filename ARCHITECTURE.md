@@ -37,7 +37,7 @@ Place the six design documents at the repository root. The proposed implementati
 | `tests/native/`, `tests/integration/`, `tests/fixtures/` | Executable correctness tests and reference data |
 | `benchmarks/scenarios/`, `benchmarks/baselines/` | Versioned workloads and evidence references |
 | `build/dependencies.lock.json`, `build/config/` | Exact source/toolchain pins and target build options |
-| `build/patches/voxel/` | Minimal, reviewable downstream patches when required |
+| `build/patches/godot/`, `build/patches/voxel/` | Minimal, reviewable downstream patches when required |
 | `tools/ci/` | Idempotent setup, build, test, export, package and verification commands |
 | `.github/workflows/` | Cloud CI, cached engine builds, candidate artifacts and releases |
 
@@ -100,6 +100,8 @@ Generation passes:
 4. Place resources using feature-specific seeds, independent of incidental RNG call order.
 5. Enumerate feature anchors in neighbouring macro cells that can intersect this chunk. Clip their contributions locally; resolve overlaps using stable feature priority and ID.
 6. Apply saved edits and state after base generation. A restored edit is never overwritten by a late generator result.
+
+As built, `world_gen.h` gives every six-block cell of the ground at most one tree. Its place, size and shape come from the seed and the cell alone. A chunk works out every tree that can reach into it and keeps the blocks inside its own borders, so neighbouring chunks agree in whatever order they load. Where two trees meet, wood wins over leaves.
 
 Spawn selection is a bounded deterministic search with a safe fallback. Validate essential resources, standing clearance and access to a refuge-sized area. Generation must not recursively load neighbouring chunks or read live scene state.
 

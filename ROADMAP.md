@@ -43,7 +43,7 @@ M0's source lock, scripts and workflow YAML are implementation deliverables. The
 
 M1 asked whether this engine can carry the game on the target laptop before content is built on it. It can. [M1_RESULT.md](docs/M1_RESULT.md) gives the evidence, the chosen profile (32³ render blocks, one terrain worker) and its limits. The experiments, their evidence files and their tools stay on the branch `codex/m1-engine-proof`, at [commit 0ead1cf](https://github.com/dponcho/voxel-survival-game/tree/0ead1cf93c0169d0cf6716bac41703a0ab0a23e1).
 
-The test terrain was simple, and there was no saving, lighting or wildlife. The question therefore comes back whenever a milestone changes what a frame costs, and the performance check in the menu answers it in two minutes. The generated hills passed it on the laptop on 2026-12-22. If it fails, find the cause and make one bounded fix. Implement native greedy meshing or finer upload work only when a whole-frame result shows the need. Replacing the voxel backend is the last escalation, after a measured comparison.
+The test terrain was simple, and there was no saving, lighting or wildlife. The question therefore comes back whenever a milestone changes what a frame costs, and the performance check in the menu answers it in two minutes. The generated hills passed it on the laptop on 2026-12-22; the trees that came afterwards have not been measured there yet. If it fails, find the cause and make one bounded fix. Implement native greedy meshing or finer upload work only when a whole-frame result shows the need. Replacing the voxel backend is the last escalation, after a measured comparison.
 
 ### M2 so far
 
@@ -53,10 +53,11 @@ The test terrain was simple, and there was no saving, lighting or wildlife. The 
 | Safe spawn | Done: the nearest level, grassy spot to the centre |
 | Edit admission and detail limit | Done, including unloading and coming back |
 | Render distance setting | Done: 4 to 24 chunks, six unless the player changes it |
-| Trees, deposits and other structures that cross chunk borders | Next in M2 |
+| Trees: woods, glades and lone trees, with wood and leaves to mine and place | Done. One kind so far. Leaves stay when the trunk is cut |
+| Deposits | Not started |
 | The four regions | Not started |
 | Sunlight and lamps; caves are as bright as the surface today | Not started |
-| Same output when requests are reordered or cancelled | Holds by design, since each block depends only on the seed and its position. Add a test with the first structure that spans chunks |
+| Same output when requests are reordered or cancelled | Done. Each block depends only on the seed and its position, and a test builds the same woods whole and in uneven pieces |
 
 ## 5. Per-task completion contract
 

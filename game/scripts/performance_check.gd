@@ -14,9 +14,9 @@ const SAMPLE_TICKS := 6
 const PHASES: Array[Dictionary] = [
 	{"id": "warm_up", "name": "Warm-up", "seconds": 10, "speed": 3.0, "headings": [-0.8]},
 	{"id": "normal", "name": "Normal play", "seconds": 60, "speed": 4.5, "headings": [-0.8, 0.0, 1.9], "edit_ticks": 20,
-		"fps": 60, "private_mib": 1536, "working_mib": 1280, "graphics_mib": 384, "draws": 250, "triangles": 250000},
+		"fps": 60, "private_mib": 1536, "working_mib": 1280, "graphics_mib": 384, "draws": 400, "triangles": 350000},
 	{"id": "fast", "name": "Fast travel", "seconds": 60, "speed": 6.5, "glide": true, "headings": [-PI / 2, PI / 2, 0.0, PI, -PI / 2, -2.4], "edit_ticks": 15,
-		"fps": 30, "private_mib": 2048, "working_mib": 1536, "graphics_mib": 384, "draws": 400, "triangles": 450000},
+		"fps": 30, "private_mib": 2048, "working_mib": 1536, "graphics_mib": 384, "draws": 600, "triangles": 550000},
 ]
 const SETTLE_SECONDS := 5.0
 

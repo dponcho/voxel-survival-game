@@ -5,15 +5,17 @@ and building conventions, with original content.
 
 ## Play
 
-Choose **Explore**. You start on a hillside, with a cave mouth a few steps to your right.
+Choose **Explore**. You start on a hillside with woods ahead and a cave mouth a few steps
+to your right.
 
 | Do this | With |
 | --- | --- |
 | Walk and look | W A S D and the mouse |
 | Jump, and keep hopping up a slope | Space, held down |
 | Mine, block after block | Left mouse button, held down |
-| Place a block | Right-click |
-| Choose stone, turf or soil | 1, 2, 3 or the mouse wheel |
+| Place, block after block | Right mouse button, held down |
+| Lean out over an edge without falling, to build there | Shift, held down |
+| Choose what to place | 1 to 5 or the mouse wheel |
 | Pause, change the render distance or leave | Esc |
 
 This is still a temporary world. Leaving resets the terrain and what you carry.

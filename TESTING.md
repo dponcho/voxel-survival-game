@@ -34,9 +34,9 @@ Automated checks today:
 
 | Check | Where it runs | What it covers |
 | --- | --- | --- |
-| `tests/native/*.cpp` | Linux, with address and undefined-behaviour sanitizers. Every file is picked up automatically | Generated worlds are walkable, unchanged and far below the detail limit; edit storage; mesh splitting and face counts; loading order and range; work pacing never stalls |
+| `tests/native/*.cpp` | Linux, with address and undefined-behaviour sanitizers. Every file is picked up automatically | Generated worlds are walkable, unchanged and far below the detail limit; trees stand apart and are the same however the world is cut into pieces; edit storage; mesh splitting and face counts; loading order and range; work pacing never stalls |
 | `--self-test` | Editor, both players, and two offline extractions | Native classes, build identity, one terrain worker, the same world as on Linux, writable data folder |
-| `--explore-check` | Editor and both players | Real sessions through the menu, mouse and keyboard: loading, aiming, holding to mine, placing, walking uphill, changing the render distance without a gap showing, an over-detailed region, leaving and coming back |
+| `--explore-check` | Editor and both players | Real sessions through the menu, mouse and keyboard: loading, aiming, holding to mine, placing, bridging and building upwards, cutting a tree, walking uphill, changing the render distance without a gap showing, an over-detailed region, leaving and coming back |
 | `--performance-check --quick` | Both players | The performance route in short form, at 6 and 24 chunks: moves, edits, no missing terrain, queues drain. Frame times on hosted machines are ignored |
 
 | System | Required cases and invariant |

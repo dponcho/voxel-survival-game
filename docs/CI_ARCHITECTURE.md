@@ -84,16 +84,18 @@ edition as less tested. No migration is planned.
 
 ## Engine patches
 
-`build/patches/voxel/` holds the changes made to the pinned Voxel Tools source, in
-three numbered files. Each change names its file, the exact text it replaces, the new
-text and the reason. `engine_recipe.py` applies them in order and stops if any text no
-longer matches exactly once.
+`build/patches/godot/` and `build/patches/voxel/` hold the changes made to the pinned
+Godot and Voxel Tools sources, in numbered files. Each change names its file, the exact
+text it replaces, the new text and the reason. `engine_recipe.py` applies them in order
+and stops if any text no longer matches exactly once.
 
 | File | Purpose |
 | --- | --- |
-| `1-bounded-work.json` | Spread terrain work over frames; load the nearest terrain first; never wait for the worker |
-| `2-mesh-revisions.json` | Drop outdated mesh results; show the player's changes in the next frame and measure how long they take; let the performance check find gaps |
-| `3-viewer-demand.json` | Measure view distance from the player's real position |
+| `godot/1-mouse-messages.json` | Read mouse movement message by message on Windows. The bulk reading that Godot 4.7.2 introduced can stop delivering it ([godot#126574](https://github.com/godotengine/godot/issues/126574)). Godot 4.8 has a project setting for this, so drop the patch when moving to it |
+| `voxel/1-bounded-work.json` | Spread terrain work over frames; load the nearest terrain first; never wait for the worker |
+| `voxel/2-mesh-revisions.json` | Drop outdated mesh results; show the player's changes in the next frame and measure how long they take; let the performance check find gaps |
+| `voxel/3-viewer-demand.json` | Measure view distance from the player's real position |
+| `voxel/4-buried-regions.json` | Draw caves deep under untouched ground only nearby |
 
 ## Trying native changes on Linux
 

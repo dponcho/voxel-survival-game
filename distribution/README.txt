@@ -1,4 +1,4 @@
-CAIRN - playable prototype 03
+CAIRN - playable prototype 04
 
 Extract this ZIP completely, then open Cairn.exe. No installation, account,
 network connection or download is needed.
@@ -8,12 +8,15 @@ EXPLORE
   W A S D        walk
   Mouse          look around
   Space          jump; hold it to keep hopping up a slope
+  Shift          sneak; you can lean out over an edge without falling
   Left button    hold to mine; it carries on from block to block
-  Right button   place the selected block
-  1, 2, 3        choose stone, turf or soil (or use the mouse wheel)
+  Right button   hold to place; it carries on from block to block
+  1 to 5         choose stone, turf, soil, wood or leaves (or use the wheel)
   Esc            pause, change the render distance, or leave
 
-You start on a hillside, with a cave mouth a few steps to your right.
+You start on a hillside with woods ahead and a cave mouth a few steps to your
+right. To bridge over a drop, hold Shift, back out over the edge, look down at
+the block you stand on and hold the right button.
 The world is temporary: leaving resets it and everything you carry.
 
 RENDER DISTANCE

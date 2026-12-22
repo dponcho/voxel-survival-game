@@ -69,9 +69,14 @@ not evidence of implemented Cairn functionality.
 | --- | --- | --- |
 | Block reach in survival | [4.5 blocks](https://minecraft.wiki/w/Interaction_range) | 4.5 m |
 | Holding the attack button | Goes on to the next block after a five-tick pause | The same, 0.25 s |
+| Holding the use button | Tries to place every four ticks | Places every 0.2 s. A refused spot is tried again at once, so a block goes down as soon as it can |
+| Placing where the player stands | Refused without a word | Refused. A click that placed nothing says why |
+| Sneaking | [About 1.3 m/s, eyes 0.35 lower, no step off a drop of more than 0.6 blocks](https://minecraft.wiki/w/Sneak) | The same. The body stays 1.8 m tall |
+| Bridging | Back out over an edge while sneaking and place against the block underfoot | The same |
 | Holding jump | Jumps again on landing | The same |
 | Steps between natural blocks | One block, climbed by jumping | The same on every generated surface |
 | Walking speed | [4.317 m/s](https://minecraft.wiki/w/Walking) | The same |
+| Trees | Several kinds. [Leaves without a trunk disappear](https://minecraft.wiki/w/Tree) | One kind. Leaves stay |
 | Render distance | [2 to 32 chunks, usually 12](https://minecraft.wiki/w/Options) | 4 to 24 chunks, usually 6 |
 | Mining feedback | [Cracks spread until they cover the block](https://minecraft.wiki/w/Breaking), particles fly, and the drop pops out and flies to the player | A progress bar under the crosshair. The animations come with drops in M4 |
 | Mining times and drops | By hardness, tool and tier; turf drops soil | Fixed times by hand; every block drops itself. M4 |
