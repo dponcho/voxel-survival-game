@@ -175,7 +175,27 @@ enum class Tint : uint8_t { PLAIN, GRASS, LEAVES, WATER };
     X(PINK_FAN, "Pink coral fan", WATER_PLANT, PLAIN, "pink_fan", "", "", 50) \
     X(PURPLE_FAN, "Purple coral fan", WATER_PLANT, PLAIN, "purple_fan", "", "", 50) \
     X(RED_FAN, "Red coral fan", WATER_PLANT, PLAIN, "red_fan", "", "", 50) \
-    X(YELLOW_FAN, "Yellow coral fan", WATER_PLANT, PLAIN, "yellow_fan", "", "", 50)
+    X(YELLOW_FAN, "Yellow coral fan", WATER_PLANT, PLAIN, "yellow_fan", "", "", 50) \
+    X(GRANITE, "Granite", CUBE, PLAIN, "granite", "granite", "granite", 750) \
+    X(DIORITE, "Diorite", CUBE, PLAIN, "diorite", "diorite", "diorite", 750) \
+    X(ANDESITE, "Andesite", CUBE, PLAIN, "andesite", "andesite", "andesite", 750) \
+    X(TUFF, "Tuff", CUBE, PLAIN, "tuff", "tuff", "tuff", 750) \
+    X(COAL_ORE, "Coal ore", CUBE, PLAIN, "coal_ore", "coal_ore", "coal_ore", 1000) \
+    X(DEEP_COAL_ORE, "Coal ore", CUBE, PLAIN, "deep_coal_ore", "deep_coal_ore", "deep_coal_ore", 1500) \
+    X(COPPER_ORE, "Copper ore", CUBE, PLAIN, "copper_ore", "copper_ore", "copper_ore", 1000) \
+    X(DEEP_COPPER_ORE, "Copper ore", CUBE, PLAIN, "deep_copper_ore", "deep_copper_ore", "deep_copper_ore", 1500) \
+    X(IRON_ORE, "Iron ore", CUBE, PLAIN, "iron_ore", "iron_ore", "iron_ore", 1000) \
+    X(DEEP_IRON_ORE, "Iron ore", CUBE, PLAIN, "deep_iron_ore", "deep_iron_ore", "deep_iron_ore", 1500) \
+    X(GOLD_ORE, "Gold ore", CUBE, PLAIN, "gold_ore", "gold_ore", "gold_ore", 1000) \
+    X(DEEP_GOLD_ORE, "Gold ore", CUBE, PLAIN, "deep_gold_ore", "deep_gold_ore", "deep_gold_ore", 1500) \
+    X(REDSTONE_ORE, "Redstone ore", CUBE, PLAIN, "redstone_ore", "redstone_ore", "redstone_ore", 1000) \
+    X(DEEP_REDSTONE_ORE, "Redstone ore", CUBE, PLAIN, "deep_redstone_ore", "deep_redstone_ore", "deep_redstone_ore", 1500) \
+    X(LAPIS_ORE, "Lapis ore", CUBE, PLAIN, "lapis_ore", "lapis_ore", "lapis_ore", 1000) \
+    X(DEEP_LAPIS_ORE, "Lapis ore", CUBE, PLAIN, "deep_lapis_ore", "deep_lapis_ore", "deep_lapis_ore", 1500) \
+    X(DIAMOND_ORE, "Diamond ore", CUBE, PLAIN, "diamond_ore", "diamond_ore", "diamond_ore", 1000) \
+    X(DEEP_DIAMOND_ORE, "Diamond ore", CUBE, PLAIN, "deep_diamond_ore", "deep_diamond_ore", "deep_diamond_ore", 1500) \
+    X(EMERALD_ORE, "Emerald ore", CUBE, PLAIN, "emerald_ore", "emerald_ore", "emerald_ore", 1000) \
+    X(DEEP_EMERALD_ORE, "Emerald ore", CUBE, PLAIN, "deep_emerald_ore", "deep_emerald_ore", "deep_emerald_ore", 1500)
 
 // Numbers are for good once a world has been saved: add new blocks at the end.
 enum Block : uint16_t {
@@ -238,6 +258,8 @@ constexpr uint16_t yields(uint16_t block) {
         case BAMBOO_TOP: return BAMBOO;
         case CAVE_VINES: return GLOW_BERRIES;
         case STALAGMITE: case STALACTITE: case STALACTITE_TIP: return STALAGMITE_TIP;
+        case DEEP_COAL_ORE: case DEEP_COPPER_ORE: case DEEP_IRON_ORE: case DEEP_GOLD_ORE: case DEEP_REDSTONE_ORE: case DEEP_LAPIS_ORE:
+        case DEEP_DIAMOND_ORE: case DEEP_EMERALD_ORE: return uint16_t(block - 1);
         default: return block;
     }
 }

@@ -4,6 +4,7 @@
 #include "blocks.h"
 #include "caves.h"
 #include "features.h"
+#include "ores.h"
 #include <algorithm>
 #include <cstdlib>
 #include <initializer_list>
@@ -19,6 +20,11 @@ constexpr int CAVE_BIOME_DEPTH = 12; // Below the surface.
 
 constexpr bool is_snowy(Biome b) {
     return b == SNOWY_PLAINS || b == SNOWY_TAIGA || b == FROZEN_RIVER || b == ICE_SPIKES || b == GROVE || b == SNOWY_SLOPES || b == JAGGED_PEAKS || b == FROZEN_PEAKS || b == SNOWY_BEACH;
+}
+
+constexpr bool is_mountainous(Biome b) {
+    return b == WINDSWEPT_HILLS || b == WINDSWEPT_GRAVELLY_HILLS || b == WINDSWEPT_FOREST || b == MEADOW || b == GROVE || b == SNOWY_SLOPES ||
+            b == FROZEN_PEAKS || b == JAGGED_PEAKS || b == STONY_PEAKS;
 }
 
 // ---- The shape of the land ------------------------------------------------
@@ -777,9 +783,15 @@ inline void build_overworld_box(SquareCache &squares, const BlockBox &box) {
         for (int k = std::max(0, box.z - s.z); k < std::min(SIZE, end_z - s.z); ++k)
             for (int i = std::max(0, box.x - s.x); i < std::min(SIZE, end_x - s.x); ++i) visit(i, k);
     };
+    int highest = WORLD_BOTTOM - 1;
     each_square([&](Square &s) {
         if (box.y > s.highest + 1 && box.y > SEA) return;
         each_column(s, [&](int i, int k) { fill_column(box, s, seed, i, k); });
+        highest = std::max(highest, s.highest);
+    });
+    add_ores(box, seed, highest, [&](int x, int z) {
+        const Square &s = squares.around(x, z);
+        return is_mountainous(s.biome_at(x - s.x, z - s.z));
     });
     features_near(squares, box.x, box.z, box.size_x, box.size_z, [&](const Feature &f) {
         const Reach &reach = FEATURE_REACH[f.kind];

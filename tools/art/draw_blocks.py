@@ -476,6 +476,82 @@ def deepslate_top(p):
     p.settle(0.6)
 
 
+@draws
+def granite(p):
+    p.mottle(["7f5648", "8e6354", "9b6f5f", "a87c6b", "b58b7a"], 0.12, 0.35, 0.3)
+    for x, y in p.spots(12):
+        p.put(x, y, "c7a394")
+        p.tone(x + 1, y, 0.92)
+    p.settle(0.6)
+
+
+@draws
+def diorite(p):
+    patches, fine = p.noise(6), p.noise(8)
+    p.fill(lambda x, y: 0.6 + 0.45 * patches(x, y) + 0.3 * fine(x, y) + p.spread(0.14), ["94979a", "a8abae", "bdc0c2", "d0d3d4", "dfe1e2"])
+    p.settle(0.6)
+
+
+@draws
+def andesite(p):
+    p.mottle(["72787a", "7d8385", "888e90", "93999a"], 0.12, 0.3, 0.2)
+    for i, (x, y) in enumerate(p.spots(14)):
+        p.line(x, y, 1, 0, ["9da3a3", "989e9f"][:1 + i % 2])
+        p.tone(x, y + 1, 0.9)
+    p.settle(0.6)
+
+
+@draws
+def tuff(p):
+    p.mottle(["55584f", "606358", "6b6e62", "76796c", "828576"], 0.14, 0.3, 0.2)
+    for i, (x, y) in enumerate(p.spots(16)):
+        p.line(x, y, *DIRECTIONS[i % 2], ["8b8d7d", "7e8172"][:1 + i % 2])
+        p.tone(x, y + 1, 0.88)
+    p.settle(0.6)
+
+
+# The dark rim, the body and the light of each ore, and the shapes its grains take.
+ORES = {
+    "coal": (["22262a", "2f3438", "3d4348", "565d62"], "lumps"),
+    "copper": (["8a4a30", "c06a45", "de8a5f", "4f9f83"], "mixed"),
+    "iron": (["8f6a55", "b98d74", "d3aa90", "ead0bd"], "lumps"),
+    "gold": (["a8741c", "e0a828", "f7cf4a", "fdf0a0"], "lumps"),
+    "redstone": (["6e0f12", "a81a1c", "d62a28", "f56a58"], "dots"),
+    "lapis": (["1c3478", "2a4ea8", "3f6cd0", "7f9fe8"], "dots"),
+    "diamond": (["2f8f96", "4fc0c4", "86e2e0", "dcfaf8"], "gems"),
+    "emerald": (["167a3a", "24ac52", "52d57e", "c2f7d0"], "gems"),
+}
+GRAINS = {  # 1 is the dark rim, 4 the brightest.
+    "lumps": ([".22.", "2332", "1322", ".11."], [".23", "232", "11."], ["22", "31"], ["232", "121"]),
+    "mixed": ([".22.", "2342", "1322", ".14."], ["23.", "142"], ["22", "41"], ["332", "214"]),
+    "dots": ([".2.", "243", ".1."], ["23", "12"], ["32", ".1"], [".2", "31"], ["2"], ["3"]),
+    "gems": ([".34.", "3432", "2321", ".21."], [".4", "32", "21"], ["343", "121"], ["42", "31"]),
+}
+
+
+def ore(rock, name):
+    tones, kind = ORES[name]
+
+    def draw(p):
+        base = Picture(rock)
+        DRAWINGS[rock](base)
+        p.pixels.update(base.pixels)
+        shapes = GRAINS[kind]
+        for i, (x, y) in enumerate(p.spots(len(shapes) + (3 if kind != "dots" else 5))):
+            shape = shapes[i % len(shapes)]
+            # None lies on an edge, where a turned neighbour would cut it.
+            x, y = min(max(x, 1), SIZE - 1 - len(shape[0])), min(max(y, 1), SIZE - 1 - len(shape))
+            for a in range(len(shape[0])):
+                p.tone(x + a, y + len(shape), 0.82)
+            p.stamp(x, y, shape, {str(n + 1): tone for n, tone in enumerate(tones)})
+    return draw
+
+
+for name in ORES:
+    DRAWINGS[name + "_ore"] = ore("stone", name)
+    DRAWINGS["deep_" + name + "_ore"] = ore("deepslate", name)
+
+
 BASALT = ["36373b", "424347", "4e4f54", "5a5b60", "68696e"]
 
 

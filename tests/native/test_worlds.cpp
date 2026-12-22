@@ -127,6 +127,31 @@ static void check_cave_biomes(uint32_t seed) {
     }
 }
 
+// Every ore lies in rock at its own heights: the deep ones only in deepslate, and
+// emeralds only in mountains.
+static void check_ores(uint32_t seed) {
+    World world(OVERWORLD, seed, 16);
+    std::vector<int> count(BLOCK_COUNT);
+    constexpr int side = 16, places = 60;
+    for (int n = 0; n < places; ++n) {
+        const uint32_t h = hash_cell(77, n, 3);
+        const int x = int(h % 12000) - 6000, z = int((h >> 14) % 12000) - 6000;
+        const Sample s(world, x, WORLD_BOTTOM, z, side, WORLD_TOP - WORLD_BOTTOM, side);
+        for (int k = z; k < z + side; ++k) for (int i = x; i < x + side; ++i) for (int y = WORLD_BOTTOM; y < WORLD_TOP; ++y) {
+            const uint16_t b = s.at(i, y, k);
+            ++count[b];
+            for (const Ore &ore : ORES) {
+                if (b != ore.block && b != ore.block + 1) continue;
+                assert(y > ore.lowest - ORE_CUBE && y < ore.highest + ORE_CUBE && (b == ore.block ? y >= 0 : y < DEEPSLATE_TOP));
+                if (ore.block == EMERALD_ORE) assert(is_mountainous(world.biome(i, 200, k)) || is_mountainous(world.biome(floor_div(i, ORE_CUBE) * ORE_CUBE, 200, floor_div(k, ORE_CUBE) * ORE_CUBE)));
+            }
+        }
+    }
+    const auto per_chunk = [&](Block ore) { return double(count[ore] + count[ore + 1]) / places; };
+    assert(per_chunk(COAL_ORE) > 30 && per_chunk(IRON_ORE) > 25 && per_chunk(DIAMOND_ORE) > 1.5 && per_chunk(DIAMOND_ORE) < 9);
+    assert(count[DEEP_GOLD_ORE] > count[GOLD_ORE] && count[COAL_ORE] > 20 * count[DEEP_COAL_ORE] && count[TUFF] > 0 && count[GRANITE] > 0);
+}
+
 // How much of all halls below a piece of land one can get to without digging.
 static double reachable_halls(uint32_t seed, int x, int z) {
     World world(OVERWORLD, seed, 32);
@@ -184,6 +209,7 @@ int main() {
         check_biomes(seed);
         check_openings(seed);
         check_cave_biomes(seed);
+        check_ores(seed);
     }
     assert(reachable_halls(738, -400, -200) > 0.7 && reachable_halls(5, -400, -200) > 0.7);
     for (const uint32_t seed : { 738u, 0xFFFFFFFFu }) for (const int d : { OVERWORLD, NETHER, THE_END }) {

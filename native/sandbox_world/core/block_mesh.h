@@ -104,7 +104,8 @@ constexpr bool any_way_up(uint16_t b) {
         case WHITE_TERRACOTTA: case ORANGE_TERRACOTTA: case YELLOW_TERRACOTTA: case BROWN_TERRACOTTA: case RED_TERRACOTTA:
         case GREY_TERRACOTTA: case MOSSY_COBBLE: case CALCITE: case OBSIDIAN: case BEDROCK: case ICE: case PACKED_ICE: case NETHER_ROCK: case SOUL_SAND:
         case GLOWSTONE: case MAGMA: case END_STONE: case QUARTZ_ORE: case MUD: case MOSS: case MOSS_COVER: case ROOTED_SOIL: case DRIPSTONE:
-        case SCULK: case SOUL_SOIL: case BLACKSTONE: case CRIMSON_CAP: case WARPED_CAP: case FUNGUS_LIGHT: return true;
+        case GRANITE: case DIORITE: case ANDESITE: case TUFF: case COAL_ORE: case COPPER_ORE: case IRON_ORE: case GOLD_ORE: case REDSTONE_ORE:
+        case LAPIS_ORE: case DIAMOND_ORE: case EMERALD_ORE: case SCULK: case SOUL_SOIL: case BLACKSTONE: case CRIMSON_CAP: case WARPED_CAP: case FUNGUS_LIGHT: return true;
         default: return is_leaves(b);
     }
 }
