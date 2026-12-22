@@ -55,18 +55,18 @@ namespace cairn {
     X(FROZEN_PEAKS, "Frozen peaks", 18, true, 0x7fae8c, 0x5e9271, 0x3a5cc8) \
     X(JAGGED_PEAKS, "Jagged peaks", 18, true, 0x7fae8c, 0x5e9271, 0x3a5cc8) \
     X(STONY_PEAKS, "Stony peaks", 18, true, 0x97b75c, 0x7a9f42, 0x3f74d4) \
-    X(BAMBOO_JUNGLE, "Bamboo jungle", 14, false, 0x5cbf40, 0x35ad1c, 0x2f80c8) \
+    X(BAMBOO_JUNGLE, "Bamboo jungle", 14, true, 0x5cbf40, 0x35ad1c, 0x2f80c8) \
     X(SOUL_SAND_VALLEY, "Soul sand valley", 16, false, 0xbdb257, 0xa89c33, 0x3f74d4) \
     X(CRIMSON_FOREST, "Crimson forest", 16, false, 0xbdb257, 0xa89c33, 0x3f74d4) \
     X(WARPED_FOREST, "Warped forest", 16, false, 0xbdb257, 0xa89c33, 0x3f74d4) \
     X(BASALT_DELTAS, "Basalt deltas", 16, false, 0xbdb257, 0xa89c33, 0x3f74d4) \
-    X(SMALL_END_ISLANDS, "Small End islands", 9, false, 0x86b75a, 0x639a40, 0x5a5ab8) \
-    X(END_MIDLANDS, "End midlands", 9, false, 0x86b75a, 0x639a40, 0x5a5ab8) \
-    X(END_HIGHLANDS, "End highlands", 9, false, 0x86b75a, 0x639a40, 0x5a5ab8) \
-    X(END_BARRENS, "End barrens", 9, false, 0x86b75a, 0x639a40, 0x5a5ab8) \
+    X(SMALL_END_ISLANDS, "Small End islands", 9, true, 0x86b75a, 0x639a40, 0x5a5ab8) \
+    X(END_MIDLANDS, "End midlands", 9, true, 0x86b75a, 0x639a40, 0x5a5ab8) \
+    X(END_HIGHLANDS, "End highlands", 9, true, 0x86b75a, 0x639a40, 0x5a5ab8) \
+    X(END_BARRENS, "End barrens", 9, true, 0x86b75a, 0x639a40, 0x5a5ab8) \
     X(LUSH_CAVES, "Lush caves", 18, true, 0x86b75a, 0x639a40, 0x3f74d4) \
     X(DRIPSTONE_CAVES, "Dripstone caves", 18, true, 0x86b75a, 0x639a40, 0x3f74d4) \
-    X(MANGROVE_SWAMP, "Mangrove swamp", 19, false, 0x6d7a41, 0x7f9c35, 0x3a7a6a) \
+    X(MANGROVE_SWAMP, "Mangrove swamp", 19, true, 0x6d7a41, 0x7f9c35, 0x3a7a6a) \
     X(DEEP_DARK, "Deep dark", 19, true, 0x86b75a, 0x639a40, 0x3f74d4)
 
 enum Biome : uint8_t {
@@ -261,13 +261,5 @@ private:
         return high();
     }
 };
-// The nearest thing for biomes that are planned but not built yet.
-inline Biome built_biome(Biome b) {
-    switch (b) {
-        case BAMBOO_JUNGLE: return JUNGLE;
-        case MANGROVE_SWAMP: return SWAMP;
-        default: return b;
-    }
-}
-inline Biome biome_of(const Climate &c) { return built_biome(BiomePicker(c).pick()); }
+inline Biome biome_of(const Climate &c) { return BiomePicker(c).pick(); }
 } // namespace cairn

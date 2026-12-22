@@ -10,7 +10,7 @@ namespace cairn {
 enum FeatureKind : uint8_t {
     OAK, BIG_OAK, SWAMP_OAK, BIRCH, TALL_BIRCH, SPRUCE, PINE, MEGA_SPRUCE, MEGA_PINE, JUNGLE_TREE, JUNGLE_BUSH,
     MEGA_JUNGLE, ACACIA_TREE, DARK_OAK_TREE, RED_GIANT_MUSHROOM, BROWN_GIANT_MUSHROOM, CACTUS_COLUMN, SUGAR_CANES,
-    BOULDER, ICE_SPIKE, TALL_ICE_SPIKE, FEATURE_KINDS
+    BOULDER, ICE_SPIKE, TALL_ICE_SPIKE, BAMBOO_POST, MANGROVE, TALL_MANGROVE, AZALEA_TREE, FEATURE_KINDS
 };
 struct Feature {
     uint8_t kind;
@@ -41,6 +41,10 @@ inline constexpr Reach FEATURE_REACH[FEATURE_KINDS] = {
     { 2, 2, 2 },  // BOULDER
     { 3, 4, 13 }, // ICE_SPIKE
     { 3, 4, 33 }, // TALL_ICE_SPIKE
+    { 0, 0, 15 }, // BAMBOO_POST
+    { 7, 2, 9 },  // MANGROVE
+    { 7, 2, 16 }, // TALL_MANGROVE
+    { 5, 2, 8 },  // AZALEA_TREE
 };
 inline constexpr int MAX_FEATURE_REACH = 7;
 
@@ -77,6 +81,7 @@ struct FeatureBuilder {
         Cells &cells = taken[p.y + DEPTH];
         if (is_in(cells, p)) return;
         cells[p.z + MAX_FEATURE_REACH] |= 1u << (p.x + MAX_FEATURE_REACH);
+        if (block == AZALEA_LEAVES && dice.chance(25)) block = FLOWERING_LEAVES;
         set(p.x, p.y, p.z, block);
     }
     // A point `out` blocks away from one side of the trunk and `along` blocks along it.
@@ -166,7 +171,16 @@ struct FeatureBuilder {
             if (!dice.chance(percent)) continue;
             int out = reach;
             while (out > 0 && !is_in(crown, beside(side, out, along, y))) --out;
-            vines(side, out + 1, along, y, dice.from(1, longest));
+            if (is_in(crown, beside(side, out, along, y))) vines(side, out + 1, along, y, dice.from(1, longest));
+        }
+    }
+
+    // A root stands out from the trunk and arches down into the ground, which may be lower
+    // than here. It takes up to `steps` more steps away from the trunk on its way.
+    void prop_root(int side, int along, int y, int steps) {
+        for (int out = 1; y >= -DEPTH; --y) {
+            put(beside(side, out, along, y), MANGROVE_ROOTS);
+            if (steps > 0 && y > 0 && dice.chance(65)) { ++out; --steps; put(beside(side, out, along, y), MANGROVE_ROOTS); }
         }
     }
 
@@ -398,6 +412,66 @@ void FeatureBuilder<Set>::build(int kind) {
                 const int top = tall * share[apart] / 100 - (apart > 0 ? dice.from(0, needle ? 3 : 1) : 0);
                 for (int y = -4; y < std::max(1, top); ++y) set(x, y, z, PACKED_ICE);
             }
+            break;
+        }
+        case BAMBOO_POST: {
+            const int tall = dice.from(5, 16), leafy = tall < 8 ? 2 : 3;
+            for (int y = 0; y < tall; ++y) put({ 0, y, 0 }, y < tall - leafy ? BAMBOO : BAMBOO_TOP);
+            break;
+        }
+        case MANGROVE: case TALL_MANGROVE: {
+            wood = MANGROVE_WOOD; leaves = MANGROVE_LEAVES;
+            // The trunk begins above the ground, on roots with room to walk or swim between them.
+            const bool high = kind == TALL_MANGROVE;
+            const int lift = high ? dice.from(3, 5) : dice.from(2, 3), top = lift + (high ? dice.from(5, 9) : dice.from(2, 4));
+            put({ 0, lift - 1, 0 }, MANGROVE_ROOTS);
+            for (int side = 0; side < 4; ++side) {
+                const int start = lift - dice.from(0, 1);
+                prop_root(side, 0, start, dice.from(1, lift - 1));
+                if (!dice.chance(55)) continue;
+                const int along = dice.chance(50) ? 1 : -1;
+                prop_root(side, along, start - 1, dice.from(0, lift - 1));
+            }
+            const auto roots = taken;
+            for (int y = lift; y <= top; ++y) put({ 0, y, 0 }, wood);
+            // Every branch carries a flat cloud of leaves, and the trunk one more.
+            Point ends[4];
+            const int branches = high ? dice.from(3, 4) : dice.from(1, 2);
+            for (int k = 0, turn = dice.from(0, 15); k < branches; ++k, turn += dice.from(3, 6)) {
+                const int length = dice.from(2, high ? 4 : 3), low = top - 1 - (high ? k : 0) - dice.from(0, 1);
+                ends[k] = toward(turn, length, low + dice.from(1, 2));
+                branch({ 0, std::max(lift, low), 0 }, ends[k]);
+            }
+            for (int k = 0; k < branches; ++k) {
+                pad(ends[k], 0, 0x2344, 0x3444);
+                pad(ends[k], 1, 0x123, 0x233);
+            }
+            ring(top, 0x2344, 0x3444);
+            ring(top + 1, 0x233, 0x2344);
+            ring(top + 2, 0x12, 0x22);
+            // Vines hang from the clouds, the lowest first: those from above hang past it.
+            for (int y = lift; y <= top + 1; ++y)
+                if (std::any_of(ends, ends + branches, [y](const Point &end) { return end.y == y; })) fringe(y, 6, high ? 12 : 8, high ? 5 : 3);
+            // Moss lies on some of the roots.
+            for (int y = 0; y <= lift; ++y) for (int z = -4; z <= 4; ++z) for (int x = -4; x <= 4; ++x) {
+                const Point above = { x, y + 1, z };
+                if (is_in(roots[y + DEPTH], { x, y, z }) && !is_in(taken[y + 1 + DEPTH], above) && dice.chance(40)) put(above, MOSS_COVER);
+            }
+            break;
+        }
+        case AZALEA_TREE: {
+            wood = OAK_WOOD; leaves = AZALEA_LEAVES;
+            for (const int y : { -1, -2 }) put({ 0, y, 0 }, ROOTED_SOIL);
+            // At its top the trunk bends to one side, and the crown hangs over there.
+            const int logs = dice.from(4, 6), side = dice.from(0, 3), length = dice.from(1, 2);
+            trunk(logs);
+            for (int out = 1; out <= length; ++out) put(beside(side, out, 0, logs - 1), wood);
+            const Point end = beside(side, length, 0, logs);
+            put(end, wood);
+            pad(end, 0, 0x2344, 0x3444);
+            pad(end, 1, 0x2344, 0x233);
+            pad(end, 2, 0x12, 0x123);
+            ring(logs, 0x123, 0x22);
             break;
         }
     }

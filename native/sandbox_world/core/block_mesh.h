@@ -121,7 +121,7 @@ constexpr bool joins_branch(uint16_t beside, int face) { return beside == CHORUS
 // Whether a face of block "b" can be seen through the cell beside it.
 constexpr bool face_shows(uint16_t b, uint16_t beside, int face) {
     if (is_cube(beside)) return false;
-    if (shape_of(b) == Shape::LIQUID) return is_water(b) ? !is_water(beside) : !is_lava(beside);
+    if (shape_of(b) == Shape::LIQUID) return is_water(b) ? !is_water(beside) && beside != MANGROVE_ROOTS : !is_lava(beside);
     if (b == beside && shape_of(b) == Shape::LATTICE) return false; // One bush or tangle of roots.
     return !(face == 0 && detail::is_thin_cover(beside));
 }
@@ -350,6 +350,9 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
                     break;
                 }
                 case Shape::LATTICE:
+                    // Roots do not keep water out, so its surface goes on between them.
+                    if (b == MANGROVE_ROOTS && (is_open_water(at + step_to(1, 0, 0)) || is_open_water(at - step_to(1, 0, 0)) || is_open_water(at + step_to(0, 0, 1)) || is_open_water(at - step_to(0, 0, 1))))
+                        add_flat(CLEAR, x, z, 1, float(y - 1) + WATER_LEVEL, tile.top[WATER_TOP], Tint::WATER, 255);
                     for (int face = 0; face < 6; ++face) {
                         const FaceShape &f = FACES[face];
                         if (face_shows(b, blocks[at + step_to(f.out[0], f.out[1], f.out[2])], face)) add_side(CUTOUT, x, y, z, b, face, 0, 0, 1);

@@ -4,6 +4,7 @@
 #include <iomanip>
 #include <iostream>
 #include <set>
+#include <tuple>
 #include <vector>
 
 using namespace cairn;
@@ -51,8 +52,9 @@ static void check_sense(uint32_t seed, int x, int z) {
             const uint16_t b = s.at(i, y, k), below = s.at(i, y - 1, k), above = s.at(i, y + 1, k);
             assert(b < BLOCK_COUNT);
             if (is_water(b) || is_lava(b)) {
-                const auto holds = [&](uint16_t other) { return is_cube(other) || shape_of(other) == Shape::LATTICE || (is_water(b) ? is_water(other) : is_lava(other)); };
-                assert(y < SEA && holds(below) && (b == WATER_TOP || b == LAVA_TOP ? !holds(above) || is_cube(above) : holds(above)));
+                const auto is_same = [&](uint16_t other) { return is_water(b) ? is_water(other) : is_lava(other); };
+                const auto holds = [&](uint16_t other) { return is_cube(other) || shape_of(other) == Shape::LATTICE || is_same(other); };
+                assert(y < SEA && holds(below) && (b == WATER_TOP || b == LAVA_TOP ? !is_same(above) : holds(above)));
                 for (const auto &d : { std::pair<int, int>{ 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } })
                     if (i + d.first >= x && i + d.first < x + side && k + d.second >= z && k + d.second < z + side) assert(holds(s.at(i + d.first, y, k + d.second)));
             }
@@ -185,6 +187,49 @@ static double reachable_halls(uint32_t seed, int x, int z) {
     return halls > 0 ? double(reached) / halls : 0;
 }
 
+// Bamboo and mangroves stand close together, and one still gets through between them,
+// on foot or swimming, without cutting anything.
+static void check_thickets(uint32_t seed) {
+    World world(OVERWORLD, seed, 16);
+    for (const Biome b : { BAMBOO_JUNGLE, MANGROVE_SWAMP }) {
+        const Place start = world.arrive_in(b, 0, 0);
+        assert(start.found && world.biome(start.x, start.y, start.z) == b);
+        constexpr int half = 40, side = 2 * half + 1, low = 40, height = 100;
+        const Sample s(world, start.x - half, low, start.z - half, side, height, side);
+        int columns = 0, special = 0, wet = 0;
+        for (int k = 0; k < side; ++k) for (int i = 0; i < side; ++i) {
+            const int x = start.x - half + i, z = start.z - half + k;
+            if (world.biome(x, SEA, z) != b) continue;
+            ++columns;
+            bool found = false;
+            for (int y = low; y < low + height; ++y) {
+                const uint16_t block = s.at(x, y, z);
+                found = found || (b == BAMBOO_JUNGLE ? block == BAMBOO : block == MANGROVE_ROOTS);
+                wet += block == WATER_TOP;
+                if (block == BAMBOO || block == BAMBOO_TOP) assert(is_solid(s.at(x, y - 1, z)));
+            }
+            special += found;
+        }
+        assert(columns > 600 && special * 20 > columns && special * 3 < columns && (b == BAMBOO_JUNGLE || (wet * 5 > columns && wet * 5 < 4 * columns)));
+        const auto is_free = [&](int x, int y, int z) { return !is_solid(s.at(x, y, z)) && !is_solid(s.at(x, y + 1, z)); };
+        std::vector<Place> way{ start };
+        std::set<std::tuple<int, int, int>> seen{ { start.x, start.y, start.z } };
+        int farthest = 0;
+        for (size_t n = 0; n < way.size() && farthest < half - 1; ++n) {
+            const Place p = way[n];
+            farthest = std::max({ farthest, std::abs(p.x - start.x), std::abs(p.z - start.z) });
+            for (const auto &d : { std::pair<int, int>{ 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
+                const int x = p.x + d.first, z = p.z + d.second;
+                int y = p.y + (is_free(x, p.y, z) ? 0 : 1);
+                if (!is_free(x, y, z) || (y > p.y && is_solid(s.at(p.x, p.y + 2, p.z)))) continue;
+                while (y > low + 1 && !is_solid(s.at(x, y - 1, z)) && !is_water(s.at(x, y, z))) --y;
+                if (y > low + 1 && p.y - y < 4 && seen.insert({ x, y, z }).second) way.push_back({ x, y, z, true });
+            }
+        }
+        assert(farthest == half - 1);
+    }
+}
+
 // Caves and ravines can be entered from the surface, all over the world.
 static void check_openings(uint32_t seed) {
     SquareCache squares(seed);
@@ -207,6 +252,7 @@ int main() {
     assert(floor_div(-1, 16) == -1 && floor_div(-16, 16) == -1 && floor_div(-17, 16) == -2 && floor_div(15, 16) == 0);
     for (const uint32_t seed : { 738u, 1u, 20261221u }) {
         check_biomes(seed);
+        check_thickets(seed);
         check_openings(seed);
         check_cave_biomes(seed);
         check_ores(seed);
@@ -218,6 +264,8 @@ int main() {
     }
     check_splits(OVERWORLD, 738, -880, -640); // Snow on trees.
     check_splits(OVERWORLD, 738, -190, 270);  // Jungle.
+    check_splits(OVERWORLD, 738, -250, 510);  // Bamboo.
+    check_splits(OVERWORLD, 738, 130, 450);   // Mangroves.
     for (const Dimension d : { NETHER, THE_END }) {
         World world(d, 738, 1);
         const Place p = world.spawn();

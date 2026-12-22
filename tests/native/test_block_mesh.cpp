@@ -101,6 +101,12 @@ static void water() {
     sides = 0;
     for (const Face &f : r.faces()) if (f.material == CLEAR) { double n[3]; normal_of(f, n); sides += std::abs(n[1]) < 0.5; }
     assert(sides == 4);
+    // Roots do not keep water out: it has no sides around them, and its surface goes on.
+    r.at(10, 6, 10) = r.at(10, 5, 10) = r.at(10, 7, 10) = MANGROVE_ROOTS;
+    surface = 0;
+    sides = 0;
+    for (const Face &f : r.faces()) if (f.material == CLEAR) { double n[3]; normal_of(f, n); surface += n[1]; sides += std::abs(n[1]) < 0.5; }
+    assert(surface == REGION * REGION && sides == 0);
 }
 
 static void other_shapes() {
