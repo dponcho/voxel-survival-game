@@ -19,7 +19,7 @@ from build_support import (ROOT, LOCK, BUNDLE, REPORTS, read_json, write_json, d
 
 # Raise this with the number of checks in explore_tests.gd, so that a session
 # that stops early cannot pass.
-MIN_EXPLORE_CHECKS = 30
+MIN_EXPLORE_CHECKS = 45
 
 
 def input_hash(root=ROOT):
@@ -138,11 +138,14 @@ def explore_check(command, name):
         raise RuntimeError(f"{name}: Explore checks failed: {result}")
 
 
-def performance_smoke(command, name):
-    """The shortened check, without a screen. Frame times on a hosted runner say
-    nothing about the target laptop, so only the rest of the result counts here."""
-    result = game_check(command, name + "-performance", "--performance-check", "CAIRN_PERFORMANCE", 300, ["--quick"])
-    if result["judged_frame_times"] or result["outcome"] != "passed" or len(result["phases"]) != 3:
+def performance_smoke(command, name, chunks):
+    """The shortened check at one render distance, without a screen. Frame times on a hosted
+    runner say nothing about the target laptop, so only the rest of the result counts here."""
+    name = f"{name}-performance-{chunks}"
+    result = game_check(command, name, "--performance-check", "CAIRN_PERFORMANCE", 300,
+                        ["--quick", f"--render-distance={chunks}"])
+    if (result["judged_frame_times"] or result["outcome"] != "passed" or len(result["phases"]) != 3
+            or result["render_distance_chunks"] != chunks):
         raise RuntimeError(f"{name}: performance check found: {result['reasons']}")
     if any(phase["edits"] == 0 or phase["travelled_m"] < 10 for phase in result["phases"][1:]):
         raise RuntimeError(f"{name}: performance check did not move and edit: {result['phases']}")
@@ -185,7 +188,8 @@ def prepare():
             raise RuntimeError("Export reported errors")
         self_test(destination / "Cairn.exe", mode + "-self-test", ROOT)
         explore_check([destination / "Cairn.exe", "--headless"], mode)
-        performance_smoke([destination / "Cairn.exe", "--headless"], mode)
+        for chunks in [6, 24]: # The usual render distance and the farthest one.
+            performance_smoke([destination / "Cairn.exe", "--headless"], mode, chunks)
     write_json(player / "BUILD_INFO.json", info)
     shutil.copytree(BUNDLE / "LICENSES", player / "LICENSES", dirs_exist_ok=True)
     shutil.copy2(ROOT / "distribution/README.txt", player / "README.txt")

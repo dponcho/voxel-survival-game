@@ -2,6 +2,7 @@ extends Control
 
 signal resume
 signal exit_requested
+signal distance_changed
 
 const Menu = preload("res://scripts/explore_menu.gd")
 const PANEL := Color("10242eef")
@@ -11,6 +12,7 @@ const NAMES: Array[String] = ["", "Stone", "Turf", "Soil"]
 const SWATCHES: Array[Array] = [[], ["919da6", "bcc6cd"], ["916744", "9ec866"], ["8a6143", "9c7150"]]
 var resume_button: Button
 var exit_button: Button
+var distance: HSlider
 var paused := false
 var loading := true
 var carried: Array[int] = [0, 0, 0, 0]
@@ -24,7 +26,8 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	resume_button = Menu.button(self, "Resume", Vector2(495, 324), true)
-	exit_button = Menu.button(self, "Leave and discard blocks", Vector2(495, 396))
+	distance = Menu.distance_slider(self, Vector2(495, 392), func() -> void: distance_changed.emit())
+	exit_button = Menu.button(self, "Leave and discard blocks", Vector2(495, 460))
 	resume_button.pressed.connect(func() -> void: resume.emit())
 	exit_button.pressed.connect(func() -> void: exit_requested.emit())
 	set_paused(false)
@@ -33,6 +36,7 @@ func set_paused(value: bool) -> void:
 	paused = value
 	resume_button.visible = value
 	exit_button.visible = value
+	distance.visible = value
 	if value: resume_button.grab_focus()
 	queue_redraw()
 

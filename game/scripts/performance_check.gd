@@ -7,6 +7,7 @@ signal leave
 const Explore = preload("res://scripts/explore.gd")
 const Menu = preload("res://scripts/explore_menu.gd")
 const Hud = preload("res://scripts/explore_hud.gd")
+const Settings = preload("res://scripts/settings.gd")
 const MIB := 1048576.0
 const SAMPLE_TICKS := 6
 # Limits from PERFORMANCE.md. Each heading is one direction of travel, in turn.
@@ -26,7 +27,7 @@ var results: Array[Dictionary] = []
 var index := -1
 var ticks := 0
 var frames := PackedInt32Array()
-var late: Array[Dictionary] = []
+var slowest: Array[Dictionary] = []
 var last_frame := 0
 var tally: Dictionary
 var previous := Vector3.ZERO
@@ -67,10 +68,12 @@ func _process(_delta: float) -> void:
 	if index >= 0 and settle_started == 0 and is_instance_valid(game):
 		var usec := now - last_frame
 		frames.append(usec)
-		# The route never changes, so a late frame that comes back at the same
+		# The route never changes, so a slow frame that comes back at the same
 		# second in another run belongs to the game, not to the computer.
-		if usec > 1e6 / float(PHASES[index].get("fps", 1)) and late.size() < 20:
-			late.append({"second": snappedf(float(ticks) / Engine.physics_ticks_per_second, 0.1), "ms": usec / 1000.0})
+		if slowest.size() < 8 or usec > slowest[-1].ms * 1000:
+			slowest.append({"second": snappedf(float(ticks) / Engine.physics_ticks_per_second, 0.1), "ms": usec / 1000.0})
+			slowest.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.ms > b.ms)
+			slowest.resize(mini(slowest.size(), 8))
 	last_frame = now
 
 func _physics_process(_delta: float) -> void:
@@ -102,7 +105,7 @@ func _next_phase() -> void:
 	game.probe.reset_terrain_work()
 	game.probe.start_edit_trace()
 	frames.clear()
-	late = []
+	slowest = []
 	last_frame = Time.get_ticks_usec()
 
 func _steer() -> void:
@@ -182,7 +185,7 @@ func _finish_phase() -> void:
 		var limit := 1e6 / float(PHASES[index].fps)
 		tally.limit_ms = limit / 1000.0
 		tally.late_frames = frames.size() - frames.bsearch(ceili(limit), true)
-		tally.first_late = late
+		tally.slowest_frames = slowest
 	results.append(tally)
 	if index + 1 < PHASES.size():
 		_next_phase()
@@ -202,16 +205,21 @@ func _report() -> void:
 	var reasons: Array[String] = []
 	var notes: Array[String] = []
 	var isolated := 0
-	lines.clear()
+	var too_slow := false
+	var spare := INF # The least room any phase had, as a multiple of what it needs.
+	lines = ["Render distance: %d chunks." % Settings.render_distance]
 	for r: Dictionary in results:
 		var phase: Dictionary = PHASES[results.find(r)]
 		if not phase.has("fps"): continue
 		var label: String = phase.name
 		lines.append("%s: %d frames per second on average. The slowest frame took %.1f ms (limit %.1f ms)." % [label, roundi(r.fps), r.slowest_ms, r.limit_ms])
 		if real_screen:
+			var slow := reasons.size()
 			if r.fps < phase.fps: reasons.append("%s averaged %d frames per second and needs %d." % [label, roundi(r.fps), phase.fps])
 			elif r.p99_ms > r.limit_ms: reasons.append("More than 1 in 100 frames was late in %s." % label.to_lower())
 			else: isolated += int(r.late_frames)
+			too_slow = too_slow or reasons.size() > slow
+			spare = minf(spare, r.fps / phase.fps)
 		if r.edits == 0 or r.travelled_m < r.seconds * phase.speed * 0.5: reasons.append("The route got stuck in %s." % label.to_lower())
 		if r.missing_samples > 0: reasons.append("Terrain was missing in view during %s, as close as %d m." % [label.to_lower(), roundi(r.nearest_missing_m)])
 		if r.waits > 0: reasons.append("Movement had to wait for terrain %d times in %s." % [r.waits, label.to_lower()])
@@ -231,7 +239,10 @@ func _report() -> void:
 	if not real_screen: title += " (no screen, so frame times do not count)"
 	if reasons.is_empty(): lines.append("No terrain was missing.")
 	else: lines.append_array(reasons)
-	_save({"outcome": outcome, "judged_frame_times": real_screen, "reasons": reasons, "worth_a_look": notes, "loading_seconds": load_seconds,
+	if too_slow and Settings.render_distance > Settings.NEAREST: lines.append("A shorter render distance will run faster.")
+	elif reasons.is_empty() and real_screen and spare >= 2 and Settings.render_distance < Settings.FARTHEST:
+		lines.append("There is room to see farther. Raise the render distance and run this again.")
+	_save({"outcome": outcome, "render_distance_chunks": Settings.render_distance, "judged_frame_times": real_screen, "reasons": reasons, "worth_a_look": notes, "loading_seconds": load_seconds,
 		"settle_seconds": settle_seconds, "phases": results, "quick": quick, "computer": _computer(),
 		"build": get_parent().get("build_info") if get_parent().get("build_info") is Dictionary else {}})
 	game.queue_free()
@@ -253,6 +264,7 @@ func _note(notes: Array[String], label: String, phase: Dictionary, r: Dictionary
 	if int(r.work.frames_over_time) > 0: notes.append("%s: %d of %d busy frames went over the terrain time target; the most was %.2f ms." % [label, r.work.frames_over_time, r.work.busy_frames, r.work.max_frame_usec / 1000.0])
 	if int(r.edit_time.p95_usec) > 100000 or int(r.edit_time.max_usec) > 200000 or int(r.edit_time.timed_out) > 0:
 		notes.append("%s: changed blocks took up to %d ms to show; 95%% showed within %d ms." % [label, r.edit_time.max_usec / 1000, r.edit_time.p95_usec / 1000])
+	if Settings.render_distance > Settings.USUAL: return # The targets below belong to the usual distance.
 	if r.draws > phase.draws: notes.append("%s: %d draw calls; the target is %d." % [label, r.draws, phase.draws])
 	if r.triangles > phase.triangles: notes.append("%s: %d triangles; the target is %d." % [label, r.triangles, phase.triangles])
 

@@ -4,13 +4,13 @@ extends Node3D
 # the camera, the screen or input, so tests (and one day a host without a
 # screen) can change blocks under exactly the same rules as the player.
 const SEED := 738
-const VIEW_M := 96.0 # The fog is solid here and the camera draws nothing beyond it.
-const LOAD_M := 112 # Terrain is requested this far out, so it is ready before it shows.
+const MARGIN_M := 16 # Terrain is requested this much farther out than it shows, so it is ready in time.
 const STONE := 1
 const TURF := 2
 const SOIL := 3
 const NAMES: Array[String] = ["", "Stone", "Turf", "Soil"]
 const Art = preload("res://scripts/explore_art.gd")
+const Settings = preload("res://scripts/settings.gd")
 
 var terrain := VoxelTerrain.new()
 var blocks := CairnWorld.new()
@@ -50,18 +50,21 @@ func _ready() -> void:
 	terrain.mesh_block_size = 32
 	terrain.generate_collisions = false
 	terrain.bounds = bounds
-	terrain.max_view_distance = LOAD_M
+	terrain.max_view_distance = Settings.FARTHEST * Settings.CHUNK_M + MARGIN_M
 	terrain.generator = blocks
 	terrain.mesher = mesher
 	add_child(terrain)
 	tool = terrain.get_voxel_tool()
 	tool.channel = VoxelBuffer.CHANNEL_TYPE
-	viewer.view_distance = LOAD_M
 	viewer.requires_collisions = false
 	add_child(viewer)
 
 func spawn_point() -> Vector3:
 	return Vector3(blocks.find_spawn()) + Vector3(0.5, 0.05, 0.5)
+
+# Keep terrain ready to be seen this far around the viewer.
+func load_within(metres: float) -> void:
+	viewer.view_distance = int(metres) + MARGIN_M
 
 func is_loaded(area: AABB) -> bool:
 	return bounds.encloses(area) and tool.is_area_editable(area)

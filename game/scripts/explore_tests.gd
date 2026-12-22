@@ -4,6 +4,7 @@ extends Node
 # both exported players, and checks what the player would see happen.
 const Explore = preload("res://scripts/explore.gd")
 const World = preload("res://scripts/explore_world.gd")
+const Settings = preload("res://scripts/settings.gd")
 var failures: Array[String] = []
 var checks := 0
 var probe := CairnProbe.new()
@@ -69,6 +70,7 @@ func _run() -> void:
 		await _mining_checks()
 		await _placing_checks()
 		await _walking_checks()
+		await _distance_checks()
 		await _detail_checks()
 		await _return_checks()
 		await _leave()
@@ -167,9 +169,36 @@ func _walking_checks() -> void:
 	_key(KEY_W, false)
 	_key(KEY_SPACE, false)
 	var walked := Vector2(game.player.x - from.x, game.player.z - from.z).length()
-	_expect(walked > 24, "Ten seconds of walking covers the ground (%.1f m)" % walked)
+	_expect(walked > 34, "Ten seconds of walking covers the ground (%.1f m)" % walked)
 	_expect(highest - lowest > 2.5, "Walking follows the hills (%.1f m)" % (highest - lowest))
 	_expect(game.blocked_moves == 0, "Terrain is always there before the player")
+
+# The pause screen changes how far the player sees, and no gap ever shows.
+func _distance_checks() -> void:
+	var usual := Settings.render_distance
+	_expect(game.view_m == usual * 16, "The player sees as far as the setting says")
+	for chunks: int in [10, 4, usual]:
+		game._pause(true)
+		game.hud.distance.value = chunks
+		game.hud.resume_button.pressed.emit()
+		var gaps := [0]
+		await _until(func() -> bool:
+			gaps[0] += int(probe.missing_terrain(game.world.terrain, game.camera).missing)
+			return game.view_m == chunks * 16 and game.change_seconds <= 0 and not game.catching_up, 45, "a render distance of %d chunks" % chunks)
+		_expect(gaps[0] == 0, "No gap shows while changing to %d chunks" % chunks)
+		_expect(game.camera.far == chunks * 16 and game.env.fog_depth_end == chunks * 16, "The view and the fog end at %d chunks" % chunks)
+		for turn: int in range(4):
+			await _look(turn * PI / 2, -0.2)
+			gaps[0] += int(probe.missing_terrain(game.world.terrain, game.camera).missing)
+		_expect(gaps[0] == 0, "Nothing is missing around the player at %d chunks" % chunks)
+	var path := "user://settings-check.cfg"
+	Settings.set_render_distance(99)
+	Settings.keep(path)
+	Settings.set_render_distance(usual)
+	Settings.restore(path)
+	DirAccess.remove_absolute(path)
+	_expect(Settings.render_distance == Settings.FARTHEST, "The setting is kept within its range and remembered")
+	Settings.set_render_distance(usual)
 
 # One region that is too detailed must not stop the rest of the world from updating.
 func _detail_checks() -> void:

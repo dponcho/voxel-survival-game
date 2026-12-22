@@ -5,14 +5,17 @@ signal leave
 const Art = preload("res://scripts/explore_art.gd")
 const Hud = preload("res://scripts/explore_hud.gd")
 const World = preload("res://scripts/explore_world.gd")
+const Settings = preload("res://scripts/settings.gd")
 const BODY := AABB(Vector3(-0.3, 0, -0.3), Vector3(0.6, 1.8, 0.6))
 const EYE := Vector3(0, 1.65, 0)
 const REACH := 4.5
-const WALK_SPEED := 3.0
+const WALK_SPEED := 4.317 # Java Edition's.
 const JUMP_SPEED := 6.9
 const GRAVITY := 18.0
 const MINE_SECONDS: Array[float] = [0.0, 0.75, 0.35, 0.3]
 const NEXT_BLOCK_SECONDS := 0.25 # Java Edition's five-tick pause while the button stays down.
+const CLEAR_SHARE := 0.8 # How much of the render distance is free of fog.
+const LOADING_VIEW_M := 32.0 # Little is drawn behind the loading screen, so that loading is quick.
 
 var world := World.new()
 var probe := CairnProbe.new()
@@ -21,6 +24,12 @@ var vertical := 0.0
 var grounded := false
 var blocked_moves := 0
 var camera := Camera3D.new()
+var env := Environment.new()
+var view_m := 0.0 # How far the player sees now. Follows the setting once that terrain is loaded.
+var requested_frame := 0
+var change_seconds := 0.0 # Until a moved slider takes effect.
+var catching_up := false # A new render distance is still loading.
+var first_full_frame := -1
 var marker := Art.outline()
 var hud := Hud.new()
 var selected := World.TURF
@@ -49,8 +58,9 @@ func _ready() -> void:
 	_add_sky()
 	add_child(world)
 	player = world.spawn_point()
-	camera.rotation = Vector3(-0.1, PI * 0.25, 0)
-	camera.far = World.VIEW_M
+	_request_distance()
+	_see(LOADING_VIEW_M)
+	camera.rotation = Vector3(-0.1, 0, 0)
 	camera.current = true
 	add_child(camera)
 	add_child(marker)
@@ -61,6 +71,7 @@ func _ready() -> void:
 	hud.carried = world.carried
 	hud.resume.connect(_pause.bind(false))
 	hud.exit_requested.connect(_leave)
+	hud.distance_changed.connect(func() -> void: change_seconds = 0.25)
 	_pause(false)
 	# Draw the outline once behind the loading screen. Otherwise the first block the
 	# player aims at would stutter while the outline's shader compiles.
@@ -69,19 +80,15 @@ func _ready() -> void:
 
 func _add_sky() -> void:
 	var sky := WorldEnvironment.new()
-	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("98c4d8")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("e5efff")
 	env.ambient_light_energy = 0.65
-	# The fog reaches full strength exactly where drawing stops.
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_light_color = env.background_color
 	env.fog_density = 1.0
-	env.fog_depth_begin = 48.0
-	env.fog_depth_end = World.VIEW_M
 	env.fog_depth_curve = 1.0
 	sky.environment = env
 	add_child(sky)
@@ -90,6 +97,40 @@ func _add_sky() -> void:
 	sun.light_color = Color("ffeaca")
 	sun.shadow_enabled = false
 	add_child(sun)
+
+# The fog reaches full strength exactly where drawing stops.
+func _see(metres: float) -> void:
+	view_m = metres
+	camera.far = metres
+	env.fog_depth_begin = metres * CLEAR_SHARE
+	env.fog_depth_end = metres
+
+func _request_distance() -> void:
+	world.load_within(Settings.view_m())
+	requested_frame = Engine.get_process_frames()
+
+# All terrain in range is loaded. The engine takes a frame to notice a new distance.
+func _has_settled() -> bool:
+	return Engine.get_process_frames() > requested_frame + 2 and world.is_settled(probe)
+
+# The player moved the render distance slider and has let it rest. Seeing less
+# happens at once. Seeing farther waits for that terrain, so that no gaps show.
+func _change_distance() -> void:
+	_request_distance()
+	if hud.loading:
+		first_full_frame = -1
+		return
+	_see(minf(view_m, Settings.view_m()))
+	probe.set_loading(true)
+	catching_up = true
+
+func _catch_up(delta: float) -> void:
+	if not _has_settled(): return
+	if view_m < Settings.view_m():
+		_see(minf(view_m + 80 * delta, Settings.view_m()))
+	else:
+		catching_up = false
+		probe.set_loading(false)
 
 func _sync_pose() -> void:
 	camera.position = player + EYE
@@ -147,7 +188,12 @@ func _input(event: InputEvent) -> void:
 				if event.pressed: selected = (selected + 1) % 3 + 1
 
 func _physics_process(delta: float) -> void:
-	if closing or hud.paused: return
+	if closing: return
+	if change_seconds > 0:
+		change_seconds -= delta
+		if change_seconds <= 0: _change_distance()
+	elif catching_up and not hud.loading: _catch_up(delta)
+	if hud.paused: return
 	if hud.loading:
 		_finish_loading(delta)
 		return
@@ -170,14 +216,25 @@ func _physics_process(delta: float) -> void:
 
 func _finish_loading(delta: float) -> void:
 	loading_seconds += delta
-	# Normally everything in range is ready. On a very slow computer, start once
-	# the ground nearby is, and let the distance catch up during play.
-	var nearby := AABB(player - Vector3.ONE * 24, Vector3.ONE * 48)
-	if not world.is_settled(probe):
-		if loading_seconds < 20.0 or not world.is_loaded(nearby) or not world.terrain.is_area_meshed(nearby): return
+	if first_full_frame < 0:
+		# Normally everything in range is ready. On a very slow computer, start once
+		# the ground nearby is, and let the distance catch up during play.
+		var reach := Settings.view_m()
+		if not _has_settled():
+			if loading_seconds < 20.0 or not _is_drawn(LOADING_VIEW_M): return
+			reach = LOADING_VIEW_M
+			while _is_drawn(reach + Settings.CHUNK_M): reach += Settings.CHUNK_M
+			catching_up = true
+		_see(minf(reach, Settings.view_m()))
+		first_full_frame = Engine.get_process_frames()
+	# Draw everything a few times behind the loading screen before it shows.
+	if Engine.get_process_frames() < first_full_frame + 4: return
 	hud.loading = false
-	probe.set_loading(false)
+	probe.set_loading(catching_up)
 	hud.queue_redraw()
+
+func _is_drawn(reach: float) -> bool:
+	return world.terrain.is_area_meshed(AABB(player - Vector3.ONE * reach, Vector3.ONE * reach * 2).intersection(world.bounds))
 
 func _move(delta: float) -> void:
 	var motion := Vector3(wish.x, 0, wish.y).normalized().rotated(Vector3.UP, camera.rotation.y) * speed * delta

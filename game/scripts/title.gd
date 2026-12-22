@@ -5,6 +5,7 @@ extends Control
 const Menu = preload("res://scripts/explore_menu.gd")
 const Explore = preload("res://scripts/explore.gd")
 const PerformanceCheck = preload("res://scripts/performance_check.gd")
+const Settings = preload("res://scripts/settings.gd")
 var home: Menu
 var session: Node
 var build_info: Dictionary = {}
@@ -18,6 +19,10 @@ func _ready() -> void:
 		print("CAIRN_SELF_TEST=" + JSON.stringify(report))
 		get_tree().quit(0 if report.passed else 1)
 		return
+	if "--explore-check" in options or "--performance-check" in options: Settings.remember = false
+	else: Settings.restore()
+	for option: String in options:
+		if option.begins_with("--render-distance="): Settings.set_render_distance(float(option.get_slice("=", 1)))
 	home = Menu.new()
 	home.build = "Build " + str(build_info.get("game_commit", "local")).left(12)
 	add_child(home)

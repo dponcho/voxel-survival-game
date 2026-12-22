@@ -4,6 +4,7 @@ extends Control
 signal play
 signal check
 
+const Settings = preload("res://scripts/settings.gd")
 const INK := Color("11252f")
 const SUN := Color("ffcf82")
 const SNOW := Color("f7f3e5")
@@ -15,7 +16,8 @@ func _ready() -> void:
 	start = button(self, "Explore", Vector2(92, 344), true)
 	start.pressed.connect(func() -> void: play.emit())
 	button(self, "Performance check", Vector2(92, 412)).pressed.connect(func() -> void: check.emit())
-	button(self, "Quit", Vector2(92, 480)).pressed.connect(func() -> void: get_tree().quit())
+	distance_slider(self, Vector2(92, 480), func() -> void: pass)
+	button(self, "Quit", Vector2(92, 548)).pressed.connect(func() -> void: get_tree().quit())
 	start.grab_focus()
 
 static func button(parent: Control, caption: String, pos: Vector2, primary: bool = false) -> Button:
@@ -40,6 +42,47 @@ static func button(parent: Control, caption: String, pos: Vector2, primary: bool
 	parent.add_child(item)
 	return item
 
+# A slider with its value inside, as in Java Edition's options.
+static func distance_slider(parent: Control, pos: Vector2, changed: Callable) -> HSlider:
+	var item := HSlider.new()
+	item.min_value = Settings.NEAREST
+	item.max_value = Settings.FARTHEST
+	item.step = Settings.STEP
+	item.position = pos
+	item.size = Vector2(290, 54)
+	for part: Array in [["slider", "203c47"], ["grabber_area", "2c5260"], ["grabber_area_highlight", "376879"]]:
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color(part[1])
+		box.set_content_margin_all(27) # Makes the track as tall as a button.
+		item.add_theme_stylebox_override(part[0], box)
+	for part: Array in [["grabber", SUN.darkened(0.2)], ["grabber_highlight", SUN]]:
+		var bar := Image.create_empty(10, 54, false, Image.FORMAT_RGBA8)
+		bar.fill(part[1])
+		item.add_theme_icon_override(part[0], ImageTexture.create_from_image(bar))
+	var label := Label.new()
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.size = item.size
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 18)
+	label.add_theme_color_override("font_color", SNOW)
+	label.add_theme_color_override("font_outline_color", INK)
+	label.add_theme_constant_override("outline_size", 6)
+	item.add_child(label)
+	# The menu and the pause screen have one each, so read the setting when shown.
+	var show_value := func() -> void:
+		item.set_value_no_signal(Settings.render_distance)
+		label.text = "Render distance: %d chunks" % Settings.render_distance
+	item.visibility_changed.connect(show_value)
+	item.value_changed.connect(func(value: float) -> void:
+		Settings.set_render_distance(value)
+		Settings.keep()
+		show_value.call()
+		changed.call())
+	parent.add_child(item)
+	show_value.call()
+	return item
+
 func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	for band: int in range(36):
@@ -59,8 +102,9 @@ func _draw() -> void:
 		draw_rect(Rect2(stone.position, Vector2(15, 44)), Color("ac7457"))
 	draw_colored_polygon(PackedVector2Array([Vector2(0,0), Vector2(490,0), Vector2(585,570),
 			Vector2(1280,570), Vector2(1280,720), Vector2(0,720)]), INK)
-	draw_string(font, Vector2(92, 144), "P L A Y A B L E    /    0 2", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, SUN)
+	draw_string(font, Vector2(92, 144), "P L A Y A B L E    /    0 3", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, SUN)
 	draw_string(font, Vector2(86, 243), "CAIRN", HORIZONTAL_ALIGNMENT_LEFT, -1, 96, SNOW)
 	draw_string(font, Vector2(92, 292), "Walk the hills. Dig in. Build something.", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, SNOW)
-	draw_string(font, Vector2(92, 653), "Temporary world   /   Your blocks reset when you leave.", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("b3ccd0"))
+	draw_string(font, Vector2(92, 629), "Seeing farther needs a faster computer. The performance check shows what this one can do.", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("b3ccd0"))
+	draw_string(font, Vector2(92, 655), "Temporary world   /   Your blocks reset when you leave.", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("b3ccd0"))
 	draw_string(font, Vector2(92, 684), build, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("6f8f98"))

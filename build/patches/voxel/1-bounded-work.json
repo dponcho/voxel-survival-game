@@ -99,13 +99,25 @@
     "path": "terrain/fixed_lod/voxel_terrain.cpp",
     "why": "Ordering helpers used above.",
     "old": "// This function is primarily intended for editor use cases at the moment.",
-    "replacement": "Vector3 VoxelTerrain::get_cairn_focus() const {\n\tfor (const PairedViewer &viewer : _paired_viewers) {\n\t\tif (viewer.state.requires_meshes) {\n\t\t\treturn Vector3(viewer.state.local_position_voxels);\n\t\t}\n\t}\n\treturn _paired_viewers.size() == 0 ? Vector3() : Vector3(_paired_viewers[0].state.local_position_voxels);\n}\n\nvoid VoxelTerrain::sort_cairn_mesh_updates() {\n\tstatic cairn::MeshCandidate pending[cairn::MESH_PENDING_CAP]; // Main thread only.\n\tstatic uint16_t order[cairn::MESH_PENDING_CAP];\n\tconst size_t count = _blocks_pending_update.size();\n\tif (count > cairn::MESH_PENDING_CAP) {\n\t\t++cairn::faults;\n\t\treturn;\n\t}\n\tfor (size_t i = 0; i < count; ++i) {\n\t\tconst Vector3i position = _blocks_pending_update[i];\n\t\tconst VoxelMeshBlockVT *block = _mesh_map.get_block(position);\n\t\tpending[i] = { position.x, position.y, position.z, block != nullptr && block->mesh_viewers.get() > 0,\n\t\t\tblock != nullptr && block->is_loaded };\n\t}\n\tconst Vector3 focus = get_cairn_focus();\n\tconst double origin[] = { focus.x, focus.y, focus.z };\n\tif (!cairn::mesh_order(pending, count, origin, get_mesh_block_size(), order)) {\n\t\t++cairn::faults;\n\t\treturn;\n\t}\n\tfor (size_t i = 0; i < count; ++i) {\n\t\tconst cairn::MeshCandidate &next = pending[order[i]];\n\t\t_blocks_pending_update[i] = Vector3i(next.x, next.y, next.z);\n\t}\n}\n\n// This function is primarily intended for editor use cases at the moment."
+    "replacement": "Vector3 VoxelTerrain::get_cairn_focus() const {\n\tfor (const PairedViewer &viewer : _paired_viewers) {\n\t\tif (viewer.state.requires_meshes) {\n\t\t\treturn Vector3(viewer.state.local_position_voxels);\n\t\t}\n\t}\n\treturn _paired_viewers.size() == 0 ? Vector3() : Vector3(_paired_viewers[0].state.local_position_voxels);\n}\n\nvoid VoxelTerrain::sort_cairn_mesh_updates() {\n\tstd::vector<cairn::MeshCandidate> pending;\n\tpending.reserve(_blocks_pending_update.size());\n\tfor (const Vector3i &position : _blocks_pending_update) {\n\t\tconst VoxelMeshBlockVT *block = _mesh_map.get_block(position);\n\t\tpending.push_back({ position.x, position.y, position.z, block != nullptr && block->mesh_viewers.get() > 0,\n\t\t\t\tblock != nullptr && block->is_loaded });\n\t}\n\tconst Vector3 focus = get_cairn_focus();\n\tconst double origin[] = { focus.x, focus.y, focus.z };\n\tstd::vector<uint32_t> order;\n\tif (!cairn::mesh_order(pending, origin, get_mesh_block_size(), cairn::work.pace.mesh_tasks, order)) {\n\t\t++cairn::faults;\n\t\treturn;\n\t}\n\tfor (size_t i = 0; i < order.size(); ++i) {\n\t\tconst cairn::MeshCandidate &next = pending[order[i]];\n\t\t_blocks_pending_update[i] = Vector3i(next.x, next.y, next.z);\n\t}\n}\n\n// This function is primarily intended for editor use cases at the moment."
   },
   {
     "path": "terrain/fixed_lod/voxel_terrain.h",
     "why": "Ordering helpers used above.",
     "old": "\t// The order in that list does not matter.\n\tStdVector<Vector3i> _blocks_pending_load;",
     "replacement": "\t// Kept nearest first. See `cairn::sort_nearest`.\n\tStdVector<Vector3i> _blocks_pending_load;\n\tbool _cairn_loads_changed = false;\n\tVector3 get_cairn_focus() const;\n\tvoid sort_cairn_mesh_updates();"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "Forget cancelled blocks in one pass. Searching the whole list for each of them stalls the frame at a large render distance.",
+    "old": "\t\t\tfor (const Vector3i bpos : tls_missing_blocks) {\n\t\t\t\tauto loading_block_it = _loading_blocks.find(bpos);\n\t\t\t\tif (loading_block_it == _loading_blocks.end()) {\n\t\t\t\t\tZN_PRINT_VERBOSE(\"Request to unview a loading block that was never requested\");",
+    "replacement": "\t\t\tbool cancelled = false;\n\t\t\tfor (const Vector3i bpos : tls_missing_blocks) {\n\t\t\t\tauto loading_block_it = _loading_blocks.find(bpos);\n\t\t\t\tif (loading_block_it == _loading_blocks.end()) {\n\t\t\t\t\tZN_PRINT_VERBOSE(\"Request to unview a loading block that was never requested\");"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "The one pass.",
+    "old": "\t\t\t\t\t_loading_blocks.erase(loading_block_it);\n\n\t\t\t\t\t// TODO Do we really need that vector after all?\n\t\t\t\t\tfor (size_t i = 0; i < _blocks_pending_load.size(); ++i) {\n\t\t\t\t\t\tif (_blocks_pending_load[i] == bpos) {\n\t\t\t\t\t\t\t_blocks_pending_load[i] = _blocks_pending_load.back();\n\t\t\t\t\t\t\t_blocks_pending_load.pop_back();\n\t\t\t\t\t\t\tbreak;\n\t\t\t\t\t\t}\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n",
+    "replacement": "\t\t\t\t\t_loading_blocks.erase(loading_block_it);\n\t\t\t\t\tcancelled = true;\n\t\t\t\t}\n\t\t\t}\n\t\t\tif (cancelled) {\n\t\t\t\t_blocks_pending_load.erase(std::remove_if(_blocks_pending_load.begin(), _blocks_pending_load.end(),\n\t\t\t\t\t\t[this](const Vector3i &bpos) { return _loading_blocks.find(bpos) == _loading_blocks.end(); }),\n\t\t\t\t\t\t_blocks_pending_load.end());\n\t\t\t}\n"
   },
   {
     "path": "storage/voxel_data.cpp",
