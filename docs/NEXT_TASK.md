@@ -22,7 +22,8 @@ the carried blocks and the player where they were.
 **Scope:** one world. Explore continues it, and a separate button starts a new one after
 asking. Use the SQLite store in [ARCHITECTURE.md, section 9](../ARCHITECTURE.md#9-persistence-and-recovery),
 limited to what exists now: seed, generator version, changed blocks (`EditStore`),
-carried blocks, position and view.
+carried blocks, position and view. Voxel Tools already compiles SQLite 3.51.0 into the
+engine, from its `thirdparty/sqlite` folder. Use that copy.
 
 **Done when:**
 
