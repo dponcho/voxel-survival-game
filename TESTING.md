@@ -36,8 +36,8 @@ Automated checks today:
 | --- | --- | --- |
 | `tests/native/*.cpp` | Linux, with address and undefined-behaviour sanitizers. Every file is picked up automatically | Generated worlds are walkable, unchanged and far below the detail limit; edit storage; mesh splitting and face counts; loading order and range; work pacing never stalls |
 | `--self-test` | Editor, both players, and two offline extractions | Native classes, build identity, one terrain worker, the same world as on Linux, writable data folder |
-| `--explore-check` | Editor and both players | Real sessions through the menu, mouse and keyboard: loading, aiming, holding to mine, placing, walking uphill, an over-detailed region, leaving and coming back |
-| `--performance-check --quick` | Both players | The performance route in short form: moves, edits, no missing terrain, queues drain. Frame times on hosted machines are ignored |
+| `--explore-check` | Editor and both players | Real sessions through the menu, mouse and keyboard: loading, aiming, holding to mine, placing, walking uphill, changing the render distance without a gap showing, an over-detailed region, leaving and coming back |
+| `--performance-check --quick` | Both players | The performance route in short form, at 6 and 24 chunks: moves, edits, no missing terrain, queues drain. Frame times on hosted machines are ignored |
 
 | System | Required cases and invariant |
 | --- | --- |
@@ -109,7 +109,7 @@ Ordinary artifacts may expire under repository retention settings. Keep accepted
 
 ## 7. Built-in performance check
 
-**Performance check** in the main menu plays a fixed two-minute route in the real world, with vertical sync off, and gives a plain result. It creates no lasting world and sends nothing anywhere. Esc stops it.
+**Performance check** in the main menu plays a fixed two-minute route in the real world at the chosen render distance, with vertical sync off, and gives a plain result. It creates no lasting world and sends nothing anywhere. Esc stops it.
 
 | Phase | What happens | Frame limit |
 | --- | --- | ---: |
@@ -132,7 +132,7 @@ As systems arrive, add their load to the phase where a player would meet it: cre
 
 Going over a smaller engine target is listed under "worth a look" and does not change the result.
 
-`report.txt` and `report.json` are saved under `performance/` in the game's data folder, with the build, computer, both phases' frame times, memory, draw calls, missing terrain, edit delays and terrain work. Late frames are listed with the second they happened in. The route is always the same, so one that comes back at the same second belongs to the game. Reports hold no user names, paths or world contents. A value of -1 means it could not be measured. A report belongs to the build named in it. A debug build or an older commit cannot stand in for a release.
+`report.txt` and `report.json` are saved under `performance/` in the game's data folder, with the build, computer, render distance, both phases' frame times, memory, draw calls, missing terrain, edit delays and terrain work. The slowest frames are listed with the second they happened in. The route is always the same, so one that comes back at the same second belongs to the game. Reports hold no user names, paths or world contents. A value of -1 means it could not be measured. A report belongs to the build and render distance named in it. Milestones are judged at six chunks. A debug build or an older commit cannot stand in for a release.
 
 When a phase is added or the route changes, prove once that the check still notices a failure, for example by removing the loading margin and confirming that it reports missing terrain.
 

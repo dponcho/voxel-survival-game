@@ -19,7 +19,7 @@ The product scope is [GAME_DESIGN.md](GAME_DESIGN.md). Implement the architectur
 | **P1 — Playable Explore prototype** (done) | Open Explore, walk and jump, aim, mine and rebuild in a temporary world | Verified Windows candidate, visible targeting and mining feedback, border edit and collision checks, no item loss on failed placement, clean session reset |
 | **M2 — Deterministic editable world** (under way) | Native seeded regions, caves/deposits, safe spawn, cross-chunk structures; validated edit admission; mesh seams; sunlight/emissive data-to-shader prototype | Windows/Linux golden output matches under reordered/cancelled generation; boundary edits and light removal/reload tests pass; real-world route still fits M1 budgets |
 | **M3 — Durable persistence** | Atomic terrain/inventory/player transactions; chunk snapshots, replay, recovery, version guards, three rotating backups and save UI | Crash/kill/disk-error tests preserve all committed state and never duplicate items; eviction/reload and old-world fixtures pass; saving does not break frame gates |
-| **M4 — First playable survival slice** | One region; Java-style movement/mining/placement, tool tiers/durability, 9+27 inventory, 2×2/3×3 grid crafting, furnace, hunger/food, bed, hostile creature, transactional death drops, save/quit and first-session guidance | A fresh world supports gather → craft → build → survive → save → relaunch; transactions remain correct through death/crafting; ordinary-play benchmark passes |
+| **M4 — First playable survival slice** | One region; Java-style movement/mining/placement with crack, particle and drop animations, tool tiers/durability, 9+27 inventory, 2×2/3×3 grid crafting, furnace, hunger/food, bed, hostile creature, transactional death drops, save/quit and first-session guidance | A fresh world supports gather → craft → build → survive → save → relaunch; transactions remain correct through death/crafting; ordinary-play benchmark passes |
 | **M5 — Complete systemic survival** | Bounded creature AI/breeding, farming/hydration, cooking, loaded-area furnace/crop ticking, armour/combat/shields, weather, local water/lava and falling blocks, sleep/day/night and finished lighting | All scheduled systems obey budgets; loaded/unloaded state is consistent; no unbounded simulation; night/rain/combat/edit/save combined scenario passes |
 | **M6 — Complete core progression and content** | Four regions, crafting table/furnace, three landmark families, at least five creature roles, full scoped building set and wood/stone/metal progression, original assets/audio and open-ended play | Scripted traversal proves core progression and building/food reachability; a full survival playthrough continues freely; Java core behaviour/visual comparisons and asset/recipe/licence checks pass |
 | **M7 — Product hardening** | World manager, Creative-style free-build catalogue/flight, settings/remapping/accessibility, save restore, portable-data mode, diagnostics, polished onboarding | Clean-path/upgrade/input/focus tests pass; 30-minute traversal, 2-hour soak and dense-construction scenarios meet gates; no save loss or sustained memory growth |
@@ -43,7 +43,7 @@ M0's source lock, scripts and workflow YAML are implementation deliverables. The
 
 M1 asked whether this engine can carry the game on the target laptop before content is built on it. It can. [M1_RESULT.md](docs/M1_RESULT.md) gives the evidence, the chosen profile (32³ render blocks, one terrain worker) and its limits. The experiments, their evidence files and their tools stay on the branch `codex/m1-engine-proof`, at [commit 0ead1cf](https://github.com/dponcho/voxel-survival-game/tree/0ead1cf93c0169d0cf6716bac41703a0ab0a23e1).
 
-The test terrain was simple, and there was no saving, lighting or wildlife. The question therefore comes back whenever a milestone changes what a frame costs, and the performance check in the menu answers it in two minutes. If it fails, find the cause and make one bounded fix. Implement native greedy meshing or finer upload work only when a whole-frame result shows the need. Replacing the voxel backend is the last escalation, after a measured comparison.
+The test terrain was simple, and there was no saving, lighting or wildlife. The question therefore comes back whenever a milestone changes what a frame costs, and the performance check in the menu answers it in two minutes. The generated hills passed it on the laptop on 2026-12-22. If it fails, find the cause and make one bounded fix. Implement native greedy meshing or finer upload work only when a whole-frame result shows the need. Replacing the voxel backend is the last escalation, after a measured comparison.
 
 ### M2 so far
 
@@ -52,6 +52,7 @@ The test terrain was simple, and there was no saving, lighting or wildlife. The 
 | Seeded terrain: hills walkable everywhere, soil and stone layers, three cave networks with walk-in mouths | Done. The same world is verified on Linux and Windows |
 | Safe spawn | Done: the nearest level, grassy spot to the centre |
 | Edit admission and detail limit | Done, including unloading and coming back |
+| Render distance setting | Done: 4 to 24 chunks, six unless the player changes it |
 | Trees, deposits and other structures that cross chunk borders | Next in M2 |
 | The four regions | Not started |
 | Sunlight and lamps; caves are as bright as the surface today | Not started |
@@ -73,7 +74,7 @@ If CI fails, repair the failure before layering on another feature. A claimed mi
 
 ## 6. Scope and regression control
 
-The user selected Java Edition as the core reference and deferred automation circuits, enchanting, brewing, additional dimensions and boss progression until after 1.0. Multiplayer, modding, moving voxel structures, general-purpose fluids and longer view distances remain outside 1.0. Implement [the core reference contract](docs/JAVA_CORE_REFERENCE.md) first. Keep the hardware envelope fixed.
+The user selected Java Edition as the core reference and deferred automation circuits, enchanting, brewing, additional dimensions and boss progression until after 1.0. Multiplayer, modding, moving voxel structures and general-purpose fluids remain outside 1.0. The user added a render distance setting on 2026-12-22; six chunks remains the certified distance. Implement [the core reference contract](docs/JAVA_CORE_REFERENCE.md) first. Keep the hardware envelope fixed.
 
 Keep the last accepted build and its test fixture worlds available. Generator upgrades, ID-map changes and save migrations require explicit compatibility evidence. A rollback may restore the previous executable, but it must not overwrite worlds already migrated by a newer build; offer recovery from the retained backup.
 

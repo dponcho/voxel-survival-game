@@ -50,7 +50,7 @@ not evidence of implemented Cairn functionality.
 ## Explicit differences and unchanged constraints
 
 - Single-player, offline, finite 16,384 × 256 × 16,384 world; the existing
-  coordinate range, safe world edge and 96 m view remain.
+  coordinate range and safe world edge remain.
 - Native Windows portable ZIP, Godot Compatibility and the same HD 620/RAM target.
   Keep the frame, memory and missing-terrain limits. The performance check keeps its
   6.5 m/s fast-travel speed regardless of future reference-tuned player movement.
@@ -71,7 +71,9 @@ not evidence of implemented Cairn functionality.
 | Holding the attack button | Goes on to the next block after a five-tick pause | The same, 0.25 s |
 | Holding jump | Jumps again on landing | The same |
 | Steps between natural blocks | One block, climbed by jumping | The same on every generated surface |
-| Walking speed | 4.317 m/s | 3 m/s, to be tuned in M4 |
+| Walking speed | [4.317 m/s](https://minecraft.wiki/w/Walking) | The same |
+| Render distance | [2 to 32 chunks, usually 12](https://minecraft.wiki/w/Options) | 4 to 24 chunks, usually 6 |
+| Mining feedback | [Cracks spread until they cover the block](https://minecraft.wiki/w/Breaking), particles fly, and the drop pops out and flies to the player | A progress bar under the crosshair. The animations come with drops in M4 |
 | Mining times and drops | By hardness, tool and tier; turf drops soil | Fixed times by hand; every block drops itself. M4 |
 
 M4 owns the complete survival loop, including final movement, tools and drops.

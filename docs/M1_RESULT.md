@@ -37,6 +37,10 @@ the 30 fps deadline and the coverage, edit and resource checks. It did not measu
 ordinary play. The laptop's raw numbers from that run are private and are not in the
 repository. See the [archived summary](https://github.com/dponcho/voxel-survival-game/blob/0ead1cf93c0169d0cf6716bac41703a0ab0a23e1/docs/M1_HD620_CHECK.md#target-review).
 
+The September terrain was simple. On December 22 the laptop also passed the in-game
+performance check in the generated hills at six chunks. Every frame of normal play stayed
+inside the 60 fps limit, and no terrain was missing.
+
 ## Why this profile
 
 Every profile was far inside the limits. 16³ regions ran a few percent faster, but seeing
@@ -45,9 +49,6 @@ regions fit. A second worker gave no clear gain and the only late frame.
 
 ## What it does not prove
 
-- The September terrain was simple, and the laptop has not run the generated hills yet.
-  They should not be heavier to draw. The check's route reaches 190 draw calls and 136,000
-  triangles, against 213 and 189,000 in September's heaviest scene.
 - There was no saving, lighting, wildlife or weather. Each will use some of the margin.
 - Two hours of play, heat and battery power are untested.
 

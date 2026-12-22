@@ -5,8 +5,7 @@ and building conventions, with original content.
 
 ## Play
 
-Choose **Explore**. You start on a hillside. Turn around and there is a cave mouth a few
-steps away.
+Choose **Explore**. You start on a hillside, with a cave mouth a few steps to your right.
 
 | Do this | With |
 | --- | --- |
@@ -15,13 +14,16 @@ steps away.
 | Mine, block after block | Left mouse button, held down |
 | Place a block | Right-click |
 | Choose stone, turf or soil | 1, 2, 3 or the mouse wheel |
-| Pause or leave | Esc |
+| Pause, change the render distance or leave | Esc |
 
 This is still a temporary world. Leaving resets the terrain and what you carry.
 
+**Render distance** goes from 4 to 24 chunks of 16 blocks. Six is the usual setting.
+Farther looks much better and costs more speed.
+
 **Performance check** plays a two-minute route by itself and says whether the
-game runs well enough on this computer. Plug a laptop in first and keep the game
-in front.
+game runs well enough on this computer at that render distance. Plug a laptop in
+first and keep the game in front.
 
 ## Portable builds
 

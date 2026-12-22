@@ -24,7 +24,7 @@ A run whose only fault is a few isolated late frames is repeated once, because t
 
 Explicit world-opening, teleport and migration screens are not gameplay phases. Label and time them separately. Streaming at ordinary movement speeds may not be hidden by repeatedly entering loading screens, pausing simulation or reducing speed. A protective stop at genuinely missing terrain prevents a fall but is still a streaming-throughput failure in the standard route.
 
-Missing terrain means a render region inside the 96 m view that has no finished mesh, or a player held back because terrain is not there. Neither may happen on the check's route.
+Missing terrain means a render region within the render distance that has no finished mesh, or a player held back because terrain is not there. Neither may happen on the check's route.
 
 No finite benchmark proves every possible operating-system event or construction will meet a deadline. Release acceptance means the defined supported envelope has passed, with its limits disclosed. The requested targets must not be softened to average-only metrics or hidden resolution reductions.
 
@@ -35,9 +35,9 @@ No finite benchmark proves every possible operating-system event or construction
 | Render method | `gl_compatibility` |
 | Resolution / scale | 1280 × 720 / 1.0 |
 | Display pacing | 60-Hz target; uncapped/VSync-off only for workload diagnosis |
-| Visual radius | 96 m, six 16-voxel data-chunk widths |
-| Distance fog | Depth fog from 48 m, opaque at 96 m where the camera stops drawing |
-| Loading radius | 112 m, plus one data block around every meshed region |
+| Render distance | Six chunks (96 m). See below for others |
+| Distance fog | Over the last fifth of the render distance, opaque where the camera stops drawing |
+| Loading radius | 16 m beyond the render distance, plus one data block around every meshed region |
 | Data / render block | 16³ / 32³, chosen in M1 |
 | Terrain CPU workers | One, chosen in M1 |
 | Terrain triangle colliders | Disabled; voxel/AABB contact instead |
@@ -52,6 +52,24 @@ No finite benchmark proves every possible operating-system event or construction
 The reference radius does not shrink during certification. Optional stronger-hardware presets are separate profiles. An emergency profile may sacrifice distance or effects to remain responsive, but its results do not prove this profile passed. Never silently lower 720p, skip gameplay simulation or change fixed tick rates to manufacture a pass.
 
 Voxel Tools provides minimum/ratio/margin thread controls and `voxel/threads/main/time_budget_ms`. The project settings yield one terrain worker, which the startup check verifies. Terrain aims for 1.0 ms of the main thread per frame during play and 8 ms behind the loading screen. These controls do not bound one non-preemptible operation. [Voxel Tools performance controls](https://voxel-tools.readthedocs.io/en/latest/performance/).
+
+### Render distance
+
+The user asked for this setting on 2026-12-22, so that faster computers can show more. The player chooses 4 to 24 chunks. The limits in this document are certified on the HD 620 at six chunks. The performance check judges any other distance by the same frame, memory and missing-terrain limits, and names the distance in its report. The triangle, draw-call and resident counts in section 4 apply to six chunks.
+
+One view from the start, measured in a Linux build:
+
+| Chunks | Distance | Draw calls | Triangles | Graphics memory |
+| ---: | ---: | ---: | ---: | ---: |
+| 4 | 64 m | 66 | 40,000 | 26 MiB |
+| 6 | 96 m | 120 | 82,000 | 37 MiB |
+| 8 | 128 m | 205 | 151,000 | 51 MiB |
+| 10 | 160 m | 314 | 232,000 | 65 MiB |
+| 12 | 192 m | 420 | 315,000 | 85 MiB |
+| 16 | 256 m | 683 | 512,000 | 132 MiB |
+| 24 | 384 m | 1,342 | 1,029,000 | 252 MiB |
+
+About half of the block faces belong to caves hidden underground. If a long render distance becomes too slow as content grows, stop drawing those first.
 
 ## 3. Frame and worker allocations
 
