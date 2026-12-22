@@ -1,0 +1,134 @@
+[
+  {
+    "path": "engine/voxel_engine.cpp",
+    "why": "Make the project hooks available.",
+    "old": "#include \"voxel_engine.h\"",
+    "replacement": "#include \"voxel_engine.h\"\n#include \"modules/sandbox_world/godot/engine_hooks.h\"\n"
+  },
+  {
+    "path": "engine/voxel_engine.cpp",
+    "why": "Start a new share of terrain work each frame.",
+    "old": "void VoxelEngine::process() {",
+    "replacement": "void VoxelEngine::process() {\n\tcairn::work.begin_frame();"
+  },
+  {
+    "path": "engine/voxel_engine.cpp",
+    "why": "Upstream applies every finished task in one frame. Stop when this frame has done its share.",
+    "old": "\t_general_thread_pool.dequeue_completed_tasks([](zylann::IThreadedTask *task) {\n\t\ttask->apply_result();\n\t\tZN_DELETE(task);\n\t});",
+    "replacement": "\twhile (cairn::work.may_continue()) {\n\t\tcairn::TimedWork timing(cairn::TerrainWork::APPLY);\n\t\tif (!_general_thread_pool.dequeue_one_completed_task([](zylann::IThreadedTask *task) {\n\t\t\t\ttask->apply_result();\n\t\t\t\tZN_DELETE(task);\n\t\t\t})) {\n\t\t\ttiming.cancel();\n\t\t\tbreak;\n\t\t}\n\t}"
+  },
+  {
+    "path": "engine/voxel_engine.cpp",
+    "why": "Shutdown drains every queue without waiting for new frames.",
+    "old": "VoxelEngine::~VoxelEngine() {",
+    "replacement": "VoxelEngine::~VoxelEngine() {\n\tcairn::shutting_down = true;"
+  },
+  {
+    "path": "util/tasks/threaded_task_runner.h",
+    "why": "Collect one finished task at a time.",
+    "old": "\t// Blocks and wait for all tasks to finish (assuming no more are getting added!)",
+    "replacement": "\ttemplate <typename F>\n\tbool dequeue_one_completed_task(F f) {\n\t\tIThreadedTask *task = nullptr;\n\t\t{\n\t\t\tMutexLock lock(_completed_tasks_mutex);\n\t\t\tif (_completed_tasks.empty()) {\n\t\t\t\treturn false;\n\t\t\t}\n\t\t\ttask = _completed_tasks.front();\n\t\t\t_completed_tasks.erase(_completed_tasks.begin());\n\t\t}\n#ifdef ZN_THREADED_TASK_RUNNER_CHECK_DUPLICATE_TASKS\n\t\tdebug_remove_owned_task(task);\n#endif\n\t\tf(task);\n\t\treturn true;\n\t}\n\n\t// Blocks and wait for all tasks to finish (assuming no more are getting added!)"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "Make the project hooks available.",
+    "old": "#include \"voxel_terrain.h\"",
+    "replacement": "#include \"voxel_terrain.h\"\n#include \"modules/sandbox_world/godot/engine_hooks.h\"\n"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "Finished meshes release what they replace.",
+    "old": "#include \"../voxel_data_block_enter_info.h\"",
+    "replacement": "#include \"../voxel_data_block_enter_info.h\"\n#include \"../free_mesh_task.h\""
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "Request blocks nearest the player first, and only as many as the worker can hold.",
+    "old": "\t\t// Blocks to load\n\t\tfor (size_t i = 0; i < _blocks_pending_load.size(); ++i) {",
+    "replacement": "\t\t// Blocks to load\n\t\tif (_cairn_loads_changed) {\n\t\t\tcairn::sort_nearest(_blocks_pending_load, get_cairn_focus(), get_data_block_size());\n\t\t\t_cairn_loads_changed = false;\n\t\t}\n\t\tsize_t i = 0;\n\t\tfor (; i < _blocks_pending_load.size(); ++i) {\n\t\t\tif (VoxelEngine::get_singleton().get_stats().generation_tasks >= cairn::work.pace.generation_tasks) {\n\t\t\t\tbreak;\n\t\t\t}\n\t\t\tif (_loading_blocks.find(_blocks_pending_load[i]) == _loading_blocks.end()) {\n\t\t\t\tcontinue;\n\t\t\t}"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "Keep the requests that did not fit.",
+    "old": "\t\t_blocks_pending_load.clear();\n\t}\n}\n\nvoid VoxelTerrain::consume_block_data_save_requests",
+    "replacement": "\t\t_blocks_pending_load.erase(_blocks_pending_load.begin(), _blocks_pending_load.begin() + i);\n\t}\n}\n\nvoid VoxelTerrain::consume_block_data_save_requests"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "New requests need sorting.",
+    "old": "\t\t\t\t\t_blocks_pending_load.push_back(missing_bpos);",
+    "replacement": "\t\t\t\t\t_blocks_pending_load.push_back(missing_bpos);\n\t\t\t\t\t_cairn_loads_changed = true;"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "Mesh the most urgent regions first, a few at a time.",
+    "old": "\tfor (size_t bi = 0; bi < _blocks_pending_update.size(); ++bi) {",
+    "replacement": "\tconst auto meshes_in_progress = []() {\n\t\treturn VoxelEngine::get_singleton().get_stats().meshing_tasks + cairn::result_tasks;\n\t};\n\tif (_blocks_pending_update.size() > 1 && meshes_in_progress() < cairn::work.pace.mesh_tasks) {\n\t\tsort_cairn_mesh_updates();\n\t}\n\tsize_t bi = 0;\n\tfor (; bi < _blocks_pending_update.size(); ++bi) {\n\t\tif (meshes_in_progress() >= cairn::work.pace.mesh_tasks) {\n\t\t\tbreak;\n\t\t}"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "Keep the regions that did not fit.",
+    "old": "\t_blocks_pending_update.clear();\n\n\t_stats.time_request_blocks_to_update",
+    "replacement": "\t_blocks_pending_update.erase(_blocks_pending_update.begin(), _blocks_pending_update.begin() + bi);\n\n\t_stats.time_request_blocks_to_update"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "Do not ask for more terrain while many old meshes still wait to be released.",
+    "old": "void VoxelTerrain::process_viewers() {",
+    "replacement": "void VoxelTerrain::process_viewers() {\n\tif (cairn::retired_meshes > cairn::MAX_RETIRED_MESHES) {\n\t\treturn;\n\t}"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "Upload one bounded surface at a time, then show the finished mesh in one step.",
+    "old": "\tstruct ApplyMeshUpdateTask : public ITimeSpreadTask {\n\t\tvoid run(TimeSpreadTaskContext &ctx) override {\n\t\t\tif (!VoxelEngine::get_singleton().is_volume_valid(volume_id)) {\n\t\t\t\t// The node can have been destroyed while this task was still pending\n\t\t\t\tZN_PRINT_VERBOSE(\"Cancelling ApplyMeshUpdateTask, volume_id is invalid\");\n\t\t\t\treturn;\n\t\t\t}\n\t\t\tself->apply_mesh_update(data);\n\t\t}",
+    "replacement": "\tstruct ApplyMeshUpdateTask : public ITimeSpreadTask {\n\t\tApplyMeshUpdateTask() {\n\t\t\t++cairn::result_tasks;\n\t\t}\n\t\t~ApplyMeshUpdateTask() {\n\t\t\tdata.mesh.unref();\n\t\t\tif (partial.is_valid() && partial->get_reference_count() == 1) {\n\t\t\t\tFreeMeshTask::add(partial);\n\t\t\t}\n\t\t\t--cairn::result_tasks;\n\t\t}\n\t\tsize_t surface_index = 0;\n\t\tRef<ArrayMesh> partial;\n\n\t\tvoid run(TimeSpreadTaskContext &ctx) override {\n\t\t\tif (!VoxelEngine::get_singleton().is_volume_valid(volume_id)) {\n\t\t\t\t// The node can have been destroyed while this task was still pending\n\t\t\t\tZN_PRINT_VERBOSE(\"Cancelling ApplyMeshUpdateTask, volume_id is invalid\");\n\t\t\t\treturn;\n\t\t\t}\n\t\t\tif (data.type == VoxelEngine::BlockMeshOutput::TYPE_MESHED && data.visual_was_required &&\n\t\t\t\t!data.has_mesh_resource) {\n\t\t\t\tif (surface_index < data.surfaces.surfaces.size()) {\n\t\t\t\t\tconst VoxelMesher::Output::Surface &surface = data.surfaces.surfaces[surface_index];\n\t\t\t\t\tconst PackedVector3Array vertices = surface.arrays[Mesh::ARRAY_VERTEX];\n\t\t\t\t\tconst PackedInt32Array indices = surface.arrays[Mesh::ARRAY_INDEX];\n\t\t\t\t\tconst uint64_t bytes = cairn::mesh_payload_bytes(vertices.size(), indices.size());\n\t\t\t\t\tctx.postpone = true;\n\t\t\t\t\tif (cairn::work.may_upload(bytes) || cairn::shutting_down) {\n\t\t\t\t\t\tcairn::TimedWork timing(cairn::TerrainWork::UPLOAD, bytes);\n\t\t\t\t\t\tif (partial.is_null()) {\n\t\t\t\t\t\t\tpartial.instantiate();\n\t\t\t\t\t\t}\n\t\t\t\t\t\tpartial->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, surface.arrays);\n\t\t\t\t\t\tdata.mesh_material_indices.push_back(surface.material_index);\n\t\t\t\t\t\t++surface_index;\n\t\t\t\t\t}\n\t\t\t\t\treturn;\n\t\t\t\t}\n\t\t\t\tdata.mesh = partial;\n\t\t\t\tdata.has_mesh_resource = true;\n\t\t\t}\n\t\t\tcairn::TimedWork timing(cairn::TerrainWork::APPLY);\n\t\t\tself->apply_mesh_update(data);\n\t\t}"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "Report the queues the loading screen and tests wait for.",
+    "old": "\td[\"updated_blocks\"] = _stats.updated_blocks;",
+    "replacement": "\td[\"updated_blocks\"] = _stats.updated_blocks;\n\td[\"resident_data\"] = int64_t(_data->get_block_count());\n\td[\"resident_mesh\"] = int64_t(_mesh_map.get_block_count());\n\td[\"pending_data\"] = int64_t(_blocks_pending_load.size());\n\td[\"loading_data\"] = int64_t(_loading_blocks.size());\n\td[\"pending_mesh\"] = int64_t(_blocks_pending_update.size());"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "Ordering helpers used above.",
+    "old": "// This function is primarily intended for editor use cases at the moment.",
+    "replacement": "Vector3 VoxelTerrain::get_cairn_focus() const {\n\tfor (const PairedViewer &viewer : _paired_viewers) {\n\t\tif (viewer.state.requires_meshes) {\n\t\t\treturn Vector3(viewer.state.local_position_voxels);\n\t\t}\n\t}\n\treturn _paired_viewers.size() == 0 ? Vector3() : Vector3(_paired_viewers[0].state.local_position_voxels);\n}\n\nvoid VoxelTerrain::sort_cairn_mesh_updates() {\n\tstatic cairn::MeshCandidate pending[cairn::MESH_PENDING_CAP]; // Main thread only.\n\tstatic uint16_t order[cairn::MESH_PENDING_CAP];\n\tconst size_t count = _blocks_pending_update.size();\n\tif (count > cairn::MESH_PENDING_CAP) {\n\t\t++cairn::faults;\n\t\treturn;\n\t}\n\tfor (size_t i = 0; i < count; ++i) {\n\t\tconst Vector3i position = _blocks_pending_update[i];\n\t\tconst VoxelMeshBlockVT *block = _mesh_map.get_block(position);\n\t\tpending[i] = { position.x, position.y, position.z, block != nullptr && block->mesh_viewers.get() > 0,\n\t\t\tblock != nullptr && block->is_loaded };\n\t}\n\tconst Vector3 focus = get_cairn_focus();\n\tconst double origin[] = { focus.x, focus.y, focus.z };\n\tif (!cairn::mesh_order(pending, count, origin, get_mesh_block_size(), order)) {\n\t\t++cairn::faults;\n\t\treturn;\n\t}\n\tfor (size_t i = 0; i < count; ++i) {\n\t\tconst cairn::MeshCandidate &next = pending[order[i]];\n\t\t_blocks_pending_update[i] = Vector3i(next.x, next.y, next.z);\n\t}\n}\n\n// This function is primarily intended for editor use cases at the moment."
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.h",
+    "why": "Ordering helpers used above.",
+    "old": "\t// The order in that list does not matter.\n\tStdVector<Vector3i> _blocks_pending_load;",
+    "replacement": "\t// Kept nearest first. See `cairn::sort_nearest`.\n\tStdVector<Vector3i> _blocks_pending_load;\n\tbool _cairn_loads_changed = false;\n\tVector3 get_cairn_focus() const;\n\tvoid sort_cairn_mesh_updates();"
+  },
+  {
+    "path": "storage/voxel_data.cpp",
+    "why": "An edit must not make the frame wait for the terrain worker. The caller tries again.",
+    "old": "\tSpatialLock3D::Write swlock(data_lod0.spatial_lock, BoxBounds3i::from_position(block_pos_lod0));",
+    "replacement": "\tconst BoxBounds3i write_box = BoxBounds3i::from_position(block_pos_lod0);\n\tif (!data_lod0.spatial_lock.try_lock_write(write_box)) {\n\t\treturn false;\n\t}\n\tstruct UnlockWrite {\n\t\tSpatialLock3D &lock;\n\t\tBoxBounds3i box;\n\t\t~UnlockWrite() {\n\t\t\tlock.unlock_write(box);\n\t\t}\n\t} unlock{ data_lod0.spatial_lock, write_box };"
+  },
+  {
+    "path": "terrain/free_mesh_task.h",
+    "why": "Release large meshes one surface at a time, within the same share of the frame as uploads.",
+    "old": "#ifndef VOXEL_FREE_MESH_TASK_H\n#define VOXEL_FREE_MESH_TASK_H\n\n#include \"../engine/voxel_engine.h\"\n#include \"../util/godot/direct_mesh_instance.h\"\n#include \"../util/profiling.h\"\n#include \"../util/tasks/progressive_task_runner.h\"\n\nnamespace zylann::voxel {\n\n// Had to resort to this in Godot4 because deleting meshes is particularly expensive,\n// because of the Vulkan allocator used by the renderer.\n// It is a deferred cost (it is not spent at the exact time the Mesh object is destroyed, it happens later), so had to\n// use a different type of task to load-balance it. What this task actually does is just to hold a reference on a mesh a\n// bit longer, assuming that mesh is no longer used. Then the execution of the task releases that reference.\nclass FreeMeshTask : public IProgressiveTask {\npublic:\n\tstatic inline void try_add_and_destroy(zylann::godot::DirectMeshInstance &mi) {\n\t\tconst Mesh *mesh = mi.get_mesh_ptr();\n\t\tif (mesh != nullptr && mesh->get_reference_count() == 1) {\n\t\t\t// That instances holds the last reference to this mesh\n\t\t\tadd(mi.get_mesh());\n\t\t}\n\t\tmi.destroy();\n\t}\n\n\tvoid run() override {\n\t\tZN_PROFILE_SCOPE();\n\t\tif (_mesh->get_reference_count() > 1) {\n\t\t\tZN_PRINT_WARNING(\"Mesh has more than one ref left, task spreading will not be effective at smoothing \"\n\t\t\t\t\t\t\t \"destruction cost\");\n\t\t}\n\t\t_mesh.unref();\n\t}\n\nprivate:\n\tstatic void add(Ref<Mesh> mesh) {\n\t\tZN_ASSERT(mesh.is_valid());\n\t\tFreeMeshTask *task = ZN_NEW(FreeMeshTask(mesh));\n\t\tVoxelEngine::get_singleton().push_main_thread_progressive_task(task);\n\t}\n\n\tFreeMeshTask(Ref<Mesh> p_mesh) : _mesh(p_mesh) {}\n\n\tRef<Mesh> _mesh;\n};\n\n} // namespace zylann::voxel\n\n#endif // VOXEL_FREE_MESH_TASK_H\n",
+    "replacement": "#ifndef VOXEL_FREE_MESH_TASK_H\n#define VOXEL_FREE_MESH_TASK_H\n\n#include \"../engine/voxel_engine.h\"\n#include \"../util/godot/direct_mesh_instance.h\"\n#include \"modules/sandbox_world/godot/engine_hooks.h\"\n\nnamespace zylann::voxel {\n\nclass FreeMeshTask : public ITimeSpreadTask {\npublic:\n\tstatic void add(Ref<Mesh> mesh) {\n\t\tif (mesh.is_null()) {\n\t\t\treturn;\n\t\t}\n\t\tFreeMeshTask *task = ZN_NEW(FreeMeshTask(mesh));\n\t\tVoxelEngine::get_singleton().push_main_thread_time_spread_task(task);\n\t}\n\n\tstatic void try_add_and_destroy(zylann::godot::DirectMeshInstance &mi) {\n\t\tif (mi.get_mesh_ptr() != nullptr) {\n\t\t\tadd(mi.get_mesh());\n\t\t}\n\t\tmi.destroy();\n\t}\n\n\tvoid run(TimeSpreadTaskContext &ctx) override {\n\t\tif (!cairn::work.may_release() && !cairn::shutting_down) {\n\t\t\tctx.postpone = true;\n\t\t\treturn;\n\t\t}\n\t\t// Declared first, so the clock stops after the last reference is gone.\n\t\tcairn::TimedWork timing(cairn::TerrainWork::RELEASE);\n\t\tRef<ArrayMesh> array = _mesh;\n\t\tif (array.is_valid() && array->get_surface_count() > 0) {\n\t\t\tarray->surface_remove(array->get_surface_count() - 1);\n\t\t\tctx.postpone = true;\n\t\t} else {\n\t\t\t_mesh.unref();\n\t\t}\n\t}\n\n\t~FreeMeshTask() {\n\t\t--cairn::retired_meshes;\n\t}\n\nprivate:\n\texplicit FreeMeshTask(Ref<Mesh> mesh) : _mesh(mesh) {\n\t\t++cairn::retired_meshes;\n\t}\n\n\tRef<Mesh> _mesh;\n};\n\n} // namespace zylann::voxel\n\n#endif // VOXEL_FREE_MESH_TASK_H\n"
+  },
+  {
+    "path": "terrain/voxel_mesh_block.cpp",
+    "why": "Replaced meshes are released gradually.",
+    "old": "\t\t_mesh_instance.set_mesh(mesh);",
+    "replacement": "\t\tFreeMeshTask::add(_mesh_instance.get_mesh());\n\t\t_mesh_instance.set_mesh(mesh);"
+  },
+  {
+    "path": "terrain/voxel_mesh_block.cpp",
+    "why": "Emptied regions are released gradually.",
+    "old": "\t\t\t// Delete instance if it exists\n\t\t\t_mesh_instance.destroy();",
+    "replacement": "\t\t\t// Delete instance if it exists\n\t\t\tFreeMeshTask::try_add_and_destroy(_mesh_instance);"
+  },
+  {
+    "path": "terrain/voxel_mesh_block.cpp",
+    "why": "Dropped meshes are released gradually.",
+    "old": "void VoxelMeshBlock::drop_mesh() {\n\tif (_mesh_instance.is_valid()) {\n\t\t_mesh_instance.destroy();",
+    "replacement": "void VoxelMeshBlock::drop_mesh() {\n\tif (_mesh_instance.is_valid()) {\n\t\tFreeMeshTask::try_add_and_destroy(_mesh_instance);"
+  }
+]

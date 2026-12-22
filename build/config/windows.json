@@ -1,6 +1,5 @@
 {
   "runner": "windows-2022",
-  "jobs": 2,
   "targets": ["editor", "template_debug", "template_release"],
   "flags": [
     "platform=windows", "arch=x86_64", "use_mingw=yes", "use_llvm=yes",

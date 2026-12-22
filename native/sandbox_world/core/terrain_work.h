@@ -1,0 +1,63 @@
+#pragma once
+#include <algorithm>
+#include <array>
+#include <cstdint>
+
+namespace cairn {
+// How much terrain work to take on: main-thread time and upload size per frame,
+// and how many blocks and meshes may be in progress at once.
+struct Pace {
+    uint64_t usec, bytes;
+    uint32_t generation_tasks, mesh_tasks;
+};
+constexpr Pace PLAYING = { 1000, 512 * 1024, 48, 4 };
+constexpr Pace LOADING = { 8000, 8 * 1024 * 1024, 512, 32 }; // Behind the loading screen.
+
+// Paces the terrain work done on the main thread and keeps count of it. The
+// targets spread work over several frames and raise warnings. They never stop
+// terrain from updating: every frame may do one upload and one release.
+class TerrainWork {
+public:
+    enum Kind { UPLOAD, RELEASE, APPLY, KIND_COUNT };
+    static constexpr uint64_t OPERATION_TARGET_USEC = 750;
+    struct Totals { uint64_t count = 0, usec = 0, max_usec = 0, bytes = 0, long_operations = 0; };
+
+    Pace pace = PLAYING;
+
+    void begin_frame() {
+        if (frame_usec > 0) {
+            ++busy_frames;
+            max_frame_usec = std::max(max_frame_usec, frame_usec);
+            frames_over_time += frame_usec > pace.usec;
+            frames_over_bytes += frame_bytes > pace.bytes;
+        }
+        frame_usec = frame_bytes = frame_uploads = frame_releases = 0;
+    }
+    bool may_continue() const { return frame_usec == 0 || frame_usec + OPERATION_TARGET_USEC <= pace.usec; }
+    bool may_release() const { return frame_releases == 0 || may_continue(); }
+    bool may_upload(uint64_t bytes) const {
+        return frame_uploads == 0 || (frame_bytes + bytes <= pace.bytes && may_continue());
+    }
+    void record(Kind kind, uint64_t usec, uint64_t bytes = 0) {
+        frame_usec += usec;
+        frame_bytes += bytes;
+        frame_uploads += kind == UPLOAD;
+        frame_releases += kind == RELEASE;
+        Totals &t = totals[kind];
+        ++t.count; t.usec += usec; t.bytes += bytes;
+        t.max_usec = std::max(t.max_usec, usec);
+        t.long_operations += usec > OPERATION_TARGET_USEC;
+    }
+    void reset_totals() {
+        totals = {};
+        busy_frames = max_frame_usec = frames_over_time = frames_over_bytes = 0;
+    }
+    uint64_t frame_time() const { return frame_usec; }
+
+    std::array<Totals, KIND_COUNT> totals{};
+    uint64_t busy_frames = 0, max_frame_usec = 0, frames_over_time = 0, frames_over_bytes = 0;
+
+private:
+    uint64_t frame_usec = 0, frame_bytes = 0, frame_uploads = 0, frame_releases = 0;
+};
+} // namespace cairn

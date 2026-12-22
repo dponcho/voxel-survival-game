@@ -1,6 +1,9 @@
 #include "sandbox_world.h"
 #include "../build_identity.gen.h"
 #include "../register_types.h"
+#include "cairn_mesher.h"
+#include "cairn_probe.h"
+#include "cairn_world.h"
 #include "core/object/class_db.h"
 
 void SandboxWorld::_bind_methods() {
@@ -18,9 +21,12 @@ Dictionary SandboxWorld::get_build_identity() const {
 void initialize_sandbox_world_module(ModuleInitializationLevel p_level) {
     if (p_level == MODULE_INITIALIZATION_LEVEL_SCENE) {
         ClassDB::register_class<SandboxWorld>();
+        ClassDB::register_class<CairnWorld>();
+        ClassDB::register_class<CairnMesher>();
+        ClassDB::register_class<CairnProbe>();
     }
 }
 
 void uninitialize_sandbox_world_module(ModuleInitializationLevel p_level) {
-    // RefCounted instances own their lifetime; M0 registers no singleton or worker.
+    // RefCounted instances own their lifetime; nothing here is a singleton.
 }

@@ -7,9 +7,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   static:
     runs-on: ubuntu-24.04
@@ -25,8 +26,15 @@ jobs:
         run: python -m unittest discover -s tests/integration -v
       - name: Compile-check owned cloud scripts
         run: python -m compileall -q tools/ci native/sandbox_world/config.py
+      - name: Native tests with sanitizers
+        run: |
+          for test in tests/native/test_*.cpp; do
+            name=$(basename "$test" .cpp)
+            c++ -std=c++17 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer "$test" -o "/tmp/$name"
+            "/tmp/$name"
+          done
   windows:
     needs: static
     uses: ./.github/workflows/windows-build.yml
     with:
-      cold: ${{ github.event.action == 'ready_for_review' }}
+      cold: false
