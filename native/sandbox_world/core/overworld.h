@@ -464,7 +464,10 @@ inline void plant_features(Square &s, uint32_t seed) {
         }
         bool taken = false; // By the trunk of a giant.
         for (size_t g = 0; g < giants && !taken; ++g) taken = std::abs(s.features[g].x - s.x - a) < 4 && std::abs(s.features[g].z - s.z - b) < 4;
-        if (!taken) plant(growth_of(s.biome_at(a, b)), roll, a, b);
+        // Azalea trees give away the lush caves below them.
+        const int at = b * Square::SIZE + a;
+        const bool azalea = s.caves[at].lush && s.hollows[HALL][at].is_open() && (roll >> 8 & 31) == 0;
+        if (!taken) plant(azalea ? Growth{ 1000, { AZALEA_TREE }, { 1 } } : growth_of(s.biome_at(a, b)), roll, a, b);
     }
     // Bamboo grows in thickets where the ground is podzol, with ways through between them.
     for (int k = 0; k < Square::SIZE; k += 2) for (int i = 0; i < Square::SIZE; i += 2) if (s.biome_at(i, k) == BAMBOO_JUNGLE) {

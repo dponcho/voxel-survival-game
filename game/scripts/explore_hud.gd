@@ -52,8 +52,7 @@ func set_paused(value: bool, show_bag: bool = false) -> void:
 	elif value: resume_button.grab_focus()
 	queue_redraw()
 
-# Every biome of Java Edition 1.19 has its place in the list. Those that are not
-# built yet cannot be chosen.
+# Every biome of Java Edition 1.19 has its place in the list.
 func _show_travel() -> void:
 	pause_page.hide()
 	if travel_page == null:
@@ -75,7 +74,6 @@ func _show_travel() -> void:
 				var item := Menu.button(travel_page, biome.name, Vector2(60 + i % COLUMNS * 234, top + i / COLUMNS * 33))
 				item.add_theme_font_size_override("font_size", 15)
 				item.size = Vector2(224, 30)
-				item.disabled = not biome.built
 				item.pressed.connect(_travel_to.bind(dimension, there[i]))
 			top += ceili(there.size() / float(COLUMNS)) * 33 + 6
 		Menu.button(travel_page, "Back", Vector2(495, 642)).pressed.connect(func() -> void: set_paused(true))
@@ -119,7 +117,7 @@ func _draw() -> void:
 			_line("E or Esc closes the bag", 690, 15)
 		elif travel_page != null and travel_page.visible:
 			_line("Travel", 62, 32)
-			_line("Takes you to the nearest place of each kind. The grey ones are still to come.", 96, 17)
+			_line("Takes you to the nearest place of each kind.", 96, 17)
 		else:
 			_line("Paused", 238, 38)
 			_line("Leaving resets this world and everything you carry.", 275, 17)

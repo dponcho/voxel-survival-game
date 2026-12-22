@@ -2,87 +2,84 @@
 #include "noise.h"
 
 namespace cairn {
-// Every biome of Java Edition 1.19, in the order it will be finished: name in code,
-// name in the game, the Java version that brought it (1.8 stands for "by then"),
-// whether it is built yet, and the colours of its grass, leaves and water.
+// Every biome of Java Edition 1.19: name in code, name in the game, and the colours
+// of its grass, leaves and water.
 #define CAIRN_BIOMES(X) \
-    X(OCEAN, "Ocean", 8, true, 0x86b75a, 0x639a40, 0x3a6cd0) \
-    X(DEEP_OCEAN, "Deep ocean", 8, true, 0x86b75a, 0x639a40, 0x3562c4) \
-    X(FROZEN_OCEAN, "Frozen ocean", 8, true, 0x7fae8c, 0x5e9271, 0x3a50bf) \
-    X(RIVER, "River", 8, true, 0x86b75a, 0x639a40, 0x3f74d4) \
-    X(FROZEN_RIVER, "Frozen river", 8, true, 0x7fae8c, 0x5e9271, 0x3a50bf) \
-    X(BEACH, "Beach", 8, true, 0x8dba58, 0x6d9f41, 0x3f74d4) \
-    X(SNOWY_BEACH, "Snowy beach", 8, true, 0x7fae8c, 0x5e9271, 0x3a5cc8) \
-    X(STONY_SHORE, "Stony shore", 8, true, 0x84b27a, 0x62965a, 0x3a6cd0) \
-    X(PLAINS, "Plains", 8, true, 0x8fbb58, 0x6fa243, 0x3f74d4) \
-    X(SUNFLOWER_PLAINS, "Sunflower plains", 8, true, 0x93bd56, 0x73a440, 0x3f74d4) \
-    X(SNOWY_PLAINS, "Snowy plains", 8, true, 0x7fae8c, 0x5e9271, 0x3a5cc8) \
-    X(ICE_SPIKES, "Ice spikes", 8, true, 0x7fae8c, 0x5e9271, 0x3a50bf) \
-    X(DESERT, "Desert", 8, true, 0xbdb257, 0xa89c33, 0x3a80c8) \
-    X(SWAMP, "Swamp", 8, true, 0x6d7a41, 0x64723a, 0x5a7358) \
-    X(FOREST, "Forest", 8, true, 0x7ab65a, 0x589c38, 0x3f74d4) \
-    X(FLOWER_FOREST, "Flower forest", 8, true, 0x7ebb58, 0x5ca136, 0x3f78d8) \
-    X(BIRCH_FOREST, "Birch forest", 8, true, 0x88b768, 0x69a04a, 0x3f74d4) \
-    X(OLD_BIRCH_FOREST, "Old growth birch forest", 8, true, 0x88b768, 0x69a04a, 0x3f74d4) \
-    X(DARK_FOREST, "Dark forest", 8, true, 0x5b8a3e, 0x47782a, 0x3a68b8) \
-    X(TAIGA, "Taiga", 8, true, 0x83b07e, 0x64975c, 0x3a68c0) \
-    X(SNOWY_TAIGA, "Snowy taiga", 8, true, 0x7fae8c, 0x5e9271, 0x3a50bf) \
-    X(OLD_PINE_TAIGA, "Old growth pine taiga", 8, true, 0x86b178, 0x679856, 0x3a68c0) \
-    X(OLD_SPRUCE_TAIGA, "Old growth spruce taiga", 8, true, 0x83b07e, 0x64975c, 0x3a68c0) \
-    X(SAVANNA, "Savanna", 8, true, 0xb9b155, 0xa79c30, 0x4080c4) \
-    X(SAVANNA_PLATEAU, "Savanna plateau", 8, true, 0xb9b155, 0xa79c30, 0x4080c4) \
-    X(WINDSWEPT_SAVANNA, "Windswept savanna", 8, true, 0xb9b155, 0xa79c30, 0x4080c4) \
-    X(WINDSWEPT_HILLS, "Windswept hills", 8, true, 0x87b384, 0x68985f, 0x3a68c0) \
-    X(WINDSWEPT_GRAVELLY_HILLS, "Windswept gravelly hills", 8, true, 0x87b384, 0x68985f, 0x3a68c0) \
-    X(WINDSWEPT_FOREST, "Windswept forest", 8, true, 0x87b384, 0x68985f, 0x3a68c0) \
-    X(JUNGLE, "Jungle", 8, true, 0x5cbf40, 0x35ad1c, 0x2f80c8) \
-    X(SPARSE_JUNGLE, "Sparse jungle", 8, true, 0x68c044, 0x42b024, 0x2f80c8) \
-    X(BADLANDS, "Badlands", 8, true, 0x918050, 0x9c8150, 0x4a78b8) \
-    X(WOODED_BADLANDS, "Wooded badlands", 8, true, 0x918050, 0x9c8150, 0x4a78b8) \
-    X(ERODED_BADLANDS, "Eroded badlands", 8, true, 0x918050, 0x9c8150, 0x4a78b8) \
-    X(MUSHROOM_FIELDS, "Mushroom fields", 8, true, 0x58be42, 0x33ac1f, 0x4a68b0) \
-    X(NETHER_WASTES, "Nether wastes", 8, true, 0xbdb257, 0xa89c33, 0x3f74d4) \
-    X(THE_END_BIOME, "The End", 8, true, 0x86b75a, 0x639a40, 0x5a5ab8) \
-    X(WARM_OCEAN, "Warm ocean", 13, true, 0x86b75a, 0x639a40, 0x3fbede) \
-    X(LUKEWARM_OCEAN, "Lukewarm ocean", 13, true, 0x86b75a, 0x639a40, 0x3f9ce0) \
-    X(DEEP_LUKEWARM_OCEAN, "Deep lukewarm ocean", 13, true, 0x86b75a, 0x639a40, 0x3a8ed4) \
-    X(COLD_OCEAN, "Cold ocean", 13, true, 0x84b27a, 0x62965a, 0x3658c8) \
-    X(DEEP_COLD_OCEAN, "Deep cold ocean", 13, true, 0x84b27a, 0x62965a, 0x3250bc) \
-    X(DEEP_FROZEN_OCEAN, "Deep frozen ocean", 13, true, 0x7fae8c, 0x5e9271, 0x3448b4) \
-    X(MEADOW, "Meadow", 18, true, 0x7fb96c, 0x5f9f4c, 0x2f68c8) \
-    X(GROVE, "Grove", 18, true, 0x7fae8c, 0x5e9271, 0x3a5cc8) \
-    X(SNOWY_SLOPES, "Snowy slopes", 18, true, 0x7fae8c, 0x5e9271, 0x3a5cc8) \
-    X(FROZEN_PEAKS, "Frozen peaks", 18, true, 0x7fae8c, 0x5e9271, 0x3a5cc8) \
-    X(JAGGED_PEAKS, "Jagged peaks", 18, true, 0x7fae8c, 0x5e9271, 0x3a5cc8) \
-    X(STONY_PEAKS, "Stony peaks", 18, true, 0x97b75c, 0x7a9f42, 0x3f74d4) \
-    X(BAMBOO_JUNGLE, "Bamboo jungle", 14, true, 0x5cbf40, 0x35ad1c, 0x2f80c8) \
-    X(SOUL_SAND_VALLEY, "Soul sand valley", 16, true, 0xbdb257, 0xa89c33, 0x3f74d4) \
-    X(CRIMSON_FOREST, "Crimson forest", 16, true, 0xbdb257, 0xa89c33, 0x3f74d4) \
-    X(WARPED_FOREST, "Warped forest", 16, true, 0xbdb257, 0xa89c33, 0x3f74d4) \
-    X(BASALT_DELTAS, "Basalt deltas", 16, true, 0xbdb257, 0xa89c33, 0x3f74d4) \
-    X(SMALL_END_ISLANDS, "Small End islands", 9, true, 0x86b75a, 0x639a40, 0x5a5ab8) \
-    X(END_MIDLANDS, "End midlands", 9, true, 0x86b75a, 0x639a40, 0x5a5ab8) \
-    X(END_HIGHLANDS, "End highlands", 9, true, 0x86b75a, 0x639a40, 0x5a5ab8) \
-    X(END_BARRENS, "End barrens", 9, true, 0x86b75a, 0x639a40, 0x5a5ab8) \
-    X(LUSH_CAVES, "Lush caves", 18, true, 0x86b75a, 0x639a40, 0x3f74d4) \
-    X(DRIPSTONE_CAVES, "Dripstone caves", 18, true, 0x86b75a, 0x639a40, 0x3f74d4) \
-    X(MANGROVE_SWAMP, "Mangrove swamp", 19, true, 0x6d7a41, 0x7f9c35, 0x3a7a6a) \
-    X(DEEP_DARK, "Deep dark", 19, true, 0x86b75a, 0x639a40, 0x3f74d4)
+    X(OCEAN, "Ocean", 0x86b75a, 0x639a40, 0x3a6cd0) \
+    X(DEEP_OCEAN, "Deep ocean", 0x86b75a, 0x639a40, 0x3562c4) \
+    X(FROZEN_OCEAN, "Frozen ocean", 0x7fae8c, 0x5e9271, 0x3a50bf) \
+    X(RIVER, "River", 0x86b75a, 0x639a40, 0x3f74d4) \
+    X(FROZEN_RIVER, "Frozen river", 0x7fae8c, 0x5e9271, 0x3a50bf) \
+    X(BEACH, "Beach", 0x8dba58, 0x6d9f41, 0x3f74d4) \
+    X(SNOWY_BEACH, "Snowy beach", 0x7fae8c, 0x5e9271, 0x3a5cc8) \
+    X(STONY_SHORE, "Stony shore", 0x84b27a, 0x62965a, 0x3a6cd0) \
+    X(PLAINS, "Plains", 0x8fbb58, 0x6fa243, 0x3f74d4) \
+    X(SUNFLOWER_PLAINS, "Sunflower plains", 0x93bd56, 0x73a440, 0x3f74d4) \
+    X(SNOWY_PLAINS, "Snowy plains", 0x7fae8c, 0x5e9271, 0x3a5cc8) \
+    X(ICE_SPIKES, "Ice spikes", 0x7fae8c, 0x5e9271, 0x3a50bf) \
+    X(DESERT, "Desert", 0xbdb257, 0xa89c33, 0x3a80c8) \
+    X(SWAMP, "Swamp", 0x6d7a41, 0x64723a, 0x5a7358) \
+    X(FOREST, "Forest", 0x7ab65a, 0x589c38, 0x3f74d4) \
+    X(FLOWER_FOREST, "Flower forest", 0x7ebb58, 0x5ca136, 0x3f78d8) \
+    X(BIRCH_FOREST, "Birch forest", 0x88b768, 0x69a04a, 0x3f74d4) \
+    X(OLD_BIRCH_FOREST, "Old growth birch forest", 0x88b768, 0x69a04a, 0x3f74d4) \
+    X(DARK_FOREST, "Dark forest", 0x5b8a3e, 0x47782a, 0x3a68b8) \
+    X(TAIGA, "Taiga", 0x83b07e, 0x64975c, 0x3a68c0) \
+    X(SNOWY_TAIGA, "Snowy taiga", 0x7fae8c, 0x5e9271, 0x3a50bf) \
+    X(OLD_PINE_TAIGA, "Old growth pine taiga", 0x86b178, 0x679856, 0x3a68c0) \
+    X(OLD_SPRUCE_TAIGA, "Old growth spruce taiga", 0x83b07e, 0x64975c, 0x3a68c0) \
+    X(SAVANNA, "Savanna", 0xb9b155, 0xa79c30, 0x4080c4) \
+    X(SAVANNA_PLATEAU, "Savanna plateau", 0xb9b155, 0xa79c30, 0x4080c4) \
+    X(WINDSWEPT_SAVANNA, "Windswept savanna", 0xb9b155, 0xa79c30, 0x4080c4) \
+    X(WINDSWEPT_HILLS, "Windswept hills", 0x87b384, 0x68985f, 0x3a68c0) \
+    X(WINDSWEPT_GRAVELLY_HILLS, "Windswept gravelly hills", 0x87b384, 0x68985f, 0x3a68c0) \
+    X(WINDSWEPT_FOREST, "Windswept forest", 0x87b384, 0x68985f, 0x3a68c0) \
+    X(JUNGLE, "Jungle", 0x5cbf40, 0x35ad1c, 0x2f80c8) \
+    X(SPARSE_JUNGLE, "Sparse jungle", 0x68c044, 0x42b024, 0x2f80c8) \
+    X(BADLANDS, "Badlands", 0x918050, 0x9c8150, 0x4a78b8) \
+    X(WOODED_BADLANDS, "Wooded badlands", 0x918050, 0x9c8150, 0x4a78b8) \
+    X(ERODED_BADLANDS, "Eroded badlands", 0x918050, 0x9c8150, 0x4a78b8) \
+    X(MUSHROOM_FIELDS, "Mushroom fields", 0x58be42, 0x33ac1f, 0x4a68b0) \
+    X(NETHER_WASTES, "Nether wastes", 0xbdb257, 0xa89c33, 0x3f74d4) \
+    X(THE_END_BIOME, "The End", 0x86b75a, 0x639a40, 0x5a5ab8) \
+    X(WARM_OCEAN, "Warm ocean", 0x86b75a, 0x639a40, 0x3fbede) \
+    X(LUKEWARM_OCEAN, "Lukewarm ocean", 0x86b75a, 0x639a40, 0x3f9ce0) \
+    X(DEEP_LUKEWARM_OCEAN, "Deep lukewarm ocean", 0x86b75a, 0x639a40, 0x3a8ed4) \
+    X(COLD_OCEAN, "Cold ocean", 0x84b27a, 0x62965a, 0x3658c8) \
+    X(DEEP_COLD_OCEAN, "Deep cold ocean", 0x84b27a, 0x62965a, 0x3250bc) \
+    X(DEEP_FROZEN_OCEAN, "Deep frozen ocean", 0x7fae8c, 0x5e9271, 0x3448b4) \
+    X(MEADOW, "Meadow", 0x7fb96c, 0x5f9f4c, 0x2f68c8) \
+    X(GROVE, "Grove", 0x7fae8c, 0x5e9271, 0x3a5cc8) \
+    X(SNOWY_SLOPES, "Snowy slopes", 0x7fae8c, 0x5e9271, 0x3a5cc8) \
+    X(FROZEN_PEAKS, "Frozen peaks", 0x7fae8c, 0x5e9271, 0x3a5cc8) \
+    X(JAGGED_PEAKS, "Jagged peaks", 0x7fae8c, 0x5e9271, 0x3a5cc8) \
+    X(STONY_PEAKS, "Stony peaks", 0x97b75c, 0x7a9f42, 0x3f74d4) \
+    X(BAMBOO_JUNGLE, "Bamboo jungle", 0x5cbf40, 0x35ad1c, 0x2f80c8) \
+    X(SOUL_SAND_VALLEY, "Soul sand valley", 0xbdb257, 0xa89c33, 0x3f74d4) \
+    X(CRIMSON_FOREST, "Crimson forest", 0xbdb257, 0xa89c33, 0x3f74d4) \
+    X(WARPED_FOREST, "Warped forest", 0xbdb257, 0xa89c33, 0x3f74d4) \
+    X(BASALT_DELTAS, "Basalt deltas", 0xbdb257, 0xa89c33, 0x3f74d4) \
+    X(SMALL_END_ISLANDS, "Small End islands", 0x86b75a, 0x639a40, 0x5a5ab8) \
+    X(END_MIDLANDS, "End midlands", 0x86b75a, 0x639a40, 0x5a5ab8) \
+    X(END_HIGHLANDS, "End highlands", 0x86b75a, 0x639a40, 0x5a5ab8) \
+    X(END_BARRENS, "End barrens", 0x86b75a, 0x639a40, 0x5a5ab8) \
+    X(LUSH_CAVES, "Lush caves", 0x86b75a, 0x639a40, 0x3f74d4) \
+    X(DRIPSTONE_CAVES, "Dripstone caves", 0x86b75a, 0x639a40, 0x3f74d4) \
+    X(MANGROVE_SWAMP, "Mangrove swamp", 0x6d7a41, 0x7f9c35, 0x3a7a6a) \
+    X(DEEP_DARK, "Deep dark", 0x86b75a, 0x639a40, 0x3f74d4)
 
 enum Biome : uint8_t {
-#define X(id, name, since, built, grass, leaves, water) id,
+#define X(id, name, grass, leaves, water) id,
     CAIRN_BIOMES(X)
 #undef X
     BIOME_COUNT
 };
 struct BiomeType {
     const char *name;
-    int since;
-    bool built;
     uint32_t grass, leaves, water;
 };
 inline constexpr BiomeType BIOMES[BIOME_COUNT] = {
-#define X(id, name, since, built, grass, leaves, water) { name, since, built, grass, leaves, water },
+#define X(id, name, grass, leaves, water) { name, grass, leaves, water },
     CAIRN_BIOMES(X)
 #undef X
 };

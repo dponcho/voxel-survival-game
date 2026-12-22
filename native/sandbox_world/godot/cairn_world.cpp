@@ -107,8 +107,6 @@ Array CairnWorld::list_biomes() {
         const cairn::BiomeType &type = cairn::BIOMES[b];
         Dictionary d;
         d["name"] = type.name;
-        d["since"] = type.since;
-        d["built"] = type.built;
         d["dimension"] = cairn::dimension_of(cairn::Biome(b));
         d["grass"] = Color::hex(type.grass << 8 | 255);
         result.push_back(d);

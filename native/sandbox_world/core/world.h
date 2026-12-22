@@ -96,12 +96,12 @@ inline uint64_t world_fingerprint() {
         World world(Dimension(d), seed, 8);
         for (const auto &at : corner) add(world, at[0], at[1]);
     }
-    for (int b = 0; b < BIOME_COUNT; ++b) if (BIOMES[b].built) {
+    for (int b = 0; b < BIOME_COUNT; ++b) {
         World world(Dimension(dimension_of(Biome(b))), 738, 8);
         const Place p = world.arrive_in(Biome(b), 0, 0);
         if (p.found) add(world, p.x - 16, p.z - 16);
     }
     return hash;
 }
-constexpr uint64_t REFERENCE_FINGERPRINT = 0x9c44b9817e7f7809u;
+constexpr uint64_t REFERENCE_FINGERPRINT = 0x7092dd463aecc7du;
 } // namespace cairn

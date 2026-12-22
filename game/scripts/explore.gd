@@ -177,7 +177,7 @@ func travel(dimension: CairnWorld.Dimension, biome: int = -1) -> bool:
 	if place == null: return false
 	_enter(dimension)
 	player = World.standing_on(place)
-	if dimension == CairnWorld.THE_END: camera.rotation = Vector3(0, atan2(player.x, player.z), 0) # Towards the pillars.
+	if dimension == CairnWorld.THE_END and Vector2(player.x, player.z).length() < 150: camera.rotation = Vector3(0, atan2(player.x, player.z), 0) # Towards the pillars.
 	_start_loading()
 	return true
 

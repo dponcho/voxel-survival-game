@@ -283,7 +283,7 @@ static void check_nether_spawn(uint32_t seed, int near_x, int near_z) {
 // One arrives inside the biome one asked for, and not too far away.
 static void check_nether_arrival(uint32_t seed, int near_x, int near_z) {
     for (const Biome b : { NETHER_WASTES, SOUL_SAND_VALLEY, CRIMSON_FOREST, WARPED_FOREST, BASALT_DELTAS }) {
-        assert(BIOMES[b].built && dimension_of(b) == NETHER_WORLD);
+        assert(dimension_of(b) == NETHER_WORLD);
         const Place s = find_nether_biome(seed, b, near_x, near_z);
         check_nether_place(seed, s, find_nether_biome(seed, b, near_x, near_z));
         for (int k = -4; k <= 4; k += 4) for (int i = -4; i <= 4; i += 4) assert(nether_biome(seed, s.x + i, s.z + k) == b);

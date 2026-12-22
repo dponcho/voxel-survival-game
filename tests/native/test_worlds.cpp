@@ -73,7 +73,7 @@ static int most_faces(World &world, int x, int z) {
     return most;
 }
 
-// Every biome that is said to be built exists, and one can arrive in it.
+// Every biome exists, and one can arrive in it.
 static void check_biomes(uint32_t seed) {
     World world(OVERWORLD, seed, 16);
     std::set<int> seen;
@@ -81,7 +81,7 @@ static void check_biomes(uint32_t seed) {
     for (int z = -WORLD_RADIUS; z < WORLD_RADIUS; z += 40) for (int x = -WORLD_RADIUS; x < WORLD_RADIUS; x += 40) {
         const Climate c = climate_at(seed, x, z);
         const Biome b = biome_of(c);
-        assert(BIOMES[b].built && dimension_of(b) == OVERWORLD);
+        assert(dimension_of(b) == OVERWORLD && !is_cave_biome(b));
         seen.insert(b);
         ++total;
         land += c.continents > part(-0.19);
@@ -90,7 +90,7 @@ static void check_biomes(uint32_t seed) {
     assert(share > 0.55 && share < 0.88);
     int most = 0;
     double farthest = 0;
-    for (int b = 0; b < BIOME_COUNT; ++b) if (BIOMES[b].built && dimension_of(Biome(b)) == OVERWORLD && !is_cave_biome(Biome(b))) {
+    for (int b = 0; b < BIOME_COUNT; ++b) if (dimension_of(Biome(b)) == OVERWORLD && !is_cave_biome(Biome(b))) {
         const Place p = find_biome(seed, Biome(b), 0, 0);
         if (!p.found) { assert(b == MUSHROOM_FIELDS || b == WINDSWEPT_SAVANNA || !seen.count(b)); continue; } // Rare ones may lack a wide patch.
         const Place to = world.landing(p.x, p.z);
