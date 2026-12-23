@@ -484,6 +484,7 @@ inline void plant_features(Square &s, uint32_t seed) {
     for (int k = 0; k < Square::SIZE; k += 2) for (int i = 0; i < Square::SIZE; i += 2) if (s.biome_at(i, k) == BAMBOO_JUNGLE) {
         const uint32_t roll = hash_cell(seed ^ 0x503u, s.x + i, s.z + k);
         const int a = i + int(roll >> 30 & 1), b = k + int(roll >> 31);
+        if (std::any_of(s.features.begin(), s.features.end(), [&](const Feature &f) { return f.kind == SUGAR_CANES && f.x == s.x + a && f.z == s.z + b; })) continue;
         const int64_t patch = skin_of(s, seed, a, b, s.top_at(a, b)).patch;
         plant({ int(clamp_share(patch, part(-0.3), part(0.2)) * 780 >> 16), { BAMBOO_POST }, { 1 } }, roll, a, b);
     }
