@@ -1,4 +1,5 @@
 #pragma once
+#include "../core/block_mesh.h"
 #include "modules/voxel/meshers/blocky/voxel_mesher_blocky.h"
 #include "scene/resources/material.h"
 
@@ -12,10 +13,12 @@ public:
     // Collision masks: what stops the player, and what the crosshair meets.
     enum Touch { TOUCH_WALK = 1, TOUCH_AIM = 2 };
 
-    // For solid blocks, for pictures with gaps and for water, in this order. Also
+    // For solid blocks, for pictures with gaps, for water and for lava, in this order. Also
     // prepares the shapes that stop the player and the crosshair.
     void set_materials(const TypedArray<Material> &value);
     TypedArray<Material> get_materials() const;
+    // One block by itself, for example while it falls. Only for cubes.
+    static Ref<ArrayMesh> make_block(int block);
 
     void build(Output &output, const Input &input) override;
     Ref<Material> get_material_by_index(unsigned int index) const override;
@@ -27,6 +30,6 @@ protected:
 private:
     static Ref<zylann::voxel::VoxelBlockyLibraryBase> touch_shapes();
 
-    Ref<Material> materials[3];
+    Ref<Material> materials[cairn::MATERIALS];
 };
 VARIANT_ENUM_CAST(CairnMesher::Touch);

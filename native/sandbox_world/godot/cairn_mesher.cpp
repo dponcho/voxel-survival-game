@@ -14,6 +14,7 @@ using zylann::voxel::VoxelBuffer;
 void CairnMesher::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_materials", "materials"), &CairnMesher::set_materials);
     ClassDB::bind_method(D_METHOD("get_materials"), &CairnMesher::get_materials);
+    ClassDB::bind_static_method("CairnMesher", D_METHOD("make_block", "block"), &CairnMesher::make_block);
     ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "materials"), "set_materials", "get_materials");
     BIND_ENUM_CONSTANT(TOUCH_WALK);
     BIND_ENUM_CONSTANT(TOUCH_AIM);
@@ -47,6 +48,16 @@ Ref<zylann::voxel::VoxelBlockyLibraryBase> CairnMesher::touch_shapes() {
             case Shape::STALK: narrow(0.3); break;
             case Shape::SPIKE: narrow(0.25); break;
             case Shape::BRANCH: narrow(0.1875); break;
+            case Shape::TORCH: {
+                const int side = cairn::clings_to(uint16_t(b));
+                narrow(0.375);
+                box.size.y = 0.625;
+                if (side < 0) break;
+                const int axis = side < 2 ? Vector3::AXIS_X : Vector3::AXIS_Z;
+                box = AABB(Vector3(0.35, 0.1875, 0.35), Vector3(0.3, 0.625, 0.3));
+                box.position[axis] = side & 1 ? 0.7 : 0;
+                break;
+            }
             case Shape::VINE: case Shape::POD: {
                 const int side = cairn::clings_to(uint16_t(b)), axis = side < 2 ? Vector3::AXIS_X : Vector3::AXIS_Z;
                 if (shape == Shape::POD) { narrow(5 * THIN); box.position.y = 4 * THIN; box.size.y = 9 * THIN; }
@@ -137,6 +148,18 @@ private:
     int faces = 0;
 };
 } // namespace
+
+Ref<ArrayMesh> CairnMesher::make_block(int block) {
+    ERR_FAIL_COND_V(block < 0 || block >= cairn::BLOCK_COUNT || !cairn::is_cube(uint16_t(block)), Ref<ArrayMesh>());
+    std::vector<uint16_t> blocks(cairn::REGION_CELLS, cairn::AIR);
+    blocks[cairn::detail::step_to(1, 1, 1)] = uint16_t(block);
+    Upload upload;
+    cairn::mesh_region(blocks.data(), cairn::Surroundings(), 0, [&](cairn::Material, const FaceCorner (&corners)[4]) { upload.add(corners); });
+    Ref<ArrayMesh> mesh;
+    mesh.instantiate();
+    mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, upload.take());
+    return mesh;
+}
 
 // Runs on the terrain worker.
 void CairnMesher::build(Output &output, const Input &input) {

@@ -14,6 +14,7 @@ const WOOD := 4
 const LEAVES := 5
 const WATER := 6
 const WATER_TOP := 7
+static var TORCH := _find("Torch")
 const SIDES: Array[Vector3i] = [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK] # West, east, north and south.
 const Settings = preload("res://scripts/settings.gd")
 static var BLOCKS: Array = CairnWorld.list_blocks()
@@ -26,7 +27,8 @@ var viewer := VoxelViewer.new()
 var bounds: AABB
 var carried: Array[int] # How many of each block the player has, by its number.
 var materials: Array[Material]
-var loose_ends: Array[Vector3i] = [] # Cells around a mined block, where something may have lost its hold.
+var falling := {} # The blocks on their way down, as they are drawn, by their numbers.
+var shapes := {} # The meshes for them, by block.
 
 func _init(from: CairnWorld, inventory: Array[int], drawn_with: Array[Material]) -> void:
 	blocks = from
@@ -87,68 +89,74 @@ func block_at(cell: Vector3i) -> int:
 # Mining and placing move exactly one block between the world and the player, or
 # change nothing at all and say why.
 func mine(cell: Vector3i, block: int) -> CairnWorld.EditResult:
-	var result := blocks.try_edit(terrain, cell, block, _left_behind(cell)) as CairnWorld.EditResult
-	if result == CairnWorld.EDIT_DONE:
-		if not BLOCKS[block].loose: carried[BLOCKS[block].yields] += 1
-		for beside: Vector3i in [Vector3i.UP, Vector3i.DOWN] + SIDES: loose_ends.append(cell + beside)
+	var left := AIR
+	if BLOCKS[block].grows_in_water: left = WATER if BLOCKS[block_at(cell + Vector3i.UP)].water else WATER_TOP
+	var result := blocks.try_edit(terrain, cell, block, left) as CairnWorld.EditResult
+	if result == CairnWorld.EDIT_DONE and not BLOCKS[block].loose: carried[BLOCKS[block].yields] += 1
 	return result
 
-func place(cell: Vector3i, block: int) -> CairnWorld.EditResult:
+# "against" leads to the block that the player aimed at.
+func place(cell: Vector3i, block: int, against: Vector3i = Vector3i.DOWN) -> CairnWorld.EditResult:
 	var before := block_at(cell)
 	if carried[block] <= 0 or not BLOCKS[before].loose:
 		return CairnWorld.EDIT_CHANGED
-	var result := blocks.try_edit(terrain, cell, before, form_for(cell, block)) as CairnWorld.EditResult
+	var result := blocks.try_edit(terrain, cell, before, form_for(cell, block, against)) as CairnWorld.EditResult
 	if result == CairnWorld.EDIT_DONE:
 		carried[block] -= 1
 	return result
 
-# Water runs into a hole beside or below it.
-func _left_behind(cell: Vector3i) -> int:
-	var above := block_at(cell + Vector3i.UP)
-	for side: Vector3i in [Vector3i.UP] + SIDES:
-		if BLOCKS[block_at(cell + side)].water: return WATER_TOP if above == AIR else WATER
-	return AIR
-
-# Some blocks need ground below them, some a block to hang from and some a wall. A
-# branch can also hold on to one beside it that has something below.
+# Some blocks need ground below them, some a block to hang from and some a wall.
 func has_support(cell: Vector3i, block: int) -> bool:
-	if BLOCKS[block].clings_to >= 0:
-		if BLOCKS[block_at(cell + SIDES[BLOCKS[block].clings_to])].solid: return true
-		var holds := block_at(cell + Vector3i.UP) # Vines also hang down from a block or from each other.
-		return BLOCKS[block].trails and (BLOCKS[holds].trails or BLOCKS[holds].solid)
-	if BLOCKS[block].hangs:
-		var above: Dictionary = BLOCKS[block_at(cell + Vector3i.UP)]
-		return above.solid or above.hangs
-	if not BLOCKS[block].needs_ground: return true
-	var below := block_at(cell + Vector3i.DOWN)
-	if BLOCKS[below].solid or (below == block and BLOCKS[block].stacks) or (BLOCKS[below].water and BLOCKS[block].floats): return true
-	return BLOCKS[block].branches and SIDES.any(func(side: Vector3i) -> bool:
-		return BLOCKS[block_at(cell + side)].branches and BLOCKS[block_at(cell + side + Vector3i.DOWN)].solid)
+	return blocks.has_support(terrain, cell, block)
 
-# What a block looks like in this place. A stalagmite put under a ceiling hangs, and
-# cocoa turns to the first side where there is something to cling to.
-func form_for(cell: Vector3i, block: int) -> int:
-	if BLOCKS[block].clings_to >= 0:
-		var first: int = block - BLOCKS[block].clings_to
+# What a block looks like in this place. A stalagmite put under a ceiling hangs, cocoa
+# turns to the first side where there is something to cling to, and a torch leans on
+# the wall that the player aimed at.
+func form_for(cell: Vector3i, block: int, against: Vector3i = Vector3i.DOWN) -> int:
+	if block == TORCH:
+		if against in SIDES and has_support(cell, TORCH + 1 + SIDES.find(against)): return TORCH + 1 + SIDES.find(against)
+		if has_support(cell, TORCH): return TORCH
+	if BLOCKS[block].clings_to >= 0 or block == TORCH:
+		var first: int = TORCH + 1 if block == TORCH else block - BLOCKS[block].clings_to
 		for side: int in range(4):
 			if has_support(cell, first + side): return first + side
 		return block
 	var hanging: int = BLOCKS[block].hangs_as
 	return hanging if hanging != 0 and not has_support(cell, block) and has_support(cell, hanging) else block
 
-# What lost its hold comes loose, one block after the other.
-func tidy() -> void:
-	while not loose_ends.is_empty():
-		var cell: Vector3i = loose_ends[0]
-		var block := block_at(cell)
-		var falls := not has_support(cell, block)
-		if falls and mine(cell, block) == CairnWorld.EDIT_BUSY: return
-		loose_ends.erase(cell)
-		if falls: return
+# Lets liquids run and sand fall, and gives the player what has lost its hold.
+func live(delta: float) -> void:
+	blocks.pass_time(terrain, delta)
+	for block: int in blocks.take_loose(): carried[block] += 1
+	_show_falling()
 
-# Before the player leaves: all at once.
-func tidy_everything() -> void:
-	while not loose_ends.is_empty(): tidy()
+# Brings everything that falls to its end at once, before the player leaves.
+func settle() -> void:
+	blocks.settle(terrain)
+	for block: int in blocks.take_loose(): carried[block] += 1
+	_show_falling()
+
+func _show_falling() -> void:
+	var gone := falling.duplicate()
+	for item: Array in blocks.get_falling():
+		if not falling.has(item[0]):
+			if not shapes.has(item[1]): shapes[item[1]] = CairnMesher.make_block(item[1])
+			var shown := MeshInstance3D.new()
+			shown.mesh = shapes[item[1]]
+			shown.material_override = materials[0]
+			add_child(shown)
+			falling[item[0]] = shown
+		falling[item[0]].position = item[2]
+		gone.erase(item[0])
+	for number: int in gone:
+		falling[number].queue_free()
+		falling.erase(number)
+
+# The number of the first block with this name.
+static func _find(name: String) -> int:
+	for block: int in range(BLOCKS.size()):
+		if BLOCKS[block].name == name: return block
+	return AIR
 
 static func explain(result: CairnWorld.EditResult) -> String:
 	match result:

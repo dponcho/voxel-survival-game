@@ -36,6 +36,15 @@ void CairnWorld::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_save", "save"), &CairnWorld::set_save);
     ClassDB::bind_method(D_METHOD("get_save"), &CairnWorld::get_save);
     ClassDB::bind_method(D_METHOD("count_changes"), &CairnWorld::count_changes);
+    ClassDB::bind_method(D_METHOD("pass_time", "terrain", "seconds"), &CairnWorld::pass_time);
+    ClassDB::bind_method(D_METHOD("settle", "terrain"), &CairnWorld::settle);
+    ClassDB::bind_method(D_METHOD("take_loose"), &CairnWorld::take_loose);
+    ClassDB::bind_method(D_METHOD("get_falling"), &CairnWorld::get_falling);
+    ClassDB::bind_method(D_METHOD("describe_motion"), &CairnWorld::describe_motion);
+    ClassDB::bind_method(D_METHOD("resume_motion", "motion"), &CairnWorld::resume_motion);
+    ClassDB::bind_method(D_METHOD("count_motion"), &CairnWorld::count_motion);
+    ClassDB::bind_method(D_METHOD("has_support", "terrain", "position", "block"), &CairnWorld::has_support);
+    ClassDB::bind_method(D_METHOD("get_current", "terrain", "position"), &CairnWorld::get_current);
     ClassDB::bind_method(D_METHOD("find_spawn"), &CairnWorld::find_spawn);
     ClassDB::bind_method(D_METHOD("find_landing", "near_position"), &CairnWorld::find_landing);
     ClassDB::bind_method(D_METHOD("find_biome", "biome", "near_position"), &CairnWorld::find_biome);
@@ -86,6 +95,7 @@ void CairnWorld::rebuild() {
     worker_world = std::make_unique<cairn::World>(cairn::Dimension(dimension), world_seed, 64);
     main_world = std::make_unique<cairn::World>(cairn::Dimension(dimension), world_seed, 8);
     depths = std::make_unique<Depth[]>(DEPTHS_ACROSS * DEPTHS_ACROSS);
+    physics = std::make_unique<cairn::Physics>(dimension == NETHER);
 }
 
 Array CairnWorld::list_blocks() {
@@ -98,17 +108,14 @@ Array CairnWorld::list_blocks() {
         d["solid"] = cairn::is_solid(uint16_t(b));
         d["full"] = cairn::is_cube(uint16_t(b));
         d["loose"] = cairn::is_loose(uint16_t(b));
-        d["needs_ground"] = cairn::needs_ground(uint16_t(b));
-        d["stacks"] = cairn::stacks(uint16_t(b));
-        d["floats"] = cairn::floats(uint16_t(b));
         d["hangs"] = cairn::hangs(uint16_t(b));
-        d["branches"] = type.shape == cairn::Shape::BRANCH;
         d["clings_to"] = cairn::clings_to(uint16_t(b));
-        d["trails"] = cairn::trails(uint16_t(b));
         d["yields"] = cairn::yields(uint16_t(b));
         d["hangs_as"] = cairn::hangs_as(uint16_t(b));
         d["water"] = cairn::is_water(uint16_t(b));
         d["lava"] = cairn::is_lava(uint16_t(b));
+        d["grows_in_water"] = type.shape == cairn::Shape::WATER_PLANT;
+        d["level"] = cairn::amount_in(uint16_t(b)) / 9.0; // How high a liquid fills its cell if nothing covers it.
         result.push_back(d);
     }
     return result;
@@ -185,10 +192,65 @@ AABB CairnWorld::get_world_bounds() const {
 }
 bool CairnWorld::matches_reference() { return cairn::world_fingerprint() == cairn::REFERENCE_FINGERPRINT; }
 
-int CairnWorld::try_edit(Object *object, Vector3i position, int before, int after) {
+// The loaded blocks of a terrain, for the physics. It is made anew for every use, so that
+// it may remember where the blocks around a place are kept.
+class CairnWorld::Land final : public cairn::Physics::Ground {
+public:
+    Land(CairnWorld &of, VoxelTerrain &its_terrain, bool can_wait = false) :
+            world(of), terrain(its_terrain), data(its_terrain.get_storage()), bounds(its_terrain.get_bounds()), waits(can_wait) {}
+
+    uint16_t get(int x, int y, int z) override {
+        const Vector3i at(x, y, z);
+        // Above and below the world there is nothing, and around it a wall.
+        if (!bounds.contains(at)) return y < bounds.position.y || y >= bounds.position.y + bounds.size.y ? cairn::AIR : cairn::BEDROCK;
+        const Vector3i cube(x >> 4, y >> 4, z >> 4);
+        Entry &e = entries[(cube.x & 3) | (cube.y & 3) << 2 | (cube.z & 3) << 4];
+        if (!e.known || e.cube != cube) e = { cube, true, data.try_get_block_voxels(cube) };
+        return e.voxels == nullptr ? UNKNOWN : uint16_t(e.voxels->get_voxel(x & 15, y & 15, z & 15, BLOCK_CHANNEL));
+    }
+    bool set(int x, int y, int z, uint16_t block) override {
+        const Vector3i at(x, y, z);
+        if (!bounds.padded(-1).contains(at)) return true; // The outermost layers stay as they are.
+        EditResult result = world.write(terrain, at, block, false);
+        while (waits && result == EDIT_BUSY) { OS::get_singleton()->delay_usec(50); result = world.write(terrain, at, block, false); }
+        return result == EDIT_DONE;
+    }
+    // Whether a cube and everything around it is loaded.
+    bool has(Vector3i cube, int around) const { return data.has_all_blocks_in_area(Box3i(cube, Vector3i(1, 1, 1)).padded(around), 0); }
+
+private:
+    struct Entry { Vector3i cube; bool known = false; std::shared_ptr<VoxelBuffer> voxels; };
+    CairnWorld &world;
+    VoxelTerrain &terrain;
+    VoxelData &data;
+    const Box3i bounds;
+    const bool waits;
+    Entry entries[64];
+};
+
+VoxelTerrain *CairnWorld::to_terrain(Object *object, const CairnWorld *world) {
     auto *terrain = Object::cast_to<VoxelTerrain>(object);
-    ERR_FAIL_COND_V(terrain == nullptr || terrain->get_generator().ptr() != this, EDIT_OUTSIDE);
-    ERR_FAIL_COND_V(after < 0 || after >= cairn::BLOCK_COUNT || after == before, EDIT_OUTSIDE);
+    ERR_FAIL_COND_V_MSG(terrain == nullptr || terrain->get_generator().ptr() != world, nullptr, "This is not the terrain of this world");
+    return terrain;
+}
+
+CairnWorld::EditResult CairnWorld::write(VoxelTerrain &terrain, Vector3i position, uint16_t block, bool by_player) {
+    // Neither lock is ever waited for: a busy worker means "ask again".
+    std::unique_lock<std::mutex> lock(changes->mutex, std::try_to_lock);
+    if (!lock.owns_lock()) return EDIT_BUSY;
+    if (!changes->fresh.has_room()) return EDIT_FULL;
+    if (!terrain.get_storage().try_set_voxel(block, position, BLOCK_CHANNEL)) return EDIT_BUSY;
+    changes->fresh.set(position.x, position.y, position.z, block);
+    lock.unlock();
+    if (by_player) cairn::edit_visibility.begin(position.x, position.y, position.z, cairn::now_usec());
+    terrain.post_edit_voxel(position);
+    if (by_player) cairn::edit_visibility.end(cairn::now_usec());
+    return EDIT_DONE;
+}
+
+int CairnWorld::try_edit(Object *object, Vector3i position, int before, int after) {
+    VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_COND_V(terrain == nullptr || after < 0 || after >= cairn::BLOCK_COUNT || after == before, EDIT_OUTSIDE);
     // The outermost layers stay, so nobody can dig through the floor of the world.
     if (!Box3i(terrain->get_bounds()).padded(-1).contains(position)) return EDIT_OUTSIDE;
 
@@ -211,24 +273,104 @@ int CairnWorld::try_edit(Object *object, Vector3i position, int before, int afte
         const Box3i needed = Box3i(regions[i] * region_size, zylann::Vector3iUtil::create(region_size)).padded(1).clipped(world);
         if (!data.has_all_blocks_in_area(needed.downscaled(data.get_block_size()), 0)) return EDIT_NOT_LOADED;
     }
-    zylann::voxel::VoxelSingleValue none;
-    none.i = 0;
-    if (data.get_voxel(position, BLOCK_CHANNEL, none).i != uint64_t(before)) return EDIT_CHANGED;
+    Land land(*this, *terrain);
+    if (land.get(position.x, position.y, position.z) != before) return EDIT_CHANGED;
     for (int i = 0; i < region_count; ++i)
         if (faces_after_edit(data, get_world_bounds(), regions[i], region_size, position, uint16_t(after)) > cairn::MAX_FACES) return EDIT_TOO_DETAILED;
 
+    const EditResult result = write(*terrain, position, uint16_t(after), true);
+    if (result == EDIT_DONE) physics->notice(land, position.x, position.y, position.z);
+    return result;
+}
+
+void CairnWorld::pass_time(Object *object, double seconds) {
+    VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_NULL(terrain);
+    Land land(*this, *terrain);
+    wake_arrivals(land);
+    for (clock = MIN(clock + seconds * TICKS_A_SECOND, MOST_TICKS); clock >= 1; clock -= 1) physics->tick(land);
+    physics->work(land, THINGS_AT_ONCE);
+}
+void CairnWorld::wake_arrivals(Land &land) {
+    std::vector<Arrival> some;
+    const auto take = [&some](std::vector<Arrival> &from) {
+        const auto end = from.begin() + ptrdiff_t(MIN(from.size(), size_t(ARRIVALS_AT_ONCE)));
+        some.assign(from.begin(), end);
+        from.erase(from.begin(), end);
+    };
     {
-        // Neither lock is ever waited for: a busy worker means "ask again".
-        std::unique_lock<std::mutex> lock(changes->mutex, std::try_to_lock);
-        if (!lock.owns_lock()) return EDIT_BUSY;
-        if (!changes->fresh.has_room()) return EDIT_FULL;
-        if (!data.try_set_voxel(after, position, BLOCK_CHANNEL)) return EDIT_BUSY;
-        changes->fresh.set(position.x, position.y, position.z, uint16_t(after));
+        std::lock_guard<std::mutex> lock(arrivals_mutex);
+        take(arrivals);
     }
-    cairn::edit_visibility.begin(position.x, position.y, position.z, cairn::now_usec());
-    terrain->post_edit_voxel(position);
-    cairn::edit_visibility.end(cairn::now_usec());
-    return EDIT_DONE;
+    const uint64_t now = cairn::now_usec();
+    for (const Arrival &a : some) {
+        const Vector3i cube = zylann::math::floordiv(a.place, cairn::CUBE);
+        if (land.has(cube, 1)) physics->resume(land, a.place.x, a.place.y, a.place.z, cairn::CUBE);
+        else if (land.has(cube, 0) || now - a.usec < 10000000) {
+            std::lock_guard<std::mutex> lock(arrivals_mutex);
+            arrivals.push_back(a); // It or what lies around it is still on its way.
+        }
+    }
+    take(restless);
+    for (const Arrival &a : some) {
+        if (land.has(zylann::math::floordiv(a.place, cairn::CUBE), 1)) physics->wake(land, a.place.x, a.place.y, a.place.z);
+        else restless.push_back(a);
+    }
+}
+void CairnWorld::settle(Object *object) {
+    VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_NULL(terrain);
+    Land land(*this, *terrain, true);
+    physics->settle(land);
+}
+PackedInt32Array CairnWorld::take_loose() {
+    PackedInt32Array result;
+    for (const uint16_t block : physics->loose) result.push_back(block);
+    physics->loose.clear();
+    return result;
+}
+Array CairnWorld::get_falling() const {
+    Array result;
+    for (const cairn::Physics::Falling &f : physics->falling)
+        result.push_back(varray(int64_t(f.number), f.block, Vector3(f.x, real_t(f.before + (f.y - f.before) * clock), f.z)));
+    return result;
+}
+int64_t CairnWorld::count_motion() const { return int64_t(physics->falling.size() + physics->planned()); }
+Dictionary CairnWorld::describe_motion() const {
+    Array falling, cells;
+    for (const cairn::Physics::Falling &f : physics->falling) falling.push_back(varray(f.block, f.x, f.y, f.z, f.speed));
+    for (const cairn::Physics::Cell &c : physics->restless()) cells.push_back(varray(c.x, c.y, c.z));
+    for (const Arrival &a : restless) cells.push_back(varray(a.place.x, a.place.y, a.place.z));
+    Dictionary result;
+    result["falling"] = falling;
+    result["restless"] = cells;
+    return result;
+}
+void CairnWorld::resume_motion(const Dictionary &motion) {
+    for (const Variant &each : Array(motion.get("falling", Array()))) {
+        const Array f = each;
+        ERR_CONTINUE(f.size() != 5 || int(f[0]) <= cairn::AIR || int(f[0]) >= cairn::BLOCK_COUNT);
+        physics->drop(uint16_t(int(f[0])), int(f[1]), double(f[2]), int(f[3]), double(f[4]));
+    }
+    for (const Variant &each : Array(motion.get("restless", Array()))) {
+        const Array c = each;
+        ERR_CONTINUE(c.size() != 3);
+        restless.push_back({ Vector3i(int(c[0]), int(c[1]), int(c[2])), 0 });
+    }
+}
+bool CairnWorld::has_support(Object *object, Vector3i position, int block) {
+    VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_NULL_V(terrain, false);
+    Land land(*this, *terrain);
+    return cairn::Physics::is_held(land, position.x, position.y, position.z, uint16_t(block));
+}
+Vector3 CairnWorld::get_current(Object *object, Vector3i position) {
+    VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_NULL_V(terrain, Vector3());
+    Land land(*this, *terrain);
+    float x, z;
+    cairn::current([&](int i, int j, int k) { return land.get(i, j, k); }, position.x, position.y, position.z, x, z);
+    return Vector3(x, 0, z);
 }
 
 int CairnWorld::get_used_channels_mask() const { return 1 << BLOCK_CHANNEL; }
@@ -241,6 +383,13 @@ void CairnWorld::describe_region(Vector3i origin, cairn::Surroundings &place) co
     const int lowest = CLAMP(*std::min_element(std::begin(place.sky), std::end(place.sky)) - cairn::WORLD_BOTTOM, 0, 0xFFFF);
     constexpr int mask = DEPTHS_ACROSS - 1;
     depths[size_t(region.z & mask) * DEPTHS_ACROSS + size_t(region.x & mask)].value.store(column_key(region.x, region.z) << 16 | uint64_t(lowest), std::memory_order_relaxed);
+}
+
+bool CairnWorld::is_cube_edited(Vector3i origin) const {
+    using cairn::CUBE;
+    const cairn::Extent e = cairn::extent_of(cairn::Dimension(dimension));
+    if (save.is_null() || origin.y < e.bottom || origin.y >= e.top) return false;
+    return save->is_edited(CairnSave::key(dimension, cairn::floor_div(origin.x, CUBE), cairn::floor_div(origin.z, CUBE)), 1u << ((origin.y - e.bottom) / CUBE));
 }
 
 // Terrain asks for one cube of a column at a time.
@@ -275,6 +424,10 @@ CairnWorld::Result CairnWorld::generate_block(VoxelQueryData input) {
     if (!read_saved(origin, size, blocks.data())) {
         std::lock_guard<std::mutex> lock(worker_mutex);
         worker_world->build({ origin.x, origin.y, origin.z, size.x, size.y, size.z, blocks.data() });
+    }
+    if (!changed.empty() || is_cube_edited(origin)) {
+        std::lock_guard<std::mutex> lock(arrivals_mutex);
+        arrivals.push_back({ origin, cairn::now_usec() });
     }
     for (const cairn::BlockChange &c : changed) blocks[size_t(c.y) + size_t(size.y) * (size_t(c.x) + size_t(size.x) * size_t(c.z))] = c.block;
     if (std::all_of(blocks.begin(), blocks.end(), [&](uint16_t b) { return b == blocks[0]; })) buffer.clear_channel(BLOCK_CHANNEL, blocks[0]);

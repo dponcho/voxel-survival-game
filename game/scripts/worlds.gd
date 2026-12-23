@@ -75,9 +75,17 @@ static func open(folder: String, problem: Array[String] = []) -> CairnSave:
 	for name: String in DirAccess.get_files_at(folder): if name.ends_with(".part"): DirAccess.remove_absolute(folder.path_join(name))
 	var copies := backups(folder)
 	var latest: int = copies[0].time if not copies.is_empty() else int(before.created)
-	if int(before.played) > latest and Time.get_unix_time_from_system() - latest > backup_seconds:
-		for old: Dictionary in copies.slice(BACKUPS - 1): DirAccess.remove_absolute(old.path)
-		save.back_up(_real(_new_backup(folder)))
+	var copy := _new_backup(folder)
+	if int(before.format) < CairnSave.FORMAT:
+		# From an earlier version of the game, which cannot read what this one will write.
+		# Nothing is written before there is a copy as it was.
+		if DirAccess.copy_absolute(path, copy + ".part") != OK or DirAccess.rename_absolute(copy + ".part", copy) != OK:
+			save.give_up()
+			problem.append("This world is from an earlier version of Cairn and needs a backup first, but there is no room for one.")
+			return null
+	elif int(before.played) > latest and Time.get_unix_time_from_system() - latest > backup_seconds: save.back_up(_real(copy))
+	else: return save
+	for old: Dictionary in copies.slice(BACKUPS - 1): DirAccess.remove_absolute(old.path)
 	return save
 
 # The place for a copy made now. Its name tells when that was.

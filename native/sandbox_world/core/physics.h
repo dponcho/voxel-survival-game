@@ -1,0 +1,372 @@
+#pragma once
+#include "blocks.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <iterator>
+#include <unordered_set>
+#include <vector>
+
+namespace cairn {
+// What blocks do by themselves, by the rules of Java Edition: water and lava run and dry
+// up, they turn each other into rock, sand falls, and what has lost its hold comes loose.
+//
+// Nothing happens to blocks that were left alone. A change makes the block itself and the
+// six around it think again, a moment later, and what they do then is the next change.
+// Time counts in ticks, of which there are 20 in a second.
+class Physics {
+public:
+    // The blocks it works on.
+    class Ground {
+    public:
+        static constexpr uint16_t UNKNOWN = 0xFFFF; // Not loaded at the moment.
+        virtual ~Ground() = default;
+        virtual uint16_t get(int x, int y, int z) = 0;
+        // False if this has to wait a moment. Where nothing may change it does nothing.
+        virtual bool set(int x, int y, int z, uint16_t block) = 0;
+    };
+    struct Cell { int x, y, z; };
+    // A block on its way down. It is no part of the ground meanwhile.
+    struct Falling {
+        uint16_t block;
+        int x, z;
+        double y, speed;  // Its lower side, and what it falls in one tick.
+        double before;    // Where it was a tick ago.
+        uint32_t number;  // Tells it from the others.
+    };
+    static constexpr size_t MOST_FALLING = 200, MOST_PLANS = 100000;
+    static constexpr int FALLS_AFTER = 2, WATER_TICKS = 5, LOOK_AGAIN = 40;
+
+    explicit Physics(bool is_nether) : lava_loss(is_nether ? 1 : 2), lava_view(is_nether ? 4 : 2), lava_ticks(is_nether ? 10 : 30) {}
+
+    // To be called after every change that somebody else makes.
+    void notice(Ground &ground, int x, int y, int z) {
+        wake(ground, x, y, z);
+        for (const Cell &way : AROUND) wake(ground, x + way.x, y + way.y, z + way.z);
+    }
+    // Makes one block think about its place.
+    void wake(Ground &ground, int x, int y, int z) {
+        const uint16_t block = ground.get(x, y, z);
+        if (block == AIR || block == Ground::UNKNOWN) return;
+        const Liquid kind = liquid_in(block);
+        if (kind == Liquid::LAVA && rock_from(ground, x, y, z, block) != AIR) plan(HARDENS, x, y, z, 0);
+        if (kind != Liquid::NONE) plan(kind == Liquid::WATER ? WATER_RUNS : LAVA_RUNS, x, y, z, kind == Liquid::WATER ? WATER_TICKS : lava_ticks);
+        if (is_heavy(block)) plan(FALLS, x, y, z, FALLS_AFTER);
+        else if (!is_held(ground, x, y, z, block)) plan(COMES_LOOSE, x, y, z, 1);
+    }
+    // The same for a cube of blocks that was just loaded, if a liquid in it or beside it
+    // was still running when it was left. Its neighbours have to be loaded too.
+    void resume(Ground &ground, int from_x, int from_y, int from_z, int size) {
+        for (int z = from_z - 1; z <= from_z + size; ++z) for (int x = from_x - 1; x <= from_x + size; ++x) for (int y = from_y - 1; y <= from_y + size; ++y) {
+            const uint16_t block = ground.get(x, y, z);
+            const Liquid kind = liquid_in(block);
+            if (block == Ground::UNKNOWN || kind == Liquid::NONE) continue;
+            bool restless = !is_source(block) || enters(kind, ground.get(x, y - 1, z), true);
+            for (const Cell &side : SIDES) restless = restless || enters(kind, ground.get(x + side.x, y, z + side.z), false);
+            if (restless) wake(ground, x, y, z);
+        }
+    }
+
+    // One tick passes, and everything on its way down gets farther.
+    void tick(Ground &ground) {
+        ++now;
+        for (size_t i = 0; i < falling.size();) {
+            if (fall(ground, falling[i])) ++i;
+            else falling.erase(falling.begin() + long(i));
+        }
+    }
+    // Does what is due, but no more than so many things. The rest happens a little later.
+    int work(Ground &ground, int most) {
+        int done = 0;
+        for (; done < most && !plans.empty() && plans.front().when <= now; ++done) {
+            const Plan p = take();
+            if (!carry_out(ground, p)) plan(p.what, p.x, p.y, p.z, 1);
+        }
+        return done;
+    }
+    // Brings everything that falls or comes loose to its end at once.
+    void settle(Ground &ground) {
+        for (int round = 0; round < 4000; ++round) {
+            std::vector<Plan> ends;
+            for (const Plan &p : plans) if (p.what == FALLS || p.what == COMES_LOOSE) ends.push_back(p);
+            if (ends.empty() && falling.empty()) return;
+            drop_plans([](const Plan &p) { return p.what == FALLS || p.what == COMES_LOOSE; });
+            for (const Plan &p : ends) if (!carry_out(ground, p)) plan(p.what, p.x, p.y, p.z, 1);
+            for (size_t i = 0; i < falling.size();) {
+                if (fall(ground, falling[i])) ++i;
+                else falling.erase(falling.begin() + long(i));
+            }
+        }
+        // Something is not loaded. What is left goes to where it is now.
+        for (const Falling &f : falling) if (!is_loose(ground.get(f.x, int(std::floor(f.y)), f.z)) || !ground.set(f.x, int(std::floor(f.y)), f.z, f.block)) give(f.block);
+        falling.clear();
+    }
+
+    // Blocks about to fall or to come loose. A saved world has to remember them, and what
+    // is falling already. Liquids are found again by resume().
+    std::vector<Cell> restless() const {
+        std::vector<Cell> cells;
+        for (const Plan &p : plans) if (p.what == FALLS || p.what == COMES_LOOSE) cells.push_back({ p.x, p.y, p.z });
+        return cells;
+    }
+    void drop(uint16_t block, int x, double y, int z, double speed) { falling.push_back({ block, x, z, y, speed, y, ++counted }); }
+
+    // What the blocks around it do for a block: whether it stays where it is.
+    static bool is_held(Ground &ground, int x, int y, int z, uint16_t block) {
+        const auto carries = [&](int dx, int dy, int dz) { const uint16_t b = ground.get(x + dx, y + dy, z + dz); return b == Ground::UNKNOWN || is_solid(b); };
+        if (const int side = clings_to(block); side >= 0) {
+            if (carries(SIDES[side].x, 0, SIDES[side].z)) return true;
+            return trails(block) && (carries(0, 1, 0) || trails(ground.get(x, y + 1, z))); // Vines also hang down from a block or from each other.
+        }
+        if (hangs(block)) return carries(0, 1, 0) || hangs(ground.get(x, y + 1, z));
+        if (!needs_ground(block)) return true;
+        const uint16_t below = ground.get(x, y - 1, z);
+        if (carries(0, -1, 0) || (below == block && stacks(block)) || (is_water(below) && floats(block))) return true;
+        if (shape_of(block) != Shape::BRANCH) return false;
+        // A branch can also hold on to one beside it that has something below.
+        return std::any_of(std::begin(SIDES), std::end(SIDES), [&](const Cell &side) { return shape_of(ground.get(x + side.x, y, z + side.z)) == Shape::BRANCH && carries(side.x, -1, side.z); });
+    }
+    std::vector<Falling> falling;
+    std::vector<uint16_t> loose; // What came loose since the player last looked, as what they get for it.
+    size_t planned() const { return plans.size(); }
+
+private:
+    enum What : uint8_t { HARDENS, WATER_RUNS, LAVA_RUNS, FALLS, COMES_LOOSE };
+    struct Plan {
+        uint64_t when, order;
+        int x, y, z;
+        What what;
+        // For a heap with the earliest on top.
+        bool operator<(const Plan &other) const { return when != other.when ? when > other.when : order > other.order; }
+    };
+    static constexpr Cell SIDES[4] = { { -1, 0, 0 }, { 1, 0, 0 }, { 0, 0, -1 }, { 0, 0, 1 } }; // As in clings_to().
+    static constexpr Cell AROUND[6] = { { -1, 0, 0 }, { 1, 0, 0 }, { 0, -1, 0 }, { 0, 1, 0 }, { 0, 0, -1 }, { 0, 0, 1 } };
+
+    // Each block plans a thing only once at a time.
+    static uint64_t key(What what, int x, int y, int z) { return uint64_t(uint32_t(x) & 0xFFFFF) << 40 | uint64_t(uint32_t(z) & 0xFFFFF) << 20 | uint64_t(uint32_t(y) & 0xFFFF) << 4 | what; }
+    void plan(What what, int x, int y, int z, int after) {
+        if (plans.size() >= MOST_PLANS || !known.insert(key(what, x, y, z)).second) return;
+        plans.push_back({ now + uint64_t(after), ++order, x, y, z, what });
+        std::push_heap(plans.begin(), plans.end());
+    }
+    Plan take() {
+        std::pop_heap(plans.begin(), plans.end());
+        const Plan p = plans.back();
+        plans.pop_back();
+        known.erase(key(p.what, p.x, p.y, p.z));
+        return p;
+    }
+    template <class Which>
+    void drop_plans(Which which) {
+        for (const Plan &p : plans) if (which(p)) known.erase(key(p.what, p.x, p.y, p.z));
+        plans.erase(std::remove_if(plans.begin(), plans.end(), which), plans.end());
+        std::make_heap(plans.begin(), plans.end());
+    }
+
+    bool change(Ground &ground, int x, int y, int z, uint16_t block) {
+        if (!ground.set(x, y, z, block)) return false;
+        if (ground.get(x, y, z) == block) notice(ground, x, y, z);
+        return true;
+    }
+    // False if it has to be tried again.
+    bool carry_out(Ground &ground, const Plan &p) {
+        const uint16_t block = ground.get(p.x, p.y, p.z);
+        if (block == Ground::UNKNOWN) return true;
+        switch (p.what) {
+            case HARDENS: {
+                const uint16_t rock = is_lava(block) ? rock_from(ground, p.x, p.y, p.z, block) : uint16_t(AIR);
+                return rock == AIR || change(ground, p.x, p.y, p.z, rock);
+            }
+            case WATER_RUNS: return liquid_in(block) != Liquid::WATER || run(ground, p, block, Liquid::WATER);
+            case LAVA_RUNS: return liquid_in(block) != Liquid::LAVA || run(ground, p, block, Liquid::LAVA);
+            case FALLS:
+                if (!is_heavy(block) || !is_loose(ground.get(p.x, p.y - 1, p.z))) return true;
+                if (falling.size() >= MOST_FALLING || !change(ground, p.x, p.y, p.z, AIR)) return false;
+                drop(block, p.x, p.y, p.z, 0);
+                return true;
+            case COMES_LOOSE:
+                if (is_held(ground, p.x, p.y, p.z, block)) return true;
+                if (!change(ground, p.x, p.y, p.z, shape_of(block) == Shape::WATER_PLANT ? still_water(ground, p.x, p.y, p.z) : uint16_t(AIR))) return false;
+                give(block);
+                return true;
+        }
+        return true;
+    }
+    void give(uint16_t block) { if (!is_loose(block)) loose.push_back(yields(block)); }
+
+    // ---- Falling ----------------------------------------------------------
+
+    // False once it has come to rest.
+    bool fall(Ground &ground, Falling &f) {
+        f.before = f.y;
+        const double y = f.y - (f.speed += 0.04);
+        f.speed *= 0.98;
+        int cell = int(std::floor(f.y));
+        while (y < cell) {
+            const uint16_t below = ground.get(f.x, cell - 1, f.z);
+            if (below == Ground::UNKNOWN || is_solid(below)) {
+                f.y = cell;
+                if (below == Ground::UNKNOWN) { f.speed = 0; return true; }
+                const uint16_t here = ground.get(f.x, cell, f.z);
+                if (is_loose(here)) return !change(ground, f.x, cell, f.z, f.block);
+                give(f.block); // There is no room, so it breaks.
+                return false;
+            }
+            --cell;
+        }
+        f.y = y;
+        return y > -200; // Out of the world for good.
+    }
+
+    // ---- Liquids ----------------------------------------------------------
+
+    int loss(Liquid kind) const { return kind == Liquid::WATER ? 1 : lava_loss; }
+    static uint16_t still_water(Ground &ground, int x, int y, int z) { return is_water(ground.get(x, y + 1, z)) ? WATER : WATER_TOP; }
+    // Whether a liquid can be where this block is now, and does not have to go around it.
+    static bool holds(uint16_t block) {
+        const Shape s = shape_of(block);
+        return block != Ground::UNKNOWN && !is_solid(block) && s != Shape::WATER_PLANT && block != SUGAR_CANE;
+    }
+    // Whether it takes the place of this block. Water does not push water away.
+    static bool enters(Liquid kind, uint16_t block, bool from_above) {
+        if (!holds(block)) return false;
+        const Liquid other = liquid_in(block);
+        if (other == Liquid::NONE) return true;
+        return kind == Liquid::LAVA ? other == Liquid::WATER && from_above : other == Liquid::LAVA && amount_in(block) >= 4;
+    }
+    // What lava turns into next to water, or air if it stays what it is.
+    static uint16_t rock_from(Ground &ground, int x, int y, int z, uint16_t lava) {
+        const bool on_soul_soil = ground.get(x, y - 1, z) == SOUL_SOIL;
+        for (int way = 0; way < 5; ++way) {
+            const uint16_t beside = way < 4 ? ground.get(x + SIDES[way].x, y, z + SIDES[way].z) : ground.get(x, y + 1, z);
+            if (beside == Ground::UNKNOWN) continue;
+            if (is_water(beside)) return is_source(lava) ? OBSIDIAN : COBBLE;
+            if (on_soul_soil && beside == BLUE_ICE) return BASALT;
+        }
+        return AIR;
+    }
+    // What the blocks around a place make of the liquid in it.
+    uint16_t level_at(Ground &ground, int x, int y, int z, Liquid kind) const {
+        int most = 0, sources = 0;
+        for (const Cell &side : SIDES) {
+            const uint16_t beside = ground.get(x + side.x, y, z + side.z);
+            if (beside == Ground::UNKNOWN || liquid_in(beside) != kind) continue;
+            sources += is_source(beside);
+            most = std::max(most, amount_in(beside));
+        }
+        if (kind == Liquid::WATER && sources >= 2) {
+            const uint16_t below = ground.get(x, y - 1, z);
+            if (below != Ground::UNKNOWN && (is_solid(below) || (is_water(below) && is_source(below)))) return still_water(ground, x, y, z);
+        }
+        const uint16_t above = ground.get(x, y + 1, z);
+        if (above != Ground::UNKNOWN && liquid_in(above) == kind) return flowing(kind, 8);
+        return most > loss(kind) ? flowing(kind, most - loss(kind)) : uint16_t(AIR);
+    }
+
+    bool run(Ground &ground, const Plan &p, uint16_t block, Liquid kind) {
+        if (kind == Liquid::LAVA && rock_from(ground, p.x, p.y, p.z, block) != AIR) return true; // It is about to harden.
+        if (!is_source(block)) {
+            const uint16_t level = level_at(ground, p.x, p.y, p.z, kind);
+            if (level != block) {
+                // Lava takes its time to rise.
+                const bool rises = kind == Liquid::LAVA && level != AIR && !is_falling(level) && !is_falling(block) && amount_in(level) > amount_in(block);
+                if (rises && (dice = dice * 1103515245u + 12345u, (dice >> 16 & 3) != 0)) plan(p.what, p.x, p.y, p.z, 4 * lava_ticks);
+                if (!change(ground, p.x, p.y, p.z, level)) return false;
+                if (level == AIR) return true;
+                block = level;
+            }
+        }
+        const uint16_t below = ground.get(p.x, p.y - 1, p.z);
+        if (enters(kind, below, true)) {
+            if (!pour(ground, p.x, p.y - 1, p.z, kind, below)) return false;
+            int sources = 0;
+            for (const Cell &side : SIDES) {
+                const uint16_t beside = ground.get(p.x + side.x, p.y, p.z + side.z);
+                sources += beside != Ground::UNKNOWN && liquid_in(beside) == kind && is_source(beside);
+            }
+            if (sources < 3) return true;
+        } else if (!is_source(block) && below != Ground::UNKNOWN && (liquid_in(below) == kind || holds(below))) return true;
+        return spread(ground, p, block, kind);
+    }
+    // Runs to the sides, and only to where the nearest way down is, if there is one close by.
+    bool spread(Ground &ground, const Plan &p, uint16_t block, Liquid kind) {
+        if ((is_falling(block) ? 7 : amount_in(block) - loss(kind)) <= 0) return true;
+        const int view = kind == Liquid::WATER ? 4 : lava_view;
+        Nearby near_by(ground, p.x, p.y, p.z, kind);
+        int best = Nearby::NOWHERE, distance[4];
+        for (int way = 0; way < 4; ++way) {
+            distance[way] = near_by.way_down(SIDES[way].x, SIDES[way].z, view);
+            best = std::min(best, distance[way]);
+        }
+        for (int way = 0; way < 4; ++way) if (distance[way] == best && distance[way] != Nearby::CLOSED) {
+            const int x = p.x + SIDES[way].x, z = p.z + SIDES[way].z;
+            const uint16_t beside = ground.get(x, p.y, z);
+            if (enters(kind, beside, false) && !pour(ground, x, p.y, z, kind, beside)) return false;
+        }
+        if (near_by.is_unsure) plan(p.what, p.x, p.y, p.z, LOOK_AGAIN); // The land goes on where nothing is loaded.
+        return true;
+    }
+    bool pour(Ground &ground, int x, int y, int z, Liquid kind, uint16_t there) {
+        if (kind == Liquid::LAVA && is_water(there)) return change(ground, x, y, z, STONE);
+        const uint16_t level = level_at(ground, x, y, z, kind);
+        if (level == AIR) return true;
+        if (!change(ground, x, y, z, level)) return false;
+        if (kind == Liquid::WATER) give(there); // Lava burns what is in its way.
+        return true;
+    }
+
+    // The blocks around a liquid that looks for a way down.
+    class Nearby {
+    public:
+        static constexpr int NOWHERE = 1000, CLOSED = 2000;
+        Nearby(Ground &g, int at_x, int at_y, int at_z, Liquid what) : ground(g), x(at_x), y(at_y), z(at_z), kind(what) {}
+        // How many steps it is to the nearest edge from the block beside, up to a limit.
+        int way_down(int i, int k, int limit) {
+            if (look(i, k) == SHUT) return CLOSED;
+            if (look(i, k) == EDGE) return 0;
+            bool visited[SIDE * SIDE]{};
+            visited[at(0, 0)] = visited[at(i, k)] = true;
+            Cell queue[SIDE * SIDE];
+            int head = 0, tail = 0;
+            queue[tail++] = { i, 0, k };
+            while (head < tail) {
+                const Cell c = queue[head++]; // Its height counts the steps.
+                if (c.y == limit) break;
+                for (const Cell &side : SIDES) {
+                    const int a = c.x + side.x, b = c.z + side.z;
+                    if (visited[at(a, b)]) continue;
+                    visited[at(a, b)] = true;
+                    if (look(a, b) == EDGE) return c.y + 1;
+                    if (look(a, b) == FLAT) queue[tail++] = { a, c.y + 1, b };
+                }
+            }
+            return NOWHERE;
+        }
+        bool is_unsure = false;
+
+    private:
+        enum Look : uint8_t { UNSEEN, SHUT, FLAT, EDGE };
+        static constexpr int REACH = 6, SIDE = 2 * REACH + 1;
+        static int at(int i, int k) { return (k + REACH) * SIDE + i + REACH; }
+        Look look(int i, int k) {
+            Look &seen = looks[at(i, k)];
+            if (seen != UNSEEN) return seen;
+            const uint16_t b = ground.get(x + i, y, z + k);
+            if (b == Ground::UNKNOWN) is_unsure = true;
+            if (!holds(b) || (liquid_in(b) == kind && is_source(b))) return seen = SHUT;
+            const uint16_t below = ground.get(x + i, y - 1, z + k);
+            return seen = below != Ground::UNKNOWN && (liquid_in(below) == kind || holds(below)) ? EDGE : FLAT;
+        }
+        Ground &ground;
+        const int x, y, z;
+        const Liquid kind;
+        Look looks[SIDE * SIDE]{};
+    };
+
+    const int lava_loss, lava_view, lava_ticks;
+    uint64_t now = 0, order = 0;
+    uint32_t counted = 0, dice = 1;
+    std::vector<Plan> plans; // A heap.
+    std::unordered_set<uint64_t> known;
+};
+} // namespace cairn

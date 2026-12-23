@@ -28,6 +28,8 @@ const SINK_SPEED := 1.4
 const DIVE_SPEED := 3.2
 const CLIMB_OUT_SPEED := 5.2 # Enough to get from the water onto a bank one block high.
 const FLOAT_M := 0.4 # Water this high above the feet carries the player.
+const WATER_DRIFT := 1.4 # How fast running water takes the player along, and lava.
+const LAVA_DRIFT := 0.35
 const SLOTS := 9
 const LOADING_VIEW_M := 32.0 # Little is drawn behind the loading screen, so that loading is quick.
 const START_VIEW_M := 128.0 # Play starts once the land is ready this far around. The rest follows.
@@ -104,6 +106,7 @@ var place_count := 0 # Blocks placed since the button went down.
 var place_refusal := ""
 var message_seconds := 0.0
 var loading_seconds := 0.0
+var day_seconds := 0.0 # Since the first morning of this world.
 
 func _ready() -> void:
 	carried.resize(World.BLOCKS.size())
@@ -159,7 +162,7 @@ func _ready() -> void:
 func _enter(dimension: CairnWorld.Dimension) -> void:
 	if world != null:
 		if world.blocks.dimension == dimension: return
-		world.tidy_everything()
+		world.settle()
 		world.queue_free()
 	if visited[dimension] == null: visited[dimension] = World.make(dimension, save)
 	world = World.new(visited[dimension], carried, art.materials)
@@ -273,9 +276,9 @@ func _liquid_at(point: Vector3) -> int:
 	var cell := Vector3i(point.floor())
 	if hud.loading or not world.is_loaded(AABB(Vector3(cell), Vector3.ONE)): return 0
 	var block := world.block_at(cell)
-	if not World.BLOCKS[block].water and not World.BLOCKS[block].lava: return 0
+	if World.BLOCKS[block].level == 0: return 0
 	var above: Dictionary = World.BLOCKS[world.block_at(cell + Vector3i.UP)]
-	return block if point.y - cell.y < 0.875 or above.water or above.lava else 0
+	return block if point.y - cell.y < World.BLOCKS[block].level or (above.water if World.BLOCKS[block].water else above.lava) else 0
 
 func _pause(value: bool, show_bag: bool = false) -> void:
 	wish = Vector2.ZERO
@@ -298,7 +301,7 @@ func _leave() -> void:
 	closing = true
 	_pause(true)
 	if save != null:
-		world.tidy_everything()
+		world.settle()
 		hud.show_saving()
 		while not save.is_finished() and not save.write(_describe_player()): await get_tree().process_frame
 		save.finish()
@@ -307,14 +310,14 @@ func _leave() -> void:
 
 # ---- Saving ---------------------------------------------------------------
 
-# Everything about the player, as a text for the file. Blocks go by their numbers,
-# which never change.
+# Everything that is not a block, as a text for the file: the player, the time, and what
+# is falling. Blocks go by their numbers, which never change.
 func _describe_player() -> String:
 	var bag := {}
 	for block: int in range(carried.size()):
 		if carried[block] > 0: bag[block] = carried[block]
 	return JSON.stringify({"world": world.blocks.dimension, "position": [player.x, player.y, player.z], "view": [camera.rotation.x, camera.rotation.y],
-		"flying": flying, "slot": slot, "slots": slots, "carried": bag}, "", true, true)
+		"flying": flying, "slot": slot, "slots": slots, "carried": bag, "time": day_seconds, "motion": world.blocks.describe_motion()}, "", true, true)
 
 # Takes up play where such a text says.
 func _return_to(saved: Dictionary) -> void:
@@ -325,7 +328,9 @@ func _return_to(saved: Dictionary) -> void:
 	flying = saved.flying
 	player = Vector3(saved.position[0], saved.position[1], saved.position[2])
 	camera.rotation = Vector3(saved.view[0], saved.view[1], 0)
+	day_seconds = saved.get("time", 0.0)
 	_enter(int(saved.world) as CairnWorld.Dimension)
+	world.blocks.resume_motion(saved.get("motion", {}))
 
 # Hands over what is new. The file is written in the background.
 func _keep(delta: float) -> void:
@@ -395,7 +400,8 @@ func _physics_process(delta: float) -> void:
 	target = aim()
 	target_block = 0 if target == null else world.block_at(target.position)
 	_mine(delta)
-	world.tidy()
+	world.live(delta)
+	day_seconds += delta
 	place_pause = maxf(place_pause - delta, 0)
 	if place_asked or (placing and place_pause == 0): _place()
 	message_seconds -= delta
@@ -469,6 +475,7 @@ func _move(delta: float) -> void:
 		if jumping and grounded: vertical = JUMP_SPEED
 		vertical = maxf(vertical - GRAVITY * delta, -40.0)
 	motion.y = vertical * delta
+	if not flying: motion += _drift() * delta
 	var body := AABB(player + BODY.position, BODY.size)
 	if not world.is_loaded(body.merge(AABB(body.position + motion, BODY.size)).grow(0.1)):
 		# Wait rather than step into terrain that is not there yet.
@@ -485,6 +492,12 @@ func _move(delta: float) -> void:
 	if in_water and not flying and bank and (jumping or head_under == 0): vertical = CLIMB_OUT_SPEED
 	if player.y < world.bounds.position.y - 40: _return_from_the_void()
 	_sync_pose()
+
+# Running water takes the player along, also where it is shallow.
+func _drift() -> Vector3:
+	var liquid := _liquid_at(player + Vector3.UP * 0.05)
+	if liquid == 0: return Vector3.ZERO
+	return world.blocks.get_current(world.terrain, Vector3i(player.floor())) * (WATER_DRIFT if World.BLOCKS[liquid].water else LAVA_DRIFT)
 
 func _return_from_the_void() -> void:
 	_notice("You fell out of the world")
@@ -565,13 +578,14 @@ func _place() -> void:
 	var block := slots[slot]
 	var cell := Vector3i.ZERO
 	if target != null: cell = target.position if World.BLOCKS[target_block].loose else target.previous_position
+	var against := target.position - cell if target != null else Vector3i.DOWN
 	if target == null: place_refusal = "Aim at a nearby block"
 	elif block == 0: place_refusal = "Your hand is empty. Mine something first"
 	elif cell != target.position and (cell - target.position).length_squared() != 1: place_refusal = "Aim at the side of a block"
-	elif not world.has_support(cell, world.form_for(cell, block)): place_refusal = "That needs a block %s it" % ("beside" if World.BLOCKS[block].clings_to >= 0 else "above" if World.BLOCKS[block].hangs else "below")
+	elif not world.has_support(cell, world.form_for(cell, block, against)): place_refusal = "That needs a block %s it" % ("beside" if World.BLOCKS[block].clings_to >= 0 else "above" if World.BLOCKS[block].hangs else "below")
 	elif World.BLOCKS[block].solid and AABB(player + BODY.position, BODY.size).intersects(AABB(Vector3(cell), Vector3.ONE)): place_refusal = "You are standing there"
 	else:
-		var result := world.place(cell, block)
+		var result := world.place(cell, block, against)
 		if result == CairnWorld.EDIT_BUSY: return
 		place_refusal = World.explain(result)
 		if result == CairnWorld.EDIT_DONE:

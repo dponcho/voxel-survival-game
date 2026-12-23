@@ -22,6 +22,7 @@ enum class Shape : uint8_t {
     PAD,        // A flat leaf on top of two crossed pictures. Walked through.
     WATER_PLANT, // Water with two crossed pictures in it.
     POD,        // A small solid box that hangs on a side.
+    TORCH,      // A stick on the ground or, leaning, on a side. Walked through.
 };
 // What colours a block besides its picture. The colour follows the biome.
 enum class Tint : uint8_t { PLAIN, GRASS, LEAVES, WATER };
@@ -220,7 +221,29 @@ enum class Tint : uint8_t { PLAIN, GRASS, LEAVES, WATER };
     X(COCOA_WEST, "Cocoa", POD, PLAIN, "cocoa", "cocoa", "cocoa", 200) \
     X(COCOA_EAST, "Cocoa", POD, PLAIN, "cocoa", "cocoa", "cocoa", 200) \
     X(COCOA_NORTH, "Cocoa", POD, PLAIN, "cocoa", "cocoa", "cocoa", 200) \
-    X(COCOA_SOUTH, "Cocoa", POD, PLAIN, "cocoa", "cocoa", "cocoa", 200)
+    X(COCOA_SOUTH, "Cocoa", POD, PLAIN, "cocoa", "cocoa", "cocoa", 200) \
+    X(WATER_1, "Water", LIQUID, WATER, "water", "water", "water", 0) \
+    X(WATER_2, "Water", LIQUID, WATER, "water", "water", "water", 0) \
+    X(WATER_3, "Water", LIQUID, WATER, "water", "water", "water", 0) \
+    X(WATER_4, "Water", LIQUID, WATER, "water", "water", "water", 0) \
+    X(WATER_5, "Water", LIQUID, WATER, "water", "water", "water", 0) \
+    X(WATER_6, "Water", LIQUID, WATER, "water", "water", "water", 0) \
+    X(WATER_7, "Water", LIQUID, WATER, "water", "water", "water", 0) \
+    X(WATER_FALL, "Water", LIQUID, WATER, "water", "water", "water", 0) \
+    X(LAVA_1, "Lava", LIQUID, PLAIN, "lava", "lava", "lava", 0) \
+    X(LAVA_2, "Lava", LIQUID, PLAIN, "lava", "lava", "lava", 0) \
+    X(LAVA_3, "Lava", LIQUID, PLAIN, "lava", "lava", "lava", 0) \
+    X(LAVA_4, "Lava", LIQUID, PLAIN, "lava", "lava", "lava", 0) \
+    X(LAVA_5, "Lava", LIQUID, PLAIN, "lava", "lava", "lava", 0) \
+    X(LAVA_6, "Lava", LIQUID, PLAIN, "lava", "lava", "lava", 0) \
+    X(LAVA_7, "Lava", LIQUID, PLAIN, "lava", "lava", "lava", 0) \
+    X(LAVA_FALL, "Lava", LIQUID, PLAIN, "lava", "lava", "lava", 0) \
+    X(COBBLE, "Cobblestone", CUBE, PLAIN, "cobble", "cobble", "cobble", 800) \
+    X(TORCH, "Torch", TORCH, PLAIN, "torch", "torch", "torch", 50) \
+    X(TORCH_WEST, "Torch", TORCH, PLAIN, "torch", "torch", "torch", 50) \
+    X(TORCH_EAST, "Torch", TORCH, PLAIN, "torch", "torch", "torch", 50) \
+    X(TORCH_NORTH, "Torch", TORCH, PLAIN, "torch", "torch", "torch", 50) \
+    X(TORCH_SOUTH, "Torch", TORCH, PLAIN, "torch", "torch", "torch", 50)
 
 // Numbers are for good once a world has been saved: add new blocks at the end.
 enum Block : uint16_t {
@@ -250,12 +273,26 @@ constexpr bool is_solid(uint16_t block) {
         default: return false;
     }
 }
-constexpr bool is_water(uint16_t block) { return block == WATER || block == WATER_TOP || shape_of(block) == Shape::WATER_PLANT; }
-constexpr bool is_lava(uint16_t block) { return block == LAVA || block == LAVA_TOP; }
+constexpr bool is_water(uint16_t block) { return block == WATER || block == WATER_TOP || (block >= WATER_1 && block <= WATER_FALL) || shape_of(block) == Shape::WATER_PLANT; }
+constexpr bool is_lava(uint16_t block) { return block == LAVA || block == LAVA_TOP || (block >= LAVA_1 && block <= LAVA_FALL); }
+// How much of a liquid a cell holds, in eighths. A source holds eight and lasts. What
+// runs out of it loses some with every block. What falls holds eight again, but only as
+// long as more comes from above.
+enum class Liquid : uint8_t { NONE, WATER, LAVA };
+constexpr Liquid liquid_in(uint16_t block) { return is_water(block) ? Liquid::WATER : is_lava(block) ? Liquid::LAVA : Liquid::NONE; }
+constexpr bool is_falling(uint16_t block) { return block == WATER_FALL || block == LAVA_FALL; }
+constexpr bool is_source(uint16_t block) { return liquid_in(block) != Liquid::NONE && !(block >= WATER_1 && block <= LAVA_FALL); }
+constexpr int amount_in(uint16_t block) {
+    for (const uint16_t least : { WATER_1, LAVA_1 }) if (block >= least && block < least + 7) return block - least + 1;
+    return liquid_in(block) == Liquid::NONE ? 0 : 8;
+}
+constexpr uint16_t flowing(Liquid kind, int amount) { return uint16_t((kind == Liquid::WATER ? WATER_1 : LAVA_1) + amount - 1); } // Eight is what falls.
+// Without anything below them these fall down.
+constexpr bool is_heavy(uint16_t block) { return block == SAND || block == RED_SAND || block == GRAVEL; }
 // The side of its cell that something clings to: 0 for west, then east, north and
 // south. The blocks for the four sides have numbers in this order. Others give -1.
 constexpr int clings_to(uint16_t block) {
-    for (const uint16_t first : { VINE_WEST, LICHEN_WEST, COCOA_WEST }) if (block >= first && block < first + 4) return block - first;
+    for (const uint16_t first : { VINE_WEST, LICHEN_WEST, COCOA_WEST, TORCH_WEST }) if (block >= first && block < first + 4) return block - first;
     return -1;
 }
 // Vines also hold on to the vine above them.
@@ -273,7 +310,7 @@ constexpr bool hangs(uint16_t block) { return shape_of(block) == Shape::HANGING 
 // What falls apart without a block below it.
 constexpr bool needs_ground(uint16_t block) {
     const Shape s = shape_of(block);
-    return !hangs(block) && (s == Shape::PLANT || s == Shape::TALL_PLANT || s == Shape::COVER || s == Shape::CACTUS || s == Shape::STALK || s == Shape::PAD ||
+    return !hangs(block) && (block == TORCH || s == Shape::PLANT || s == Shape::TALL_PLANT || s == Shape::COVER || s == Shape::CACTUS || s == Shape::STALK || s == Shape::PAD ||
             s == Shape::WATER_PLANT || s == Shape::SPIKE || s == Shape::BRANCH);
 }
 // Plants that also stand on their own kind, and those that float on water.
@@ -295,6 +332,7 @@ constexpr uint16_t yields(uint16_t block) {
         case CAVE_VINES: return GLOW_BERRIES;
         case HANGING_CRYSTALS: return CRYSTALS;
         case COCOA_EAST: case COCOA_NORTH: case COCOA_SOUTH: return COCOA_WEST;
+        case TORCH_WEST: case TORCH_EAST: case TORCH_NORTH: case TORCH_SOUTH: return TORCH;
         case STALAGMITE: case STALACTITE: case STALACTITE_TIP: return STALAGMITE_TIP;
         case DEEP_COAL_ORE: case DEEP_COPPER_ORE: case DEEP_IRON_ORE: case DEEP_GOLD_ORE: case DEEP_REDSTONE_ORE: case DEEP_LAPIS_ORE:
         case DEEP_DIAMOND_ORE: case DEEP_EMERALD_ORE: return uint16_t(block - 1);

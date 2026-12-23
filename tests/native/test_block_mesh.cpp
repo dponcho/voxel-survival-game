@@ -2,7 +2,9 @@
 #include <cassert>
 #include <cmath>
 #include <iostream>
+#include <map>
 #include <random>
+#include <set>
 #include <vector>
 
 using namespace cairn;
@@ -31,6 +33,11 @@ static void normal_of(const Face &f, double (&n)[3]) {
 }
 static int picture_of(const Face &f) {
     const int number = int(f.corners[0].v / 64);
+    if (f.material == CLEAR || f.material == MOLTEN) { // A film that repeats after eight blocks.
+        for (const FaceCorner &c : f.corners) assert(int(c.v / 64) == number && c.v - number * 64 >= 0 && c.v - number * 64 <= REGION && c.u >= 0 && c.u <= REGION);
+        assert(number == STILL || number == RUNNING);
+        return number;
+    }
     for (const FaceCorner &c : f.corners) assert(int(c.v / 64) == number && c.v - number * 64 >= 0 && c.v - number * 64 <= REGION && c.u >= 0 && c.u <= 4);
     assert(number < tiles().count);
     return number;
@@ -86,7 +93,7 @@ static void water() {
     for (const Face &f : r.faces()) {
         double n[3];
         normal_of(f, n);
-        if (f.material == CLEAR) { surface += n[1]; assert(f.corners[0].y == 5.875f); }
+        if (f.material == CLEAR) { surface += n[1]; assert(f.corners[0].y == 5 + SURFACE && picture_of(f) == STILL); }
         else if (n[1] > 0) ++seabed;
     }
     assert(surface == REGION * REGION && seabed == REGION * REGION); // One surface, and the ground shows through it.
@@ -109,12 +116,74 @@ static void water() {
     assert(surface == REGION * REGION && sides == 0);
 }
 
+// Running water slopes from cell to cell without a gap, and its film follows it.
+static void running_water() {
+    std::mt19937 random(8);
+    for (int round = 0; round < 20; ++round) {
+        Region r;
+        const bool lava = round % 4 == 3;
+        for (int z = 0; z < REGION_SIDE; ++z) for (int x = 0; x < REGION_SIDE; ++x) {
+            r.at(x, 3, z) = STONE;
+            const uint32_t roll = random();
+            r.at(x, 4, z) = roll % 7 == 0 ? uint16_t(AIR) : roll % 7 == 1 ? uint16_t(STONE) : roll % 7 == 2 ? uint16_t(lava ? LAVA_TOP : WATER_TOP) : flowing(lava ? Liquid::LAVA : Liquid::WATER, 1 + int(roll >> 8) % 8);
+            if (roll >> 16 & 1 && liquid_in(r.at(x, 4, z)) != Liquid::NONE) r.at(x, 5, z) = lava ? LAVA_FALL : WATER_FALL;
+        }
+        std::map<std::pair<int, int>, std::set<float>> heights; // At every corner between cells, of the lower layer.
+        int tops = 0, sides = 0, open = 0, edges = 0;
+        for (const Face &f : r.faces()) {
+            if (f.material != (lava ? MOLTEN : CLEAR)) continue;
+            double n[3];
+            normal_of(f, n);
+            picture_of(f);
+            const bool side = std::abs(n[1]) < 1e-6;
+            assert(side ? picture_of(f) == RUNNING : n[1] > 0);
+            const bool upper = std::any_of(std::begin(f.corners), std::end(f.corners), [](const FaceCorner &c) { return c.y > 4.0f; });
+            if (upper) continue;
+            ++(side ? sides : tops);
+            for (const FaceCorner &c : f.corners) if (c.y > 3) heights[{ int(c.x), int(c.z) }].insert(c.y);
+        }
+        for (const auto &[at, found] : heights) assert(found.size() == 1);
+        const auto wet = [&](int x, int y, int z) { return liquid_in(r.at(x, y, z)) != Liquid::NONE; };
+        for (int z = 1; z <= REGION; ++z) for (int x = 1; x <= REGION; ++x) if (wet(x, 4, z)) {
+            open += !wet(x, 5, z);
+            for (const auto &[i, k] : { std::pair(1, 0), std::pair(-1, 0), std::pair(0, 1), std::pair(0, -1) }) edges += r.at(x + i, 4, z + k) == AIR;
+        }
+        assert(tops == open && sides == edges);
+    }
+    // A film on the way down a slope: V grows with the current.
+    Region slope;
+    for (int z = 0; z < REGION_SIDE; ++z) for (int x = 0; x < REGION_SIDE; ++x) { slope.at(x, 3, z) = STONE; if (x > 0 && x < 9) slope.at(x, 4, z) = x == 1 ? uint16_t(WATER_TOP) : flowing(Liquid::WATER, 9 - x); }
+    for (const Face &f : slope.faces()) {
+        double n[3];
+        normal_of(f, n);
+        if (f.material != CLEAR || n[1] < 0.5) continue;
+        for (int i = 1; i < 4; ++i) assert((f.corners[i].x > f.corners[0].x) == (f.corners[i].v > f.corners[0].v));
+        assert(picture_of(f) == RUNNING);
+    }
+}
+
 static void other_shapes() {
     const auto alone = [](uint16_t block) { Region r; r.at(8, 8, 8) = block; return r.faces(); };
     assert(alone(GRASS).size() == 2 && alone(SUNFLOWER).size() == 4 && alone(VINE_NORTH).size() == 1 && alone(LILY_PAD).size() == 1);
     assert(alone(CACTUS).size() == 6 && alone(SNOW_COVER).size() == 5 && alone(WATER_TOP).size() == 6);
     assert(alone(GLOW_BERRIES).size() == 2 && alone(STALACTITE).size() == 2 && alone(BIG_DRIPLEAF).size() == 3 && alone(SCULK_VEIN).size() == 1);
     for (const uint16_t plant : { GRASS, POPPY, LARGE_FERN, VINE_EAST, LILY_PAD, SCULK_VEIN, WEEPING_VINES, BIG_DRIPLEAF, AZALEA }) for (const Face &f : alone(plant)) assert(f.material == CUTOUT);
+    // A torch is a closed stick inside its cell. On a wall it begins there and leans away.
+    for (const uint16_t torch : { TORCH, TORCH_WEST, TORCH_EAST, TORCH_NORTH, TORCH_SOUTH }) {
+        const auto faces = alone(torch);
+        assert(faces.size() == 6);
+        double sum[3] = {}, low[2] = {}, high[2] = {};
+        for (const Face &f : faces) {
+            double n[3];
+            normal_of(f, n);
+            for (int axis = 0; axis < 3; ++axis) sum[axis] += n[axis];
+            for (const FaceCorner &c : f.corners) { auto &end = c.y > 7.5f ? high : low; end[0] += (c.x - 7) / 12; end[1] += (c.z - 7) / 12; assert(c.y >= 7 && c.y <= 8 && c.shade == 255); }
+        }
+        const int side = clings_to(torch), axis = side < 2 ? 0 : 1;
+        assert(std::abs(sum[0]) + std::abs(sum[1]) + std::abs(sum[2]) < 1e-5);
+        if (side < 0) assert(std::abs(low[0] - 0.5) < 1e-5 && std::abs(high[0] - 0.5) < 1e-5);
+        else assert(std::abs(low[axis] - (side & 1)) < 1e-5 && std::abs(high[axis] - (side & 1 ? 0.75 : 0.25)) < 1e-5 && std::abs(high[1 - axis] - 0.5) < 1e-5);
+    }
     // Snow hides the top of the block it lies on, and plants hide nothing.
     Region r;
     r.at(8, 7, 8) = TURF;
@@ -199,6 +268,7 @@ int main() {
     cubes();
     shades();
     water();
+    running_water();
     other_shapes();
     posts();
     pictures();

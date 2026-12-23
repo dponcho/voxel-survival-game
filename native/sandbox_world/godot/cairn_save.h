@@ -24,7 +24,10 @@ class CairnSave : public RefCounted {
     GDCLASS(CairnSave, RefCounted);
 
 public:
-    static constexpr int FORMAT = 1; // Of the file. Every later version has to read the earlier ones.
+    // Of the file. Every later version has to read the earlier ones. Since 2 there may be
+    // running liquids, torches and cobblestone, and the text about the player knows the
+    // time of day and what is falling.
+    static constexpr int FORMAT = 2;
 
     // One column as the file has it.
     struct Record {
@@ -36,8 +39,8 @@ public:
 
     ~CairnSave();
 
-    // What the list of worlds shows: name, seed, when it was made and last played, or
-    // an "error" for the player to read.
+    // What the list of worlds shows: name, seed, when it was made and last played, the
+    // format of the file, or an "error" for the player to read.
     static Dictionary look(const String &path);
     // Both give an empty text, or say what is wrong. "game" names this build.
     String create(const String &path, const String &name, int64_t seed, const String &game);
@@ -115,12 +118,14 @@ private:
     bool copy_to(const String &path);
     // Null without an error means that there is no such column. Damaged ones have no bytes.
     static Found read(Database &from, int64_t id, bool &failed);
+    int begin();
     cairn::Bytes build(int64_t id);
     Slot &slot_of(int64_t id) { return slots[size_t(cairn::hash_cell(uint32_t(id >> 40), int(id & 0xFFFFF), int(id >> 20 & 0xFFFFF)) % SLOTS)]; }
 
     int64_t seed = 0;
     String state, generators, build_name, lock_path;
     bool has_older = false; // Another version of the generator made some of this world.
+    int format = FORMAT;    // Of the file as it is. The first thing written brings it up to date.
     Thread thread;
     Database lock_file, writer, reader;
     std::mutex reader_mutex;

@@ -96,6 +96,14 @@ def examine(path):
             raise RuntimeError(f"The file is damaged: {result}")
 
 
+def format_of(path):
+    """The number of the file format, which later versions raise."""
+    world = sqlite3.connect(path)
+    number = world.execute("PRAGMA user_version").fetchone()[0]
+    world.close()
+    return number
+
+
 def damage(path):
     """Spoils every piece of the first world without changes by the player, inside the compressed part."""
     world = sqlite3.connect(path)
@@ -162,6 +170,12 @@ def save_check(command, name, kills=6):
             expected = read_json(fixture.with_suffix(".json"))
             if {key: found[key] for key in expected} != expected:
                 raise RuntimeError(f"{fixture.name} has changed. Expected {expected}, found {found}")
+            # An older game cannot open the world any more, so it was copied before.
+            kept = [format_of(copy) for copy in path.parent.glob("backup *.cairn")]
+            if format_of(path) != format_of(fixture) and kept != [format_of(fixture)]:
+                raise RuntimeError(f"No backup of {fixture.name} was kept before it was brought up to date: {kept}")
+            for copy in path.parent.glob("backup *.cairn"):
+                copy.unlink()
     print(f"{name}: {saved} moves were saved and none was lost", flush=True)
 
 

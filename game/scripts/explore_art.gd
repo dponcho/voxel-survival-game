@@ -1,11 +1,13 @@
 extends RefCounted
 
-# The pictures of all blocks and the three materials they are drawn with. The
-# pictures are original and come from tools/art.
+# The pictures of all blocks and the materials they are drawn with. The pictures are
+# original and come from tools/art.
 const TILE := 16
 const ICON := 32
 const ACROSS := 16 # Pictures in one row of either file.
-const SHADERS: Array[String] = ["solid", "cutout", "water"]
+const FILM := 128 # The size of one picture of a film, in pixels.
+const FILM_ACROSS := 8
+const SHADERS: Array[String] = ["solid", "cutout", "water", "lava"]
 
 var materials: Array[Material] = [] # In the order CairnMesher asks for them.
 var icons: ImageTexture # One per block, for the screen.
@@ -19,7 +21,8 @@ func _init() -> void:
 	pictures.create_from_images(layers)
 	for name: String in SHADERS:
 		var material := make_material(name)
-		material.set_shader_parameter("pictures", pictures)
+		if name in ["water", "lava"]: material.set_shader_parameter("film", _read_film(name))
+		else: material.set_shader_parameter("pictures", pictures)
 		materials.append(material)
 	icons = ImageTexture.create_from_image(_read("icons"))
 
@@ -39,6 +42,17 @@ static func _read(name: String) -> Image:
 	if image.load_png_from_buffer(FileAccess.get_file_as_bytes("res://art/%s.png" % name)) != OK: push_error("The pictures cannot be read")
 	image.convert(Image.FORMAT_RGBA8)
 	return image
+
+static func _read_film(name: String) -> Texture2DArray:
+	var sheet := _read(name)
+	var layers: Array[Image] = []
+	for number: int in range(sheet.get_width() / FILM * sheet.get_height() / FILM):
+		var picture := sheet.get_region(Rect2i(number % FILM_ACROSS * FILM, number / FILM_ACROSS * FILM, FILM, FILM))
+		picture.generate_mipmaps()
+		layers.append(picture)
+	var film := Texture2DArray.new()
+	film.create_from_images(layers)
+	return film
 
 # Adds the smaller copies that distant blocks use. Averaging would thin out plants
 # until they vanish, so every copy of a picture with gaps keeps the same share of

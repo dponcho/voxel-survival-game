@@ -34,6 +34,11 @@ func _until(condition: Callable, seconds: float, label: String) -> bool:
 func _settled() -> bool:
 	return await _until(func() -> bool: return game.world.is_settled(probe), 45, "terrain settles")
 
+# Nothing runs, falls or comes loose any more.
+func _still() -> bool:
+	await _ticks(10)
+	return await _until(func() -> bool: return game.world.blocks.count_motion() == 0, 60, "everything comes to rest")
+
 func _mouse(button: MouseButton, down: bool = true) -> void:
 	var event := InputEventMouseButton.new()
 	event.button_index = button
@@ -96,6 +101,8 @@ func _run() -> void:
 		await _return_checks()
 		await _plant_checks()
 		await _water_checks()
+		await _running_checks()
+		await _falling_checks()
 		await _cave_checks()
 		await _travel_checks()
 		await _saving_checks()
@@ -353,7 +360,66 @@ func _water_checks() -> void:
 	_key(KEY_W, false)
 	_key(KEY_SPACE, false)
 	_expect(not game.in_water, "The player stands dry")
-	_expect(game.world.mine(cell, World.STONE) == CairnWorld.EDIT_DONE and game.world.block_at(cell) == World.WATER_TOP, "Water fills the hole again")
+	_expect(game.world.mine(cell, World.STONE) == CairnWorld.EDIT_DONE and game.world.block_at(cell) == World.AIR, "The block leaves a hole")
+	await _until(func() -> bool: return game.world.block_at(cell) == World.WATER_TOP, 3, "water fills the hole again")
+
+# Water let out of a basin runs seven blocks far, takes the player along, washes flowers
+# away and dries up behind a dam. Lava makes stone and cobblestone with it.
+func _running_checks() -> void:
+	game.travel(CairnWorld.OVERWORLD)
+	await _until(func() -> bool: return not game.hud.loading, 60, "back at the start")
+	var middle := Vector3i(game.world.spawn_point().floor())
+	await _make_lawn(middle, 9)
+	var dam := middle + Vector3i(-7, 0, 0)
+	for cell: Vector3i in [Vector3i.ZERO, Vector3i(-2, 0, 0), Vector3i(-1, 0, 1), Vector3i(-1, 0, -1)]: await _edit(dam + cell, World.STONE)
+	await _edit(dam + Vector3i.LEFT, World.WATER_TOP)
+	var poppy := _number("Poppy")
+	var had := game.carried[poppy]
+	await _edit(dam + Vector3i(3, 0, 0), poppy)
+	await _still()
+	_expect(game.world.block_at(dam + Vector3i.RIGHT) == World.AIR, "Water stays in its basin")
+	game.world.mine(dam, World.STONE)
+	game.player = Vector3(dam) + Vector3(1.5, 0.05, 0.5)
+	await _still()
+	var levels: Array = range(9).map(func(step: int) -> int: return roundi(World.BLOCKS[game.world.block_at(dam + Vector3i(step, 0, 0))].level * 9))
+	_expect(levels == [7, 6, 5, 4, 3, 2, 1, 0, 0], "Water runs seven blocks and gets lower on the way %s" % [levels])
+	_expect(game.carried[poppy] == had + 1, "It washes a flower away")
+	await _until(func() -> bool: return game.player.x > dam.x + 5, 5, "the water takes the player along")
+	_expect(not game.in_water, "One can walk where it is shallow")
+	await _edit(dam, World.STONE)
+	await _still()
+	_expect(range(1, 9).all(func(step: int) -> bool: return game.world.block_at(dam + Vector3i(step, 0, 0)) == World.AIR), "Behind a dam it dries up")
+	var lava := _number("Lava")
+	await _edit(dam + Vector3i(4, 0, 0), World.WATER_TOP)
+	await _still()
+	await _edit(dam + Vector3i(4, 3, 0), lava)
+	await _still()
+	_expect(game.world.block_at(dam + Vector3i(4, 0, 0)) == World.STONE, "Lava that falls into water becomes stone")
+	_expect(range(-4, 5).any(func(step: int) -> bool: return game.world.block_at(dam + Vector3i(4 + step, 0, 1)) == _number("Cobblestone") or game.world.block_at(dam + Vector3i(4 + step, 1, 0)) == _number("Cobblestone")) or game.world.block_at(dam + Vector3i(4, 1, 0)) != World.AIR, "And where they meet there is rock")
+
+# Sand falls when nothing is under it, stone does not, and none of it gets lost.
+func _falling_checks() -> void:
+	var middle := Vector3i(game.world.spawn_point().floor())
+	await _make_lawn(middle, 9)
+	await _still()
+	var sand := _number("Sand")
+	var post := middle + Vector3i(3, 0, 0)
+	for up: int in range(3): await _edit(post + Vector3i.UP * up, World.STONE)
+	_choose(sand, 5)
+	_expect(game.world.place(post + Vector3i(1, 2, 0), sand, Vector3i.LEFT) == CairnWorld.EDIT_DONE, "Sand can be placed at the side of a block")
+	await _until(func() -> bool: return not game.world.falling.is_empty(), 3, "the sand begins to fall")
+	_expect(game.world.block_at(post + Vector3i(1, 2, 0)) == World.AIR, "It leaves its place")
+	await _still()
+	_expect(game.world.block_at(post + Vector3i.RIGHT) == sand and game.world.falling.is_empty(), "And lands on the ground")
+	for up: int in range(3, 7): game.world.place(post + Vector3i.UP * up, sand)
+	await _still()
+	_expect(game.world.block_at(post + Vector3i.UP * 6) == sand and game.carried[sand] == 0, "On top of a block it stays")
+	for up: int in range(2, -1, -1): game.world.mine(post + Vector3i.UP * up, World.STONE)
+	await _until(func() -> bool: return game.world.falling.size() > 1, 3, "the pillar begins to fall")
+	# A world that is left in the middle of this has it all in its place later.
+	_expect(game.world.blocks.describe_motion().falling.size() > 1, "What falls is saved with the world")
+	game.world.settle()
+	_expect(range(4).all(func(up: int) -> bool: return game.world.block_at(post + Vector3i.UP * up) == sand) and game.world.block_at(post + Vector3i.UP * 4) == World.AIR, "A pillar of sand comes down as a pillar")
 
 # Caves are dark, and what holds on to a block falls when that is gone.
 func _cave_checks() -> void:
@@ -555,6 +621,7 @@ func _saving_checks() -> void:
 		if not await _go(dimension): return
 		var middle := Vector3i(game.player.floor())
 		for step: int in range(12): await _edit(middle + Vector3i(step - 6, 4, 6 - step), 1 + step)
+		await _still()
 		marks[dimension] = [middle, _copy(middle, 20)]
 	await _until(func() -> bool: return game.grounded, 10, "the player lands")
 	_expect(await _until(func() -> bool: return game.world.blocks.count_changes() == 0, 5, "changes reach the file"), "Changed blocks are saved while playing")

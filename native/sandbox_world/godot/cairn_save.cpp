@@ -131,6 +131,7 @@ void CairnSave::_bind_methods() {
     ClassDB::bind_method(D_METHOD("is_busy"), &CairnSave::is_busy);
     ClassDB::bind_method(D_METHOD("get_error"), &CairnSave::get_error);
     ClassDB::bind_method(D_METHOD("take_notice"), &CairnSave::take_notice);
+    BIND_CONSTANT(FORMAT);
 }
 
 CairnSave::~CairnSave() {
@@ -153,6 +154,7 @@ Dictionary CairnSave::look(const String &path) {
     else {
         error = file.refuse();
         for (const char *name : { "name", "seed", "created", "played", "game" }) result[name] = file.get_value(name);
+        result["format"] = file.text("PRAGMA user_version").to_int();
     }
     result["error"] = error;
     return result;
@@ -201,6 +203,7 @@ String CairnSave::start(const String &path, const String &game) {
     // first, and from there to its place whenever 4 MB have come together.
     if (writer.run("PRAGMA journal_mode = WAL") != SQLITE_OK || writer.run("PRAGMA synchronous = FULL") != SQLITE_OK || writer.run("PRAGMA wal_autocheckpoint = 256") != SQLITE_OK) return writer.explain();
     if (reader.open(path, false) != SQLITE_OK || reader.run("PRAGMA query_only = 1") != SQLITE_OK) return reader.explain();
+    format = int(writer.text("PRAGMA user_version").to_int());
     seed = writer.get_value("seed").to_int();
     state = writer.get_value("state");
     generators = writer.get_value("generators");
@@ -364,6 +367,12 @@ bool CairnSave::store(int64_t id, const Record &record) {
     return query.step() == SQLITE_DONE;
 }
 
+// What is written from here to the next "COMMIT" arrives as a whole or not at all.
+int CairnSave::begin() {
+    const int code = writer.run("BEGIN IMMEDIATE");
+    return code != SQLITE_OK || format == FORMAT ? code : writer.run(("PRAGMA user_version = " + itos(FORMAT)).utf8().get_data());
+}
+
 // Everything that was handed over goes into the file together.
 bool CairnSave::write_handover() {
     std::map<int64_t, std::vector<cairn::BlockChange>> columns;
@@ -371,7 +380,7 @@ bool CairnSave::write_handover() {
         const int column_x = cairn::floor_div(x, cairn::CUBE), column_z = cairn::floor_div(z, cairn::CUBE);
         columns[key(d, column_x, column_z)].push_back({ x - column_x * cairn::CUBE, y - cairn::extent_of(cairn::Dimension(d)).bottom, z - column_z * cairn::CUBE, block });
     });
-    if (writer.run("BEGIN IMMEDIATE") != SQLITE_OK) return false;
+    if (begin() != SQLITE_OK) return false;
     std::vector<std::pair<int64_t, Found>> written;
     for (const auto &[id, blocks] : columns) {
         bool failed = false;
@@ -400,6 +409,7 @@ bool CairnSave::write_handover() {
     }
     if (writer.set_value("state", player) != SQLITE_OK || writer.set_value("played", now()) != SQLITE_OK || writer.set_value("game", build_name) != SQLITE_OK ||
             writer.set_value("generators", generators) != SQLITE_OK || writer.run("COMMIT") != SQLITE_OK) return false;
+    format = FORMAT;
     {
         std::lock_guard<std::mutex> lock(mutex);
         for (const auto &[id, record] : written) {
@@ -425,7 +435,7 @@ bool CairnSave::write_queued() {
         std::lock_guard<std::mutex> lock(mutex);
         for (auto id = queue.begin(); id != queue.end() && batch.size() < BATCH; ++id) if (known[*id].state == QUEUED) batch.push_back(*id);
     }
-    if (writer.run("BEGIN IMMEDIATE") != SQLITE_OK) return false;
+    if (begin() != SQLITE_OK) return false;
     for (const int64_t id : batch) {
         Record record;
         record.generator = cairn::GENERATOR_VERSION;
@@ -433,6 +443,7 @@ bool CairnSave::write_queued() {
         if (!store(id, record)) return false;
     }
     if (writer.set_value("generators", generators) != SQLITE_OK || writer.run("COMMIT") != SQLITE_OK) return false;
+    format = FORMAT;
     std::lock_guard<std::mutex> lock(mutex);
     for (const int64_t id : batch) known[id].state = STORED;
     while (!queue.empty() && known[queue.front()].state != QUEUED) queue.pop_front();

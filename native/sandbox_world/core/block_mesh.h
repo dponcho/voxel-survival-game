@@ -1,5 +1,6 @@
 #pragma once
 #include "blocks.h"
+#include "liquids.h"
 #include "noise.h"
 #include <algorithm>
 #include <cmath>
@@ -22,8 +23,10 @@ constexpr uint64_t mesh_payload_bytes(uint32_t vertices, uint32_t indices) {
     return uint64_t(vertices) * VERTEX_BYTES + uint64_t(indices) * sizeof(int32_t);
 }
 
-// What a face is drawn with.
-enum Material : uint8_t { SOLID, CUTOUT, CLEAR, MATERIALS };
+// What a face is drawn with: solid blocks, pictures with gaps, water and lava.
+enum Material : uint8_t { SOLID, CUTOUT, CLEAR, MOLTEN, MATERIALS };
+// The two liquids have films instead of pictures. These stand in for their numbers.
+enum Film : int { STILL, RUNNING };
 struct FaceCorner {
     float x, y, z;       // In blocks from the region's corner.
     float u, v;          // In blocks. V also holds the number of the picture, times 64.
@@ -126,7 +129,8 @@ constexpr bool joins_branch(uint16_t beside, int face) { return beside == CHORUS
 // Whether a face of block "b" can be seen through the cell beside it.
 constexpr bool face_shows(uint16_t b, uint16_t beside, int face) {
     if (is_cube(beside)) return false;
-    if (shape_of(b) == Shape::LIQUID) return is_water(b) ? !is_water(beside) && beside != MANGROVE_ROOTS : !is_lava(beside);
+    if (is_water(b)) return !is_water(beside) && beside != MANGROVE_ROOTS;
+    if (is_lava(b)) return !is_lava(beside);
     if (b == beside && shape_of(b) == Shape::LATTICE) return false; // One bush or tangle of roots.
     return !(face == 0 && detail::is_thin_cover(beside));
 }
@@ -256,8 +260,108 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
         add(material, corners);
     };
 
-    constexpr float WATER_LEVEL = 0.875f;
-    const auto is_open_water = [&](int at) { return blocks[at] == WATER_TOP && !is_cube(blocks[at + 1]); };
+    // A stick two pixels wide and ten high. On a wall it leans away from it.
+    const auto add_torch = [&](int x, int y, int z, uint16_t b) {
+        constexpr float WIDE = 0.125f, HIGH = 0.625f;
+        const int side = clings_to(b), number = tile.side[b];
+        float foot[2] = { 0.5f, 0.5f }, head[2] = { 0.5f, 0.5f }; // The middle of its lower and its upper end.
+        if (side >= 0) {
+            const int axis = side < 2 ? 0 : 1, way = side & 1 ? -1 : 1;
+            foot[axis] = 0.5f - float(way) * 0.5f;
+            head[axis] = foot[axis] + float(way) * 0.25f;
+        }
+        const float low = float(y - 1) + (side < 0 ? 0.0f : 0.1875f);
+        for (int face = 0; face < 6; ++face) {
+            const FaceShape &f = FACES[face];
+            FaceCorner corners[4];
+            for (int i = 0; i < 4; ++i) {
+                const int *p = f.corners[i];
+                const float (&end)[2] = p[1] ? head : foot;
+                FaceCorner &c = corners[i];
+                c.x = float(x - 1) + end[0] + (float(p[0]) - 0.5f) * WIDE;
+                c.y = low + (p[1] ? HIGH : 0.0f);
+                c.z = float(z - 1) + end[1] + (float(p[2]) - 0.5f) * WIDE;
+                const bool right = i == 1 || i == 2, lower = i >= 2;
+                // The stick stands in the middle of its picture, and its ends are cut out of it.
+                picture(c, right ? 0.5625f : 0.4375f, face == 0 ? (lower ? 0.5f : 0.375f) : face == 1 ? (lower ? 1.0f : 0.875f) : (lower ? 1.0f : 0.375f), number);
+                colour(c, Tint::PLAIN, x - 1, z - 1);
+                c.shade = 255;
+            }
+            add(CUTOUT, corners);
+        }
+    };
+    const auto get = [&](int x, int y, int z) { return blocks[step_to(x, y, z)]; };
+    // Water that can be seen from above, and that lies level with everything around it.
+    const auto is_open = [&](int at) { return is_water(blocks[at]) && is_source(blocks[at]) && face_shows(WATER, blocks[at + 1], 0); };
+    const auto is_calm = [&](int x, int y, int z) {
+        const int at = step_to(x, y, z);
+        if (!is_open(at) || shape_of(blocks[at]) != Shape::LIQUID) return false;
+        for (int k = -1; k <= 1; ++k) for (int i = -1; i <= 1; ++i) {
+            const uint16_t beside = blocks[at + step_to(i, 0, k)];
+            if (is_water(beside) ? !is_source(beside) || is_water(blocks[at + step_to(i, 1, k)]) : !is_solid(beside)) return false;
+        }
+        return true;
+    };
+    // Wide water is drawn in squares of 4 x 4 blocks. This notes for each whether it is wide.
+    enum Wide : uint8_t { UNKNOWN, WIDE, BROKEN };
+    Wide squares[REGION / 4][REGION / 4][REGION]{};
+    const auto is_wide = [&](int x, int y, int z) {
+        Wide &known = squares[(z - 1) / 4][(x - 1) / 4][y - 1];
+        if (known == UNKNOWN) {
+            const int first_x = (x - 1) / 4 * 4 + 1, first_z = (z - 1) / 4 * 4 + 1;
+            known = WIDE;
+            for (int k = 0; k < 4 && known == WIDE; ++k) for (int i = 0; i < 4 && known == WIDE; ++i) if (!is_calm(first_x + i, y, first_z + k)) known = BROKEN;
+        }
+        return known == WIDE;
+    };
+    const auto add_liquid = [&](int x, int y, int z) {
+        const int at = step_to(x, y, z);
+        const uint16_t b = blocks[at], above = blocks[at + 1];
+        const Liquid kind = liquid_in(b);
+        const Material material = kind == Liquid::WATER ? CLEAR : MOLTEN;
+        const Tint tint = kind == Liquid::WATER ? Tint::WATER : Tint::PLAIN;
+        const auto shade_of = [&](int face) {
+            const FaceShape &f = FACES[face];
+            return kind == Liquid::LAVA ? 255 : multiply(f.shade, cell_shade(x + f.out[0], y + f.out[1], z + f.out[2]));
+        };
+        const bool open = face_shows(b, above, 0);
+        if (open && kind == Liquid::WATER && is_wide(x, y, z)) {
+            if ((x - 1) % 4 == 0 && (z - 1) % 4 == 0) add_flat(CLEAR, x, z, 4, float(y - 1) + SURFACE, STILL, tint, shade_of(0));
+        } else {
+            float high[2][2] = { { 1, 1 }, { 1, 1 } }; // At the corners, by X and Z.
+            if (liquid_in(above) != kind) for (int i = 0; i < 2; ++i) for (int k = 0; k < 2; ++k) high[i][k] = height_at_corner(get, x + i, y, z + k, kind);
+            float run_x, run_z;
+            current(get, x, y, z, run_x, run_z);
+            for (int face = 0; face < 6; ++face) {
+                const FaceShape &f = FACES[face];
+                if (face == 0 ? !open : !face_shows(b, blocks[at + step_to(f.out[0], f.out[1], f.out[2])], face)) continue;
+                const int shade = shade_of(face);
+                const bool runs = face > 1 || run_x != 0 || run_z != 0;
+                FaceCorner corners[4];
+                for (int i = 0; i < 4; ++i) {
+                    const int *p = f.corners[i];
+                    FaceCorner &c = corners[i];
+                    c.x = float(x - 1 + p[0]);
+                    c.y = float(y - 1) + (p[1] ? high[p[0]][p[2]] : 0.0f);
+                    c.z = float(z - 1 + p[2]);
+                    // Its film runs along V: with the current, or down a side.
+                    if (face > 1) { c.u = f.out[0] ? c.z : c.x; c.v = float(REGION) - c.y; }
+                    else if (!runs) { c.u = c.x; c.v = c.z; }
+                    else { c.u = c.x * run_z - c.z * run_x; c.v = c.x * run_x + c.z * run_z; }
+                    colour(c, tint, x - 1 + p[0], z - 1 + p[2]);
+                    c.shade = uint8_t(shade);
+                }
+                if (face < 2 && runs) {
+                    // The film repeats after eight blocks. Neither coordinate may be negative.
+                    float least_u = corners[0].u, least_v = corners[0].v;
+                    for (const FaceCorner &c : corners) { least_u = std::min(least_u, c.u); least_v = std::min(least_v, c.v); }
+                    for (FaceCorner &c : corners) { c.u -= std::floor(least_u / 8) * 8; c.v -= std::floor(least_v / 8) * 8; }
+                }
+                for (FaceCorner &c : corners) picture(c, c.u, c.v, runs ? RUNNING : STILL);
+                add(material, corners);
+            }
+        }
+    };
     for (int z = 1; z <= REGION; ++z) for (int x = 1; x <= REGION; ++x) {
         const uint16_t *column = blocks + step_to(x, 0, z);
         for (int y = 1; y <= REGION; ++y) {
@@ -272,23 +376,7 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
                         if (face_shows(b, blocks[at + step_to(f.out[0], f.out[1], f.out[2])], face)) add_side(SOLID, x, y, z, b, face, 0, 0, 1);
                     }
                     break;
-                case Shape::LIQUID: {
-                    const Material material = is_water(b) ? CLEAR : SOLID;
-                    const float level = b == WATER_TOP || b == LAVA_TOP ? WATER_LEVEL : 1.0f;
-                    if (material == CLEAR && is_open_water(at)) {
-                        // Wide water is drawn in squares of 4 x 4 blocks.
-                        const int first_x = (x - 1) / 4 * 4 + 1, first_z = (z - 1) / 4 * 4 + 1;
-                        bool wide = true;
-                        for (int k = 0; k < 4 && wide; ++k) for (int i = 0; i < 4 && wide; ++i) wide = is_open_water(step_to(first_x + i, y, first_z + k));
-                        if (!wide || (x == first_x && z == first_z))
-                            add_flat(CLEAR, x, z, wide ? 4 : 1, float(y - 1) + level, tile.top[b], type.tint, cell_shade(x, y + 1, z));
-                    } else if (face_shows(b, blocks[at + 1], 0)) add_side(material, x, y, z, b, 0, 0, 0, level);
-                    for (int face = 1; face < 6; ++face) {
-                        const FaceShape &f = FACES[face];
-                        if (face_shows(b, blocks[at + step_to(f.out[0], f.out[1], f.out[2])], face)) add_side(material, x, y, z, b, face, 0, 0, level);
-                    }
-                    break;
-                }
+                case Shape::LIQUID: add_liquid(x, y, z); break;
                 case Shape::PLANT: case Shape::TALL_PLANT: {
                     // Small plants stand a little off the middle, each its own way.
                     const uint32_t roll = hash_cell(position_seed, x, z);
@@ -300,6 +388,7 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
                     break;
                 }
                 case Shape::WATER_PLANT: {
+                    add_liquid(x, y, z);
                     if (y > 1 && b == KELP && column[y - 1] == KELP) break;
                     // Kelp is drawn as one plant from its lowest block in this region up.
                     int high = 1;
@@ -356,8 +445,8 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
                 }
                 case Shape::LATTICE:
                     // Roots do not keep water out, so its surface goes on between them.
-                    if (b == MANGROVE_ROOTS && (is_open_water(at + step_to(1, 0, 0)) || is_open_water(at - step_to(1, 0, 0)) || is_open_water(at + step_to(0, 0, 1)) || is_open_water(at - step_to(0, 0, 1))))
-                        add_flat(CLEAR, x, z, 1, float(y - 1) + WATER_LEVEL, tile.top[WATER_TOP], Tint::WATER, 255);
+                    if (b == MANGROVE_ROOTS && (is_open(at + step_to(1, 0, 0)) || is_open(at - step_to(1, 0, 0)) || is_open(at + step_to(0, 0, 1)) || is_open(at - step_to(0, 0, 1))))
+                        add_flat(CLEAR, x, z, 1, float(y - 1) + SURFACE, STILL, Tint::WATER, 255);
                     for (int face = 0; face < 6; ++face) {
                         const FaceShape &f = FACES[face];
                         if (face_shows(b, blocks[at + step_to(f.out[0], f.out[1], f.out[2])], face)) add_side(CUTOUT, x, y, z, b, face, 0, 0, 1);
@@ -409,6 +498,7 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
                         add_side(SOLID, x, y, z, b, face, face < 2 ? 0 : 0.0625f, 0, 1);
                     }
                     break;
+                case Shape::TORCH: add_torch(x, y, z, b); break;
                 case Shape::NONE: break;
             }
         }

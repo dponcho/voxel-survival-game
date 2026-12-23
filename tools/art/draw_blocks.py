@@ -26,7 +26,7 @@ PER_ROW = 16
 OWN, BIOME, DRAWN = 128, 255, 255
 # The shapes with gaps in their pictures. A lily pad is a cover, while snow and moss
 # count as the blocks they are first. Bamboo is a solid post with leaves around it.
-PLANTS = {"PLANT", "WATER_PLANT", "TALL_PLANT", "VINE", "COVER", "LATTICE", "SPIKE", "HANGING", "PAD"}
+PLANTS = {"PLANT", "WATER_PLANT", "TALL_PLANT", "VINE", "COVER", "LATTICE", "SPIKE", "HANGING", "PAD", "TORCH"}
 LOOSE_LEAVES = {"bamboo_leaves"}
 DRAWINGS = {}
 
@@ -410,6 +410,18 @@ def mossy_cobble(p):
             return "59646b"
         return step(light[stone] - 0.09 * (dx + dy) + p.spread(0.05),
                     ["6f7a81", "7c878e", "89949b", "969fa6", "a2abb1"])
+    p.fill(colour)
+
+
+@draws
+def cobble(p):
+    stones, light = p.stones(11), p.levels(11)
+
+    def colour(x, y):
+        stone, dx, dy, gap = stones(x, y)
+        if gap < 0.9:
+            return step(0.5 + p.spread(0.4), ["565f66", "616b72"])
+        return step(light[stone] - 0.09 * (dx + dy) + p.spread(0.06), ["6d777e", "7b868d", "88939a", "959fa5", "a3acb1"])
     p.fill(colour)
 
 
@@ -997,6 +1009,18 @@ def end_stone(p):
             for b in range(high):
                 p.put(x + a, y + b, "c6c790" if b else "babb85")
             p.tone(x + a, y + high, 1.04)
+
+
+# What people make
+
+@draws
+def torch(p):
+    """A stick, two pixels wide, whose upper end glows."""
+    wood = ["8f6d40", "836238", "7a5a33", "86643b", "7d5d35", "745630", "815f37", "6d502c"]
+    for y, tone in enumerate(wood):
+        p.put(7, 8 + y, tone)
+        p.put(8, 8 + y, shade(tone, 0.8))
+    p.stamp(7, 6, ["wy", "yo"], {"w": "fffbe0", "y": "ffdf6e", "o": "ffb13c"})
 
 
 # Water and leaves
