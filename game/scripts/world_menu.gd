@@ -56,6 +56,7 @@ func show_list(worlds: Array[Dictionary]) -> void:
 	list.position = Vector2(88, 168)
 	list.size = Vector2(1120, 396)
 	list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	list.follow_focus = true
 	page.add_child(list)
 	var rows := Control.new()
 	rows.custom_minimum_size = Vector2(1104, worlds.size() * 80 - 6)
@@ -107,7 +108,7 @@ func _field(caption: String, at: Vector2, text: String, empty: String) -> LineEd
 
 func show_new() -> void:
 	_turn_to("New world", "The same seed always gives the same land.", back.emit if Worlds.list().is_empty() else open)
-	var name_field := _field("Name", Vector2(92, 190), Worlds.NEW_NAME, Worlds.NEW_NAME)
+	var name_field := _field("Name", Vector2(92, 190), Worlds.free_name(Worlds.NEW_NAME), Worlds.NEW_NAME)
 	var seed_field := _field("Seed", Vector2(92, 296), "", "Leave this empty for a random world")
 	var make := func(_text: String = "") -> void:
 		var why: Array[String] = []

@@ -35,9 +35,9 @@ static func seed_from(text: String) -> int:
 static func create(name: String, world_seed: int, problem: Array[String] = []) -> String:
 	name = name.strip_edges()
 	if name.is_empty(): name = NEW_NAME
-	var folder := home.path_join(_free_name(name))
+	var folder := home.path_join(free_name(name))
 	# Windows keeps a few names for itself.
-	if DirAccess.make_dir_recursive_absolute(folder) != OK: folder = home.path_join(_free_name(NEW_NAME))
+	if DirAccess.make_dir_recursive_absolute(folder) != OK: folder = home.path_join(free_name(NEW_NAME))
 	return folder if make(folder, name, world_seed, problem) != null else ""
 
 # Makes a world in this folder and leaves it open.
@@ -52,7 +52,8 @@ static func make(folder: String, name: String, world_seed: int, problem: Array[S
 	problem.append(error)
 	return null
 
-static func _free_name(name: String) -> String:
+# The name for a folder, with a number if there is such a world already.
+static func free_name(name: String) -> String:
 	var plain := name.validate_filename().left(60).rstrip(". ")
 	if plain.is_empty(): plain = NEW_NAME
 	var free := plain
