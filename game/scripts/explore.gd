@@ -67,7 +67,7 @@ var view_m := 0.0 # How far the player sees now. Follows the setting once that t
 var requested_frame := 0
 var change_seconds := 0.0 # Until a moved slider takes effect.
 var catching_up := false # A new render distance is still loading.
-var arriving := false # From a journey, with the best way to look still to be found.
+var arriving := false # From a journey or for the first time, with the best way to look still to be found.
 var first_full_frame := -1
 var marker := Art.outline()
 var samples := Node3D.new()
@@ -126,6 +126,7 @@ func _ready() -> void:
 	else:
 		_enter(CairnWorld.OVERWORLD)
 		player = world.spawn_point()
+		arriving = true
 	_start_loading()
 	flying = flew
 	camera.current = true
