@@ -103,5 +103,5 @@ inline uint64_t world_fingerprint() {
     }
     return hash;
 }
-constexpr uint64_t REFERENCE_FINGERPRINT = 0x7092dd463aecc7du;
+constexpr uint64_t REFERENCE_FINGERPRINT = 0xc026222a6b381c9cu;
 } // namespace cairn

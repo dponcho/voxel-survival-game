@@ -348,6 +348,14 @@ func _cave_checks() -> void:
 	game.world.mine(hold, World.STONE)
 	await _until(func() -> bool: return game.world.block_at(hold + Vector3i.DOWN * 3) == 0, 3, "the vines fall")
 	_expect(game.carried[berries] == had + 3, "The player gets the berries")
+	var wall := here + Vector3i(-2, 3, 2)
+	var vine := _number("Vines") # The first of four looks to the west for its wall.
+	await _edit(wall, World.STONE)
+	for cell: Vector3i in [wall + Vector3i.RIGHT, wall + Vector3i(1, -1, 0)]: await _edit(cell, vine)
+	await _edit(wall + Vector3i.LEFT, _number("Glow lichen") + 2) # This one clings to the east.
+	_expect(game.world.has_support(wall + Vector3i(1, -1, 0), vine) and not game.world.has_support(wall + Vector3i(2, 0, 0), vine), "Vines cling to a wall or hang from each other")
+	game.world.mine(wall, World.STONE)
+	await _until(func() -> bool: return game.world.block_at(wall + Vector3i(1, -1, 0)) == 0 and game.world.block_at(wall + Vector3i.LEFT) == 0, 3, "vines and lichen fall with their wall")
 	var spike := _number("Stalagmite")
 	var ground := here + Vector3i(2, 0, 2)
 	await _edit(hold, World.STONE)

@@ -14,7 +14,7 @@ const WOOD := 4
 const LEAVES := 5
 const WATER := 6
 const WATER_TOP := 7
-const SIDES: Array[Vector3i] = [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]
+const SIDES: Array[Vector3i] = [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK] # West, east, north and south.
 const Settings = preload("res://scripts/settings.gd")
 static var BLOCKS: Array = CairnWorld.list_blocks()
 static var BIOMES: Array = CairnWorld.list_biomes()
@@ -87,10 +87,7 @@ func mine(cell: Vector3i, block: int) -> CairnWorld.EditResult:
 	var result := blocks.try_edit(terrain, cell, block, _left_behind(cell)) as CairnWorld.EditResult
 	if result == CairnWorld.EDIT_DONE:
 		if not BLOCKS[block].loose: carried[BLOCKS[block].yields] += 1
-		loose_ends.append(cell + Vector3i.UP)
-		loose_ends.append(cell + Vector3i.DOWN)
-		if BLOCKS[block].branches:
-			for side: Vector3i in SIDES: loose_ends.append(cell + side)
+		for beside: Vector3i in [Vector3i.UP, Vector3i.DOWN] + SIDES: loose_ends.append(cell + beside)
 	return result
 
 func place(cell: Vector3i, block: int) -> CairnWorld.EditResult:
@@ -109,9 +106,11 @@ func _left_behind(cell: Vector3i) -> int:
 		if BLOCKS[block_at(cell + side)].water: return WATER_TOP if above == AIR else WATER
 	return AIR
 
-# Some blocks need ground below them and some a block to hang from. A branch can
-# also hold on to one beside it that has something below.
+# Some blocks need ground below them, some a block to hang from and some a wall. A
+# branch can also hold on to one beside it that has something below.
 func has_support(cell: Vector3i, block: int) -> bool:
+	if BLOCKS[block].clings_to >= 0:
+		return BLOCKS[block_at(cell + SIDES[BLOCKS[block].clings_to])].solid or (BLOCKS[block].trails and block_at(cell + Vector3i.UP) == block)
 	if BLOCKS[block].hangs:
 		var above: Dictionary = BLOCKS[block_at(cell + Vector3i.UP)]
 		return above.solid or above.hangs
@@ -128,12 +127,13 @@ func form_for(cell: Vector3i, block: int) -> int:
 
 # What lost its hold comes loose, one block after the other.
 func tidy() -> void:
-	if loose_ends.is_empty(): return
-	var cell: Vector3i = loose_ends[0]
-	var block := block_at(cell)
-	if not has_support(cell, block):
-		if mine(cell, block) == CairnWorld.EDIT_BUSY: return
-	loose_ends.erase(cell)
+	while not loose_ends.is_empty():
+		var cell: Vector3i = loose_ends[0]
+		var block := block_at(cell)
+		var falls := not has_support(cell, block)
+		if falls and mine(cell, block) == CairnWorld.EDIT_BUSY: return
+		loose_ends.erase(cell)
+		if falls: return
 
 static func explain(result: CairnWorld.EditResult) -> String:
 	match result:

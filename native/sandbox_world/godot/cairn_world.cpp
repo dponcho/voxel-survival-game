@@ -89,6 +89,7 @@ Array CairnWorld::list_blocks() {
         d["hangs"] = cairn::hangs(uint16_t(b));
         d["branches"] = type.shape == cairn::Shape::BRANCH;
         d["clings_to"] = type.shape == cairn::Shape::VINE ? cairn::clings_to(uint16_t(b)) : -1;
+        d["trails"] = cairn::trails(uint16_t(b));
         d["yields"] = cairn::yields(uint16_t(b));
         d["hangs_as"] = cairn::hangs_as(uint16_t(b));
         d["water"] = cairn::is_water(uint16_t(b));

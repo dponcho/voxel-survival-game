@@ -247,6 +247,8 @@ constexpr bool is_water(uint16_t block) { return block == WATER || block == WATE
 constexpr bool is_lava(uint16_t block) { return block == LAVA || block == LAVA_TOP; }
 // The side of its cell that a vine or lichen clings to: west, east, north or south.
 constexpr int clings_to(uint16_t block) { return block >= LICHEN_WEST ? block - LICHEN_WEST : block - VINE_WEST; }
+// Vines also hold on to the vine above them.
+constexpr bool trails(uint16_t block) { return block >= VINE_WEST && block <= VINE_SOUTH; }
 // Grass, vines, water and a thin cover of snow give way to a block placed there,
 // and leave nothing behind when mined.
 constexpr bool is_loose(uint16_t block) {

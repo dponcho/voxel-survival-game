@@ -1760,7 +1760,7 @@ def glow_lichen(p):
         for x in range(SIZE):
             here = wide(x, y) + 0.55 * fine(x, y) + p.spread(0.05)
             if here > -0.1:
-                p.put(x, y, step((0.72 if here < 0 else 0.34) + p.spread(0.16), tones))
+                p.put(x, y, step((0.62 if here < 0 else 0.34) + p.spread(0.16), tones))
     for x, y in sorted(p.pixels)[::17]:
         p.put(x, y, tones[5])
 
