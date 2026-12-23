@@ -61,7 +61,7 @@ var view_m := 0.0 # How far the player sees now. Follows the setting once that t
 var requested_frame := 0
 var change_seconds := 0.0 # Until a moved slider takes effect.
 var catching_up := false # A new render distance is still loading.
-var arriving := false # From a journey. The player has not looked around yet.
+var arriving := false # From a journey, with the best way to look still to be found.
 var first_full_frame := -1
 var marker := Art.outline()
 var samples := Node3D.new()
@@ -179,8 +179,8 @@ func travel(dimension: CairnWorld.Dimension, biome: int = -1) -> bool:
 	if place == null: return false
 	_enter(dimension)
 	player = World.standing_on(place)
-	arriving = true
-	if dimension == CairnWorld.THE_END and Vector2(player.x, player.z).length() < 150: camera.rotation = Vector3(0, atan2(player.x, player.z), 0) # Towards the pillars.
+	arriving = dimension != CairnWorld.THE_END or Vector2(player.x, player.z).length() > 150
+	if not arriving: camera.rotation = Vector3(0, atan2(player.x, player.z), 0) # Towards the pillars.
 	_start_loading()
 	return true
 
