@@ -177,7 +177,7 @@ A 30-minute outward journey must plateau in RAM as old chunks unload; revisiting
 
 The save/load/latency thresholds are additional engineering goals. They do not replace the hard gameplay frame requirements. Record the user's drive type and free space when available; the supplied CPU/RAM specification does not identify disk performance. Do not certify only an empty world or a warmed disk cache.
 
-Saving runs on its own thread, which rests as long as it worked. On the cloud machine used for development a new column of 16 × 16 blocks costs it 1.3 ms, mostly for building the column once more. All 2,900 columns within 24 chunks are in the file 8 seconds after a new world was opened. At 11 m/s and 24 chunks about 33 new columns arrive per second. Loading land from the file takes as long as building it.
+Saving runs on its own thread, which rests as long as it worked. On the cloud machine used for development a new column of 16 × 16 blocks costs it 1.3 ms, mostly for building the column once more. All 2,900 columns within 24 chunks are in the file 8 seconds after a new world was opened. At 11 m/s and 24 chunks about 33 new columns arrive per second. Loading land from the file takes as long as building it. The whole route at 16 chunks on a single processor core had the same frame times with saving as without. The game does not wait for the disk either: with every read slowed to 10 ms and every sync to 120 ms, as on an old hard disk, frames took no longer and no terrain was missing at 11 m/s and 16 chunks, over new land and over saved land. Only opening a world took 2.5 seconds instead of 0.8. None of this was measured on the laptop yet.
 
 ## 7. Degradation order and failure handling
 
