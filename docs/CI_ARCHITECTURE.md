@@ -29,9 +29,10 @@ debug/release templates, manifest, notices, symbols and pinned dependency-audit
 utility. Existing artifacts with more than seven days remaining are reused
 instead of duplicating the large bundle on every game build. The audit utility
 never enters the portable player ZIP. Cache hits do not install a compiler or
-SCons. A native change costs a full build of all three binaries, which took about two
-hours on two cores and now uses every core of the runner. Test native changes
-before pushing them.
+SCons. A native change costs a full build of all three binaries. With every file
+compiled by itself that took 75 to 105 minutes on the runner's four cores. Since
+2026-12-22 Godot's files are compiled in groups (`scu_build=yes`), which takes much less.
+Test native changes before pushing them.
 
 Ordinary CI, PR readiness and releases now use reuse by default. The cold-proof
 workflow is manual-only. Ordinary CI keeps an already running workflow alive
