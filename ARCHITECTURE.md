@@ -120,7 +120,7 @@ To add a biome: give it a line in `CAIRN_BIOMES`, a place in the tables of `Biom
 
 Spawn selection is a bounded deterministic search with a safe fallback. Validate essential resources, standing clearance and access to a refuge-sized area. Generation must not recursively load neighbouring chunks or read live scene state.
 
-Saved worlds pin generator version, content mapping and parameters. Existing worlds retain their generator or undergo an explicit migration with a backup. Updating the engine version alone does not authorize changing world output.
+Saved worlds keep every column that was ever loaded, with the generator version that made it. Any change of what the generator builds, however small, needs a new `GENERATOR_VERSION` in `world.h` in the same commit as the new `REFERENCE_FINGERPRINT`. Land that was seen before stays as it was, and where old and new land meet there can be a step, as in Java Edition.
 
 ## 6. Streaming, scheduling and edits
 
@@ -136,7 +136,7 @@ Voxel Tools exposes thread-count controls and a main-thread task time budget. Th
 | --- | --- | --- |
 | Admitted terrain CPU work | 64 jobs, including active jobs | Drop stale prefetch requests; retain a compact desired-region description |
 | Completed CPU mesh payloads | 16 payloads and 32 MiB, whichever binds first | Stop new distant meshing until uploads drain |
-| Undurable game transactions | 8 MiB or 2 seconds of oldest pending work | Pause new mutations; maintain rendering and show saving status |
+| Changed blocks that are not in the file yet | 262,144 blocks | Refuse further changes; the player reads why saving fails |
 | Lighting work | 65,536 queued cells | Coalesce dirty regions and defer; never lose required invalidations |
 | Fluid work | 4,096 active cells | Keep a bounded dirty-region marker; defer remote propagation |
 
@@ -176,28 +176,41 @@ Entities use compact records and a spatial hash. Instantiate presentation nodes 
 
 ## 9. Persistence and recovery
 
-Use a project-owned native `WorldStore` backed by SQLite, with one writer and bounded readers. The upstream `VoxelStreamSQLite` is a useful reference for block storage, but its public API does not promise an atomic transaction spanning terrain, inventory and player state. The shipped game needs an explicit `VoxelStream` adapter/transaction coordinator; a separate player JSON file beside an independently saved terrain database is insufficient. [VoxelStreamSQLite API](https://voxel-tools.readthedocs.io/en/latest/api/VoxelStreamSQLite/).
+A world is one SQLite file, `worlds/<name>/world.cairn` in the game's data folder, with its backups beside it. It lies outside the game's own folder, so a new build finds it again.
 
-Compile a pinned SQLite implementation once, with deliberate ownership of its linkage. Avoid conflicting duplicate amalgamations between native modules. Use WAL mode with `synchronous=FULL`; perform checkpoints on the disk worker. Verify the actual filesystem/runtime behaviour in crash tests rather than assuming a save call is durable. [SQLite transactions](https://www.sqlite.org/transactional.html), [WAL](https://www.sqlite.org/wal.html).
-
-Logical schema:
-
-| Record | Contents |
+| File | What it does |
 | --- | --- |
-| `world_meta` | UUID, format version, generator/content identities, bounds, clock and creation metadata |
-| `transactions` | Monotonic sequence, simulation tick, complete mutation payload, version and checksum |
-| `chunk_snapshots` | Chunk coordinate, incorporated transaction sequence, compressed block/state payload and checksum |
-| `state_snapshots` | Player, inventory, entities, containers and progression at an identified sequence |
+| `native/sandbox_world/godot/cairn_save.*` | Reads and writes the file, on a thread of its own |
+| `native/sandbox_world/core/saved_column.h` | The bytes of one column of blocks |
+| `native/sandbox_world/core/changes.h`, `edit_store.h` | Changed blocks that the file does not have yet |
+| `game/scripts/worlds.gd` | Folders, seeds, backups, deleting |
+| `game/scripts/world_menu.gd` | The pages of the menu |
 
-Journal authoritative after-values and explicit IDs, including all sides of inventory/world changes. Replaying must not call a recipe RNG or generation function to rediscover an outcome. Commit coupled state changes atomically. A block removed and its item awarded are one logical transaction. Snapshots are acceleration data; transactions after their incorporated sequence remain recoverable. Prune journal prefixes only after every affected snapshot and the pruning watermark are committed consistently.
+**What is kept.** Every column of 16 × 16 blocks that was ever loaded, from bottom to top, as Java Edition keeps them. A later version of the generator therefore only shapes land that nobody has seen. Beside its blocks a column keeps what the generator knew about it: biomes, the height of the land and the light in its caves. It takes about 2.3 KB in the file, which makes 9 MB per square kilometre of the overworld.
 
-The Java-style core contract uses nine hotbar plus twenty-seven backpack slots, armour/offhand slots, 2×2/3×3 crafting grids and input/fuel/output furnace state. Grid consumption/output, tool durability, death inventory clearing plus item-drop creation, pickup and drop expiry all use the transaction model above. Unloaded crops/furnaces pause; loaded-time item expiry never advances from the system clock. Drop-cap saturation retains bounded authoritative pending contents instead of deleting inventory. The core reference is a behaviour contract, not Minecraft save or protocol compatibility.
+| Table | Contents |
+| --- | --- |
+| `world` | Name and value: the world's name, seed, when it was made and last played, all generator versions that shaped it, the last build that wrote it, and the player as JSON: which world, place, view, flying, hotbar, bag |
+| `columns` | Id (which world, z, x), the generator version that made it, one bit for every cube of 16³ the player changed, and the blocks: a palette for each cube, packed cells, zstd, with length and checksum |
 
-Target a durable batch at least once per second in active play. Distinguish visible changes from durable changes in diagnostics. The 2-second/8-MiB pending ceiling pauses new mutations if the writer stalls. Save and Quit waits asynchronously for a barrier covering all accepted commands and the final player state, then closes cleanly. On failure, keep the session recoverable and show the problem rather than claiming success.
+**One transaction.** About a second after a change, and every 15 seconds otherwise, the game hands over all changed blocks and the state of the player, both of the same moment. They reach the file together or not at all, so a mined block can neither be lost nor doubled. The journal (WAL with `synchronous=FULL`) is on the disk before a handover counts as written. No block is mined without its item in the same transaction, and that has to stay so: whatever comes later and belongs together (chests, furnaces, creatures, the time of day) goes into this same handover, never into a file of its own.
 
-Backups use a consistent database snapshot, not a casual copy of the main file while WAL is active. Keep three rotating checkpoints; expose restore in the game. World-format migrations create a backup, validate the result and preserve the original if interrupted. Unsupported future formats open read-only for metadata or are refused; they are never rewritten automatically.
+**Nobody waits.** `CairnSave::write` only swaps two containers. The thread then changes the columns and writes them. Columns the terrain worker built for the first time are queued; the thread builds them once more as a whole and writes them in groups of 32, and rests as long as it worked, so that it takes half of one core at most. Until changed blocks have arrived in the file they stay in memory, and the generator lays them over what it reads. At most 262,144 may wait; then further changes are refused.
 
-Default saves use a stable `user://` game-data directory independent of build version. Portable-data mode resolves a writable `data/` beside the executable through the application path service; this is game functionality, not Godot editor self-contained mode. Use a per-world lock to prevent two processes writing the same world. Treat disk-full, permissions, corrupt payloads and unavailable paths as tested states.
+**When something goes wrong**
+
+- The file cannot be written (full disk, no permission, another program holds on to it): the player reads why on the screen, and the game keeps trying. On leaving, only the player can decide to give up.
+- A piece is damaged: its checksum shows it, it is built anew, and the player is told.
+- The file as a whole is damaged: it is refused with the advice to go back to a backup.
+- The world is already open in another window, or a newer version of Cairn has played it: it is refused and stays as it is.
+
+**Backups.** On opening a world that was played since the last one, at most about once a day, the thread first writes a compact copy (`VACUUM INTO`, renamed when complete). Three are kept. Going back to one turns the present state into a backup too. Deleting a world moves its folder to the recycle bin.
+
+**Versions.** `CairnSave::FORMAT` numbers the file format, `GENERATOR_VERSION` the generator. Numbers of blocks and biomes and the bytes of a column are fixed by checksums in `test_saved_column.cpp`; add new blocks at the end. Raise the format for anything an older game could not read or would throw away, such as a new field about the player. Every later version reads all earlier formats; `tests/fixtures/` holds a world of each, and `save_check.py` opens them. If a file has to be rewritten for a new format, make a backup first.
+
+The core contract adds more state to this: 27 backpack slots, armour, crafting grids, furnaces, durability, dropped items and death. Grid consumption and output, an emptied inventory and the items that drop from it are one handover. Crops and furnaces that are not loaded pause, and the age of dropped items never follows the system clock. The core reference is a behaviour contract, not compatibility with Minecraft's saves or protocol.
+
+A portable mode that keeps worlds beside the executable is still to come.
 
 ## 10. Automated cloud build and ZIP delivery
 
@@ -254,7 +267,7 @@ GitHub-hosted machines can validate builds and logic, but their hardware is not 
 | CPU oversubscription/thermal throttling | M1 chose one worker; a sustained target run remains for M7 |
 | Geometry explosion | Mesh splitting and an edit limit are in place; add greedy meshing if whole-frame results need it |
 | Module build drift or missing runtime dependency | M0 clean-cache build, matching classes and DLL audit |
-| Inconsistent saves between systems | M3 crash-injected atomic transaction/replay proof |
+| Inconsistent saves between systems | One transaction for blocks and player, checked by ending the game while it saves (`tools/ci/save_check.py`) |
 | False determinism | M2 Windows/Linux golden hashes under reordered and cancelled requests |
 | Missing light/queue hooks in upstream API | Explicit native implementation work; never treat an architectural requirement as an existing feature |
 

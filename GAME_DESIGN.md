@@ -116,7 +116,7 @@ Audio provides weather, footsteps, tool feedback, creature warnings and quiet en
 
 The distribution contains the executable, its data pack, build information, instructions and notices. Saves default to a stable per-user game directory, so extracting a new version does not overwrite worlds. An explicit portable-data mode can keep saves beside the executable when that directory is writable. Neither mode requires installation.
 
-Offer automatic saves, Save and Quit, world backups, recovery from a previous checkpoint and a clear incompatible-version message. Never silently open an old world with a different terrain generator. An interrupted write can lose only work after the last durable transaction, not corrupt previously committed play.
+Offer automatic saves, Save and Quit, world backups, recovery from a previous checkpoint and a clear incompatible-version message. A world keeps all land that was ever loaded, so a later version of the terrain generator only shapes land nobody has seen, as in Java Edition. An interrupted write can lose only work after the last durable transaction, not corrupt previously committed play.
 
 The main menu includes **Run performance check** and **Open diagnostics folder**. The check creates a disposable world, drives repeatable scenarios and writes a report without external programs. It never modifies a player's world or uploads data automatically. This is the only optional hardware-feedback action beyond downloading and running the game.
 

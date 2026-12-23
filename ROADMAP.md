@@ -1,6 +1,6 @@
 # Roadmap
 
-Design baseline: 2026-09-05; core Java-style product requirements revised 2026-09-26; M1 decided 2026-12-21. This is a sequence, not a calendar. M0 and M1 are done, P1 is playable and M2 is under way. [docs/NEXT_TASK.md](docs/NEXT_TASK.md) says what comes next.
+Design baseline: 2026-09-05; core Java-style product requirements revised 2026-09-26; M1 decided 2026-12-21. This is a sequence, not a calendar. M0 and M1 are done, worlds are saved (M3), and structures and light are what M2 still lacks. [docs/NEXT_TASK.md](docs/NEXT_TASK.md) says what comes next.
 
 ## 1. Delivery rule
 
@@ -18,7 +18,7 @@ The product scope is [GAME_DESIGN.md](GAME_DESIGN.md). Implement the architectur
 | **M1 — Target-machine engine proof** (done) | Terrain stress tests on the laptop; bounded streaming/meshing; 16-vs-32 render-chunk and one-vs-two worker comparison; voxel-box movement | HD 620 release-build reports pass on whole-frame time, memory and missing terrain. See [M1_RESULT.md](docs/M1_RESULT.md) |
 | **P1 — Playable Explore prototype** (done) | Open Explore, walk and jump, aim, mine and rebuild in a temporary world | Verified Windows candidate, visible targeting and mining feedback, border edit and collision checks, no item loss on failed placement, clean session reset |
 | **M2 — Deterministic editable world** (under way) | The biomes of Java Edition 1.19, the Nether and the End; caves/deposits, safe spawn, cross-chunk structures; validated edit admission; mesh seams; sunlight/emissive data-to-shader prototype | Windows/Linux golden output matches under reordered/cancelled generation; boundary edits and light removal/reload tests pass; real-world route still fits M1 budgets |
-| **M3 — Durable persistence** | Atomic terrain/inventory/player transactions; chunk snapshots, replay, recovery, version guards, three rotating backups and save UI | Crash/kill/disk-error tests preserve all committed state and never duplicate items; eviction/reload and old-world fixtures pass; saving does not break frame gates |
+| **M3 — Durable persistence** (done for what exists) | Atomic terrain/inventory/player transactions; chunk snapshots, replay, recovery, version guards, three rotating backups and save UI | Crash/kill/disk-error tests preserve all committed state and never duplicate items; eviction/reload and old-world fixtures pass; saving does not break frame gates |
 | **M4 — First playable survival slice** | Java-style movement/mining/placement with crack, particle and drop animations, tool tiers/durability, 9+27 inventory, 2×2/3×3 grid crafting, furnace, hunger/food, bed, hostile creature, transactional death drops, save/quit and first-session guidance | A fresh world supports gather → craft → build → survive → save → relaunch; transactions remain correct through death/crafting; ordinary-play benchmark passes |
 | **M5 — Complete systemic survival** | Bounded creature AI/breeding, farming/hydration, cooking, loaded-area furnace/crop ticking, armour/combat/shields, weather, local water/lava and falling blocks, sleep/day/night and finished lighting | All scheduled systems obey budgets; loaded/unloaded state is consistent; no unbounded simulation; night/rain/combat/edit/save combined scenario passes |
 | **M6 — Complete core progression and content** | Crafting table/furnace, three landmark families, at least five creature roles, full scoped building set and wood/stone/metal progression, original assets/audio and open-ended play | Scripted traversal proves core progression and building/food reachability; a full survival playthrough continues freely; Java core behaviour/visual comparisons and asset/recipe/licence checks pass |
@@ -62,6 +62,18 @@ The test terrain was simple, and there was no saving, lighting or wildlife. The 
 | Sunlight and lamps; caves are only a little darker than the surface today | Not started |
 | Same output when requests are reordered or cancelled | Done. Each block depends only on the seed and its position, and a test builds all three worlds whole and in uneven pieces |
 
+### M3 so far
+
+| Part | State |
+| --- | --- |
+| Worlds with a name and a seed, as many as the player likes | Done |
+| Land, changed blocks, bag, place and view saved together while playing | Done: one SQLite transaction about a second after a change |
+| Land that was seen stays as it was when the generator changes | Done, as in Java Edition: every column that was ever loaded is in the file |
+| Backups and going back to one | Done: up to three, one for about every day of play |
+| Crashes, busy files, full disks, damaged files, newer versions | Done. Checked by ending the game while it saves, in both Windows players |
+| Chests, furnaces, creatures, time of day | Come with those features, in the same transaction |
+| Keeping worlds beside the executable | Not started |
+
 ## 5. Per-task completion contract
 
 Each implementation task should name one observable result, its touched systems, acceptance checks and an explicit stopping point. Example: “After editing a border voxel, both adjacent meshes update once, survive unload/reload and produce no stale replacement.” Avoid tasks such as “finish the engine” that hide multiple unproven dependencies.
@@ -78,7 +90,7 @@ If CI fails, repair the failure before layering on another feature. A claimed mi
 
 ## 6. Scope and regression control
 
-The user selected Java Edition as the core reference and deferred automation circuits, enchanting, brewing and boss progression until after 1.0. On 2026-12-22 the user added all biomes up to Java 1.19 with the Nether and the End, and put them before saving. Multiplayer, modding, moving voxel structures and general-purpose fluids remain outside 1.0. The user added a render distance setting on 2026-12-22; six chunks remains the certified distance. Implement [the core reference contract](docs/JAVA_CORE_REFERENCE.md) first. Keep the hardware envelope fixed.
+The user selected Java Edition as the core reference and deferred automation circuits, enchanting, brewing and boss progression until after 1.0. On 2026-12-22 the user added all biomes up to Java 1.19 with the Nether and the End, and put them before saving. Saving followed the same day, before structures and light. Multiplayer, modding, moving voxel structures and general-purpose fluids remain outside 1.0. The user added a render distance setting on 2026-12-22; six chunks remains the certified distance. Implement [the core reference contract](docs/JAVA_CORE_REFERENCE.md) first. Keep the hardware envelope fixed.
 
 Keep the last accepted build and its test fixture worlds available. Generator upgrades, ID-map changes and save migrations require explicit compatibility evidence. A rollback may restore the previous executable, but it must not overwrite worlds already migrated by a newer build; offer recovery from the retained backup.
 

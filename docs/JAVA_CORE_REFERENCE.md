@@ -79,7 +79,7 @@ not evidence of implemented Cairn functionality.
 | Walking and sprinting speed | [4.317](https://minecraft.wiki/w/Walking) and 5.612 m/s | The same. Ctrl sprints; it costs nothing yet |
 | Flight | Creative mode only: Space twice, 10.92 m/s, ends on the ground | Always there for now, to look at the world. The same speed |
 | Shape of the land and place of the biomes | [Five slow noises](https://minecraft.wiki/w/World_generation): temperature, humidity, continentalness, erosion and weirdness | The same five fields, the same levels and tables, own noise. Other seeds give other worlds |
-| Biomes | 62 in version 1.19, besides the Void of flat worlds | 49 built, 13 in the list and waiting |
+| Biomes | 62 in version 1.19, besides the Void of flat worlds | All 62 |
 | Swimming | Space rises, Shift sinks; against a bank the player climbs out | The same. No drowning, sprint swimming or currents yet |
 | Water | Flows from sources | Stands. It fills a hole dug beside or below it |
 | Trees | Many kinds. [Leaves without a trunk disappear](https://minecraft.wiki/w/Tree) | The kinds of all built biomes, in shapes of their own. Leaves stay |

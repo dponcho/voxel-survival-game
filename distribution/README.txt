@@ -1,10 +1,13 @@
-CAIRN - playable prototype 06
+CAIRN - playable prototype 07
 
 Extract this ZIP completely, then open Cairn.exe. No installation, account,
 network connection or download is needed.
 Supported platform: Windows 10/11 x86-64 with an OpenGL 3.3 capable driver.
 
-EXPLORE
+PLAY
+Create a world first. Its seed can be a number or a word, and the same seed
+always gives the same land. Without one you get a random world.
+
   W A S D        walk
   Ctrl with W    sprint
   Mouse          look around
@@ -17,12 +20,22 @@ EXPLORE
   E              everything you carry; pick a block to take it into your hand
   Esc            pause, travel, change the render distance, or leave
 
-You start on a grassy strip between the sea and a river. The world has all
-biomes of Java Edition 1.19. Travel on the pause screen takes you to the
-nearest place of each, in caves, in the Nether and in the End too.
+The world has all biomes of Java Edition 1.19. Travel on the pause screen
+takes you to the nearest place of each, in caves, in the Nether and in the
+End too.
 To bridge over a drop, hold Shift, back out over the edge, look down at the
 block you stand on and hold the right button.
-The world is temporary: leaving resets it and everything you carry.
+
+YOUR WORLDS
+Worlds are saved by themselves while you play, about a second after every
+change. You come back to the same place with everything you carried. About
+once a day Cairn makes a backup of a world before you play it, and keeps the
+last three. Backups in the list of worlds takes you back to one. Delete moves
+a world to the recycle bin.
+A world takes about 9 MB per square kilometre you have seen.
+New versions of Cairn find your worlds again. The land you have seen stays as
+it was. Do not go back to an older version of Cairn with the same world: it
+will refuse to open it.
 
 RENDER DISTANCE
 The slider in the main menu and on the pause screen goes from 4 to 24 chunks
@@ -36,6 +49,7 @@ enough on this computer at the render distance you chose. Plug a laptop in,
 close other programs and keep the game in front. Esc stops it. Afterwards,
 Open report folder shows report.txt and report.json. Nothing is sent anywhere.
 
-Cairn.pck must stay next to Cairn.exe. Reports and settings are kept in the
-Cairn folder in your Windows application data. BUILD_INFO.json names this
-exact build.
+Cairn.pck must stay next to Cairn.exe. Worlds, reports and settings are kept
+in the Cairn folder in your Windows application data (%APPDATA%\Cairn). To
+copy a world by hand, close Cairn and copy its folder. BUILD_INFO.json names
+this exact build.

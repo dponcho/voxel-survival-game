@@ -5,8 +5,8 @@ and building conventions, with original content.
 
 ## Play
 
-Choose **Explore**. You start on a grassy strip between the sea and a river, with forests
-behind it. The world has all biomes of Java Edition 1.19, those of the Nether and the End included.
+Choose **Play** and create a world. Give it a seed for a certain land, or none for a random
+one. It has all biomes of Java Edition 1.19, those of the Nether and the End included.
 
 | Do this | With |
 | --- | --- |
@@ -21,7 +21,11 @@ behind it. The world has all biomes of Java Edition 1.19, those of the Nether an
 | See everything you carry and pick from it | E |
 | Travel to a biome or another world, change the render distance or leave | Esc |
 
-This is still a temporary world. Leaving resets the terrain and what you carry.
+**Worlds** are saved by themselves while you play, about a second after every change. You
+come back to the same place with everything you carried. Make as many as you like. Cairn
+keeps up to three backups of each, one for about every day you play. A new version of the
+game finds your worlds again. What you have seen of a world stays as it was, and only land
+that nobody has seen yet can turn out differently.
 
 **Render distance** goes from 4 to 24 chunks of 16 blocks. Six is the usual setting.
 Farther looks much better and costs more speed. Forests cost more than plains.

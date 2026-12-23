@@ -170,12 +170,14 @@ A 30-minute outward journey must plateau in RAM as old chunks unload; revisiting
 | Continuous 6.5 m/s virgin-terrain sprint | No unbounded backlog; visual frontier stays behind fog boundary |
 | Direction reversal | No stale mesh, collision gap or runaway queue after repeated 180° turns |
 | Backlog recovery after movement stops | Return to steady state within 5 seconds in the standard route |
-| Durable save batching | At least once per second normally; pause mutations at 2 seconds/8 MiB of pending work |
+| Durable save batching | Changed blocks reach the file about a second later; further changes are refused once 262,144 blocks are waiting |
 | Save and Quit | Target ≤5 seconds for benchmark worlds, with visible progress; no false success on timeout |
 | First playable new world | Target ≤20 seconds after launch/import-free startup on the actual drive |
 | Existing-world load | Target ≤10 seconds for benchmark worlds |
 
 The save/load/latency thresholds are additional engineering goals. They do not replace the hard gameplay frame requirements. Record the user's drive type and free space when available; the supplied CPU/RAM specification does not identify disk performance. Do not certify only an empty world or a warmed disk cache.
+
+Saving runs on its own thread, which rests as long as it worked. On the cloud machine used for development a new column of 16 × 16 blocks costs it 1.3 ms, mostly for building the column once more. All 2,900 columns within 24 chunks are in the file 8 seconds after a new world was opened. At 11 m/s and 24 chunks about 33 new columns arrive per second. Loading land from the file takes as long as building it.
 
 ## 7. Degradation order and failure handling
 

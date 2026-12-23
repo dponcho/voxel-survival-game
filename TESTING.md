@@ -34,9 +34,10 @@ Automated checks today:
 
 | Check | Where it runs | What it covers |
 | --- | --- | --- |
-| `tests/native/*.cpp` | Linux, with address and undefined-behaviour sanitizers. Every file is picked up automatically | All three worlds are unchanged, and the same however they are cut into pieces; every built biome exists and can be entered; water has a bed and banks and plants have ground; natural land stays below the detail limit; features hold together and leave room to walk; the Nether can be crossed on foot and the End's island is whole; faces, shades and pictures of all block shapes; edit storage; loading order and range; work pacing never stalls |
+| `tests/native/*.cpp` | Linux, with address and undefined-behaviour sanitizers. Every file is picked up automatically | All three worlds are unchanged, and the same however they are cut into pieces; every built biome exists and can be entered; water has a bed and banks and plants have ground; natural land stays below the detail limit; features hold together and leave room to walk; the Nether can be crossed on foot and the End's island is whole; faces, shades and pictures of all block shapes; edit storage; the bytes of a saved column and the numbers of blocks and biomes never change; loading order and range; work pacing never stalls |
 | `--self-test` | Editor, both players, and two offline extractions | Native classes, build identity, one terrain worker, the same worlds as on Linux, writable data folder |
-| `--explore-check` | Editor and both players | Real sessions through the menu, mouse and keyboard: loading, aiming, holding to mine, placing, bridging and building upwards, cutting a tree, walking, sprinting and flying, swimming and climbing out, a flower that loses its ground, travelling to biomes and to the other two worlds and back, falling out of the End, the bag, changing the render distance without a gap showing, an over-detailed region, leaving and coming back |
+| `--explore-check` | Editor and both players | Real sessions through the menu, mouse and keyboard: loading, aiming, holding to mine, placing, bridging and building upwards, cutting a tree, walking, sprinting and flying, swimming and climbing out, a flower that loses its ground, travelling to biomes and to the other two worlds and back, falling out of the End, the bag, changing the render distance without a gap showing, an over-detailed region; creating a world, leaving it and coming back to the same place, bag and blocks in all three worlds; refusing files that are damaged, from a newer version or not Cairn's; backups, going back to one, deleting a world |
+| `tools/ci/save_check.py` with `--save-check` | Both players | The game moves 600 stones between the world and the bag and saves all the time. It is ended by force six times in the middle of that, and another program holds on to its file for a while: no stone is ever lost or doubled, and nothing reported as saved is missing. Pieces of the file are damaged: they are built anew, and the player is told. At the end a world of every earlier format in `tests/fixtures/` is opened, and its land and stones must be as they were. `save_check.py fixture <name> <command>` makes such a world; add one whenever the format changes |
 | `--performance-check --quick` | Both players | The performance route in short form, at 6 and 24 chunks: moves, edits, no missing terrain, queues drain. Frame times on hosted machines are ignored |
 
 | System | Required cases and invariant |
@@ -83,6 +84,8 @@ Compare original rendered block materials, silhouettes, held tools, hotbar/grid 
 
 ## 5. Persistence fault injection
 
+`save_check.py` does the most important part of this today; see section 3. It was run by hand with 200 forced ends on 2026-12-22, and it does notice when blocks and player are written in two transactions instead of one. Also tried by hand that day, on Linux: a full disk and files spoiled at random (nothing crashed, the player was told, and saving went on once there was room again), whole sessions under a thread sanitizer, and an old world opened with a generator that builds other land (what had been seen stayed the same to the block). Everything below stays the plan for what the game does not have yet.
+
 Use temporary worlds and a deterministic driver. Inject failure before/after transaction append, commit, snapshot write, pruning watermark, backup and migration. The cloud process controller can terminate the game at declared test hooks; this is never performed against a player's saves.
 
 After restart, assert that all durably acknowledged transactions remain, each mutation is atomic and later undurable work is either entirely present or absent according to committed sequence. Mining must not regenerate a block while retaining its awarded item; crafting and death recovery must not duplicate possessions.
@@ -109,7 +112,7 @@ Ordinary artifacts may expire under repository retention settings. Keep accepted
 
 ## 7. Built-in performance check
 
-**Performance check** in the main menu plays a fixed two-minute route in the real world at the chosen render distance, with vertical sync off, and gives a plain result. It creates no lasting world and sends nothing anywhere. Esc stops it.
+**Performance check** in the main menu plays a fixed two-minute route in the real world at the chosen render distance, with vertical sync off, and gives a plain result. It plays in a world file of its own, so that saving is part of the load, and deletes it afterwards. It sends nothing anywhere. Esc stops it.
 
 | Phase | What happens | Frame limit |
 | --- | --- | ---: |
@@ -120,7 +123,7 @@ Ordinary artifacts may expire under repository retention settings. Keep accepted
 
 The route, seed, speeds and edits are fixed in `performance_check.gd`. Movement and edits follow simulation time, so a slow computer cannot do less work and appear faster. A run that gets stuck or makes no edits does not pass.
 
-As systems arrive, add their load to the phase where a player would meet it: creatures and saving to both, rain to fast travel. A later settlement or dense-construction phase is welcome once there is something to build.
+As systems arrive, add their load to the phase where a player would meet it: creatures to both, rain to fast travel. A later settlement or dense-construction phase is welcome once there is something to build.
 
 ## 8. Results and report
 
