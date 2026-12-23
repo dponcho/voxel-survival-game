@@ -556,6 +556,12 @@ BASALT = ["36373b", "424347", "4e4f54", "5a5b60", "68696e"]
 
 
 @draws
+def smooth_basalt(p):
+    p.mottle(["3d3e43", "45464b", "4d4e53", "55565b"], 0.16, 0.22, 0.12)
+    p.settle(0.6)
+
+
+@draws
 def basalt_side(p):
     """Columns that stand side by side, as lava leaves them when it cools."""
     streaks, fine = p.noise(8, 2), p.noise(16, 8)
@@ -587,6 +593,37 @@ def blackstone(p):
     p.settle(0.6)
     for x, y in p.spots(4):
         p.put(x, y, "4b4247")
+
+
+AMETHYSTS = ["5b3796", "7046b0", "875ac6", "a077d9", "bd98eb", "e2cdfb"]
+
+
+@draws
+def amethyst(p):
+    """Facets that catch the light at different angles, each split by a ridge."""
+    facets, light, lean = p.stones(13), p.levels(13, 0.2, 0.7), [p.pick((-1, 1)) for _ in range(13)]
+
+    def level(x, y):
+        facet, dx, dy, gap = facets(x, y)
+        return light[facet] + (0.14 if dx * lean[facet] + dy < 0 else -0.08) - 0.16 * (gap < 0.6) + p.spread(0.04)
+    p.fill(level, AMETHYSTS[:5])
+    p.settle(0.5)
+    for x, y in p.spots(5):
+        p.line(x, y, *p.pick(DIRECTIONS), [AMETHYSTS[5], AMETHYSTS[4]])
+
+
+def shards(p, up):
+    """Pointed crystals side by side, lit from the left. The later ones stand in front."""
+    for foot, height, lean, wide in (3.0, 7, -1.6, 1), (12.5, 8, 1.8, 1), (5.5, 11, -0.9, 1.6), (10.5, 10, 1.1, 1.6), (8.0, 14, 0.2, 2.2), (6.8, 6, -1.0, 1.4), (9.6, 5, 0.8, 1.4):
+        for n in range(height):
+            half, middle = min(wide, (height - n) * 0.55), foot + lean * n / 5
+            for x in range(math.ceil(middle - half), math.floor(middle + half) + 1):
+                across = (x - middle) / max(half, 1)
+                tone = 0.55 - 0.4 * across + 0.25 * n / height
+                p.put(x, SIZE - 1 - n if up else n, step(tone, AMETHYSTS[1:]))
+
+
+DRAWINGS.update(crystals=lambda p: shards(p, True), hanging_crystals=lambda p: shards(p, False))
 
 
 # Sculk: a skin over the deepest caves, nearly black, with a glimmer in it.
@@ -713,6 +750,15 @@ def packed_ice(p):
     p.settle()
 
 
+@draws
+def blue_ice(p):
+    depths, fine = p.noise(3), p.noise(8)
+    p.fill(lambda x, y: 0.5 + 0.3 * depths(x, y) + 0.15 * fine(x, y) + 0.12 * math.sin((x - y) * math.pi / 4) + p.spread(0.04),
+           ["5c95ec", "679ef0", "72a8f3", "7db1f6"])
+    for x, y, dx, dy, length in (1, 4, 1, 0.6, 7), (9, 2, 0.4, 1, 5), (13, 12, -1, 0.3, 6), (4, 12, 1, -0.7, 4):
+        p.line(x, y, dx, dy, ["97c4fa"] * length)
+
+
 # Nether and End
 
 @draws
@@ -760,6 +806,39 @@ def quartz_ore(p):
     for x, y, crystal in ((1, 1, big), (8, 2, slab), (13, 4, thin), (5, 6, small), (10, 8, big), (1, 10, split),
                           (6, 12, slab), (13, 12, small)):
         p.stamp(x, y, crystal, {"a": "ece2d8", "b": "ddd0c4", "c": "c4b0a5", "d": "9d847b"})
+
+
+@draws
+def nether_gold_ore(p):
+    nether_rock(p)
+    lump, slab, bit, crumb = [".ab", "bca", "db."], ["ab.", ".cb"], ["ba", "dc"], ["c", "d"]
+    for x, y, grain in ((2, 2, lump), (9, 1, bit), (12, 5, lump), (6, 7, slab), (1, 9, bit), (11, 11, slab), (5, 12, lump), (8, 4, crumb)):
+        p.stamp(x, y, grain, {"a": "fdee9a", "b": "f3c748", "c": "d99c26", "d": "a56a1a"})
+
+
+DEBRIS = ["45332d", "574038", "694f45", "7c6055", "95786a"]
+
+
+@draws
+def ancient_debris(p):
+    """Bars of old metal, twisted together until nobody can tell what they were."""
+    fine = p.noise(8, 5)
+    bars = [0.1, 0.7, 0.55, 0.3, 0.05, 0.75, 0.6, 0.35, 0.05, 0.65, 0.8, 0.5, 0.25, 0.05, 0.7, 0.45]
+    p.fill(lambda x, y: bars[round(y + 1.3 * math.sin((x + y // 4 * 5) * math.pi / 8)) % SIZE] + 0.16 * fine(x, y) + p.spread(0.05), DEBRIS)
+    for x, y in p.spots(5):
+        p.stamp(x, y, ["ab", ".b"], {"a": "b29887", "b": DEBRIS[1]})
+
+
+@draws
+def ancient_debris_top(p):
+    """The ends of the bars, rolled up in each other."""
+    fine = p.noise(6)
+
+    def level(x, y):
+        dx, dy = x - 7.5, y - 7.5
+        coil = max(abs(dx), abs(dy)) * 0.75 + math.hypot(dx, dy) * 0.25 + math.atan2(dy, dx) / math.pi
+        return 0.42 + 0.34 * math.sin(coil * math.pi * 0.72) + 0.14 * fine(x, y) + p.spread(0.05)
+    p.fill(level, DEBRIS)
 
 
 @draws
@@ -1388,6 +1467,26 @@ def muddy_roots_top(p):
                 {"a": "6b5242", "b": "4b382c", "c": "8a6b52", "d": "7a5d48"})
 
 
+# Where bees live
+
+STRAW = ["9c6a26", "bf8733", "d5a045", "e5b75a", "f1cd78"]
+
+
+@draws
+def bee_nest(p):
+    """Rolls of dry grass above each other, with a way in."""
+    fine = p.noise(8, 4)
+    rolls = [0.5, 0.85, 0.65, 0.05, 0.55, 0.9, 0.7, 0.05, 0.55, 0.85, 0.65, 0.05, 0.5, 0.8, 0.6, 0.02]
+    p.fill(lambda x, y: rolls[y] + 0.14 * fine(x, y) - 0.12 * (x in (0, 15)) + p.spread(0.05), STRAW)
+    p.stamp(4, 6, [".rrrrrr.", "rkkkkkkr", "rkddddkr", "rkddddkr", ".rrrrrr."], {"r": "80531d", "k": "4a2c12", "d": "2a170b"})
+
+
+@draws
+def bee_nest_top(p):
+    fine = p.noise(8)
+    p.fill(lambda x, y: 0.05 if int(max(abs(x - 7.5), abs(y - 7.5))) % 3 == 2 else 0.65 + 0.15 * fine(x, y) + p.spread(0.06), STRAW)
+
+
 # What grows in the sea
 
 SEA_GREENS = ["1d5a33", "28723c", "398a45", "50a050", "72b860"]
@@ -1420,6 +1519,18 @@ def kelp_top(p):
             p.pixels.pop((x, y), None)
     p.wraps = False
     p.stamp(6, 0, ["..4.", ".34.", ".43.", "234.", "233.", ".22.", ".12."], {str(i): tone for i, tone in enumerate(KELP)})
+
+
+@draws
+def sea_pickles(p):
+    """Four little stubs. Their tips shine."""
+    for x, height, wide in (9, 9, 3), (2, 6, 3), (6, 4, 2), (13, 5, 2):
+        for n in range(height):
+            y = SIZE - 1 - n
+            for i in range(wide):
+                p.put(x + i, y, ["8ea63e", "76902f", "566c20"][min(2, i + 3 - wide)])
+        p.line(x, SIZE - height, 1, 0, ["f4fbc4", "d3ea7e", "a9c653"][:wide])
+        p.put(x + wide // 2, SIZE - 1 - height, "e9f7a6")
 
 
 CORALS = {  # From the shadows to the lights.
@@ -1640,6 +1751,20 @@ def sculk_vein(p):
         p.put(*p.pick(net), GLIMMER[1 + i % 3])
 
 
+@draws
+def glow_lichen(p):
+    """Flat flakes that spread over the rock and shine at their rims."""
+    p.wraps = True
+    wide, fine, tones = p.noise(4), p.noise(8), ["54695f", "657d70", "789283", "93ad97", "bdd6ae", "e3f2c4"]
+    for y in range(SIZE):
+        for x in range(SIZE):
+            here = wide(x, y) + 0.55 * fine(x, y) + p.spread(0.05)
+            if here > -0.1:
+                p.put(x, y, step((0.72 if here < 0 else 0.34) + p.spread(0.16), tones))
+    for x, y in sorted(p.pixels)[::17]:
+        p.put(x, y, tones[5])
+
+
 DRIPLEAF = ["3f6a2b", "4f8033", "61963e", "76ac4b", "8fc25e"]
 
 
@@ -1785,6 +1910,25 @@ nether_roots     sprouts          crimson_fungus   warped_fungus    fire
 ..bb.bccc.bb.... .b.bbab.bb.b.bb. .....sSS........ .......sSS...... oyywwwwwwwwwwyyo
 ...bbbccbbb..... .bbbbbbbbbbbbbb. .....sSS........ .......sSS...... oyywwwwwwwwwwyyo
 """)
+MAPS |= maps("""
+cornflower       lily_of_the_valley sweet_berries  propagule
+................ ................ ................ .......tt.......
+.....B..B.B..... ......sss....... ................ .....lLttLl.....
+...B.bB.Bb.B.... ....ss...s...... .....lL......... ....lLl.tLLl....
+...BbBBbBBbB.... ...s..s...W..... ...lLLLl..lL.... ....g..Gg..g....
+..B.BBkBkBB.B... ..WW..WW.WWw.... ..lLgLRLllLLl... ......GGgg......
+..BbBkbkbkBbB... ..Wwd.Wwd.d..... ..LRLLrLgLRLLl.. ......GGgg......
+...BBBkBkBBB.... ...s.s...s...... .lLrLgLLLLrgLL.. ......GGgg......
+..B.bBBbBBb.B... ..WW.s..WW...... .LgLLLRLgLLlLL.. ......GGgg......
+...BbB.B.BbB.... ..Wwds..Wwd..LL. .gLRLlrLLRLLgLl. ......GGgg......
+......dsd....... .....s.....LLl.. ..LrLgLLLrLlRLg. ......GGgg......
+.......s........ .L...s....LLl... .lLLLLRLgLLLrLl. ......GGgg......
+.L.....s....L... .LL..s...LLl.... .gLlgLrLLRLgLLg. .......Gg.......
+.lL....s...Ll... .lLL.s..LLl..... ..lLLLLlLrLLLl.. .......Gg.......
+..lL...s..Llg... ..lLLs.LLlg..... ...glLgLLLgll... .......bb.......
+..glL..s.Llg.... ..glLLsLLlg..... ....ggtlLgtg.... .......bd.......
+...gllsslgg..... ...ggllsllg..... ......t..t...... ........d.......
+""")
 HYPHAE = {"u": "c9a48b", "s": "b06a55", "S": "8c4a3c"}
 DRAWINGS.update(
     crimson_roots=coloured(MAPS["nether_roots"], a="c2403c", b="9a2a2b", c="75191d"),
@@ -1795,6 +1939,10 @@ DRAWINGS.update(
     fire=coloured(MAPS["fire"], r="d9531e", o="f3892a", y="fbbf3f", w="fff0a0"),
     soul_fire=coloured(MAPS["fire"], r="1f8f9e", o="35bcc4", y="74e0dc", w="dcfbf3"),
     dandelion=coloured(MAPS["dandelion"], Y="ffdc45", y="f8c62b", o="d99b1e"),
+    cornflower=coloured(MAPS["cornflower"], B="5b78e8", b="3d55c4", k="2b2f7e", d="4d7d36"),
+    lily_of_the_valley=coloured(MAPS["lily_of_the_valley"], W="fbfcf6", w="dbe5dc", d="b4c4b4"),
+    sweet_berries=coloured(MAPS["sweet_berries"], R="e0403a", r="a3231f", t="64472c"),
+    propagule=coloured(MAPS["propagule"], G="9ccb5a", g="6f9f3f", b="9a6a34", d="6d4722", t="5f452b"),
     poppy=coloured(MAPS["poppy"], R="e2352c", r="bd2420", d="8c1a1b", k="2b1a1c"),
     blue_orchid=coloured(MAPS["blue_orchid"], B="46b4e8", b="8bd9f6", w="fdf4cf", d="2b86c5"),
     allium=coloured(MAPS["allium"], P="b472da", p="9a5cc2", w="d6a9ef", d="7a459f"),

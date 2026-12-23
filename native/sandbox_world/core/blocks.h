@@ -195,7 +195,25 @@ enum class Tint : uint8_t { PLAIN, GRASS, LEAVES, WATER };
     X(DIAMOND_ORE, "Diamond ore", CUBE, PLAIN, "diamond_ore", "diamond_ore", "diamond_ore", 1000) \
     X(DEEP_DIAMOND_ORE, "Diamond ore", CUBE, PLAIN, "deep_diamond_ore", "deep_diamond_ore", "deep_diamond_ore", 1500) \
     X(EMERALD_ORE, "Emerald ore", CUBE, PLAIN, "emerald_ore", "emerald_ore", "emerald_ore", 1000) \
-    X(DEEP_EMERALD_ORE, "Emerald ore", CUBE, PLAIN, "deep_emerald_ore", "deep_emerald_ore", "deep_emerald_ore", 1500)
+    X(DEEP_EMERALD_ORE, "Emerald ore", CUBE, PLAIN, "deep_emerald_ore", "deep_emerald_ore", "deep_emerald_ore", 1500) \
+    X(CORNFLOWER, "Cornflower", PLANT, PLAIN, "cornflower", "cornflower", "cornflower", 50) \
+    X(LILY_OF_THE_VALLEY, "Lily of the valley", PLANT, PLAIN, "lily_of_the_valley", "lily_of_the_valley", "lily_of_the_valley", 50) \
+    X(SWEET_BERRIES, "Sweet berry bush", PLANT, PLAIN, "sweet_berries", "sweet_berries", "sweet_berries", 100) \
+    X(LICHEN, "Glow lichen", COVER, PLAIN, "glow_lichen", "", "", 100) \
+    X(LICHEN_WEST, "Glow lichen", VINE, PLAIN, "glow_lichen", "glow_lichen", "glow_lichen", 100) \
+    X(LICHEN_EAST, "Glow lichen", VINE, PLAIN, "glow_lichen", "glow_lichen", "glow_lichen", 100) \
+    X(LICHEN_NORTH, "Glow lichen", VINE, PLAIN, "glow_lichen", "glow_lichen", "glow_lichen", 100) \
+    X(LICHEN_SOUTH, "Glow lichen", VINE, PLAIN, "glow_lichen", "glow_lichen", "glow_lichen", 100) \
+    X(SMOOTH_BASALT, "Smooth basalt", CUBE, PLAIN, "smooth_basalt", "smooth_basalt", "smooth_basalt", 700) \
+    X(AMETHYST, "Amethyst", CUBE, PLAIN, "amethyst", "amethyst", "amethyst", 750) \
+    X(CRYSTALS, "Amethyst crystals", PLANT, PLAIN, "crystals", "crystals", "crystals", 400) \
+    X(HANGING_CRYSTALS, "Amethyst crystals", HANGING, PLAIN, "hanging_crystals", "", "", 400) \
+    X(SEA_PICKLES, "Sea pickles", WATER_PLANT, PLAIN, "sea_pickles", "", "", 50) \
+    X(BLUE_ICE, "Blue ice", CUBE, PLAIN, "blue_ice", "blue_ice", "blue_ice", 600) \
+    X(BEE_NEST, "Bee nest", CUBE, PLAIN, "bee_nest_top", "bee_nest", "bee_nest_top", 300) \
+    X(NETHER_GOLD_ORE, "Nether gold ore", CUBE, PLAIN, "nether_gold_ore", "nether_gold_ore", "nether_gold_ore", 800) \
+    X(ANCIENT_DEBRIS, "Ancient debris", CUBE, PLAIN, "ancient_debris_top", "ancient_debris", "ancient_debris_top", 3000) \
+    X(PROPAGULE, "Mangrove propagule", HANGING, PLAIN, "propagule", "", "", 50)
 
 // Numbers are for good once a world has been saved: add new blocks at the end.
 enum Block : uint16_t {
@@ -227,12 +245,14 @@ constexpr bool is_solid(uint16_t block) {
 }
 constexpr bool is_water(uint16_t block) { return block == WATER || block == WATER_TOP || shape_of(block) == Shape::WATER_PLANT; }
 constexpr bool is_lava(uint16_t block) { return block == LAVA || block == LAVA_TOP; }
+// The side of its cell that a vine or lichen clings to: west, east, north or south.
+constexpr int clings_to(uint16_t block) { return block >= LICHEN_WEST ? block - LICHEN_WEST : block - VINE_WEST; }
 // Grass, vines, water and a thin cover of snow give way to a block placed there,
 // and leave nothing behind when mined.
 constexpr bool is_loose(uint16_t block) {
     const Shape s = shape_of(block);
     return s == Shape::NONE || s == Shape::LIQUID || s == Shape::WATER_PLANT || s == Shape::VINE || block == SNOW_COVER || block == GRASS || block == FERN ||
-            block == DEAD_BUSH || block == TALL_GRASS || block == LARGE_FERN || block == HANGING_ROOTS || block == SCULK_VEIN ||
+            block == DEAD_BUSH || block == TALL_GRASS || block == LARGE_FERN || block == HANGING_ROOTS || block == SCULK_VEIN || block == LICHEN ||
             block == CRIMSON_ROOTS || block == WARPED_ROOTS || block == NETHER_SPROUTS || block == FIRE || block == SOUL_FIRE;
 }
 // What falls apart without a block above it.
@@ -251,12 +271,13 @@ constexpr bool is_leaves(uint16_t block) {
     }
 }
 // What a block turns into when it is put under another one instead of on the ground. Zero is nothing.
-constexpr uint16_t hangs_as(uint16_t block) { return block == STALAGMITE_TIP ? STALACTITE_TIP : 0; }
+constexpr uint16_t hangs_as(uint16_t block) { return block == STALAGMITE_TIP ? STALACTITE_TIP : block == CRYSTALS ? HANGING_CRYSTALS : 0; }
 // What the player gets for a block, where that is not the block itself.
 constexpr uint16_t yields(uint16_t block) {
     switch (block) {
         case BAMBOO_TOP: return BAMBOO;
         case CAVE_VINES: return GLOW_BERRIES;
+        case HANGING_CRYSTALS: return CRYSTALS;
         case STALAGMITE: case STALACTITE: case STALACTITE_TIP: return STALAGMITE_TIP;
         case DEEP_COAL_ORE: case DEEP_COPPER_ORE: case DEEP_IRON_ORE: case DEEP_GOLD_ORE: case DEEP_REDSTONE_ORE: case DEEP_LAPIS_ORE:
         case DEEP_DIAMOND_ORE: case DEEP_EMERALD_ORE: return uint16_t(block - 1);

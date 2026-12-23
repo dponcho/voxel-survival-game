@@ -600,8 +600,16 @@ private:
         for (int n = 0; n < 8; ++n) {
             const uint32_t roll = hash_cell(seed ^ 0xC5u, 2 * x0 + (n & 1), 2 * y0 + (n >> 1 & 1), 2 * z0 + (n >> 2));
             const int x = 8 * (n & 1) + 2 + int(roll >> 3 & 3), y = 8 * (n >> 1 & 1) + 2 + int(roll >> 5 & 3), z = 8 * (n >> 2) + 2 + int(roll >> 7 & 3);
-            const uint16_t kind = square.biome[column(x, z)] == BASALT_DELTAS && (roll >> 9 & 3) != 0 ? BLACKSTONE : QUARTZ_ORE;
+            const uint16_t kind = square.biome[column(x, z)] == BASALT_DELTAS && (roll >> 9 & 3) != 0 ? BLACKSTONE : (roll >> 11 & 15) < 5 ? NETHER_GOLD_ORE : QUARTZ_ORE;
             if ((roll & 3) == 0) add_lump(roll, x, y, z, kind == BLACKSTONE ? 3 : 2, kind);
+        }
+        // Ancient debris hides in the rock, mostly far down and never next to the open.
+        const uint32_t vein = hash_cell(seed ^ 0xC8u, x0, y0, z0);
+        if (vein % 100 < (y0 < 32 ? 60u : 9u)) for (int n = 0; n <= int(vein >> 8 & 0xFF) % 3; ++n) {
+            const int i = 2 + int(vein >> 16 & 0xF) % 11 + (n & 1), j = 2 + int(vein >> 20 & 0xF) % 11, k = 2 + int(vein >> 24 & 0xF) % 11 + (n >> 1);
+            const auto is_rock = [&](int a, int b, int c) { return blocks[c][a][b] == NETHER_ROCK || blocks[c][a][b] == ANCIENT_DEBRIS; };
+            if (is_rock(i, j, k) && is_rock(i - 1, j, k) && is_rock(i + 1, j, k) && is_rock(i, j - 1, k) && is_rock(i, j + 1, k) && is_rock(i, j, k - 1) && is_rock(i, j, k + 1))
+                blocks[k][i][j] = ANCIENT_DEBRIS;
         }
         // Magma glows here and there where the ground meets the lava. A lump can lie on
         // both sides of the surface, so the cubes above and below it find the same one.

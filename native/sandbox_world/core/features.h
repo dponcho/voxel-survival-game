@@ -16,6 +16,7 @@ struct Feature {
     uint8_t kind;
     int x, y, z;   // Its first block above the ground. A trunk two blocks wide covers x and x + 1, z and z + 1.
     uint32_t roll; // Decides its size and shape.
+    bool nest = false; // Bees live on its trunk.
 };
 // The farthest any feature of a kind reaches from x, y and z.
 struct Reach { int across, down, up; };
@@ -74,6 +75,7 @@ struct FeatureBuilder {
     FeatureDice dice;
     uint16_t wood = AIR, leaves = AIR;
     int wide = 0; // 1 for a trunk two blocks wide.
+    bool nest = false;
     std::array<Cells, LAYERS> taken = {};
 
     static bool is_in(const Cells &cells, const Point &p) { return cells[p.z + MAX_FEATURE_REACH] >> (p.x + MAX_FEATURE_REACH) & 1; }
@@ -99,6 +101,8 @@ struct FeatureBuilder {
     void trunk(int logs) {
         for (int y = wide ? -DEPTH : 0; y < logs; ++y) for (int z = 0; z <= wide; ++z) for (int x = 0; x <= wide; ++x) put({ x, y, z }, wood);
     }
+    // Bees live on the trunk, right under the leaves.
+    void hang_nest(int y) { if (nest) put(beside(dice.from(0, 3), 1, 0, y), BEE_NEST); }
     // Thin branches climb from corner to corner. Those of a wide trunk have no gaps.
     void branch(const Point &a, const Point &b) {
         const int steps = std::max({ std::abs(b.x - a.x), std::abs(b.y - a.y), std::abs(b.z - a.z) });
@@ -196,7 +200,9 @@ void FeatureBuilder<Set>::build(int kind) {
             const bool full = dice.chance(35);
             trunk(clear == 4 ? 6 : clear + dice.from(2, 3));
             crown(clear, dice.bits(), full);
-            if (clear > 2 && dice.chance(25)) ring(clear - 1, 0x12);
+            const bool deep = clear > 2 && dice.chance(25);
+            if (deep) ring(clear - 1, 0x12);
+            hang_nest(clear - 1 - deep);
             break;
         }
         case BIG_OAK: {
@@ -220,6 +226,7 @@ void FeatureBuilder<Set>::build(int kind) {
             ring(top, 0x233, 0x2344);
             ring(top + 1, 0x233, 0x333);
             ring(top + 2, 0x12, 0x22);
+            hang_nest(2);
             break;
         }
         case SWAMP_OAK: {
@@ -237,7 +244,9 @@ void FeatureBuilder<Set>::build(int kind) {
             const int logs = dice.from(5, 7);
             trunk(logs);
             crown(logs - 3, dice.few_bits(), false);
-            if (logs > 5 && dice.chance(50)) ring(logs - 4, 0x12, 0x123);
+            const bool deep = logs > 5 && dice.chance(50);
+            if (deep) ring(logs - 4, 0x12, 0x123);
+            hang_nest(logs - 4 - deep);
             break;
         }
         case TALL_BIRCH: {
@@ -449,9 +458,13 @@ void FeatureBuilder<Set>::build(int kind) {
             ring(top, 0x2344, 0x3444);
             ring(top + 1, 0x233, 0x2344);
             ring(top + 2, 0x12, 0x22);
+            const auto clouds = taken;
             // Vines hang from the clouds, the lowest first: those from above hang past it.
             for (int y = lift; y <= top + 1; ++y)
                 if (std::any_of(ends, ends + branches, [y](const Point &end) { return end.y == y; })) fringe(y, 6, high ? 12 : 8, high ? 5 : 3);
+            // Young trees hang under the leaves until they are ready to fall.
+            for (int y = lift + 2; y <= top; ++y) for (int z = -MAX_FEATURE_REACH; z <= MAX_FEATURE_REACH; ++z) for (int x = -MAX_FEATURE_REACH; x <= MAX_FEATURE_REACH; ++x)
+                if (is_in(clouds[y + DEPTH], { x, y, z }) && !is_in(taken[y - 1 + DEPTH], { x, y - 1, z }) && dice.chance(7)) put({ x, y - 1, z }, PROPAGULE);
             // Moss lies on some of the roots.
             for (int y = 0; y <= lift; ++y) for (int z = -4; z <= 4; ++z) for (int x = -4; x <= 4; ++x) {
                 const Point above = { x, y + 1, z };
@@ -481,6 +494,7 @@ void FeatureBuilder<Set>::build(int kind) {
 template <class Set>
 void build_feature(const Feature &f, Set &&set) {
     FeatureBuilder<Set> builder{ set, { hash_cell(f.roll, f.kind, 0) } };
+    builder.nest = f.nest;
     builder.build(f.kind);
 }
 } // namespace cairn

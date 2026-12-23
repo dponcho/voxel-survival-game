@@ -60,6 +60,10 @@ static void check_sense(uint32_t seed, int x, int z) {
             }
             if (needs_ground(b)) assert(is_solid(below) || (below == b && (b == CACTUS || b == SUGAR_CANE || b == KELP)) || (b == LILY_PAD && is_water(below)));
             if (hangs(b)) assert(is_solid(above) || hangs(above));
+            if (b >= LICHEN_WEST && b <= LICHEN_SOUTH) {
+                const int a = i + (b == LICHEN_EAST) - (b == LICHEN_WEST), c = k + (b == LICHEN_SOUTH) - (b == LICHEN_NORTH);
+                if (a >= x && a < x + side && c >= z && c < z + side) assert(is_cube(s.at(a, y, c)));
+            }
         }
     }
 }
@@ -127,6 +131,56 @@ static void check_cave_biomes(uint32_t seed) {
         }
         for (const Block b : look.blocks) assert(seen.count(b));
     }
+}
+
+// Small things that belong to one biome do grow there.
+static void check_details(uint32_t seed) {
+    World world(OVERWORLD, seed, 32);
+    struct Detail { Biome biome; std::vector<Block> blocks; };
+    for (const Detail &detail : { Detail{ FLOWER_FOREST, { CORNFLOWER, LILY_OF_THE_VALLEY } }, Detail{ TAIGA, { SWEET_BERRIES } }, Detail{ WARM_OCEAN, { SEA_PICKLES } },
+                 Detail{ DEEP_FROZEN_OCEAN, { BLUE_ICE, PACKED_ICE } }, Detail{ MEADOW, { BEE_NEST } }, Detail{ MANGROVE_SWAMP, { PROPAGULE } } }) {
+        std::set<uint16_t> seen;
+        for (const auto &from : { std::pair<int, int>{ 0, 0 }, { 3000, -3000 }, { -3000, 2000 } }) {
+            const Place p = world.arrive_in(detail.biome, from.first, from.second);
+            assert(p.found);
+            const Sample s(world, p.x - 96, SEA - 24, p.z - 96, 192, 100, 192);
+            seen.insert(s.blocks.begin(), s.blocks.end());
+        }
+        for (const Block b : detail.blocks) assert(seen.count(b));
+    }
+}
+
+// Geodes are closed all around, or open through a gap in one side only. No cave is
+// filled by one, and nothing around them hangs in the air.
+static void check_geodes(uint32_t seed) {
+    World world(OVERWORLD, seed, 64);
+    SquareCache squares(seed);
+    constexpr int side = 720;
+    const std::vector<Geode> found = geodes_near(squares, { -side / 2, WORLD_BOTTOM, -side / 2, side, 120, side, nullptr });
+    int cracked = 0;
+    for (const Geode &g : found) {
+        constexpr int R = Geode::REACH + 1, across = 2 * R + 1;
+        const Sample s(world, g.x - R, g.y - R, g.z - R, across, across, across);
+        std::set<uint16_t> inside;
+        int hollow = 0, gap = 0;
+        for (int z = -R; z <= R; ++z) for (int x = -R; x <= R; ++x) for (int y = -R; y <= R; ++y) {
+            const uint16_t b = g.block(g.x + x, g.y + y, g.z + z);
+            if (b == BLOCK_COUNT) continue;
+            assert(std::max({ std::abs(x), std::abs(y), std::abs(z) }) <= Geode::REACH && s.at(g.x + x, g.y + y, g.z + z) == b);
+            inside.insert(b);
+            if (is_cube(b)) continue;
+            ++hollow;
+            for (const auto &d : { std::tuple<int, int, int>{ 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } })
+                gap += g.block(g.x + x + std::get<0>(d), g.y + y + std::get<1>(d), g.z + z + std::get<2>(d)) == BLOCK_COUNT;
+        }
+        assert(hollow > 60 && inside.count(SMOOTH_BASALT) && inside.count(CALCITE) && inside.count(AMETHYST) && inside.count(CRYSTALS) && inside.count(HANGING_CRYSTALS));
+        assert(g.cracked ? gap > 0 && gap < 40 : gap == 0);
+        cracked += g.cracked;
+        check_sense(seed, g.x - 24, g.z - 24);
+    }
+    const double apart = double(side) * side / found.size();
+    assert(apart > 5000 && apart < 16000 && cracked * 2 > int(found.size()));
+    std::cout << "Seed " << seed << ": a geode in every " << int(apart) << " columns, " << cracked << " of " << found.size() << " cracked\n";
 }
 
 // Every ore lies in rock at its own heights: the deep ones only in deepslate, and
@@ -255,6 +309,8 @@ int main() {
         check_thickets(seed);
         check_openings(seed);
         check_cave_biomes(seed);
+        check_details(seed);
+        check_geodes(seed);
         check_ores(seed);
     }
     assert(reachable_halls(738, -400, -200) > 0.7 && reachable_halls(5, -400, -200) > 0.7);

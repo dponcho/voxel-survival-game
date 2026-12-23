@@ -95,7 +95,11 @@ constexpr uint8_t CORNER_SHADE[4] = { 255, 206, 160, 118 }; // By how many of th
 constexpr uint8_t multiply(int a, int b) { return uint8_t((a * b + 127) / 255); }
 
 constexpr bool glows(uint16_t b) {
-    return is_lava(b) || b == GLOWSTONE || b == MAGMA || b == FUNGUS_LIGHT || b == GLOW_BERRIES || b == FIRE || b == SOUL_FIRE;
+    switch (b) {
+        case GLOWSTONE: case MAGMA: case FUNGUS_LIGHT: case GLOW_BERRIES: case FIRE: case SOUL_FIRE: case CRYSTALS: case HANGING_CRYSTALS: case SEA_PICKLES:
+        case LICHEN: case LICHEN_WEST: case LICHEN_EAST: case LICHEN_NORTH: case LICHEN_SOUTH: return true;
+        default: return is_lava(b);
+    }
 }
 // Pictures without an up or down are turned at random, so that wide ground does not show a grid.
 constexpr bool any_way_up(uint16_t b) {
@@ -105,13 +109,14 @@ constexpr bool any_way_up(uint16_t b) {
         case GREY_TERRACOTTA: case MOSSY_COBBLE: case CALCITE: case OBSIDIAN: case BEDROCK: case ICE: case PACKED_ICE: case NETHER_ROCK: case SOUL_SAND:
         case GLOWSTONE: case MAGMA: case END_STONE: case QUARTZ_ORE: case MUD: case MOSS: case MOSS_COVER: case ROOTED_SOIL: case DRIPSTONE:
         case GRANITE: case DIORITE: case ANDESITE: case TUFF: case COAL_ORE: case COPPER_ORE: case IRON_ORE: case GOLD_ORE: case REDSTONE_ORE:
-        case LAPIS_ORE: case DIAMOND_ORE: case EMERALD_ORE: case SCULK: case SOUL_SOIL: case BLACKSTONE: case CRIMSON_CAP: case WARPED_CAP: case FUNGUS_LIGHT: return true;
+        case LAPIS_ORE: case DIAMOND_ORE: case EMERALD_ORE: case SCULK: case SOUL_SOIL: case BLACKSTONE: case CRIMSON_CAP: case WARPED_CAP: case FUNGUS_LIGHT:
+        case SMOOTH_BASALT: case AMETHYST: case BLUE_ICE: case NETHER_GOLD_ORE: return true;
         default: return is_leaves(b);
     }
 }
 constexpr bool any_way_round(uint16_t b) {
     return any_way_up(b) || b == TURF || b == PODZOL || b == MYCELIUM || b == SNOWY_TURF || b == CRIMSON_TURF || b == WARPED_TURF || b == DEEPSLATE ||
-            b == SCULK_CATALYST || is_lava(b);
+            b == SCULK_CATALYST || b == ANCIENT_DEBRIS || is_lava(b);
 }
 constexpr bool is_thin_cover(uint16_t b) { return b == SNOW_COVER || b == MOSS_COVER; }
 // A branch grows together with these.
@@ -301,7 +306,7 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
                     while (b == KELP && y + high <= REGION && column[y + high] == KELP) ++high;
                     const int stem = b == KELP ? high - int(column[y + high] != KELP) : 0;
                     if (stem > 0) add_crossed(x, float(y - 1), z, 0, 0, tile.side[b], type.tint, cell_shade(x, y + stem / 2, z), stem);
-                    if (stem < high) add_crossed(x, float(y - 1 + stem), z, 0, 0, tile.top[b], type.tint, cell_shade(x, y + stem, z));
+                    if (stem < high) add_crossed(x, float(y - 1 + stem), z, 0, 0, tile.top[b], type.tint, glows(b) ? 255 : cell_shade(x, y + stem, z));
                     break;
                 }
                 case Shape::HANGING: add_crossed(x, float(y - 1), z, 0, 0, tile.top[b], type.tint, glows(b) ? 255 : cell_shade(x, y, z)); break;
@@ -365,8 +370,8 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
                     }
                     break;
                 case Shape::COVER:
-                    if (b == LILY_PAD || b == SCULK_VEIN) {
-                        add_flat(CUTOUT, x, z, 1, float(y - 1) + (b == LILY_PAD ? -0.08f : 0.02f), tile.top[b], type.tint, b == LILY_PAD ? 235 : cell_shade(x, y, z));
+                    if (b == LILY_PAD || b == SCULK_VEIN || b == LICHEN) {
+                        add_flat(CUTOUT, x, z, 1, float(y - 1) + (b == LILY_PAD ? -0.08f : 0.02f), tile.top[b], type.tint, b == LILY_PAD ? 235 : glows(b) ? 255 : cell_shade(x, y, z));
                         break;
                     }
                     for (int face = 0; face < 6; ++face) if (face != 1) {
@@ -377,12 +382,14 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
                     break;
                 case Shape::VINE: {
                     constexpr float OFF = 0.04f;
-                    const int shade = cell_shade(x, y, z);
+                    const int shade = glows(b) ? 255 : cell_shade(x, y, z);
                     const float low = float(y - 1);
-                    if (b == VINE_WEST) add_upright(x, low, z, OFF, 0, OFF, 1, tile.top[b], type.tint, shade);
-                    else if (b == VINE_EAST) add_upright(x, low, z, 1 - OFF, 1, 1 - OFF, 0, tile.top[b], type.tint, shade);
-                    else if (b == VINE_NORTH) add_upright(x, low, z, 1, OFF, 0, OFF, tile.top[b], type.tint, shade);
-                    else add_upright(x, low, z, 0, 1 - OFF, 1, 1 - OFF, tile.top[b], type.tint, shade);
+                    switch (clings_to(b)) {
+                        case 0: add_upright(x, low, z, OFF, 0, OFF, 1, tile.top[b], type.tint, shade); break;
+                        case 1: add_upright(x, low, z, 1 - OFF, 1, 1 - OFF, 0, tile.top[b], type.tint, shade); break;
+                        case 2: add_upright(x, low, z, 1, OFF, 0, OFF, tile.top[b], type.tint, shade); break;
+                        default: add_upright(x, low, z, 0, 1 - OFF, 1, 1 - OFF, tile.top[b], type.tint, shade);
+                    }
                     break;
                 }
                 case Shape::CACTUS:

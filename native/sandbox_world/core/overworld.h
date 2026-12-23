@@ -4,6 +4,7 @@
 #include "blocks.h"
 #include "caves.h"
 #include "features.h"
+#include "geodes.h"
 #include "ores.h"
 #include <algorithm>
 #include <cstdlib>
@@ -276,6 +277,8 @@ constexpr bool feeds_plants(uint16_t block) { return block == TURF || block == S
 // Trees and other large things: in how many of 1000 cells of 4 x 4 blocks, and
 // which kinds in what proportion.
 struct Growth { int share; FeatureKind kinds[4]; int weights[4]; };
+// Of 100 oaks and birches, how many carry a nest of bees.
+constexpr int nests_in(Biome b) { return b == MEADOW ? 100 : b == PLAINS || b == SUNFLOWER_PLAINS ? 8 : b == FLOWER_FOREST ? 2 : 0; }
 inline Growth growth_of(Biome b) {
     switch (b) {
         case FOREST: return { 600, { OAK, BIRCH, BIG_OAK }, { 78, 17, 5 } };
@@ -335,12 +338,18 @@ inline Block small_plant(uint32_t seed, Biome b, Block ground, int x, int z) {
         const int dx = floor_div(x, 40) * 40 + 8 + int(field >> 8) % 24 - x, dz = floor_div(z, 40) * 40 + 8 + int(field >> 16) % 24 - z;
         if (dx * dx + dz * dz < 22 && roll > 860) return melons ? MELON : PUMPKIN;
     }
+    // Berry bushes grow in thickets, more of them where it does not snow.
+    if (b == TAIGA || b == SNOWY_TAIGA || b == OLD_PINE_TAIGA || b == OLD_SPRUCE_TAIGA) {
+        const uint32_t thicket = hash_cell(seed ^ 0x407u, floor_div(x, 48), floor_div(z, 48));
+        const int dx = floor_div(x, 48) * 48 + 8 + int(thicket >> 8) % 32 - x, dz = floor_div(z, 48) * 48 + 8 + int(thicket >> 16 & 0xFF) % 32 - z;
+        if (thicket % (b == TAIGA ? 3 : 12) == 0 && dx * dx + dz * dz < 40 && roll > 650) return SWEET_BERRIES;
+    }
     // Flowers stand in patches of a kind.
     const int64_t patch = noise2(seed ^ 0x402u, x, z, 13);
     const uint32_t kind = hash_cell(seed ^ 0x403u, floor_div(x, 24), floor_div(z, 24));
     const auto meadow_flower = [&] {
-        constexpr Block common[4] = { DANDELION, POPPY, BLUET, DAISY }, tulips[4] = { RED_TULIP, ORANGE_TULIP, WHITE_TULIP, PINK_TULIP };
-        return kind % 5 == 0 ? tulips[(pick & 3)] : common[(kind >> 8 & 3) == 3 ? pick & 3 : kind >> 8 & 3];
+        constexpr Block common[5] = { DANDELION, POPPY, BLUET, DAISY, CORNFLOWER }, tulips[4] = { RED_TULIP, ORANGE_TULIP, WHITE_TULIP, PINK_TULIP };
+        return kind % 5 == 0 ? tulips[(pick & 3)] : common[(kind >> 8 & 3) == 3 ? pick % 5 : (kind >> 10) % 5];
     };
     switch (b) {
         case PLAINS: case SUNFLOWER_PLAINS:
@@ -348,19 +357,19 @@ inline Block small_plant(uint32_t seed, Biome b, Block ground, int x, int z) {
             if (patch > part(0.34) && roll < 210) return meadow_flower();
             return roll < 150 ? GRASS : roll < 162 ? TALL_GRASS : AIR;
         case MEADOW:
-            if (roll < 70) return one_of({ DANDELION, POPPY, ALLIUM, BLUET, DAISY });
+            if (roll < 70) return one_of({ DANDELION, POPPY, ALLIUM, BLUET, DAISY, CORNFLOWER });
             return roll < 290 ? GRASS : roll < 310 ? TALL_GRASS : AIR;
         case FLOWER_FOREST:
             if (roll < 150) {
-                constexpr Block bands[11] = { POPPY, ALLIUM, BLUET, RED_TULIP, ORANGE_TULIP, WHITE_TULIP, PINK_TULIP, DAISY, DANDELION, LILAC, PEONY };
-                return bands[std::clamp<int64_t>((noise2(seed ^ 0x404u, x, z, 52) + ONE / 2) * 11 >> 16, 0, 10)];
+                constexpr Block bands[13] = { POPPY, ALLIUM, BLUET, RED_TULIP, ORANGE_TULIP, WHITE_TULIP, PINK_TULIP, DAISY, CORNFLOWER, LILY_OF_THE_VALLEY, DANDELION, LILAC, PEONY };
+                return bands[std::clamp<int64_t>((noise2(seed ^ 0x404u, x, z, 52) + ONE / 2) * 13 >> 16, 0, 12)];
             }
             return roll < 215 ? GRASS : AIR;
         case FOREST: case BIRCH_FOREST: case OLD_BIRCH_FOREST: case WINDSWEPT_FOREST:
             if (patch > part(0.4) && roll < 60) return meadow_flower();
-            return roll < 62 ? GRASS : roll < 66 ? one_of({ LILAC, ROSE_BUSH, PEONY }) : roll < 69 ? one_of({ BROWN_MUSHROOM, RED_MUSHROOM }) : AIR;
+            return roll < 62 ? GRASS : roll < 67 ? one_of({ LILAC, ROSE_BUSH, PEONY, LILY_OF_THE_VALLEY }) : roll < 69 ? one_of({ BROWN_MUSHROOM, RED_MUSHROOM }) : AIR;
         case DARK_FOREST:
-            return roll < 45 ? GRASS : roll < 50 ? one_of({ LILAC, ROSE_BUSH, PEONY }) : roll < 66 ? one_of({ BROWN_MUSHROOM, RED_MUSHROOM }) : AIR;
+            return roll < 45 ? GRASS : roll < 51 ? one_of({ LILAC, ROSE_BUSH, PEONY, LILY_OF_THE_VALLEY }) : roll < 66 ? one_of({ BROWN_MUSHROOM, RED_MUSHROOM }) : AIR;
         case TAIGA: return roll < 80 ? FERN : roll < 110 ? GRASS : roll < 120 ? LARGE_FERN : roll < 123 ? BROWN_MUSHROOM : AIR;
         case OLD_PINE_TAIGA: case OLD_SPRUCE_TAIGA:
             return roll < 110 ? FERN : roll < 150 ? GRASS : roll < 165 ? LARGE_FERN : roll < 171 ? DEAD_BUSH : roll < 183 ? one_of({ BROWN_MUSHROOM, BROWN_MUSHROOM, RED_MUSHROOM }) : AIR;
@@ -399,6 +408,7 @@ inline void plant_seabed(const ColumnWriter &out, uint32_t seed, Biome b, int x,
             const int height = rise > 0 ? std::min(room - 1, 1 + int(rise * (6 + int(knob >> 8 & 7)) >> 16) + int(roll >> 12 & 1)) : 0;
             out.fill(top + 1, top + 1 + height, uint16_t(BLUE_CORAL + knob % 5));
             if (pick < 330) out.put(top + 1 + height, uint16_t(BLUE_FAN + (roll >> 14) % 5));
+            else if (pick < 385) out.put(top + 1 + height, SEA_PICKLES);
             return;
         }
         case LUKEWARM_OCEAN: case DEEP_LUKEWARM_OCEAN: if (!kelp(60)) grass(330); return;
@@ -442,7 +452,8 @@ inline void plant_features(Square &s, uint32_t seed) {
         } else if (what == ICE_SPIKE || what == TALL_ICE_SPIKE) {
             if (ground != SNOW) return;
         } else if (!feeds_plants(ground) && ground != SNOW) return;
-        s.features.push_back({ uint8_t(what), s.x + i, base + 1, s.z + k, mix_bits(roll ^ 0x5bd1e995u) });
+        const bool nest = (what == OAK || what == BIG_OAK || what == BIRCH) && int(roll >> 10) % 100 < nests_in(s.biome_at(i, k));
+        s.features.push_back({ uint8_t(what), s.x + i, base + 1, s.z + k, mix_bits(roll ^ 0x5bd1e995u), nest });
     };
     for (int k = 0; k < Square::SIZE; k += 8) for (int i = 0; i < Square::SIZE; i += 8) {
         const uint32_t roll = hash_cell(seed ^ 0x501u, s.x + i, s.z + k);
@@ -674,7 +685,7 @@ inline int strength(uint16_t block) {
     switch (shape_of(block)) {
         case Shape::NONE: return 0;
         case Shape::PLANT: case Shape::TALL_PLANT: case Shape::COVER: return block == SUGAR_CANE ? 3 : 1;
-        case Shape::VINE: return 2;
+        case Shape::VINE: case Shape::HANGING: return 2;
         case Shape::LIQUID: case Shape::WATER_PLANT: case Shape::STALK: return 3;
         default: return is_leaves(block) ? 3 : block == ROOTED_SOIL ? 5 : 4;
     }
@@ -695,8 +706,64 @@ void features_near(SquareCache &squares, int x, int z, int size_x, int size_z, V
             }
 }
 
+// The geodes that lie in a box of the world or right beside it. Mostly there are none.
+inline std::vector<Geode> geodes_near(SquareCache &squares, const BlockBox &box) {
+    std::vector<Geode> found;
+    constexpr int CELL = Geode::CELL, REACH = Geode::REACH, FAR = REACH + 1, LOWEST = LAVA_LEVEL + REACH + 2, HIGHEST = 30;
+    if (box.y > HIGHEST + FAR || box.y + box.size_y <= LOWEST - FAR) return found;
+    for (int cz = floor_div(box.z - FAR, CELL); cz * CELL < box.z + box.size_z + FAR; ++cz) for (int cx = floor_div(box.x - FAR, CELL); cx * CELL < box.x + box.size_x + FAR; ++cx) {
+        Geode g;
+        g.roll = hash_cell(squares.seed ^ 0x373u, cx, cz);
+        const uint32_t place = mix_bits(g.roll ^ 0x9E3779B9u);
+        g.x = cx * CELL + FAR + int(place & 0xFF) % (CELL - 2 * FAR);
+        g.z = cz * CELL + FAR + int(place >> 8 & 0xFF) % (CELL - 2 * FAR);
+        g.y = LOWEST + int(place >> 16 & 0xFF) % (HIGHEST - LOWEST + 1);
+        if (g.x + FAR < box.x || g.z + FAR < box.z || g.x - FAR >= box.x + box.size_x || g.z - FAR >= box.z + box.size_z) continue;
+        for (const int a : { -FAR, 0, FAR }) for (const int b : { -FAR, 0, FAR }) g.y = std::min(g.y, squares.around(g.x + a, g.z + b).deep - FAR);
+        if (g.y < LOWEST || g.y - FAR >= box.y + box.size_y || g.y + FAR < box.y) continue;
+        // None fills a cave. Most are cracked, but not where anything could fall or run into the gap.
+        g.cracked = place >> 24 < 240;
+        int open = 0;
+        for (int z = g.z - FAR; z <= g.z + FAR; ++z) for (int x = g.x - FAR; x <= g.x + FAR; ++x) {
+            const Square &s = squares.around(x, z);
+            const int at = (z - s.z) * Square::SIZE + x - s.x, away = (x - g.x) * (x - g.x) + (z - g.z) * (z - g.z), half = away < 36 ? 6 - away / 8 : 0;
+            for (int n = 0; n < HOLLOWS && half > 0; ++n) if (const Span &h = s.hollows[n][at]; h.is_open()) open += std::max(0, std::min<int>(h.top, g.y + half) - std::max<int>(h.floor, g.y - half));
+            const CaveClimate &c = s.caves[at];
+            g.cracked = g.cracked && !c.lush && !c.dripstone && !(c.dark && g.y < FAR) && !(s.pond[at] > 0 && std::abs(s.hollows[HALL][at].floor - g.y) < FAR + POND_DEPTH + 1) &&
+                    !(s.mouth[at] && s.top_at(x - s.x, z - s.z) <= g.y + FAR);
+        }
+        if (open <= 90) found.push_back(g); // A tenth of it.
+    }
+    return found;
+}
+
+// Glow lichen grows in patches on the walls and floors of deep caves. It clings only
+// to rock in the same square, which all boxes that contain it know.
+inline void grow_lichen(const ColumnWriter &out, const Square &s, uint32_t seed, const std::vector<Geode> &geodes, int i, int k, const Span &hollow, bool bare_floor) {
+    const auto is_rock = [&](int a, int b, int y) {
+        if (a < 0 || b < 0 || a >= Square::SIZE || b >= Square::SIZE) return false;
+        const int at = b * Square::SIZE + a;
+        for (int n = 0; n < HOLLOWS; ++n) if (const Span &h = s.hollows[n][at]; h.is_open() && y >= h.floor - (n == HALL ? std::max<int>(s.pond[at], 0) : 0) && y < h.top) return false;
+        return true;
+    };
+    const int x = s.x + i, z = s.z + k;
+    for (int y = std::max<int>(out.first, hollow.floor); y <= std::min({ out.last, hollow.top - 1, s.deep - 1 }); ++y) {
+        if (hash_cell(seed ^ 0x374u, x >> 2, y >> 2, z >> 2) % 100 >= 8 || out.cell[y] != AIR) continue;
+        if (std::any_of(geodes.begin(), geodes.end(), [&](const Geode &g) { return g.is_near(x, y, z, 1); })) continue;
+        const uint32_t roll = hash_cell(seed ^ 0x375u, x, y, z);
+        if (roll % 100 >= 60) continue;
+        for (int n = 0; n < 4; ++n) {
+            const int side = (int(roll >> 8) + n) & 3;
+            if (!is_rock(i + (side == 1) - (side == 0), k + (side == 3) - (side == 2), y)) continue;
+            out.cell[y] = uint16_t(LICHEN_WEST + side);
+            break;
+        }
+        if (out.cell[y] == AIR && bare_floor && y == hollow.floor) out.cell[y] = LICHEN;
+    }
+}
+
 // Hollows out one column that is filled with rock so far, and covers floors and ceilings.
-inline void cut_hollows(const BlockBox &box, const Square &s, uint32_t seed, int i, int k) {
+inline void cut_hollows(const BlockBox &box, const Square &s, uint32_t seed, const std::vector<Geode> &geodes, int i, int k) {
     const int x = s.x + i, z = s.z + k, at = k * Square::SIZE + i, surface = s.surface_at(i, k);
     const ColumnWriter out{ &box.at(x, box.y, z) - box.y, std::max(box.y, WORLD_BOTTOM), std::min(box.y + box.size_y, WORLD_TOP) - 1 };
     const auto biome_of_floor = [&](int floor) { return floor < surface - CAVE_BIOME_DEPTH ? s.caves[at].at(floor, OCEAN) : OCEAN; };
@@ -733,10 +800,11 @@ inline void cut_hollows(const BlockBox &box, const Square &s, uint32_t seed, int
             out.put(whole.floor - 1, CLAY);
             if (roll % 100 < 16) out.put(whole.floor, BIG_DRIPLEAF);
         }
+        grow_lichen(out, s, seed, geodes, i, k, whole, b == OCEAN && pond <= 0 && whole.floor > LAVA_LEVEL);
     }
 }
 
-inline void fill_column(const BlockBox &box, const Square &s, uint32_t seed, int i, int k) {
+inline void fill_column(const BlockBox &box, const Square &s, uint32_t seed, const std::vector<Geode> &geodes, int i, int k) {
     const int wx = s.x + i, wz = s.z + k, at = k * Square::SIZE + i, top = s.top_at(i, k);
     const int first = std::max(box.y, WORLD_BOTTOM), last = std::min(box.y + box.size_y, WORLD_TOP) - 1;
     uint16_t *cell = &box.at(wx, box.y, wz) - box.y; // Indexed by height.
@@ -769,7 +837,8 @@ inline void fill_column(const BlockBox &box, const Square &s, uint32_t seed, int
             if (y <= last) cell[y] = skin_block(seed, skin, y, run - y);
         }
         const Berg berg = iceberg_at(seed, b, wx, wz);
-        for (int w = std::max({ first, berg.bottom, top + 1 }); w <= std::min(last, berg.top - 1); ++w) cell[w] = w == berg.top - 1 ? SNOW : PACKED_ICE;
+        const bool blue = berg.top > 0 && noise2(seed ^ 0x235u, wx, wz, 9) > part(0.2); // Below the water some of it is blue.
+        for (int w = std::max({ first, berg.bottom, top + 1 }); w <= std::min(last, berg.top - 1); ++w) cell[w] = w == berg.top - 1 ? SNOW : blue && w < SEA - 4 ? BLUE_ICE : PACKED_ICE;
         if (!mouth && top >= SEA - 1 && top + 1 >= first && top + 1 <= last && cell[top + 1] == AIR) {
             const Block ground = skin_block(seed, skin_of(s, seed, i, k, top), top, 0), plant = small_plant(seed, b, ground, wx, wz);
             if (plant != AIR) cell[top + 1] = plant;
@@ -782,7 +851,7 @@ inline void fill_column(const BlockBox &box, const Square &s, uint32_t seed, int
     }
     const int slate = int(hash_cell(seed ^ 0x315u, wx, wz) % DEEPSLATE_TOP); // Below this all rock is deepslate.
     for (y = std::min(y, top); y >= first; --y) cell[y] = y < slate ? DEEPSLATE : STONE;
-    if (first < top) cut_hollows(box, s, seed, i, k);
+    if (first < top) cut_hollows(box, s, seed, geodes, i, k);
     for (int w = first; w <= std::min(last, WORLD_BOTTOM + int(hash_cell(seed ^ 0x314u, wx, wz) & 3)); ++w) cell[w] = BEDROCK;
 }
 
@@ -815,15 +884,21 @@ inline void build_overworld_box(SquareCache &squares, const BlockBox &box) {
             for (int i = std::max(0, box.x - s.x); i < std::min(SIZE, end_x - s.x); ++i) visit(i, k);
     };
     int highest = WORLD_BOTTOM - 1;
+    const std::vector<Geode> geodes = geodes_near(squares, box);
     each_square([&](Square &s) {
         if (box.y > s.highest + 1 && box.y > SEA) return;
-        each_column(s, [&](int i, int k) { fill_column(box, s, seed, i, k); });
+        each_column(s, [&](int i, int k) { fill_column(box, s, seed, geodes, i, k); });
         highest = std::max(highest, s.highest);
     });
     add_ores(box, seed, highest, [&](int x, int z) {
         const Square &s = squares.around(x, z);
         return is_mountainous(s.biome_at(x - s.x, z - s.z));
     });
+    for (const Geode &g : geodes) {
+        constexpr int REACH = Geode::REACH;
+        for (int z = std::max(box.z, g.z - REACH); z < std::min(end_z, g.z + REACH + 1); ++z) for (int x = std::max(box.x, g.x - REACH); x < std::min(end_x, g.x + REACH + 1); ++x)
+            for (int y = std::max(box.y, g.y - REACH); y < std::min(end_y, g.y + REACH + 1); ++y) if (const uint16_t block = g.block(x, y, z); block != BLOCK_COUNT) box.at(x, y, z) = block;
+    }
     features_near(squares, box.x, box.z, box.size_x, box.size_z, [&](const Feature &f) {
         const Reach &reach = FEATURE_REACH[f.kind];
         if (f.y - reach.down >= end_y || f.y + reach.up < box.y) return;

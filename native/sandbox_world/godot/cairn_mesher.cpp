@@ -44,12 +44,12 @@ Ref<zylann::voxel::VoxelBlockyLibraryBase> CairnMesher::touch_shapes() {
             case Shape::STALK: narrow(0.3); break;
             case Shape::SPIKE: narrow(0.25); break;
             case Shape::BRANCH: narrow(0.1875); break;
-            case Shape::VINE:
-                if (b == cairn::VINE_WEST || b == cairn::VINE_EAST) box.size.x = THIN;
-                else box.size.z = THIN;
-                if (b == cairn::VINE_EAST) box.position.x = 1 - THIN;
-                if (b == cairn::VINE_SOUTH) box.position.z = 1 - THIN;
+            case Shape::VINE: {
+                const int side = cairn::clings_to(uint16_t(b)), axis = side < 2 ? Vector3::AXIS_X : Vector3::AXIS_Z;
+                box.size[axis] = THIN;
+                if (side & 1) box.position[axis] = 1 - THIN;
                 break;
+            }
             default: break;
         }
         Ref<zylann::voxel::VoxelBlockyModelCube> model;

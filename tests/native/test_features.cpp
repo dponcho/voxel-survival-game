@@ -11,9 +11,9 @@ struct Cell {
     uint16_t block;
     bool operator==(const Cell &o) const { return x == o.x && y == o.y && z == o.z && block == o.block; }
 };
-static std::vector<Cell> blocks_of(int kind, uint32_t roll, int x, int y, int z) {
+static std::vector<Cell> blocks_of(int kind, uint32_t roll, int x, int y, int z, bool nest = false) {
     std::vector<Cell> cells;
-    build_feature({ uint8_t(kind), x, y, z, roll }, [&](int dx, int dy, int dz, uint16_t block) { cells.push_back({ dx, dy, dz, block }); });
+    build_feature({ uint8_t(kind), x, y, z, roll, nest }, [&](int dx, int dy, int dz, uint16_t block) { cells.push_back({ dx, dy, dz, block }); });
     return cells;
 }
 static bool is_vine(uint16_t block) { return shape_of(block) == Shape::VINE; }
@@ -107,7 +107,7 @@ static void check_kind(int kind, int rolls, int close_looks) {
         int top = 0, logs = 0, lowest = 99, west = 0, east = 0, north = 0, south = 0;
         for (const Cell &c : cells) {
             assert(c.block != AIR && (c.block == rule.wood || c.block == rule.leaves || is_vine(c.block) ||
-                    (is_rooted(kind) && (c.block == MANGROVE_ROOTS || c.block == MOSS_COVER)) ||
+                    (is_rooted(kind) && (c.block == MANGROVE_ROOTS || c.block == MOSS_COVER || c.block == PROPAGULE)) ||
                     (kind == AZALEA_TREE && (c.block == FLOWERING_LEAVES || (c.block == ROOTED_SOIL && c.x == 0 && c.y < 0 && c.z == 0)))));
             assert(d.blocks[Drawing::index(c)] == AIR); // Each cell is set once.
             d.blocks[Drawing::index(c)] = c.block;
@@ -140,6 +140,7 @@ static void check_kind(int kind, int rolls, int close_looks) {
             assert(held[Drawing::index(c)] >= 0);
             if (is_leaves(c.block)) assert(fed[Drawing::index(c)] >= 0 && fed[Drawing::index(c)] <= 6);
             if (c.block == MOSS_COVER) assert(d.at(c.x, c.y - 1, c.z) == MANGROVE_ROOTS);
+            if (c.block == PROPAGULE) assert(is_cube(d.at(c.x, c.y + 1, c.z)));
             if (!is_vine(c.block)) continue;
             const uint16_t behind = d.at(c.x + (c.block == VINE_EAST) - (c.block == VINE_WEST), c.y, c.z + (c.block == VINE_SOUTH) - (c.block == VINE_NORTH));
             assert(is_cube(behind) || d.at(c.x, c.y + 1, c.z) == c.block);
@@ -158,8 +159,26 @@ static void check_kind(int kind, int rolls, int close_looks) {
     assert(!is_tree || different.size() == 4);
 }
 
+// A nest hangs on the trunk below the leaves and changes nothing else about the tree.
+static void check_nests() {
+    int found = 0;
+    for (const int kind : { OAK, BIG_OAK, BIRCH }) for (uint32_t n = 0; n < 500; ++n) {
+        const std::vector<Cell> bare = blocks_of(kind, n * 2654435761u, 0, 0, 0);
+        std::vector<Cell> cells = blocks_of(kind, n * 2654435761u, 0, 0, 0, true);
+        if (cells.size() == bare.size()) continue; // A branch is in the way.
+        const Cell nest = cells.back();
+        cells.pop_back();
+        ++found;
+        assert(cells == bare && nest.block == BEE_NEST && nest.y >= 1 && std::abs(nest.x) + std::abs(nest.z) == 1);
+        assert(std::any_of(bare.begin(), bare.end(), [&](const Cell &c) { return c == Cell{ 0, nest.y, 0, c.block } && !is_leaves(c.block); }));
+        for (const Cell &c : bare) assert(!is_leaves(c.block) || c.y > nest.y);
+    }
+    assert(found > 1400);
+}
+
 int main() {
     constexpr int ROLLS = 6000;
+    check_nests();
     for (int kind = 0; kind < FEATURE_KINDS; ++kind) check_kind(kind, ROLLS, 1000);
     std::cout << "Features hold together, vary, stay in reach and leave room to walk: " << int(FEATURE_KINDS) << " kinds, " << ROLLS << " of each\n";
 }
