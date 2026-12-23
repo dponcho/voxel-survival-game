@@ -304,6 +304,9 @@ void FeatureBuilder<Set>::build(int kind) {
                 vines(side, 1, 0, y, dice.from(1, y + 1));
             }
             fringe(bottom, 2, 25, 4);
+            // Cocoa ripens on some trunks, between the vines.
+            if (dice.chance(35)) for (int side = 0; side < 4; ++side) for (int y = std::max(1, bottom - 3); y < bottom; ++y)
+                if (dice.chance(25)) put(beside(side, 1, 0, y), uint16_t(COCOA_WEST + side));
             break;
         }
         case JUNGLE_BUSH: {

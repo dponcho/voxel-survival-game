@@ -511,7 +511,7 @@ func _place() -> void:
 	if target == null: place_refusal = "Aim at a nearby block"
 	elif block == 0: place_refusal = "Your hand is empty. Mine something first"
 	elif cell != target.position and (cell - target.position).length_squared() != 1: place_refusal = "Aim at the side of a block"
-	elif not world.has_support(cell, world.form_for(cell, block)): place_refusal = "That needs a block above it" if World.BLOCKS[block].hangs else "That needs ground below it"
+	elif not world.has_support(cell, world.form_for(cell, block)): place_refusal = "That needs a block %s it" % ("beside" if World.BLOCKS[block].clings_to >= 0 else "above" if World.BLOCKS[block].hangs else "below")
 	elif World.BLOCKS[block].solid and AABB(player + BODY.position, BODY.size).intersects(AABB(Vector3(cell), Vector3.ONE)): place_refusal = "You are standing there"
 	else:
 		var result := world.place(cell, block)

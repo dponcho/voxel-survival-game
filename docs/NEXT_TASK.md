@@ -39,7 +39,7 @@ The user decides which of these comes first.
    seed, generator version, changed blocks, carried blocks and position in all three worlds.
 2. **What the generator still lacks:** structures (villages, mineshafts, strongholds,
    temples, monuments, Nether fortresses and bastions, End cities and ancient cities), and
-   small things such as powder snow, cocoa and springs.
+   small things such as powder snow and springs.
 
 ## After that
 

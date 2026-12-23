@@ -38,16 +38,20 @@ Ref<zylann::voxel::VoxelBlockyLibraryBase> CairnMesher::touch_shapes() {
             case Shape::PLANT: case Shape::TALL_PLANT: narrow(0.15); box.size.y = 0.8; break;
             case Shape::HANGING: narrow(0.15); box.position.y = 0.2; box.size.y = 0.8; break;
             case Shape::PAD: narrow(0.05); box.size.y = 0.95; break;
-            case Shape::COVER: box.size.y = b == cairn::SNOW_COVER || b == cairn::LILY_PAD ? 2 * THIN : THIN; break;
+            case Shape::COVER:
+                box.size.y = b == cairn::SNOW_COVER || b == cairn::LILY_PAD ? 2 * THIN : THIN;
+                if (cairn::hangs(uint16_t(b))) box.position.y = 1 - THIN;
+                break;
             case Shape::SLAB: box.size.y = 0.5; break;
             case Shape::CACTUS: narrow(THIN); break;
             case Shape::STALK: narrow(0.3); break;
             case Shape::SPIKE: narrow(0.25); break;
             case Shape::BRANCH: narrow(0.1875); break;
-            case Shape::VINE: {
+            case Shape::VINE: case Shape::POD: {
                 const int side = cairn::clings_to(uint16_t(b)), axis = side < 2 ? Vector3::AXIS_X : Vector3::AXIS_Z;
-                box.size[axis] = THIN;
-                if (side & 1) box.position[axis] = 1 - THIN;
+                if (shape == Shape::POD) { narrow(5 * THIN); box.position.y = 4 * THIN; box.size.y = 9 * THIN; }
+                box.size[axis] = shape == Shape::POD ? 6 * THIN : THIN;
+                box.position[axis] = side & 1 ? 1 - box.size[axis] : 0;
                 break;
             }
             default: break;

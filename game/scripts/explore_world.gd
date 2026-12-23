@@ -120,8 +120,14 @@ func has_support(cell: Vector3i, block: int) -> bool:
 	return BLOCKS[block].branches and SIDES.any(func(side: Vector3i) -> bool:
 		return BLOCKS[block_at(cell + side)].branches and BLOCKS[block_at(cell + side + Vector3i.DOWN)].solid)
 
-# What a block looks like in this place. A stalagmite put under a ceiling hangs.
+# What a block looks like in this place. A stalagmite put under a ceiling hangs, and
+# cocoa turns to the first side where there is something to cling to.
 func form_for(cell: Vector3i, block: int) -> int:
+	if BLOCKS[block].clings_to >= 0:
+		var first: int = block - BLOCKS[block].clings_to
+		for side: int in range(4):
+			if has_support(cell, first + side): return first + side
+		return block
 	var hanging: int = BLOCKS[block].hangs_as
 	return hanging if hanging != 0 and not has_support(cell, block) and has_support(cell, hanging) else block
 

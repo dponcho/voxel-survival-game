@@ -60,8 +60,8 @@ static void check_sense(uint32_t seed, int x, int z) {
             }
             if (needs_ground(b)) assert(is_solid(below) || (below == b && (b == CACTUS || b == SUGAR_CANE || b == KELP)) || (b == LILY_PAD && is_water(below)));
             if (hangs(b)) assert(is_solid(above) || hangs(above));
-            if (b >= LICHEN_WEST && b <= LICHEN_SOUTH) {
-                const int a = i + (b == LICHEN_EAST) - (b == LICHEN_WEST), c = k + (b == LICHEN_SOUTH) - (b == LICHEN_NORTH);
+            if (const int cling = clings_to(b); cling >= 0 && !trails(b)) {
+                const int a = i + (cling == 1) - (cling == 0), c = k + (cling == 3) - (cling == 2);
                 if (a >= x && a < x + side && c >= z && c < z + side) assert(is_cube(s.at(a, y, c)));
             }
         }
@@ -138,7 +138,7 @@ static void check_details(uint32_t seed) {
     World world(OVERWORLD, seed, 32);
     struct Detail { Biome biome; std::vector<Block> blocks; };
     for (const Detail &detail : { Detail{ FLOWER_FOREST, { CORNFLOWER, LILY_OF_THE_VALLEY } }, Detail{ TAIGA, { SWEET_BERRIES } }, Detail{ WARM_OCEAN, { SEA_PICKLES } },
-                 Detail{ DEEP_FROZEN_OCEAN, { BLUE_ICE, PACKED_ICE } }, Detail{ MEADOW, { BEE_NEST } }, Detail{ MANGROVE_SWAMP, { PROPAGULE } } }) {
+                 Detail{ DEEP_FROZEN_OCEAN, { BLUE_ICE, PACKED_ICE } }, Detail{ MEADOW, { BEE_NEST } }, Detail{ MANGROVE_SWAMP, { PROPAGULE } }, Detail{ JUNGLE, { COCOA_WEST, COCOA_SOUTH } } }) {
         std::set<uint16_t> seen;
         for (const auto &from : { std::pair<int, int>{ 0, 0 }, { 3000, -3000 }, { -3000, 2000 } }) {
             const Place p = world.arrive_in(detail.biome, from.first, from.second);
@@ -206,6 +206,7 @@ static void check_ores(uint32_t seed) {
     const auto per_chunk = [&](Block ore) { return double(count[ore] + count[ore + 1]) / places; };
     assert(per_chunk(COAL_ORE) > 30 && per_chunk(IRON_ORE) > 25 && per_chunk(DIAMOND_ORE) > 1.5 && per_chunk(DIAMOND_ORE) < 9);
     assert(count[DEEP_GOLD_ORE] > count[GOLD_ORE] && count[COAL_ORE] > 20 * count[DEEP_COAL_ORE] && count[TUFF] > 0 && count[GRANITE] > 0);
+    for (const Block b : { LICHEN, LICHEN_ABOVE, LICHEN_WEST, LICHEN_EAST, LICHEN_NORTH, LICHEN_SOUTH }) assert(count[b] > 0);
 }
 
 // How much of all halls below a piece of land one can get to without digging.

@@ -97,7 +97,7 @@ constexpr uint8_t multiply(int a, int b) { return uint8_t((a * b + 127) / 255); 
 constexpr bool glows(uint16_t b) {
     switch (b) {
         case GLOWSTONE: case MAGMA: case FUNGUS_LIGHT: case GLOW_BERRIES: case FIRE: case SOUL_FIRE: case CRYSTALS: case HANGING_CRYSTALS: case SEA_PICKLES:
-        case LICHEN: case LICHEN_WEST: case LICHEN_EAST: case LICHEN_NORTH: case LICHEN_SOUTH: return true;
+        case LICHEN: case LICHEN_WEST: case LICHEN_EAST: case LICHEN_NORTH: case LICHEN_SOUTH: case LICHEN_ABOVE: return true;
         default: return is_lava(b);
     }
 }
@@ -370,8 +370,8 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
                     }
                     break;
                 case Shape::COVER:
-                    if (b == LILY_PAD || b == SCULK_VEIN || b == LICHEN) {
-                        add_flat(CUTOUT, x, z, 1, float(y - 1) + (b == LILY_PAD ? -0.08f : 0.02f), tile.top[b], type.tint, b == LILY_PAD ? 235 : glows(b) ? 255 : cell_shade(x, y, z));
+                    if (b == LILY_PAD || b == SCULK_VEIN || b == LICHEN || b == LICHEN_ABOVE) {
+                        add_flat(CUTOUT, x, z, 1, float(y - 1) + (b == LILY_PAD ? -0.08f : b == LICHEN_ABOVE ? 0.98f : 0.02f), tile.top[b], type.tint, b == LILY_PAD ? 235 : glows(b) ? 255 : cell_shade(x, y, z));
                         break;
                     }
                     for (int face = 0; face < 6; ++face) if (face != 1) {
@@ -390,6 +390,15 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
                         case 2: add_upright(x, low, z, 1, OFF, 0, OFF, tile.top[b], type.tint, shade); break;
                         default: add_upright(x, low, z, 0, 1 - OFF, 1, 1 - OFF, tile.top[b], type.tint, shade);
                     }
+                    break;
+                }
+                case Shape::POD: {
+                    float from[3] = { 0.3125f, 0.25f, 0.3125f }, to[3] = { 0.6875f, 0.8125f, 0.6875f };
+                    const int side = clings_to(b), axis = side < 2 ? 0 : 2;
+                    if (side & 1) { from[axis] = 0.625f; to[axis] = 1; }
+                    else { from[axis] = 0; to[axis] = 0.375f; }
+                    const int back = axis == 0 ? (side & 1 ? 2 : 3) : (side & 1 ? 4 : 5), shade = cell_shade(x, y, z);
+                    add_box(SOLID, x, y, z, from, to, 0b111111 & ~(1 << back), { tile.top[b], tile.top[b], tile.top[b] }, type.tint, shade, shade);
                     break;
                 }
                 case Shape::CACTUS:

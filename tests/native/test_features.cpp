@@ -107,7 +107,7 @@ static void check_kind(int kind, int rolls, int close_looks) {
         int top = 0, logs = 0, lowest = 99, west = 0, east = 0, north = 0, south = 0;
         for (const Cell &c : cells) {
             assert(c.block != AIR && (c.block == rule.wood || c.block == rule.leaves || is_vine(c.block) ||
-                    (is_rooted(kind) && (c.block == MANGROVE_ROOTS || c.block == MOSS_COVER || c.block == PROPAGULE)) ||
+                    (kind == JUNGLE_TREE && shape_of(c.block) == Shape::POD) || (is_rooted(kind) && (c.block == MANGROVE_ROOTS || c.block == MOSS_COVER || c.block == PROPAGULE)) ||
                     (kind == AZALEA_TREE && (c.block == FLOWERING_LEAVES || (c.block == ROOTED_SOIL && c.x == 0 && c.y < 0 && c.z == 0)))));
             assert(d.blocks[Drawing::index(c)] == AIR); // Each cell is set once.
             d.blocks[Drawing::index(c)] = c.block;
@@ -141,9 +141,10 @@ static void check_kind(int kind, int rolls, int close_looks) {
             if (is_leaves(c.block)) assert(fed[Drawing::index(c)] >= 0 && fed[Drawing::index(c)] <= 6);
             if (c.block == MOSS_COVER) assert(d.at(c.x, c.y - 1, c.z) == MANGROVE_ROOTS);
             if (c.block == PROPAGULE) assert(is_cube(d.at(c.x, c.y + 1, c.z)));
-            if (!is_vine(c.block)) continue;
-            const uint16_t behind = d.at(c.x + (c.block == VINE_EAST) - (c.block == VINE_WEST), c.y, c.z + (c.block == VINE_SOUTH) - (c.block == VINE_NORTH));
-            assert(is_cube(behind) || d.at(c.x, c.y + 1, c.z) == c.block);
+            const int side = clings_to(c.block);
+            if (side < 0) continue;
+            const uint16_t behind = d.at(c.x + (side == 1) - (side == 0), c.y, c.z + (side == 3) - (side == 2));
+            assert(is_vine(c.block) ? is_cube(behind) || d.at(c.x, c.y + 1, c.z) == c.block : behind == rule.wood);
         }
 
         // Look for four trees of which any two differ in at least a fifth of their blocks.

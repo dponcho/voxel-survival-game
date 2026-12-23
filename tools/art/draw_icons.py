@@ -97,7 +97,7 @@ def main():
             icon = posts(tile(side, tint, False), tile(bottom, tint, True))
         else:
             missing = {"COVER": 0.8, "SLAB": 0.5}.get(shape, 0.0)
-            icon = cube(first, tile(side, tint, shape == "LATTICE"), missing, 0.75 if shape == "BRANCH" else 1.0)
+            icon = cube(first, tile(side, tint, shape == "LATTICE"), missing, {"BRANCH": 0.75, "POD": 0.6}.get(shape, 1.0))
         result.paste(icon, (number % ACROSS * ICON, number // ACROSS * ICON))
     result.save(ROOT / "game/art/icons.png")
     print(f"{len(blocks)} blocks, {len(numbers)} pictures")

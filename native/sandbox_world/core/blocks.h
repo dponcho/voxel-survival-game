@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <initializer_list>
 
 namespace cairn {
 // How a block fills its cell. Only a CUBE hides what is behind it.
@@ -20,6 +21,7 @@ enum class Shape : uint8_t {
     HANGING,    // Two crossed pictures that hang from the block above. Walked through.
     PAD,        // A flat leaf on top of two crossed pictures. Walked through.
     WATER_PLANT, // Water with two crossed pictures in it.
+    POD,        // A small solid box that hangs on a side.
 };
 // What colours a block besides its picture. The colour follows the biome.
 enum class Tint : uint8_t { PLAIN, GRASS, LEAVES, WATER };
@@ -213,7 +215,12 @@ enum class Tint : uint8_t { PLAIN, GRASS, LEAVES, WATER };
     X(BEE_NEST, "Bee nest", CUBE, PLAIN, "bee_nest_top", "bee_nest", "bee_nest_top", 300) \
     X(NETHER_GOLD_ORE, "Nether gold ore", CUBE, PLAIN, "nether_gold_ore", "nether_gold_ore", "nether_gold_ore", 800) \
     X(ANCIENT_DEBRIS, "Ancient debris", CUBE, PLAIN, "ancient_debris_top", "ancient_debris", "ancient_debris_top", 3000) \
-    X(PROPAGULE, "Mangrove propagule", HANGING, PLAIN, "propagule", "", "", 50)
+    X(PROPAGULE, "Mangrove propagule", HANGING, PLAIN, "propagule", "", "", 50) \
+    X(LICHEN_ABOVE, "Glow lichen", COVER, PLAIN, "glow_lichen", "", "", 100) \
+    X(COCOA_WEST, "Cocoa", POD, PLAIN, "cocoa", "cocoa", "cocoa", 200) \
+    X(COCOA_EAST, "Cocoa", POD, PLAIN, "cocoa", "cocoa", "cocoa", 200) \
+    X(COCOA_NORTH, "Cocoa", POD, PLAIN, "cocoa", "cocoa", "cocoa", 200) \
+    X(COCOA_SOUTH, "Cocoa", POD, PLAIN, "cocoa", "cocoa", "cocoa", 200)
 
 // Numbers are for good once a world has been saved: add new blocks at the end.
 enum Block : uint16_t {
@@ -239,14 +246,18 @@ constexpr Shape shape_of(uint16_t block) { return block < BLOCK_COUNT ? BLOCKS[b
 constexpr bool is_cube(uint16_t block) { return shape_of(block) == Shape::CUBE; }
 constexpr bool is_solid(uint16_t block) {
     switch (shape_of(block)) {
-        case Shape::CUBE: case Shape::CACTUS: case Shape::LATTICE: case Shape::SLAB: case Shape::STALK: case Shape::SPIKE: case Shape::BRANCH: return true;
+        case Shape::CUBE: case Shape::CACTUS: case Shape::LATTICE: case Shape::SLAB: case Shape::STALK: case Shape::SPIKE: case Shape::BRANCH: case Shape::POD: return true;
         default: return false;
     }
 }
 constexpr bool is_water(uint16_t block) { return block == WATER || block == WATER_TOP || shape_of(block) == Shape::WATER_PLANT; }
 constexpr bool is_lava(uint16_t block) { return block == LAVA || block == LAVA_TOP; }
-// The side of its cell that a vine or lichen clings to: west, east, north or south.
-constexpr int clings_to(uint16_t block) { return block >= LICHEN_WEST ? block - LICHEN_WEST : block - VINE_WEST; }
+// The side of its cell that something clings to: 0 for west, then east, north and
+// south. The blocks for the four sides have numbers in this order. Others give -1.
+constexpr int clings_to(uint16_t block) {
+    for (const uint16_t first : { VINE_WEST, LICHEN_WEST, COCOA_WEST }) if (block >= first && block < first + 4) return block - first;
+    return -1;
+}
 // Vines also hold on to the vine above them.
 constexpr bool trails(uint16_t block) { return block >= VINE_WEST && block <= VINE_SOUTH; }
 // Grass, vines, water and a thin cover of snow give way to a block placed there,
@@ -254,16 +265,16 @@ constexpr bool trails(uint16_t block) { return block >= VINE_WEST && block <= VI
 constexpr bool is_loose(uint16_t block) {
     const Shape s = shape_of(block);
     return s == Shape::NONE || s == Shape::LIQUID || s == Shape::WATER_PLANT || s == Shape::VINE || block == SNOW_COVER || block == GRASS || block == FERN ||
-            block == DEAD_BUSH || block == TALL_GRASS || block == LARGE_FERN || block == HANGING_ROOTS || block == SCULK_VEIN || block == LICHEN ||
+            block == DEAD_BUSH || block == TALL_GRASS || block == LARGE_FERN || block == HANGING_ROOTS || block == SCULK_VEIN || block == LICHEN || block == LICHEN_ABOVE ||
             block == CRIMSON_ROOTS || block == WARPED_ROOTS || block == NETHER_SPROUTS || block == FIRE || block == SOUL_FIRE;
 }
 // What falls apart without a block above it.
-constexpr bool hangs(uint16_t block) { return shape_of(block) == Shape::HANGING || block == STALACTITE || block == STALACTITE_TIP; }
+constexpr bool hangs(uint16_t block) { return shape_of(block) == Shape::HANGING || block == STALACTITE || block == STALACTITE_TIP || block == LICHEN_ABOVE; }
 // What falls apart without a block below it.
 constexpr bool needs_ground(uint16_t block) {
     const Shape s = shape_of(block);
-    return s == Shape::PLANT || s == Shape::TALL_PLANT || s == Shape::COVER || s == Shape::CACTUS || s == Shape::STALK || s == Shape::PAD || s == Shape::WATER_PLANT ||
-            (s == Shape::SPIKE && !hangs(block)) || s == Shape::BRANCH;
+    return !hangs(block) && (s == Shape::PLANT || s == Shape::TALL_PLANT || s == Shape::COVER || s == Shape::CACTUS || s == Shape::STALK || s == Shape::PAD ||
+            s == Shape::WATER_PLANT || s == Shape::SPIKE || s == Shape::BRANCH);
 }
 constexpr bool is_leaves(uint16_t block) {
     switch (block) {
@@ -280,6 +291,7 @@ constexpr uint16_t yields(uint16_t block) {
         case BAMBOO_TOP: return BAMBOO;
         case CAVE_VINES: return GLOW_BERRIES;
         case HANGING_CRYSTALS: return CRYSTALS;
+        case COCOA_EAST: case COCOA_NORTH: case COCOA_SOUTH: return COCOA_WEST;
         case STALAGMITE: case STALACTITE: case STALACTITE_TIP: return STALAGMITE_TIP;
         case DEEP_COAL_ORE: case DEEP_COPPER_ORE: case DEEP_IRON_ORE: case DEEP_GOLD_ORE: case DEEP_REDSTONE_ORE: case DEEP_LAPIS_ORE:
         case DEEP_DIAMOND_ORE: case DEEP_EMERALD_ORE: return uint16_t(block - 1);

@@ -1467,6 +1467,15 @@ def muddy_roots_top(p):
                 {"a": "6b5242", "b": "4b382c", "c": "8a6b52", "d": "7a5d48"})
 
 
+@draws
+def cocoa(p):
+    """A ripe pod: ridges from top to bottom, darker towards both ends."""
+    fine = p.noise(8)
+    ridges = [0.62, 0.8, 0.42, 0.7, 0.85, 0.4, 0.66, 0.9, 0.72, 0.38, 0.78, 0.6, 0.36, 0.7, 0.82, 0.4]
+    p.fill(lambda x, y: ridges[x] - 0.055 * max(0, y - 8) - 0.09 * max(0, 5 - y) + 0.12 * fine(x, y) + p.spread(0.05),
+           ["5c3013", "7a431b", "9a5824", "b9702f", "d18b43"])
+
+
 # Where bees live
 
 STRAW = ["9c6a26", "bf8733", "d5a045", "e5b75a", "f1cd78"]

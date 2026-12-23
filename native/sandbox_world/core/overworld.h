@@ -686,7 +686,7 @@ inline int strength(uint16_t block) {
     switch (shape_of(block)) {
         case Shape::NONE: return 0;
         case Shape::PLANT: case Shape::TALL_PLANT: case Shape::COVER: return block == SUGAR_CANE ? 3 : 1;
-        case Shape::VINE: case Shape::HANGING: return 2;
+        case Shape::VINE: case Shape::HANGING: case Shape::POD: return 2;
         case Shape::LIQUID: case Shape::WATER_PLANT: case Shape::STALK: return 3;
         default: return is_leaves(block) ? 3 : block == ROOTED_SOIL ? 5 : 4;
     }
@@ -738,9 +738,10 @@ inline std::vector<Geode> geodes_near(SquareCache &squares, const BlockBox &box)
     return found;
 }
 
-// Glow lichen grows in patches on the walls and floors of deep caves. It clings only
-// to rock in the same square, which all boxes that contain it know.
-inline void grow_lichen(const ColumnWriter &out, const Square &s, uint32_t seed, const std::vector<Geode> &geodes, int i, int k, const Span &hollow, bool bare_floor) {
+// Glow lichen grows in patches on the rock of deep caves: on the walls, and where they
+// are bare on floors and ceilings. It clings only to walls in the same square, which
+// all boxes that contain it know.
+inline void grow_lichen(const ColumnWriter &out, const Square &s, uint32_t seed, const std::vector<Geode> &geodes, int i, int k, const Span &hollow, bool bare_floor, bool bare_ceiling) {
     const auto is_rock = [&](int a, int b, int y) {
         if (a < 0 || b < 0 || a >= Square::SIZE || b >= Square::SIZE) return false;
         const int at = b * Square::SIZE + a;
@@ -759,7 +760,9 @@ inline void grow_lichen(const ColumnWriter &out, const Square &s, uint32_t seed,
             out.cell[y] = uint16_t(LICHEN_WEST + side);
             break;
         }
-        if (out.cell[y] == AIR && bare_floor && y == hollow.floor) out.cell[y] = LICHEN;
+        if (out.cell[y] != AIR) continue;
+        if (bare_floor && y == hollow.floor) out.cell[y] = LICHEN;
+        else if (bare_ceiling && y == hollow.top - 1) out.cell[y] = LICHEN_ABOVE;
     }
 }
 
@@ -801,7 +804,8 @@ inline void cut_hollows(const BlockBox &box, const Square &s, uint32_t seed, con
             out.put(whole.floor - 1, CLAY);
             if (roll % 100 < 16) out.put(whole.floor, BIG_DRIPLEAF);
         }
-        grow_lichen(out, s, seed, geodes, i, k, whole, b == OCEAN && pond <= 0 && whole.floor > LAVA_LEVEL);
+        const bool bare = b == OCEAN;
+        grow_lichen(out, s, seed, geodes, i, k, whole, bare && pond <= 0 && whole.floor > LAVA_LEVEL, bare && !open_above);
     }
 }
 
