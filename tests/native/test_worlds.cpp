@@ -58,7 +58,7 @@ static void check_sense(uint32_t seed, int x, int z) {
                 for (const auto &d : { std::pair<int, int>{ 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } })
                     if (i + d.first >= x && i + d.first < x + side && k + d.second >= z && k + d.second < z + side) assert(holds(s.at(i + d.first, y, k + d.second)));
             }
-            if (needs_ground(b)) assert(is_solid(below) || (below == b && (b == CACTUS || b == SUGAR_CANE || b == KELP)) || (b == LILY_PAD && is_water(below)));
+            if (needs_ground(b)) assert(is_solid(below) || (below == b && stacks(b)) || (floats(b) && is_water(below)));
             if (hangs(b)) assert(is_solid(above) || hangs(above));
             if (const int cling = clings_to(b); cling >= 0 && !trails(b)) {
                 const int a = i + (cling == 1) - (cling == 0), c = k + (cling == 3) - (cling == 2);
@@ -314,6 +314,10 @@ int main() {
         check_geodes(seed);
         check_ores(seed);
     }
+    // Places that were wrong once: a pond half of water and half of lava, and lichen above an open cave mouth.
+    check_sense(1302657532u, -4158, -5951);
+    check_sense(386977619u, -5059, 2856);
+    check_sense(443094727u, -102, 5650);
     assert(reachable_halls(738, -400, -200) > 0.7 && reachable_halls(5, -400, -200) > 0.7);
     for (const uint32_t seed : { 738u, 0xFFFFFFFFu }) for (const int d : { OVERWORLD, NETHER, THE_END }) {
         check_splits(Dimension(d), seed, -70, -20);

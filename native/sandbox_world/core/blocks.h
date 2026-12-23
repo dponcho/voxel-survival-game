@@ -276,6 +276,9 @@ constexpr bool needs_ground(uint16_t block) {
     return !hangs(block) && (s == Shape::PLANT || s == Shape::TALL_PLANT || s == Shape::COVER || s == Shape::CACTUS || s == Shape::STALK || s == Shape::PAD ||
             s == Shape::WATER_PLANT || s == Shape::SPIKE || s == Shape::BRANCH);
 }
+// Plants that also stand on their own kind, and those that float on water.
+constexpr bool stacks(uint16_t block) { return block == SUGAR_CANE || block == KELP || block == TWISTING_VINES; }
+constexpr bool floats(uint16_t block) { return block == LILY_PAD; }
 constexpr bool is_leaves(uint16_t block) {
     switch (block) {
         case OAK_LEAVES: case BIRCH_LEAVES: case SPRUCE_LEAVES: case JUNGLE_LEAVES: case ACACIA_LEAVES: case DARK_OAK_LEAVES: case MANGROVE_LEAVES:

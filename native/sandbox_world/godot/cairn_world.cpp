@@ -99,6 +99,8 @@ Array CairnWorld::list_blocks() {
         d["full"] = cairn::is_cube(uint16_t(b));
         d["loose"] = cairn::is_loose(uint16_t(b));
         d["needs_ground"] = cairn::needs_ground(uint16_t(b));
+        d["stacks"] = cairn::stacks(uint16_t(b));
+        d["floats"] = cairn::floats(uint16_t(b));
         d["hangs"] = cairn::hangs(uint16_t(b));
         d["branches"] = type.shape == cairn::Shape::BRANCH;
         d["clings_to"] = cairn::clings_to(uint16_t(b));

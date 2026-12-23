@@ -101,7 +101,7 @@ Generation passes:
 5. Enumerate feature anchors in neighbouring macro cells that can intersect this chunk. Clip their contributions locally; resolve overlaps using stable feature priority and ID.
 6. Apply saved edits and state after base generation. A restored edit is never overwritten by a late generator result.
 
-As built (generator version 3), the code is in `native/sandbox_world/core/`:
+As built (generator version 4), the code is in `native/sandbox_world/core/`:
 
 | File | What it decides |
 | --- | --- |

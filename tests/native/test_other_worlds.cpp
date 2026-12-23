@@ -147,7 +147,7 @@ static void check_nether(uint32_t seed, int x, int z, NetherShare &share) {
             assert(block != MAGMA || (y >= 26 && y <= 38) || biome == BASALT_DELTAS);
             assert(block != GLOWSTONE || y > NETHER_LAVA);
             // Plants stand on something, and vines hang from something.
-            if (needs_ground(block)) assert(is_solid(b.at(i, y - 1, k)) || b.at(i, y - 1, k) == block);
+            if (needs_ground(block)) assert(is_solid(b.at(i, y - 1, k)) || (b.at(i, y - 1, k) == block && stacks(block)));
             if (hangs(block)) assert(is_solid(b.at(i, y + 1, k)) || b.at(i, y + 1, k) == block);
             // Ground and plants keep to their biome.
             assert(block != CRIMSON_TURF || biome == CRIMSON_FOREST);

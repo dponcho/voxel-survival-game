@@ -8,7 +8,7 @@ Updated 2026-12-22 on branch `playable-world`.
   and five each in the Nether and the End. The user asked for them on 2026-12-22.
 - **The world is generated the way Java Edition does it since 1.18:** slow fields for
   temperature, humidity, distance from the sea, erosion and rivers decide the shape of the
-  land and its biome. This is version 3 of the generator.
+  land and its biome. This is version 4 of the generator.
 - **Underground** there are tunnels and ravines that open to the surface every 50 to 100
   blocks, wide halls with pillars and ponds, lava at the bottom, deepslate, geodes, eight
   ores and lumps of other rock. Next to water caves stay closed, because water does not flow

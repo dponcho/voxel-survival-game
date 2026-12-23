@@ -320,6 +320,7 @@ func _plant_checks() -> void:
 	var cell := middle + Vector3i(2, 0, 0)
 	_expect(game.world.has_support(cell, poppy) and not game.world.has_support(cell + Vector3i.UP, poppy), "Flowers need ground")
 	await _edit(cell, poppy)
+	_expect(not game.world.has_support(cell + Vector3i.UP, poppy) and game.world.has_support(cell, _number("Sugar cane")), "They do not grow on each other")
 	await _look(-PI / 2, -0.75)
 	_expect(game.target_block == poppy, "A flower can be aimed at")
 	var had := game.carried[poppy]

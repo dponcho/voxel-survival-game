@@ -558,7 +558,14 @@ inline void build_square(Square &s, uint32_t seed, int square_x, int square_z) {
     std::vector<Pond> ponds;
     for (int cz = floor_div(s.z - POND_REACH, POND_CELL); cz * POND_CELL < s.z + SIZE + POND_REACH; ++cz)
         for (int cx = floor_div(s.x - POND_REACH, POND_CELL); cx * POND_CELL < s.x + SIZE + POND_REACH; ++cx)
-            if (const Pond p = pond_in(seed, cx, cz); p.radius > 0) ponds.push_back(p);
+            if (Pond p = pond_in(seed, cx, cz); p.radius > 0) {
+                // Lush caves have no lava. A pond can reach beyond them, so its middle decides.
+                if (p.molten) {
+                    const Climate c = climate_at(seed, p.x, p.z);
+                    p.molten = !cave_climate(c.humidity, c.continents, c.erosion).lush;
+                }
+                ponds.push_back(p);
+            }
 
     int16_t natural[Square::WIDE * Square::WIDE];
     std::copy(std::begin(s.top), std::end(s.top), natural);
@@ -589,7 +596,7 @@ inline void build_square(Square &s, uint32_t seed, int square_x, int square_z) {
             if (level != DRY || away >= (edge + 512) * (edge + 512)) continue;
             level = p.level;
             for (int64_t e = edge; e > 0 && away < e * e && depth_here < POND_DEPTH; e -= 512) ++depth_here;
-            s.molten[at] = p.level < -16 && p.roll >> 30 == 0 && !s.caves[at].lush;
+            s.molten[at] = p.molten;
         }
         if (hall.size > 3 * 256) {
             int floor = (hall.floor() + int(noise2(seed ^ 0x344u, x, z, 19) * 640 >> 16)) >> 8;
@@ -779,7 +786,7 @@ inline std::vector<Geode> geodes_near(SquareCache &squares, const BlockBox &box)
 // all boxes that contain it know.
 inline void grow_lichen(const ColumnWriter &out, const Square &s, uint32_t seed, const std::vector<Geode> &geodes, int i, int k, const Span &hollow, bool bare_floor, bool bare_ceiling) {
     const auto is_rock = [&](int a, int b, int y) {
-        if (a < 0 || b < 0 || a >= Square::SIZE || b >= Square::SIZE) return false;
+        if (a < 0 || b < 0 || a >= Square::SIZE || b >= Square::SIZE || y > s.top_at(a, b)) return false;
         const int at = b * Square::SIZE + a;
         for (int n = 0; n < HOLLOWS; ++n) if (const Span &h = s.hollows[n][at]; h.is_open() && y >= h.floor - (n == HALL ? std::max<int>(s.pond[at], 0) : 0) && y < h.top) return false;
         return true;
@@ -815,14 +822,14 @@ inline void cut_hollows(const BlockBox &box, const Square &s, uint32_t seed, con
         if (b == DRIPSTONE_CAVES) out.fill(shell.floor, shell.top, DRIPSTONE);
         else if (b == LUSH_CAVES) out.fill(shell.floor, std::min(open_from, shell.floor + 5), MOSS);
     }
-    // Hollows that meet are one.
+    // Hollows that meet are one, and so is everything above the floor of a cave mouth.
     Span spans[HOLLOWS];
     int count = 0;
     for (int n = 0; n < HOLLOWS; ++n) if (s.hollows[n][at].is_open()) spans[count++] = s.hollows[n][at];
     std::sort(spans, spans + count, [](const Span &a, const Span &b) { return a.floor < b.floor; });
     for (int n = 0; n < count;) {
         Span whole = spans[n++];
-        for (; n < count && spans[n].floor <= whole.top; ++n) whole.top = std::max(whole.top, spans[n].top);
+        for (; n < count && (spans[n].floor <= whole.top || spans[n].floor > s.top_at(i, k) + 1); ++n) whole.top = std::max(whole.top, spans[n].top);
         // The lowest ones stand in lava.
         out.fill(whole.floor, std::min<int>(whole.top, LAVA_LEVEL), LAVA);
         if (whole.floor <= LAVA_LEVEL && whole.top > LAVA_LEVEL) out.put(LAVA_LEVEL, LAVA_TOP);

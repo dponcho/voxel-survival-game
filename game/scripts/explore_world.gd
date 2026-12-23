@@ -113,13 +113,15 @@ func _left_behind(cell: Vector3i) -> int:
 # branch can also hold on to one beside it that has something below.
 func has_support(cell: Vector3i, block: int) -> bool:
 	if BLOCKS[block].clings_to >= 0:
-		return BLOCKS[block_at(cell + SIDES[BLOCKS[block].clings_to])].solid or (BLOCKS[block].trails and block_at(cell + Vector3i.UP) == block)
+		if BLOCKS[block_at(cell + SIDES[BLOCKS[block].clings_to])].solid: return true
+		var holds := block_at(cell + Vector3i.UP) # Vines also hang down from a block or from each other.
+		return BLOCKS[block].trails and (BLOCKS[holds].trails or BLOCKS[holds].solid)
 	if BLOCKS[block].hangs:
 		var above: Dictionary = BLOCKS[block_at(cell + Vector3i.UP)]
 		return above.solid or above.hangs
 	if not BLOCKS[block].needs_ground: return true
 	var below := block_at(cell + Vector3i.DOWN)
-	if BLOCKS[below].solid or below == block or (BLOCKS[below].water and not BLOCKS[block].water): return true
+	if BLOCKS[below].solid or (below == block and BLOCKS[block].stacks) or (BLOCKS[below].water and BLOCKS[block].floats): return true
 	return BLOCKS[block].branches and SIDES.any(func(side: Vector3i) -> bool:
 		return BLOCKS[block_at(cell + side)].branches and BLOCKS[block_at(cell + side + Vector3i.DOWN)].solid)
 

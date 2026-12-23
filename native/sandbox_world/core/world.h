@@ -7,7 +7,7 @@ namespace cairn {
 // Saved worlds remember which version of the generator made each piece of them. Any
 // change to what it builds, which changes REFERENCE_FINGERPRINT too, needs a new number
 // here. Land that was seen before then stays as it was.
-constexpr int GENERATOR_VERSION = 3;
+constexpr int GENERATOR_VERSION = 4;
 
 enum Dimension { OVERWORLD, NETHER, THE_END, DIMENSIONS };
 struct Extent { int bottom, top; };
@@ -120,5 +120,5 @@ inline uint64_t world_fingerprint() {
     }
     return hash;
 }
-constexpr uint64_t REFERENCE_FINGERPRINT = 0xfa64b9022a8eedbbu;
+constexpr uint64_t REFERENCE_FINGERPRINT = 0xa1da180607affce0u;
 } // namespace cairn

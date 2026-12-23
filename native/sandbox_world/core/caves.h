@@ -54,6 +54,7 @@ inline Hall hall_of(int64_t noise, int64_t height) { return { int(std::min<int64
 struct Pond {
     int x = 0, z = 0, radius = 0; // No pond if zero.
     int level = 0;                // The first free cell above it.
+    bool molten = false;          // It is of lava.
     uint32_t roll = 0;
 };
 constexpr int POND_CELL = 36, POND_REACH = 10, POND_DEPTH = 3; // The reach includes the shore. Two of them never meet.
@@ -66,6 +67,7 @@ inline Pond pond_in(uint32_t seed, int cell_x, int cell_z) {
     if (h.size < 9 * 256) return p;
     p.level = h.floor() >> 8;
     p.radius = 3 + int(p.roll >> 16) % 4;
+    p.molten = p.level < -16 && p.roll >> 30 == 0;
     return p;
 }
 
