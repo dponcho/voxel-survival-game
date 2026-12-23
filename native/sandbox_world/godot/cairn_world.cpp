@@ -33,7 +33,9 @@ void CairnWorld::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_dimension", "dimension"), &CairnWorld::set_dimension);
     ClassDB::bind_method(D_METHOD("get_dimension"), &CairnWorld::get_dimension);
     ClassDB::bind_method(D_METHOD("try_edit", "terrain", "position", "before", "after"), &CairnWorld::try_edit);
-    ClassDB::bind_method(D_METHOD("get_edit_count"), &CairnWorld::get_edit_count);
+    ClassDB::bind_method(D_METHOD("set_save", "save"), &CairnWorld::set_save);
+    ClassDB::bind_method(D_METHOD("get_save"), &CairnWorld::get_save);
+    ClassDB::bind_method(D_METHOD("count_changes"), &CairnWorld::count_changes);
     ClassDB::bind_method(D_METHOD("find_spawn"), &CairnWorld::find_spawn);
     ClassDB::bind_method(D_METHOD("find_landing", "near_position"), &CairnWorld::find_landing);
     ClassDB::bind_method(D_METHOD("find_biome", "biome", "near_position"), &CairnWorld::find_biome);
@@ -46,6 +48,7 @@ void CairnWorld::_bind_methods() {
     ClassDB::bind_static_method("CairnWorld", D_METHOD("matches_reference"), &CairnWorld::matches_reference);
     ADD_PROPERTY(PropertyInfo(Variant::INT, "world_seed"), "set_world_seed", "get_world_seed");
     ADD_PROPERTY(PropertyInfo(Variant::INT, "dimension"), "set_dimension", "get_dimension");
+    ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "save", PROPERTY_HINT_RESOURCE_TYPE, "CairnSave"), "set_save", "get_save");
     BIND_ENUM_CONSTANT(OVERWORLD);
     BIND_ENUM_CONSTANT(NETHER);
     BIND_ENUM_CONSTANT(THE_END);
@@ -59,15 +62,24 @@ void CairnWorld::_bind_methods() {
 }
 
 void CairnWorld::set_world_seed(int64_t value) {
-    ERR_FAIL_COND_MSG(get_edit_count() > 0, "Choose the seed before changing any blocks");
+    ERR_FAIL_COND_MSG(save.is_valid() || count_changes() > 0, "Choose the seed before changing any blocks");
     world_seed = uint32_t(value);
     rebuild();
 }
 void CairnWorld::set_dimension(Dimension value) {
-    ERR_FAIL_COND_MSG(get_edit_count() > 0, "Choose the world before changing any blocks");
+    ERR_FAIL_COND_MSG(save.is_valid() || count_changes() > 0, "Choose the world before changing any blocks");
     ERR_FAIL_INDEX(int(value), int(cairn::DIMENSIONS));
     dimension = value;
     rebuild();
+}
+void CairnWorld::set_save(const Ref<CairnSave> &value) {
+    ERR_FAIL_COND_MSG(value.is_null() || save.is_valid() || count_changes() > 0, "Choose the file before changing any blocks");
+    world_seed = uint32_t(value->get_world_seed());
+    rebuild();
+    save = value;
+    changes = save->changes[dimension];
+    worker_world->set_recall(save->recall(dimension));
+    main_world->set_recall(save->recall(dimension));
 }
 void CairnWorld::rebuild() {
     std::lock_guard<std::mutex> lock(worker_mutex);
@@ -84,6 +96,7 @@ Array CairnWorld::list_blocks() {
         d["name"] = type.name;
         d["seconds"] = type.mining_ms / 1000.0;
         d["solid"] = cairn::is_solid(uint16_t(b));
+        d["full"] = cairn::is_cube(uint16_t(b));
         d["loose"] = cairn::is_loose(uint16_t(b));
         d["needs_ground"] = cairn::needs_ground(uint16_t(b));
         d["hangs"] = cairn::hangs(uint16_t(b));
@@ -115,14 +128,24 @@ Array CairnWorld::list_biomes() {
     }
     return result;
 }
-int64_t CairnWorld::get_edit_count() const {
-    std::lock_guard<std::mutex> lock(edits_mutex);
-    return int64_t(edits.size());
+int64_t CairnWorld::count_changes() const {
+    std::lock_guard<std::mutex> lock(changes->mutex);
+    return int64_t(changes->fresh.size() + changes->writing.size());
 }
 bool CairnWorld::is_region_edited(Vector3i region, int region_size) const {
-    const Vector3i corner = region * region_size - Vector3i(1, 1, 1);
-    std::lock_guard<std::mutex> lock(edits_mutex);
-    return edits.near_box(corner.x, corner.y, corner.z, region_size + 2, region_size + 2, region_size + 2);
+    using cairn::CUBE;
+    const Vector3i first = region * region_size - Vector3i(1, 1, 1), last = first + Vector3i(1, 1, 1) * (region_size + 1);
+    {
+        std::lock_guard<std::mutex> lock(changes->mutex);
+        if (changes->near_box(first.x, first.y, first.z, region_size + 2, region_size + 2, region_size + 2)) return true;
+    }
+    if (save.is_null()) return false;
+    const cairn::Extent e = cairn::extent_of(cairn::Dimension(dimension));
+    uint32_t cubes = 0;
+    for (int y = MAX(first.y, e.bottom); y <= MIN(last.y, e.top - 1); ++y) cubes |= 1u << ((y - e.bottom) / CUBE);
+    for (int z = cairn::floor_div(first.z, CUBE); z <= cairn::floor_div(last.z, CUBE); ++z) for (int x = cairn::floor_div(first.x, CUBE); x <= cairn::floor_div(last.x, CUBE); ++x)
+        if (save->is_edited(CairnSave::key(dimension, x, z), cubes)) return true;
+    return false;
 }
 
 bool CairnWorld::is_region_buried(Vector3i region) const {
@@ -194,12 +217,11 @@ int CairnWorld::try_edit(Object *object, Vector3i position, int before, int afte
 
     {
         // Neither lock is ever waited for: a busy worker means "ask again".
-        std::unique_lock<std::mutex> lock(edits_mutex, std::try_to_lock);
+        std::unique_lock<std::mutex> lock(changes->mutex, std::try_to_lock);
         if (!lock.owns_lock()) return EDIT_BUSY;
-        const uint16_t generated = main_world->block(position.x, position.y, position.z);
-        if (!edits.has_room() && uint16_t(after) != generated) return EDIT_FULL;
+        if (!changes->fresh.has_room()) return EDIT_FULL;
         if (!data.try_set_voxel(after, position, BLOCK_CHANNEL)) return EDIT_BUSY;
-        edits.set(position.x, position.y, position.z, uint16_t(after), generated);
+        changes->fresh.set(position.x, position.y, position.z, uint16_t(after));
     }
     cairn::edit_visibility.begin(position.x, position.y, position.z, cairn::now_usec());
     terrain->post_edit_voxel(position);
@@ -219,21 +241,40 @@ void CairnWorld::describe_region(Vector3i origin, cairn::Surroundings &place) co
     depths[size_t(region.z & mask) * DEPTHS_ACROSS + size_t(region.x & mask)].value.store(column_key(region.x, region.z) << 16 | uint64_t(lowest), std::memory_order_relaxed);
 }
 
+// Terrain asks for one cube of a column at a time.
+bool CairnWorld::read_saved(Vector3i origin, Vector3i size, uint16_t *blocks) const {
+    using cairn::CUBE;
+    if (save.is_null()) return false;
+    const cairn::Extent e = cairn::extent_of(cairn::Dimension(dimension));
+    if (origin.y >= e.top || origin.y + size.y <= e.bottom) return false; // Nothing but air.
+    ERR_FAIL_COND_V(size != Vector3i(CUBE, CUBE, CUBE) || zylann::math::floordiv(origin, CUBE) * CUBE != origin, false);
+    const int64_t id = CairnSave::key(dimension, cairn::floor_div(origin.x, CUBE), cairn::floor_div(origin.z, CUBE));
+    if (const CairnSave::Found column = save->find(id)) {
+        if (cairn::read_cube(column->bytes, (origin.y - e.bottom) / CUBE, blocks)) return true;
+        save->discard(id);
+        std::fill_n(blocks, cairn::CUBE_CELLS, uint16_t(cairn::AIR));
+    }
+    save->see(id);
+    return false;
+}
+
 // Runs on the terrain worker.
 CairnWorld::Result CairnWorld::generate_block(VoxelQueryData input) {
     auto &buffer = input.voxel_buffer;
     const Vector3i origin = input.origin_in_voxels, size = buffer.get_size();
     std::vector<uint16_t> blocks(size_t(size.x) * size.y * size.z, cairn::AIR);
+    // What the player changed comes first, although it counts last: once it has reached
+    // the file it is found there and no longer here.
+    std::vector<cairn::BlockChange> changed;
     {
+        std::lock_guard<std::mutex> lock(changes->mutex);
+        changes->for_box(origin.x, origin.y, origin.z, size.x, size.y, size.z, [&](int x, int y, int z, uint16_t block) { changed.push_back({ x - origin.x, y - origin.y, z - origin.z, block }); });
+    }
+    if (!read_saved(origin, size, blocks.data())) {
         std::lock_guard<std::mutex> lock(worker_mutex);
         worker_world->build({ origin.x, origin.y, origin.z, size.x, size.y, size.z, blocks.data() });
     }
-    {
-        std::lock_guard<std::mutex> lock(edits_mutex);
-        edits.for_box(origin.x, origin.y, origin.z, size.x, size.y, size.z, [&](int x, int y, int z, uint16_t block) {
-            blocks[size_t(y - origin.y) + size_t(size.y) * (size_t(x - origin.x) + size_t(size.x) * size_t(z - origin.z))] = block;
-        });
-    }
+    for (const cairn::BlockChange &c : changed) blocks[size_t(c.y) + size_t(size.y) * (size_t(c.x) + size_t(size.x) * size_t(c.z))] = c.block;
     if (std::all_of(blocks.begin(), blocks.end(), [&](uint16_t b) { return b == blocks[0]; })) buffer.clear_channel(BLOCK_CHANNEL, blocks[0]);
     else buffer.set_channel_from_bytes(BLOCK_CHANNEL, zylann::Span<const uint16_t>(blocks.data(), blocks.size()).reinterpret_cast_to<const uint8_t>());
     return Result();

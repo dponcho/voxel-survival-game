@@ -5,8 +5,8 @@
 #include <vector>
 
 namespace cairn {
-// Blocks that differ from the generated world, grouped by 16³ chunk. This is the
-// whole difference between a played world and its seed, and it has a fixed cap.
+// Blocks the player changed, grouped by 16³ chunk, until they are part of the world's
+// file. How many may wait is limited.
 class EditStore {
 public:
     static constexpr int CHUNK = 16;
@@ -14,31 +14,28 @@ public:
 
     explicit EditStore(size_t limit = CAPACITY) : capacity(limit) {}
 
-    // Records a block. A block that matches the generated world needs no record.
-    bool set(int x, int y, int z, uint16_t value, uint16_t generated) {
+    // Records a block, or changes nothing if there is no room.
+    bool set(int x, int y, int z, uint16_t value) {
         const Key key{ floor_div(x, CHUNK), floor_div(y, CHUNK), floor_div(z, CHUNK) };
         const uint16_t cell = index(x - key.x * CHUNK, y - key.y * CHUNK, z - key.z * CHUNK);
-        auto found = chunks.find(key);
-        if (found != chunks.end()) {
-            auto &cells = found->second;
-            for (size_t i = 0; i < cells.size(); ++i) {
-                if (cells[i].cell != cell) continue;
-                if (value != generated) { cells[i].value = value; return true; }
-                cells[i] = cells.back();
-                cells.pop_back();
-                --count;
-                if (cells.empty()) chunks.erase(found);
-                return true;
-            }
-        }
-        if (value == generated) return true;
+        const auto found = chunks.find(key);
+        if (found != chunks.end()) for (Cell &c : found->second) if (c.cell == cell) { c.value = value; return true; }
         if (count >= capacity) return false;
         chunks[key].push_back({ cell, value });
         ++count;
         return true;
     }
-    bool has_room() const { return count < capacity; }
     size_t size() const { return count; }
+    bool has_room() const { return count < capacity; }
+    void clear() {
+        chunks.clear();
+        count = 0;
+    }
+    void swap(EditStore &other) {
+        chunks.swap(other.chunks);
+        std::swap(count, other.count);
+        std::swap(capacity, other.capacity);
+    }
 
     // True if any chunk touching this box holds a record.
     bool near_box(int x, int y, int z, int size_x, int size_y, int size_z) const {
@@ -50,7 +47,13 @@ public:
         return false;
     }
 
-    // Calls visit(x, y, z, value) for every record inside the box, in world space.
+    // Calls visit(x, y, z, value) for every record, in world space.
+    template <class Visit>
+    void for_all(Visit visit) const {
+        for (const auto &[key, cells] : chunks) for (const Cell &c : cells)
+            visit(key.x * CHUNK + c.cell / CHUNK % CHUNK, key.y * CHUNK + c.cell % CHUNK, key.z * CHUNK + c.cell / (CHUNK * CHUNK), c.value);
+    }
+    // The same for the records inside a box.
     template <class Visit>
     void for_box(int x, int y, int z, int size_x, int size_y, int size_z, Visit visit) const {
         if (count == 0) return;

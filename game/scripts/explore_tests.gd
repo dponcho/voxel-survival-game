@@ -5,6 +5,8 @@ extends Node
 const Explore = preload("res://scripts/explore.gd")
 const World = preload("res://scripts/explore_world.gd")
 const Settings = preload("res://scripts/settings.gd")
+const Worlds = preload("res://scripts/worlds.gd")
+const NAME := "Cairn é 世界"
 var failures: Array[String] = []
 var checks := 0
 var probe := CairnProbe.new()
@@ -50,22 +52,39 @@ func _look(yaw: float, pitch: float) -> void:
 	game.camera.rotation = Vector3(pitch, yaw, 0)
 	await _ticks(2)
 
-func _start() -> bool:
-	get_parent().home.start.pressed.emit()
+# Presses the button that says this, wherever it is on the screen. "*" stands for any text.
+func _press(caption: String) -> bool:
+	for button: Button in get_parent().find_children("*", "Button", true, false):
+		if button.text.match(caption) and button.is_visible_in_tree() and not button.disabled:
+			button.pressed.emit()
+			return true
+	failures.append("There is no button for " + caption)
+	return false
+
+func _playing() -> bool:
 	game = get_parent().session
 	if not is_instance_valid(game):
-		failures.append("Explore did not start")
+		failures.append("The game did not start: " + get_parent().worlds.problem)
 		return false
-	return await _until(func() -> bool: return not game.hud.loading and game.grounded, 60, "session starts")
+	return await _until(func() -> bool: return not game.hud.loading, 60, "session starts")
+
+func _create(world_name: String, world_seed: String) -> bool:
+	var fields := get_parent().find_children("*", "LineEdit", true, false)
+	fields[0].text = world_name
+	fields[1].text = world_seed
+	_press("Create")
+	return await _playing() and await _until(func() -> bool: return game.grounded, 10, "the player lands")
 
 func _leave() -> void:
 	game._pause(true)
-	game.hud.exit_button.pressed.emit()
-	await _until(func() -> bool: return get_parent().home.visible, 10, "menu returns")
+	_press("Save and leave")
+	await _until(func() -> bool: return get_parent().home.visible, 20, "menu returns")
 	_expect(not is_instance_valid(game), "The session is gone after leaving")
 
 func _run() -> void:
-	if await _start():
+	for world: Dictionary in Worlds.list(): Worlds.erase(world.folder)
+	_press("Play")
+	if await _create(NAME, "738"):
 		await _start_checks()
 		await _mining_checks()
 		await _placing_checks()
@@ -79,10 +98,9 @@ func _run() -> void:
 		await _water_checks()
 		await _cave_checks()
 		await _travel_checks()
-		await _leave()
-	if failures.is_empty() and await _start():
-		_expect(game.world.blocks.get_edit_count() == 0 and _total(game.carried) == 0 and _total(game.slots) == 0, "A new session starts fresh")
-		await _leave()
+		await _saving_checks()
+	if failures.is_empty(): await _file_checks()
+	if failures.is_empty(): await _backup_checks()
 	_expect(int(probe.terrain_work().faults) == 0, "The terrain engine reports no faults")
 	print("CAIRN_EXPLORE=" + JSON.stringify({"checks": checks, "failures": failures, "passed": failures.is_empty()}))
 	get_tree().quit(0 if failures.is_empty() else 1)
@@ -97,6 +115,12 @@ func _edit(cell: Vector3i, block: int) -> CairnWorld.EditResult:
 		result = game.world.blocks.try_edit(game.world.terrain, cell, game.world.block_at(cell), block) as CairnWorld.EditResult
 		if result == CairnWorld.EDIT_BUSY: await get_tree().process_frame
 	return result
+
+# All blocks around a place, to compare them later.
+func _copy(middle: Vector3i, reach: int) -> PackedInt32Array:
+	var blocks := PackedInt32Array()
+	for x: int in range(-reach, reach + 1): for z: int in range(-reach, reach + 1): for y: int in range(-reach, reach + 1): blocks.append(game.world.block_at(middle + Vector3i(x, y, z)))
+	return blocks
 
 # A square of turf without anything on it, so that the checks do not depend on
 # what happens to grow here. The player stands in its middle.
@@ -127,14 +151,14 @@ func _start_checks() -> void:
 
 func _mining_checks() -> void:
 	await _make_lawn(Vector3i(game.world.spawn_point().floor()))
-	var before := game.world.blocks.get_edit_count()
 	await _look(0.3, -0.05)
 	_expect(game.target == null and not game.marker.visible, "Ground out of reach is not targeted")
 	await _look(0.3, -0.8)
 	var first: Vector3i = game.target.position
 	_expect(game.marker.visible and game.marker.position == Vector3(first), "The outline marks the targeted block")
+	var around := _copy(first, 3)
 	await _click(MOUSE_BUTTON_RIGHT)
-	_expect(game.world.blocks.get_edit_count() == before and game.hud.message.begins_with("Your hand is empty"), "An empty hand places nothing")
+	_expect(_copy(first, 3) == around and game.hud.message.begins_with("Your hand is empty"), "An empty hand places nothing")
 	_mouse(MOUSE_BUTTON_LEFT)
 	await _ticks(8)
 	_expect(game.hud.progress > 0 and game.hud.progress < 1, "Mining shows progress")
@@ -142,7 +166,7 @@ func _mining_checks() -> void:
 	_expect(game.target.position != first and game.hud.progress < 0.2, "Aiming at another block starts over")
 	_mouse(MOUSE_BUTTON_LEFT, false)
 	await _ticks(2)
-	_expect(game.hud.progress == 0 and game.world.blocks.get_edit_count() == before, "Letting go stops mining")
+	_expect(game.hud.progress == 0 and _copy(first, 3) == around, "Letting go stops mining")
 	_mouse(MOUSE_BUTTON_LEFT)
 	game._notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
 	_expect(game.hud.paused and not game.mining, "Losing focus pauses the game")
@@ -377,11 +401,10 @@ func _travel_checks() -> void:
 	await _until(func() -> bool: return not game.hud.loading, 60, "back at the start")
 	var mark := Vector3i(game.player.floor()) + Vector3i(0, 6, 2)
 	await _edit(mark, World.STONE)
-	var edits := game.world.blocks.get_edit_count()
 	for dimension: int in [CairnWorld.NETHER, CairnWorld.THE_END]:
 		if not await _go(dimension): return
 		await _until(func() -> bool: return game.grounded, 10, "the player lands in another world")
-		_expect(game.world.blocks.dimension == dimension and game.world.blocks.get_edit_count() == 0, "It is a world of its own")
+		_expect(game.world.blocks.dimension == dimension and game.world.block_at(mark) != World.STONE, "It is a world of its own")
 		_expect(game.in_water == false and World.BLOCKS[game.world.block_at(Vector3i(game.player.floor()) + Vector3i.DOWN)].solid, "The player arrives on solid ground")
 		_expect(int(probe.missing_terrain(game.world.terrain, game.camera).missing) == 0, "Nothing is missing there")
 		var ahead := game.world.tool.raycast(game.camera.position, -game.camera.basis.z, 4, CairnMesher.TOUCH_WALK)
@@ -392,7 +415,7 @@ func _travel_checks() -> void:
 	await _until(func() -> bool: return not game.hud.loading and game.grounded, 60, "the player is back on the island")
 	_expect(game.world.blocks.dimension == CairnWorld.THE_END, "Falling out of the world leads back to its start")
 	if not await _go(CairnWorld.OVERWORLD): return
-	_expect(game.world.blocks.get_edit_count() == edits and game.world.block_at(mark) == World.STONE, "The first world is as it was left")
+	_expect(game.world.block_at(mark) == World.STONE, "The first world is as it was left")
 	_key(KEY_E, true)
 	_key(KEY_E, false)
 	_expect(game.hud.paused and game.hud.bag_open and game.hud.bag_page.get_child_count() > 0, "E opens the bag")
@@ -522,3 +545,90 @@ func _return_checks() -> void:
 	_expect(game.world.block_at(changed) == World.STONE, "A placed block is still there after coming back")
 	game.set_physics_process(true)
 	game.scripted = false
+
+# Leaves the game in the Nether and comes back to the same place, with the same bag and
+# the same blocks in all three worlds.
+func _saving_checks() -> void:
+	var marks := {}
+	for dimension: int in [CairnWorld.THE_END, CairnWorld.OVERWORLD, CairnWorld.NETHER]:
+		if not await _go(dimension): return
+		var middle := Vector3i(game.player.floor())
+		for step: int in range(12): await _edit(middle + Vector3i(step - 6, 4, 6 - step), 1 + step)
+		marks[dimension] = [middle, _copy(middle, 20)]
+	await _until(func() -> bool: return game.grounded, 10, "the player lands")
+	_expect(await _until(func() -> bool: return game.world.blocks.count_changes() == 0, 5, "changes reach the file"), "Changed blocks are saved while playing")
+	var folder: String = Worlds.list()[0].folder
+	var why: Array[String] = []
+	_expect(Worlds.open(folder, why) == null and why[0].contains("already open"), "A world can only be open once")
+	_choose(World.WOOD, 7)
+	game.slot = 4
+	game.camera.rotation = Vector3(-0.3, 2.1, 0)
+	var bag := game.carried.duplicate()
+	var hand := game.slots.duplicate()
+	var place := game.player
+	await _leave()
+	_expect(DirAccess.get_files_at(folder) == PackedStringArray([Worlds.FILE]), "A world that is not being played is a single file")
+	_press("Play")
+	_press(NAME)
+	if not await _playing(): return
+	_expect(game.world.blocks.dimension == CairnWorld.NETHER and game.player.distance_to(place) < 0.1 and game.camera.rotation.is_equal_approx(Vector3(-0.3, 2.1, 0)), "The player is where they left")
+	_expect(game.carried == bag and game.slots == hand and game.slot == 4, "The player still has everything")
+	for dimension: int in [CairnWorld.NETHER, CairnWorld.THE_END, CairnWorld.OVERWORLD]:
+		if dimension != CairnWorld.NETHER and not await _go(dimension): return
+		_expect(_copy(marks[dimension][0], 20) == marks[dimension][1], "Every block in world %d is as it was" % dimension)
+	# Leave in the air, and be there again.
+	game.flying = true
+	game.player.y += 30
+	await _ticks(2)
+	place = game.player
+	await _leave()
+	_press("Play")
+	_press(NAME)
+	if not await _playing(): return
+	await _ticks(20)
+	_expect(game.flying and game.player.is_equal_approx(place), "A player who was flying still is")
+	await _leave()
+
+# Files that cannot be used.
+func _file_checks() -> void:
+	var folder: String = Worlds.list()[0].folder
+	var path := folder.path_join(Worlds.FILE)
+	var whole := FileAccess.get_file_as_bytes(path)
+	var put := func(bytes: PackedByteArray) -> void: FileAccess.open(path, FileAccess.WRITE).store_buffer(bytes)
+	for item: Array in [[62, "newer version", "a file from the future"], [70, "not a world", "someone else's file"], [3, "damaged", "a broken file"]]:
+		var changed := whole.duplicate()
+		changed[item[0]] = 99
+		put.call(changed)
+		_press("Play")
+		_expect(str(Worlds.list()[0].error).contains(item[1]), "Cairn recognizes " + item[2])
+		_expect(get_parent().worlds.page.find_children("*", "Button", true, false)[0].disabled, "And does not open it")
+		_key(KEY_ESCAPE, true)
+		_key(KEY_ESCAPE, false)
+		_expect(get_parent().home.visible, "Esc leads back")
+	put.call(whole)
+
+func _backup_checks() -> void:
+	Worlds.backup_seconds = -1
+	var folder: String = Worlds.list()[0].folder
+	_press("Play")
+	_press(NAME)
+	if not await _playing(): return
+	await _until(func() -> bool: return not game.save.is_busy(), 20, "the backup is made")
+	_expect(Worlds.backups(folder).size() == 1, "Cairn makes a backup")
+	var cell := Vector3i(game.player.floor()) + Vector3i(2, 1, 0)
+	var before := game.world.block_at(cell)
+	await _edit(cell, World.STONE)
+	await _leave()
+	_press("Play")
+	_press("Backups")
+	_press("Go back to *")
+	_expect(Worlds.backups(folder).size() == 2, "Going back keeps the world as it was as another backup")
+	_press(NAME)
+	if not await _playing(): return
+	_expect(before != World.STONE and game.world.block_at(cell) == before, "The backup has the older state")
+	await _leave()
+	_press("Play")
+	_press("Delete")
+	_press("Delete")
+	_expect(not DirAccess.dir_exists_absolute(folder) and Worlds.list().is_empty(), "A world can be deleted")
+	_press("Back")

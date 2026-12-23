@@ -4,7 +4,7 @@ extends Node3D
 # it. It knows nothing about the camera, the screen or input, so tests (and one day
 # a host without a screen) can change blocks under exactly the same rules as the
 # player.
-const SEED := 738
+const SEED := 738 # Of a world that is not kept.
 const MARGIN_M := 16 # Terrain is requested this much farther out than it shows, so it is ready in time.
 const AIR := 0
 const STONE := 1
@@ -28,16 +28,19 @@ var carried: Array[int] # How many of each block the player has, by its number.
 var materials: Array[Material]
 var loose_ends: Array[Vector3i] = [] # Cells around a mined block, where something may have lost its hold.
 
-# "known" is this world as the player left it, if they have been here before.
-func _init(dimension: CairnWorld.Dimension, inventory: Array[int], drawn_with: Array[Material], known: CairnWorld = null) -> void:
-	blocks = known
-	if blocks == null:
-		blocks = CairnWorld.new()
-		blocks.world_seed = SEED
-		blocks.dimension = dimension
+func _init(from: CairnWorld, inventory: Array[int], drawn_with: Array[Material]) -> void:
+	blocks = from
 	carried = inventory
 	materials = drawn_with
 	bounds = blocks.get_world_bounds()
+
+# One of the three worlds in a file. Without a file it lasts until the player leaves.
+static func make(dimension: CairnWorld.Dimension, save: CairnSave) -> CairnWorld:
+	var made := CairnWorld.new()
+	made.dimension = dimension
+	if save == null: made.world_seed = SEED
+	else: made.save = save
+	return made
 
 func _ready() -> void:
 	var mesher := CairnMesher.new()
@@ -141,10 +144,14 @@ func tidy() -> void:
 		loose_ends.erase(cell)
 		if falls: return
 
+# Before the player leaves: all at once.
+func tidy_everything() -> void:
+	while not loose_ends.is_empty(): tidy()
+
 static func explain(result: CairnWorld.EditResult) -> String:
 	match result:
 		CairnWorld.EDIT_TOO_DETAILED: return "This area is too detailed. Try a simpler shape."
-		CairnWorld.EDIT_FULL: return "This world cannot hold any more changes"
+		CairnWorld.EDIT_FULL: return "Too much is waiting to be saved"
 		CairnWorld.EDIT_OUTSIDE: return "That is the edge of the world"
 		CairnWorld.EDIT_NOT_LOADED: return "Still loading"
 	return ""

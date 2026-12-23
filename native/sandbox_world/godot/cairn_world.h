@@ -1,12 +1,14 @@
 #pragma once
-#include "../core/edit_store.h"
+#include "../core/changes.h"
 #include "../core/world.h"
+#include "cairn_save.h"
 #include "modules/voxel/generators/voxel_generator.h"
 #include <atomic>
 #include <memory>
 #include <mutex>
 
-// One of the three seeded worlds, plus every block the player has changed in it.
+// One of the three seeded worlds, plus every block the player has changed in it. With a
+// save it comes from that file as far as the file has it, and changes go back there.
 class CairnWorld : public zylann::voxel::VoxelGenerator {
     GDCLASS(CairnWorld, zylann::voxel::VoxelGenerator);
 
@@ -19,6 +21,8 @@ public:
     int64_t get_world_seed() const { return world_seed; }
     void set_dimension(Dimension value);
     Dimension get_dimension() const { return dimension; }
+    void set_save(const Ref<CairnSave> &value);
+    Ref<CairnSave> get_save() const { return save; }
 
     // The blocks and biomes the game knows, in the order of their numbers.
     static Array list_blocks();
@@ -28,7 +32,8 @@ public:
     // Changes one loaded block, or leaves everything as it was and says why.
     // "before" is what the caller saw there. EDIT_BUSY means try again shortly.
     int try_edit(Object *terrain, Vector3i position, int before, int after);
-    int64_t get_edit_count() const;
+    // How many changed blocks are not in a file yet.
+    int64_t count_changes() const;
     // Whether the player has changed anything in or right around a render region.
     bool is_region_edited(Vector3i region, int region_size) const;
     // Whether a render region lies so deep that nobody can see into it from above.
@@ -56,6 +61,8 @@ protected:
 
 private:
     void rebuild();
+    // Reads a cube of blocks from the file. False if the generator has to build it.
+    bool read_saved(Vector3i origin, Vector3i size, uint16_t *blocks) const;
 
     uint32_t world_seed = 1;
     Dimension dimension = OVERWORLD;
@@ -69,8 +76,8 @@ private:
     struct Depth { std::atomic<uint64_t> value{ 0 }; };
     std::unique_ptr<Depth[]> depths;
 
-    cairn::EditStore edits;
-    mutable std::mutex edits_mutex;
+    Ref<CairnSave> save;
+    std::shared_ptr<cairn::Changes> changes = std::make_shared<cairn::Changes>();
 };
 VARIANT_ENUM_CAST(CairnWorld::EditResult);
 VARIANT_ENUM_CAST(CairnWorld::Dimension);

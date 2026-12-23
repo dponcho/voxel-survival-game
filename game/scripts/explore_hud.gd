@@ -17,6 +17,7 @@ const COLUMNS := 5 # Of the list of places.
 var game: Node3D
 var resume_button: Button
 var exit_button: Button
+var give_up_button: Button
 var distance: HSlider
 var pause_page := Control.new()
 var travel_page: Control
@@ -27,6 +28,8 @@ var loading := true
 var progress := 0.0
 var message := ""
 var banner := "" # Shown at the top during the performance check.
+var trouble := "" # Why the world cannot be saved right now.
+var saving := false # The last of it goes to the file, and then the session ends.
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -35,10 +38,24 @@ func _ready() -> void:
 	resume_button = Menu.button(pause_page, "Resume", Vector2(495, 316), true)
 	Menu.button(pause_page, "Travel", Vector2(495, 384)).pressed.connect(_show_travel)
 	distance = Menu.distance_slider(pause_page, Vector2(495, 452), func() -> void: distance_changed.emit())
-	exit_button = Menu.button(pause_page, "Leave and discard blocks", Vector2(495, 520))
+	exit_button = Menu.button(pause_page, "Leave" if game.save == null else "Save and leave", Vector2(495, 520))
 	resume_button.pressed.connect(func() -> void: resume.emit())
 	exit_button.pressed.connect(func() -> void: exit_requested.emit())
 	set_paused(false)
+
+# On top of everything until the file is closed. If that does not work, the player decides.
+func show_saving() -> void:
+	saving = true
+	pause_page.hide()
+	give_up_button = Menu.button(self, "Leave without saving", Vector2(495, 452))
+	give_up_button.pressed.connect(func() -> void: game.save.give_up())
+	give_up_button.hide()
+
+func _process(_delta: float) -> void:
+	if not saving: return
+	trouble = game.save.get_error()
+	give_up_button.visible = not trouble.is_empty()
+	queue_redraw()
 
 func set_paused(value: bool, show_bag: bool = false) -> void:
 	paused = value
@@ -111,6 +128,11 @@ func _line(text: String, y: float, size_px: int, tint: Color = LIGHT) -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(0, y), text, HORIZONTAL_ALIGNMENT_CENTER, 1280, size_px, tint)
 
 func _draw() -> void:
+	if saving:
+		draw_rect(Rect2(0, 0, 1280, 720), Menu.INK)
+		_line("Saving your world…" if trouble.is_empty() else "Your world cannot be saved", 340, 30, GOLD)
+		if not trouble.is_empty(): _line(trouble + " Cairn keeps trying.", 386, 18)
+		return
 	if paused:
 		draw_rect(Rect2(0, 0, 1280, 720), Color("10242ee8"))
 		if bag_open:
@@ -122,7 +144,7 @@ func _draw() -> void:
 			_line("Takes you to the nearest place of each kind.", 96, 17)
 		else:
 			_line("Paused", 238, 38)
-			_line("Leaving resets this world and everything you carry.", 275, 17)
+			_line("This world is gone when you leave." if game.save == null else "%s   /   Seed %d" % [game.title, game.save.get_world_seed()], 275, 17)
 		return
 	_draw_play()
 	if loading:
@@ -145,6 +167,9 @@ func _draw_play() -> void:
 	else:
 		draw_rect(Rect2(340, 20, 600, 38), PANEL)
 		_line(banner, 45, 16, GOLD)
+	if not trouble.is_empty():
+		draw_rect(Rect2(290, 66, 700, 38), PANEL)
+		_line("This world cannot be saved right now. " + trouble, 91, 16, GOLD)
 	var target: int = game.target_block
 	var color := GOLD if target != 0 else LIGHT
 	for direction: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:

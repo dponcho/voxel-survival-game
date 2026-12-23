@@ -8,6 +8,9 @@ const Explore = preload("res://scripts/explore.gd")
 const Menu = preload("res://scripts/explore_menu.gd")
 const Hud = preload("res://scripts/explore_hud.gd")
 const Settings = preload("res://scripts/settings.gd")
+const World = preload("res://scripts/explore_world.gd")
+const Worlds = preload("res://scripts/worlds.gd")
+const PLACE := "user://performance/world" # A world of its own, so that saving is part of the work.
 const MIB := 1048576.0
 const SAMPLE_TICKS := 6
 # Limits from PERFORMANCE.md. Each heading is one direction of travel, in turn.
@@ -39,6 +42,8 @@ var settle_started := 0
 var settle_seconds := -1.0
 var load_seconds := 0.0
 var interrupted := false
+var save: CairnSave
+var trouble := "" # What kept the world from being saved.
 var folder := ""
 var lines: Array[String] = []
 var title := ""
@@ -49,11 +54,20 @@ func _ready() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	game = Explore.new()
 	game.scripted = true
+	Worlds.erase(PLACE)
+	var why: Array[String] = []
+	save = Worlds.make(PLACE, "Performance check", World.SEED, why)
+	if save == null: trouble = why[0]
+	game.save = save
 	add_child(game)
 	load_seconds = -Time.get_ticks_usec() / 1e6
 
 func _exit_tree() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
+	if save == null: return
+	save.give_up()
+	while not save.is_finished(): OS.delay_msec(1)
+	Worlds.erase(PLACE)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and index >= 0 and is_instance_valid(game): interrupted = true
@@ -165,6 +179,7 @@ func _sample() -> void:
 	var memory: Dictionary = game.probe.memory()
 	tally.private_mib = maxf(tally.private_mib, float(memory.get("private_bytes", -MIB)) / MIB)
 	tally.working_mib = maxf(tally.working_mib, float(memory.get("working_set", -MIB)) / MIB)
+	if trouble.is_empty(): trouble = save.get_error()
 	var left := (_length() - ticks) / Engine.physics_ticks_per_second
 	game.hud.banner = "Performance check: %s, %d seconds left. Esc stops it." % [str(PHASES[index].name).to_lower(), left]
 
@@ -198,7 +213,7 @@ func _finish_phase() -> void:
 
 func _settle() -> void:
 	var waited := (Time.get_ticks_usec() - settle_started) / 1e6
-	if game.world.is_settled(game.probe): settle_seconds = waited
+	if game.world.is_settled(game.probe) and (save == null or not save.is_busy()): settle_seconds = waited
 	elif waited < SETTLE_SECONDS: return
 	_report()
 
@@ -231,7 +246,8 @@ func _report() -> void:
 	var peak := -1.0
 	for r: Dictionary in results: peak = maxf(peak, r.private_mib)
 	if peak > 0: lines.append("Memory: %d MB at most." % roundi(peak))
-	if settle_seconds < 0: reasons.append("Terrain work was still waiting %d seconds after stopping." % int(SETTLE_SECONDS))
+	if settle_seconds < 0: reasons.append("Terrain or saving was still waiting %d seconds after stopping." % int(SETTLE_SECONDS))
+	if not trouble.is_empty(): reasons.append("The world could not be saved. " + trouble)
 	if int(results[-1].work.faults) > 0: reasons.append("The terrain engine reported %d faults." % results[-1].work.faults)
 	var outcome := "passed"
 	if not reasons.is_empty(): outcome = "failed"

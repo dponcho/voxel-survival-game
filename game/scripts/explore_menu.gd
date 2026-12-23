@@ -13,7 +13,7 @@ var build := ""
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	start = button(self, "Explore", Vector2(92, 344), true)
+	start = button(self, "Play", Vector2(92, 344), true)
 	start.pressed.connect(func() -> void: play.emit())
 	button(self, "Performance check", Vector2(92, 412)).pressed.connect(func() -> void: check.emit())
 	distance_slider(self, Vector2(92, 480), func() -> void: pass)
@@ -104,9 +104,9 @@ func _draw() -> void:
 		draw_rect(Rect2(stone.position, Vector2(15, 44)), Color("ac7457"))
 	draw_colored_polygon(PackedVector2Array([Vector2(0,0), Vector2(490,0), Vector2(585,570),
 			Vector2(1280,570), Vector2(1280,720), Vector2(0,720)]), INK)
-	draw_string(font, Vector2(92, 144), "P L A Y A B L E    /    0 6", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, SUN)
+	draw_string(font, Vector2(92, 144), "P L A Y A B L E    /    0 7", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, SUN)
 	draw_string(font, Vector2(86, 243), "CAIRN", HORIZONTAL_ALIGNMENT_LEFT, -1, 96, SNOW)
 	draw_string(font, Vector2(92, 292), "Roam the wilds. Dig in. Build something.", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, SNOW)
 	draw_string(font, Vector2(92, 629), "Seeing farther needs a faster computer. The performance check shows what this one can do.", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("b3ccd0"))
-	draw_string(font, Vector2(92, 655), "Temporary world   /   Your blocks reset when you leave.", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("b3ccd0"))
+	draw_string(font, Vector2(92, 655), "Your worlds are saved on this computer.", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("b3ccd0"))
 	draw_string(font, Vector2(92, 684), build, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("6f8f98"))

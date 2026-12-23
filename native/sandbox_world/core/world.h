@@ -4,8 +4,9 @@
 #include "the_end.h"
 
 namespace cairn {
-// World generator, version 3. Saved worlds will depend on every constant in it: a
-// change to any of them then needs a new version number.
+// Saved worlds remember which version of the generator made each piece of them. Any
+// change to what it builds, which changes REFERENCE_FINGERPRINT too, needs a new number
+// here. Land that was seen before then stays as it was.
 constexpr int GENERATOR_VERSION = 3;
 
 enum Dimension { OVERWORLD, NETHER, THE_END, DIMENSIONS };
@@ -23,6 +24,8 @@ public:
     const Dimension dimension;
     const uint32_t seed;
 
+    // Where to look up land that another version of the generator made.
+    void set_recall(const Recall &recall) { squares.recall = recall; }
     // Fills in a box that starts out as air. Any split of the world into boxes
     // gives the same blocks.
     void build(const BlockBox &box) {
@@ -40,10 +43,24 @@ public:
     }
     // Caves have biomes of their own, so the height matters too.
     Biome biome(int x, int y, int z) {
-        if (dimension == NETHER) return nether_biome(seed, x, z);
-        if (dimension == THE_END) return end_biome(seed, x, z);
+        if (dimension != OVERWORLD) {
+            const int square_x = floor_div(x, Square::SIZE), square_z = floor_div(z, Square::SIZE);
+            if (const uint8_t *notes = squares.recall ? squares.recall(square_x, square_z) : nullptr) return Biome(notes[(z - square_z * Square::SIZE) * Square::SIZE + x - square_x * Square::SIZE]);
+            return dimension == NETHER ? nether_biome(seed, x, z) : end_biome(seed, x, z);
+        }
         const Square &s = squares.around(x, z);
         return s.biome_at(x - s.x, y, z - s.z);
+    }
+    // Everything a file keeps about a column of 16 x 16.
+    Bytes write_column(int square_x, int square_z) {
+        constexpr int SIZE = Square::SIZE;
+        const Extent e = extent_of(dimension);
+        std::vector<uint16_t> blocks(size_t(SIZE) * SIZE * (e.top - e.bottom), AIR);
+        build({ square_x * SIZE, e.bottom, square_z * SIZE, SIZE, e.top - e.bottom, SIZE, blocks.data() });
+        Bytes out = pack_column(blocks.data(), e.top - e.bottom);
+        if (dimension == OVERWORLD) write_notes(squares.at(square_x, square_z), out);
+        else for (int k = 0; k < SIZE; ++k) for (int i = 0; i < SIZE; ++i) out.push_back(biome(square_x * SIZE + i, 0, square_z * SIZE + k));
+        return out;
     }
     // How many blocks of land lie above a place. Zero if it is open to the sky.
     int depth(int x, int y, int z) {

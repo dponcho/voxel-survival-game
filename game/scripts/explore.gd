@@ -44,11 +44,17 @@ const CAVE_AIR := Color("0b0c10")
 # farther (see BURIED_VIEW_M in engine_hooks.h), and the fog hides where they end.
 const CAVE_VIEW_M := 96.0
 
+const SAVE_SECONDS := 1.0 # A changed block is in the file after about this long,
+const REST_SECONDS := 15.0 # and a player who only walks around after this.
+
+var save: CairnSave # Where this world is kept. Without one nothing outlasts the session.
+var title := "" # What the player calls it.
+var unsaved_seconds := 0.0
 var art := Art.new()
 var carried: Array[int] = []
 var slots: Array[int] = [] # The kinds of block under the number keys. Zero is an empty hand.
 var world: World
-var visited: Array[CairnWorld] = [null, null, null] # The worlds as the player left them.
+var visited: Array[CairnWorld] = [null, null, null] # Those the player has been to since the start.
 var probe := CairnProbe.new()
 var player: Vector3
 var eye_m := EYE_M
@@ -111,18 +117,25 @@ func _ready() -> void:
 	env.fog_depth_curve = 1.0
 	sky.environment = env
 	add_child(sky)
-	_enter(CairnWorld.OVERWORLD)
-	player = world.spawn_point()
-	_start_loading()
 	camera.rotation = Vector3(-0.1, 0, 0)
+	var flew := false
+	var before: Variant = JSON.parse_string(save.get_state()) if save != null and not save.get_state().is_empty() else null
+	if before is Dictionary:
+		_return_to(before)
+		flew = flying
+	else:
+		_enter(CairnWorld.OVERWORLD)
+		player = world.spawn_point()
+	_start_loading()
+	flying = flew
 	camera.current = true
 	add_child(camera)
 	add_child(marker)
 	_sync_pose()
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	layer.add_child(hud)
 	hud.game = self
+	layer.add_child(hud)
 	hud.resume.connect(_pause.bind(false))
 	hud.exit_requested.connect(_leave)
 	hud.distance_changed.connect(func() -> void: change_seconds = 0.25)
@@ -145,9 +158,10 @@ func _ready() -> void:
 func _enter(dimension: CairnWorld.Dimension) -> void:
 	if world != null:
 		if world.blocks.dimension == dimension: return
-		visited[world.blocks.dimension] = world.blocks
+		world.tidy_everything()
 		world.queue_free()
-	world = World.new(dimension, carried, art.materials, visited[dimension])
+	if visited[dimension] == null: visited[dimension] = World.make(dimension, save)
+	world = World.new(visited[dimension], carried, art.materials)
 	add_child(world)
 	art.set_light(SKIES[dimension].light)
 
@@ -169,12 +183,8 @@ func _start_loading() -> void:
 # such a place. A biome of -1 stands for the world's own starting point.
 func travel(dimension: CairnWorld.Dimension, biome: int = -1) -> bool:
 	var from := Vector3i(player.floor())
-	var blocks := world.blocks if world.blocks.dimension == dimension else visited[dimension]
-	if blocks == null:
-		blocks = CairnWorld.new()
-		blocks.world_seed = World.SEED
-		blocks.dimension = dimension
-		visited[dimension] = blocks
+	if visited[dimension] == null: visited[dimension] = World.make(dimension, save)
+	var blocks := visited[dimension]
 	var place: Variant = blocks.find_spawn() if biome < 0 else blocks.find_biome(biome, from)
 	if place == null: return false
 	_enter(dimension)
@@ -286,7 +296,45 @@ func _leave() -> void:
 	if closing: return
 	closing = true
 	_pause(true)
+	if save != null:
+		world.tidy_everything()
+		hud.show_saving()
+		while not save.is_finished() and not save.write(_describe_player()): await get_tree().process_frame
+		save.finish()
+		while not save.is_finished(): await get_tree().process_frame
 	leave.emit()
+
+# ---- Saving ---------------------------------------------------------------
+
+# Everything about the player, as a text for the file. Blocks go by their numbers,
+# which never change.
+func _describe_player() -> String:
+	var bag := {}
+	for block: int in range(carried.size()):
+		if carried[block] > 0: bag[block] = carried[block]
+	return JSON.stringify({"world": world.blocks.dimension, "position": [player.x, player.y, player.z], "view": [camera.rotation.x, camera.rotation.y],
+		"flying": flying, "slot": slot, "slots": slots, "carried": bag}, "", true, true)
+
+# Takes up play where such a text says.
+func _return_to(saved: Dictionary) -> void:
+	var bag: Dictionary = saved.carried
+	for block: String in bag: carried[int(block)] = int(bag[block])
+	for i: int in range(SLOTS): slots[i] = int(saved.slots[i])
+	slot = int(saved.slot)
+	flying = saved.flying
+	player = Vector3(saved.position[0], saved.position[1], saved.position[2])
+	camera.rotation = Vector3(saved.view[0], saved.view[1], 0)
+	_enter(int(saved.world) as CairnWorld.Dimension)
+
+# Hands over what is new. The file is written in the background.
+func _keep(delta: float) -> void:
+	if save == null: return
+	unsaved_seconds += delta
+	var changed := visited.any(func(blocks: CairnWorld) -> bool: return blocks != null and blocks.count_changes() > 0)
+	if unsaved_seconds > (SAVE_SECONDS if changed else REST_SECONDS) and save.write(_describe_player()): unsaved_seconds = 0
+	hud.trouble = save.get_error()
+	var news := save.take_notice()
+	if not news.is_empty(): _notice(news, 6)
 
 func _exit_tree() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -326,6 +374,7 @@ func _input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	if closing: return
+	_keep(delta)
 	if change_seconds > 0:
 		change_seconds -= delta
 		if change_seconds <= 0: _change_distance()
@@ -369,11 +418,18 @@ func _finish_loading(delta: float) -> void:
 	if Engine.get_process_frames() < first_full_frame + 4: return
 	samples.hide()
 	hud.loading = false
+	_step_out_of_blocks()
 	if arriving: _face_the_open()
 	arriving = false
 	_change_air(INF)
 	probe.set_loading(catching_up)
 	hud.queue_redraw()
+
+# The player may have built something where a journey ends.
+func _step_out_of_blocks() -> void:
+	var is_full := func(height: float) -> bool: return World.BLOCKS[world.block_at(Vector3i((player + Vector3.UP * height).floor()))].full
+	while is_full.call(0.1) or is_full.call(1.1): player.y = floorf(player.y) + 1.05
+	_sync_pose()
 
 # After a journey the player looks where the view is widest, and not at a wall. If
 # the way they look already is as good as any, they keep looking there.
@@ -531,6 +587,6 @@ func _put_in_hand(block: int) -> void:
 	var free := slot if slots[slot] == 0 else slots.find(0)
 	if free >= 0: slots[free] = block
 
-func _notice(text: String) -> void:
+func _notice(text: String, seconds: float = 1.4) -> void:
 	hud.message = text
-	message_seconds = 1.4
+	message_seconds = seconds

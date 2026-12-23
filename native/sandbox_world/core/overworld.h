@@ -6,8 +6,10 @@
 #include "features.h"
 #include "geodes.h"
 #include "ores.h"
+#include "saved_column.h"
 #include <algorithm>
 #include <cstdlib>
+#include <functional>
 #include <initializer_list>
 #include <memory>
 #include <vector>
@@ -649,10 +651,43 @@ inline void build_square(Square &s, uint32_t seed, int square_x, int square_z) {
     plant_features(s, seed);
 }
 
+// ---- Squares from a file --------------------------------------------------
+
+// What a file says about a square besides its blocks. A later version of the generator
+// may shape the land differently, and could not work any of this out again. The biomes
+// come first, one byte for every column. All three worlds have those.
+constexpr size_t BIOME_NOTES = Square::SIZE * Square::SIZE;
+constexpr size_t SQUARE_NOTES = BIOME_NOTES * 3 + 2 * Square::WIDE * Square::WIDE + 4 * Square::CORNERS * Square::CORNERS;
+inline void write_notes(const Square &s, Bytes &out) {
+    out.insert(out.end(), std::begin(s.biome), std::end(s.biome));
+    for (const CaveClimate &c : s.caves) out.push_back(uint8_t(c.lush | c.dripstone << 1 | c.dark << 2));
+    for (const CaveClimate &c : s.caves) out.push_back(c.light);
+    for (const int16_t top : s.top) put_number(out, uint16_t(top), 2);
+    for (const Corner &c : s.corners) put_number(out, uint32_t(c.base), 4);
+}
+// Enough of the square to tell its biomes, colours and light. Nothing can be built from it.
+inline void read_notes(const uint8_t *notes, int square_x, int square_z, Square &s) {
+    s = Square();
+    s.x = square_x * Square::SIZE;
+    s.z = square_z * Square::SIZE;
+    const uint8_t *caves = notes + BIOME_NOTES, *light = caves + BIOME_NOTES, *tops = light + BIOME_NOTES, *bases = tops + 2 * Square::WIDE * Square::WIDE;
+    std::copy_n(notes, BIOME_NOTES, s.biome);
+    for (size_t n = 0; n < BIOME_NOTES; ++n) s.caves[n] = { (caves[n] & 1) != 0, (caves[n] & 2) != 0, (caves[n] & 4) != 0, light[n] };
+    for (int n = 0; n < Square::WIDE * Square::WIDE; ++n) s.top[n] = int16_t(get_number(tops + 2 * n, 2));
+    for (int n = 0; n < Square::CORNERS * Square::CORNERS; ++n) s.corners[n] = { int32_t(get_number(bases + 4 * n, 4)), 0, 0 };
+    s.lowest = *std::min_element(std::begin(s.top), std::end(s.top));
+    s.highest = *std::max_element(std::begin(s.top), std::end(s.top));
+    s.deep = std::min(SEA - 8, s.lowest - 10);
+}
+// Gives the notes of a square that another version of the generator made, or null. They
+// are valid until it is asked again.
+using Recall = std::function<const uint8_t *(int square_x, int square_z)>;
+
 // Keeps the squares worked on lately, because the boxes above and below each other
 // share them. Not for use by two threads at once.
 class SquareCache {
 public:
+    Recall recall;
     explicit SquareCache(uint32_t world_seed, int side = 64) : seed(world_seed), mask(side - 1), slots(size_t(side) * side) {}
     const uint32_t seed;
 
@@ -661,7 +696,8 @@ public:
         auto &slot = slots[size_t(square_z & mask) * (mask + 1) + size_t(square_x & mask)];
         if (slot && slot->x == square_x * Square::SIZE && slot->z == square_z * Square::SIZE) return *slot;
         if (!slot) slot = std::make_unique<Square>();
-        build_square(*slot, seed, square_x, square_z);
+        if (const uint8_t *notes = recall ? recall(square_x, square_z) : nullptr) read_notes(notes, square_x, square_z, *slot);
+        else build_square(*slot, seed, square_x, square_z);
         return *slot;
     }
     Square &around(int x, int z) { return at(floor_div(x, Square::SIZE), floor_div(z, Square::SIZE)); }
@@ -856,7 +892,7 @@ inline void fill_column(const BlockBox &box, const Square &s, uint32_t seed, con
     }
     const int slate = int(hash_cell(seed ^ 0x315u, wx, wz) % DEEPSLATE_TOP); // Below this all rock is deepslate.
     for (y = std::min(y, top); y >= first; --y) cell[y] = y < slate ? DEEPSLATE : STONE;
-    if (first < top) cut_hollows(box, s, seed, geodes, i, k);
+    if (first <= top || s.mouth[at]) cut_hollows(box, s, seed, geodes, i, k);
     for (int w = first; w <= std::min(last, WORLD_BOTTOM + int(hash_cell(seed ^ 0x314u, wx, wz) & 3)); ++w) cell[w] = BEDROCK;
 }
 

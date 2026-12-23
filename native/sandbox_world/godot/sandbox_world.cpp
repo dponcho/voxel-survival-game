@@ -3,6 +3,7 @@
 #include "../register_types.h"
 #include "cairn_mesher.h"
 #include "cairn_probe.h"
+#include "cairn_save.h"
 #include "cairn_world.h"
 #include "core/object/class_db.h"
 
@@ -24,6 +25,7 @@ void initialize_sandbox_world_module(ModuleInitializationLevel p_level) {
         ClassDB::register_class<CairnWorld>();
         ClassDB::register_class<CairnMesher>();
         ClassDB::register_class<CairnProbe>();
+        ClassDB::register_class<CairnSave>();
     }
 }
 
