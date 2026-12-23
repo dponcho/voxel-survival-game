@@ -61,6 +61,8 @@ var carried: Array[int] = []
 var slots: Array[int] = [] # The kinds of block under the number keys. Zero is an empty hand.
 var world: World
 var visited: Array[CairnWorld] = [null, null, null] # Those the player has been to since the start.
+# Where liquids were still running in the others. Null if the file does not say.
+var running: Array = [[], [], []]
 var probe := CairnProbe.new()
 var player: Vector3
 var eye_m := EYE_M
@@ -173,9 +175,16 @@ func _enter(dimension: CairnWorld.Dimension) -> void:
 		if world.blocks.dimension == dimension: return
 		world.settle()
 		world.queue_free()
-	if visited[dimension] == null: visited[dimension] = World.make(dimension, save)
-	world = World.new(visited[dimension], carried, art.materials)
+	world = World.new(_blocks_of(dimension), carried, art.materials)
 	add_child(world)
+
+# The blocks of one of the three worlds, which begins to exist when it is first needed.
+func _blocks_of(dimension: CairnWorld.Dimension) -> CairnWorld:
+	if visited[dimension] == null:
+		visited[dimension] = World.make(dimension, save)
+		if running[dimension] == null: visited[dimension].wake_everything()
+		else: visited[dimension].set_running(PackedInt32Array(running[dimension]))
+	return visited[dimension]
 
 func _start_loading() -> void:
 	probe.set_loading(true)
@@ -195,8 +204,7 @@ func _start_loading() -> void:
 # such a place. A biome of -1 stands for the world's own starting point.
 func travel(dimension: CairnWorld.Dimension, biome: int = -1) -> bool:
 	var from := Vector3i(player.floor())
-	if visited[dimension] == null: visited[dimension] = World.make(dimension, save)
-	var blocks := visited[dimension]
+	var blocks := _blocks_of(dimension)
 	var place: Variant = blocks.find_spawn() if biome < 0 else blocks.find_biome(biome, from)
 	if place == null: return false
 	_enter(dimension)
@@ -339,14 +347,15 @@ func _leave() -> void:
 
 # ---- Saving ---------------------------------------------------------------
 
-# Everything that is not a block, as a text for the file: the player, the time, and what
-# is falling. Blocks go by their numbers, which never change.
+# Everything that is not a block, as a text for the file: the player, the time, what is
+# falling, and where liquids still run. Blocks go by their numbers, which never change.
 func _describe_player() -> String:
 	var bag := {}
 	for block: int in range(carried.size()):
 		if carried[block] > 0: bag[block] = carried[block]
+	for dimension: int in range(3): if visited[dimension] != null: running[dimension] = Array(visited[dimension].get_running())
 	return JSON.stringify({"world": world.blocks.dimension, "position": [player.x, player.y, player.z], "view": [camera.rotation.x, camera.rotation.y],
-		"flying": flying, "slot": slot, "slots": slots, "carried": bag, "torches": has_torches, "time": day_seconds, "motion": world.blocks.describe_motion()}, "", true, true)
+		"flying": flying, "slot": slot, "slots": slots, "carried": bag, "torches": has_torches, "time": day_seconds, "motion": world.blocks.describe_motion(), "running": running}, "", true, true)
 
 # Takes up play where such a text says.
 func _return_to(saved: Dictionary) -> void:
@@ -358,6 +367,7 @@ func _return_to(saved: Dictionary) -> void:
 	player = Vector3(saved.position[0], saved.position[1], saved.position[2])
 	camera.rotation = Vector3(saved.view[0], saved.view[1], 0)
 	day_seconds = saved.get("time", 0.0)
+	running = saved.get("running", [null, null, null])
 	has_torches = saved.get("torches", false)
 	if not has_torches: _give_torches()
 	_enter(int(saved.world) as CairnWorld.Dimension)

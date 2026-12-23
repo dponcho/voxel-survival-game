@@ -52,6 +52,13 @@ public:
     // The same for the file, with the cells of blocks that are about to fall.
     Dictionary describe_motion() const;
     void resume_motion(const Dictionary &motion);
+    // The cubes of 16 blocks in which liquids are still running, or were when they were last
+    // loaded: three numbers for each. They go on when the player comes back. Everywhere else
+    // liquids stay as they are, whatever has changed near them.
+    PackedInt32Array get_running() const;
+    void set_running(const PackedInt32Array &cubes);
+    // For worlds that do not know this: all liquids near changes think about their place.
+    void wake_everything() { wakes_everything = true; }
     // How many things are still going on. Lakes and land at rest count nothing.
     int64_t count_motion() const;
     // Whether a block would stay where it was put.
@@ -100,6 +107,8 @@ private:
     // After a change that makes some place lighter or darker.
     void relight(Land &land, Vector3i position, uint16_t block);
     void wake_arrivals(Land &land);
+    void note_running(Vector3i cube);
+    void note_left();
     // Reads a cube of blocks from the file. False if the generator has to build it.
     bool read_saved(Vector3i origin, Vector3i size, uint16_t *blocks) const;
     bool is_cube_edited(Vector3i origin) const;
@@ -123,11 +132,15 @@ private:
     std::shared_ptr<cairn::Changes> changes = std::make_shared<cairn::Changes>();
 
     static constexpr double TICKS_A_SECOND = 20, MOST_TICKS = 3; // A slow computer gets a slow world, not a pile of work.
-    static constexpr int THINGS_AT_ONCE = 128, ARRIVALS_AT_ONCE = 4;
+    static constexpr int THINGS_AT_ONCE = 128, ARRIVALS_AT_ONCE = 4, LOOKS_AT_ONCE = 32, MOST_RUNNING = 4096;
     std::unique_ptr<cairn::Physics> physics;
     double clock = 0; // The part of a tick that has passed.
     struct Arrival { Vector3i place; uint64_t usec; };
-    // Cubes with changes in them that were loaded just now. Liquids in them may have to run on.
+    // Cubes in which a liquid has to run on once they are loaded.
+    std::vector<Vector3i> running;
+    size_t next_running = 0;
+    // Cubes with changes in them that were loaded just now. Only filled if everything has to wake up.
+    bool wakes_everything = false;
     std::mutex arrivals_mutex;
     std::vector<Arrival> arrivals;
     // Blocks that were about to fall when the world was saved. They wait until they are loaded.

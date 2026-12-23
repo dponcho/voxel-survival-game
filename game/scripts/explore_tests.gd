@@ -102,6 +102,7 @@ func _run() -> void:
 		await _plant_checks()
 		await _water_checks()
 		await _running_checks()
+		await _resting_checks()
 		await _falling_checks()
 		await _light_checks()
 		await _cave_checks()
@@ -417,6 +418,23 @@ func _running_checks() -> void:
 	_expect(game.world.block_at(dam + Vector3i(4, 0, 0)) == World.STONE, "Lava that falls into water becomes stone")
 	_expect(range(-4, 5).any(func(step: int) -> bool: return game.world.block_at(dam + Vector3i(4 + step, 0, 1)) == _number("Cobblestone") or game.world.block_at(dam + Vector3i(4 + step, 1, 0)) == _number("Cobblestone")) or game.world.block_at(dam + Vector3i(4, 1, 0)) != World.AIR, "And where they meet there is rock")
 
+# Water that has come to rest stays as it is, also if the player goes away and returns.
+func _resting_checks() -> void:
+	var middle := Vector3i(game.world.spawn_point().floor())
+	await _make_lawn(middle, 9)
+	await _still()
+	var spring := middle + Vector3i(0, 0, 5)
+	await _edit(spring + Vector3i(3, -1, 0), World.AIR)
+	await _edit(spring, World.WATER_TOP)
+	await _still()
+	_expect(game.world.block_at(spring + Vector3i(2, 0, 0)) != World.AIR and game.world.block_at(spring + Vector3i.LEFT) == World.AIR, "Water takes the nearest way down")
+	await _edit(spring + Vector3i(-2, -1, 0), World.AIR) # Nearer still, but nothing tells the water.
+	await _still()
+	var around := _copy(middle, 10)
+	await _reload()
+	await _still()
+	_expect(_copy(middle, 10) == around, "Water at rest is the same after coming back")
+
 # Sand falls when nothing is under it, stone does not, and none of it gets lost.
 func _falling_checks() -> void:
 	var middle := Vector3i(game.world.spawn_point().floor())
@@ -689,23 +707,27 @@ func _detail_checks() -> void:
 	_expect(int(probe.edit_trace().shown) >= 1, "Terrain still updates afterwards")
 	probe.finish_edit_trace()
 
-# Changes survive leaving the area and coming back.
-func _return_checks() -> void:
+# The land around the player is unloaded and loaded again.
+func _reload() -> void:
 	var home := game.player
-	var changed := Vector3i(home.floor()) + Vector3i(2, 3, 0)
-	while game.world.blocks.try_edit(game.world.terrain, changed, 0, World.STONE) == CairnWorld.EDIT_BUSY: await get_tree().process_frame
 	game.scripted = true
 	game.set_physics_process(false)
 	game.world.viewer.position = home + Vector3(900, 0, 0)
 	await _ticks(4)
 	await _settled()
-	_expect(not game.world.is_loaded(AABB(Vector3(changed), Vector3.ONE)), "Distant terrain is unloaded")
+	_expect(not game.world.is_loaded(AABB(home, Vector3.ONE)), "Distant terrain is unloaded")
 	game.world.viewer.position = home
 	await _ticks(4)
 	await _settled()
-	_expect(game.world.block_at(changed) == World.STONE, "A placed block is still there after coming back")
 	game.set_physics_process(true)
 	game.scripted = false
+
+# Changes survive leaving the area and coming back.
+func _return_checks() -> void:
+	var changed := Vector3i(game.player.floor()) + Vector3i(2, 3, 0)
+	await _edit(changed, World.STONE)
+	await _reload()
+	_expect(game.world.block_at(changed) == World.STONE, "A placed block is still there after coming back")
 
 # Leaves the game in the Nether and comes back to the same place, with the same bag and
 # the same blocks in all three worlds.
@@ -715,8 +737,16 @@ func _saving_checks() -> void:
 		if not await _go(dimension): return
 		var middle := Vector3i(game.player.floor())
 		for step: int in range(12): await _edit(middle + Vector3i(step - 6, 4, 6 - step), 1 + step)
+		if dimension == CairnWorld.OVERWORLD:
+			# High above there is a trough. Water in it has just begun to run when the player leaves.
+			for x: int in range(-1, 9): for z: int in range(-1, 2):
+				await _edit(middle + Vector3i(x, 26, z), World.STONE)
+				if z != 0 or x in [-1, 8]: await _edit(middle + Vector3i(x, 27, z), World.STONE)
 		await _still()
 		marks[dimension] = [middle, _copy(middle, 20), _lights(middle)]
+		if dimension == CairnWorld.OVERWORLD:
+			await _edit(middle + Vector3i(0, 27, 0), World.WATER_TOP)
+			_expect(game.world.block_at(middle + Vector3i(7, 27, 0)) == World.AIR and game.world.blocks.get_running().size() >= 3, "Where water runs is known")
 	await _until(func() -> bool: return game.grounded, 10, "the player lands")
 	_expect(await _until(func() -> bool: return game.world.blocks.count_changes() == 0, 5, "changes reach the file"), "Changed blocks are saved while playing")
 	var folder: String = Worlds.list()[0].folder
@@ -741,6 +771,8 @@ func _saving_checks() -> void:
 		if dimension != CairnWorld.NETHER and not await _go(dimension): return
 		_expect(_copy(marks[dimension][0], 20) == marks[dimension][1], "Every block in world %d is as it was" % dimension)
 		_expect(_lights(marks[dimension][0]) == marks[dimension][2], "And so is the light")
+	await _still()
+	_expect(roundi(World.BLOCKS[game.world.block_at(marks[CairnWorld.OVERWORLD][0] + Vector3i(7, 27, 0))].level * 9) == 1, "Water that was running when the player left has gone on")
 	_expect(marks[CairnWorld.OVERWORLD][2].any(func(light: Vector2i) -> bool: return light.x < 15), "The blocks cast shadows")
 	# Leave in the air, and be there again.
 	game.flying = true

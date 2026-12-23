@@ -12,13 +12,13 @@ struct Room : Physics::Ground {
     static constexpr int SIDE = 64, HEIGHT = 48;
     std::vector<uint16_t> blocks = std::vector<uint16_t>(SIDE * SIDE * HEIGHT, AIR);
     Physics physics;
-    bool busy = false;
+    bool busy = false, gone = false;
     int changes = 0;
 
     explicit Room(bool nether = false) : physics(nether) { fill(0, 0, 0, SIDE, 10, SIDE, STONE); }
     static bool inside(int x, int y, int z) { return x >= 0 && z >= 0 && y >= 0 && x < SIDE && z < SIDE && y < HEIGHT; }
     uint16_t &at(int x, int y, int z) { assert(inside(x, y, z)); return blocks[size_t(y + HEIGHT * (x + SIDE * z))]; }
-    uint16_t get(int x, int y, int z) override { return inside(x, y, z) ? at(x, y, z) : y < 0 ? uint16_t(AIR) : UNKNOWN; }
+    uint16_t get(int x, int y, int z) override { return gone ? UNKNOWN : inside(x, y, z) ? at(x, y, z) : y < 0 ? uint16_t(AIR) : UNKNOWN; }
     bool set(int x, int y, int z, uint16_t block) override {
         assert(inside(x, y, z));
         if (busy) return false;
@@ -231,9 +231,9 @@ static void check_falling() {
     leaving.fill(30, 20, 30, 1, 8, 1, SAND);
     leaving.physics.notice(leaving, 30, 20, 30);
     leaving.pass(5);
-    assert(!leaving.physics.falling.empty() && !leaving.physics.restless().empty());
+    assert(!leaving.physics.falling.empty() && !leaving.physics.restless(false).empty() && leaving.physics.restless(true).empty());
     leaving.physics.settle(leaving);
-    assert(leaving.physics.falling.empty() && leaving.physics.restless().empty());
+    assert(leaving.physics.falling.empty() && leaving.physics.restless(false).empty());
     for (int y = 10; y < 18; ++y) assert(leaving.at(30, y, 30) == SAND);
 }
 
@@ -301,9 +301,35 @@ static void check_edges() {
     Room loaded;
     loaded.blocks = running.blocks;
     for (int z = 0; z < 64; z += 16) for (int x = 0; x < 64; x += 16) for (int y = 0; y < 48; y += 16) loaded.physics.resume(loaded, x, y, z, 16);
+    // The same if the land went away for a while. Where something was about to happen is told.
+    Room away;
+    away.put(32, 10, 32, WATER_TOP);
+    away.pass(12);
+    away.at(50, 20, 50) = SAND;
+    away.physics.wake(away, 50, 20, 50);
+    away.gone = true;
+    away.pass(100);
+    assert(away.physics.planned() == 0 && away.blocks[size_t(10 + Room::HEIGHT * (32 + Room::SIDE * 32))] == WATER_TOP);
+    away.gone = false;
+    int liquids = 0, others = 0;
+    const std::vector<Physics::Left> left = std::move(away.physics.left);
+    for (const Physics::Left &l : left) ++(l.is_liquid ? liquids : others);
+    assert(liquids > 0 && others == 1);
+    for (const Physics::Left &l : left) if (l.is_liquid) away.physics.resume(away, l.cell.x >> 4 << 4, l.cell.y >> 4 << 4, l.cell.z >> 4 << 4, 16);
+    away.at(50, 20, 50) = AIR;
     running.pass(300);
     loaded.pass(300);
-    assert(loaded.blocks == running.blocks && loaded.physics.planned() == 0);
+    away.pass(300);
+    assert(loaded.blocks == running.blocks && loaded.physics.planned() == 0 && away.blocks == running.blocks);
+    // Water at rest does not notice what happens a few steps away, such as a nearer way down.
+    Room resting;
+    resting.at(35, 9, 32) = AIR;
+    resting.put(32, 10, 32, WATER_TOP);
+    resting.pass(200);
+    assert(resting.at(34, 10, 32) == WATER_6 && resting.at(31, 10, 32) == AIR);
+    resting.put(30, 9, 32, AIR);
+    resting.pass(200);
+    assert(resting.at(31, 10, 32) == AIR);
     // And a finished lake has nothing to do.
     Room lake;
     lake.fill(20, 5, 20, 20, 5, 20, WATER);

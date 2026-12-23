@@ -43,6 +43,9 @@ void CairnWorld::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_falling"), &CairnWorld::get_falling);
     ClassDB::bind_method(D_METHOD("describe_motion"), &CairnWorld::describe_motion);
     ClassDB::bind_method(D_METHOD("resume_motion", "motion"), &CairnWorld::resume_motion);
+    ClassDB::bind_method(D_METHOD("get_running"), &CairnWorld::get_running);
+    ClassDB::bind_method(D_METHOD("set_running", "cubes"), &CairnWorld::set_running);
+    ClassDB::bind_method(D_METHOD("wake_everything"), &CairnWorld::wake_everything);
     ClassDB::bind_method(D_METHOD("count_motion"), &CairnWorld::count_motion);
     ClassDB::bind_method(D_METHOD("has_support", "terrain", "position", "block"), &CairnWorld::has_support);
     ClassDB::bind_method(D_METHOD("get_light", "terrain", "position"), &CairnWorld::get_light);
@@ -345,8 +348,42 @@ void CairnWorld::pass_time(Object *object, double seconds) {
     wake_arrivals(land);
     for (clock = MIN(clock + seconds * TICKS_A_SECOND, MOST_TICKS); clock >= 1; clock -= 1) physics->tick(land);
     physics->work(land, THINGS_AT_ONCE);
+    note_left();
+}
+void CairnWorld::note_running(Vector3i cube) {
+    if (running.size() < MOST_RUNNING && std::find(running.begin(), running.end(), cube) == running.end()) running.push_back(cube);
+}
+// What was planned for land that has been unloaded waits until it comes back.
+void CairnWorld::note_left() {
+    for (const cairn::Physics::Left &l : physics->left) {
+        const Vector3i cell(l.cell.x, l.cell.y, l.cell.z);
+        if (l.is_liquid) note_running(zylann::math::floordiv(cell, cairn::CUBE));
+        else restless.push_back({ cell, 0 });
+    }
+    physics->left.clear();
+}
+PackedInt32Array CairnWorld::get_running() const {
+    std::vector<Vector3i> cubes = running;
+    for (const cairn::Physics::Cell &c : physics->restless(true)) cubes.push_back(zylann::math::floordiv(Vector3i(c.x, c.y, c.z), cairn::CUBE));
+    std::sort(cubes.begin(), cubes.end());
+    cubes.erase(std::unique(cubes.begin(), cubes.end()), cubes.end());
+    PackedInt32Array result;
+    for (const Vector3i &c : cubes) { result.push_back(c.x); result.push_back(c.y); result.push_back(c.z); }
+    return result;
+}
+void CairnWorld::set_running(const PackedInt32Array &cubes) {
+    ERR_FAIL_COND(cubes.size() % 3 != 0);
+    for (int i = 0; i < cubes.size(); i += 3) note_running(Vector3i(cubes[i], cubes[i + 1], cubes[i + 2]));
 }
 void CairnWorld::wake_arrivals(Land &land) {
+    for (int looks = MIN(int(running.size()), LOOKS_AT_ONCE); looks > 0; --looks) {
+        if (next_running >= running.size()) next_running = 0;
+        const Vector3i cube = running[next_running];
+        if (!land.has(cube, 1)) { ++next_running; continue; }
+        running[next_running] = running.back();
+        running.pop_back();
+        physics->resume(land, cube.x * cairn::CUBE, cube.y * cairn::CUBE, cube.z * cairn::CUBE, cairn::CUBE);
+    }
     std::vector<Arrival> some;
     const auto take = [&some](std::vector<Arrival> &from) {
         const auto end = from.begin() + ptrdiff_t(MIN(from.size(), size_t(ARRIVALS_AT_ONCE)));
@@ -377,6 +414,7 @@ void CairnWorld::settle(Object *object) {
     ERR_FAIL_NULL(terrain);
     Land land(*this, *terrain, true);
     physics->settle(land);
+    note_left();
 }
 PackedInt32Array CairnWorld::take_loose() {
     PackedInt32Array result;
@@ -394,7 +432,7 @@ int64_t CairnWorld::count_motion() const { return int64_t(physics->falling.size(
 Dictionary CairnWorld::describe_motion() const {
     Array falling, cells;
     for (const cairn::Physics::Falling &f : physics->falling) falling.push_back(varray(f.block, f.x, f.y, f.z, f.speed));
-    for (const cairn::Physics::Cell &c : physics->restless()) cells.push_back(varray(c.x, c.y, c.z));
+    for (const cairn::Physics::Cell &c : physics->restless(false)) cells.push_back(varray(c.x, c.y, c.z));
     for (const Arrival &a : restless) cells.push_back(varray(a.place.x, a.place.y, a.place.z));
     Dictionary result;
     result["falling"] = falling;
@@ -559,7 +597,7 @@ CairnWorld::Result CairnWorld::generate_block(VoxelQueryData input) {
         }
         if (!known) look_up(square_x, square_z, *worker_world, &worker_mutex);
     }
-    if (!changed.empty() || is_cube_edited(origin)) {
+    if (wakes_everything && (!changed.empty() || is_cube_edited(origin))) {
         std::lock_guard<std::mutex> lock(arrivals_mutex);
         arrivals.push_back({ origin, cairn::now_usec() });
     }

@@ -54,8 +54,8 @@ public:
         if (is_heavy(block)) plan(FALLS, x, y, z, FALLS_AFTER);
         else if (!is_held(ground, x, y, z, block)) plan(COMES_LOOSE, x, y, z, 1);
     }
-    // The same for a cube of blocks that was just loaded, if a liquid in it or beside it
-    // was still running when it was left. Its neighbours have to be loaded too.
+    // The same for all liquids in and around a cube of blocks where one was still running
+    // when it was left. Its neighbours have to be loaded too.
     void resume(Ground &ground, int from_x, int from_y, int from_z, int size) {
         for (int z = from_z - 1; z <= from_z + size; ++z) for (int x = from_x - 1; x <= from_x + size; ++x) for (int y = from_y - 1; y <= from_y + size; ++y) {
             const uint16_t block = ground.get(x, y, z);
@@ -102,11 +102,11 @@ public:
         falling.clear();
     }
 
-    // Blocks about to fall or to come loose. A saved world has to remember them, and what
-    // is falling already. Liquids are found again by resume().
-    std::vector<Cell> restless() const {
+    // Blocks about to fall or to come loose, and liquids that are still running. A saved
+    // world has to remember them, and what is falling already.
+    std::vector<Cell> restless(bool liquids) const {
         std::vector<Cell> cells;
-        for (const Plan &p : plans) if (p.what == FALLS || p.what == COMES_LOOSE) cells.push_back({ p.x, p.y, p.z });
+        for (const Plan &p : plans) if (is_about_liquids(p.what) == liquids) cells.push_back({ p.x, p.y, p.z });
         return cells;
     }
     void drop(uint16_t block, int x, double y, int z, double speed) { falling.push_back({ block, x, z, y, speed, y, ++counted }); }
@@ -128,10 +128,15 @@ public:
     }
     std::vector<Falling> falling;
     std::vector<uint16_t> loose; // What came loose since the player last looked, as what they get for it.
+    // Places that something was planned for, but that are not loaded any more. Whoever loads
+    // them again has to see to it.
+    struct Left { Cell cell; bool is_liquid; };
+    std::vector<Left> left;
     size_t planned() const { return plans.size(); }
 
 private:
     enum What : uint8_t { HARDENS, WATER_RUNS, LAVA_RUNS, FALLS, COMES_LOOSE };
+    static constexpr bool is_about_liquids(What what) { return what < FALLS; }
     struct Plan {
         uint64_t when, order;
         int x, y, z;
@@ -171,7 +176,10 @@ private:
     // False if it has to be tried again.
     bool carry_out(Ground &ground, const Plan &p) {
         const uint16_t block = ground.get(p.x, p.y, p.z);
-        if (block == Ground::UNKNOWN) return true;
+        if (block == Ground::UNKNOWN) {
+            left.push_back({ { p.x, p.y, p.z }, is_about_liquids(p.what) });
+            return true;
+        }
         switch (p.what) {
             case HARDENS: {
                 const uint16_t rock = is_lava(block) ? rock_from(ground, p.x, p.y, p.z, block) : uint16_t(AIR);
