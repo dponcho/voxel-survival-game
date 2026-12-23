@@ -710,28 +710,28 @@ void features_near(SquareCache &squares, int x, int z, int size_x, int size_z, V
 // The geodes that lie in a box of the world or right beside it. Mostly there are none.
 inline std::vector<Geode> geodes_near(SquareCache &squares, const BlockBox &box) {
     std::vector<Geode> found;
-    constexpr int CELL = Geode::CELL, REACH = Geode::REACH, FAR = REACH + 1, LOWEST = LAVA_LEVEL + REACH + 2, HIGHEST = 30;
-    if (box.y > HIGHEST + FAR || box.y + box.size_y <= LOWEST - FAR) return found;
-    for (int cz = floor_div(box.z - FAR, CELL); cz * CELL < box.z + box.size_z + FAR; ++cz) for (int cx = floor_div(box.x - FAR, CELL); cx * CELL < box.x + box.size_x + FAR; ++cx) {
+    constexpr int CELL = Geode::CELL, REACH = Geode::REACH, AROUND = REACH + 1, LOWEST = LAVA_LEVEL + REACH + 2, HIGHEST = 30;
+    if (box.y > HIGHEST + AROUND || box.y + box.size_y <= LOWEST - AROUND) return found;
+    for (int cz = floor_div(box.z - AROUND, CELL); cz * CELL < box.z + box.size_z + AROUND; ++cz) for (int cx = floor_div(box.x - AROUND, CELL); cx * CELL < box.x + box.size_x + AROUND; ++cx) {
         Geode g;
         g.roll = hash_cell(squares.seed ^ 0x373u, cx, cz);
         const uint32_t place = mix_bits(g.roll ^ 0x9E3779B9u);
-        g.x = cx * CELL + FAR + int(place & 0xFF) % (CELL - 2 * FAR);
-        g.z = cz * CELL + FAR + int(place >> 8 & 0xFF) % (CELL - 2 * FAR);
+        g.x = cx * CELL + AROUND + int(place & 0xFF) % (CELL - 2 * AROUND);
+        g.z = cz * CELL + AROUND + int(place >> 8 & 0xFF) % (CELL - 2 * AROUND);
         g.y = LOWEST + int(place >> 16 & 0xFF) % (HIGHEST - LOWEST + 1);
-        if (g.x + FAR < box.x || g.z + FAR < box.z || g.x - FAR >= box.x + box.size_x || g.z - FAR >= box.z + box.size_z) continue;
-        for (const int a : { -FAR, 0, FAR }) for (const int b : { -FAR, 0, FAR }) g.y = std::min(g.y, squares.around(g.x + a, g.z + b).deep - FAR);
-        if (g.y < LOWEST || g.y - FAR >= box.y + box.size_y || g.y + FAR < box.y) continue;
+        if (g.x + AROUND < box.x || g.z + AROUND < box.z || g.x - AROUND >= box.x + box.size_x || g.z - AROUND >= box.z + box.size_z) continue;
+        for (const int a : { -AROUND, 0, AROUND }) for (const int b : { -AROUND, 0, AROUND }) g.y = std::min(g.y, squares.around(g.x + a, g.z + b).deep - AROUND);
+        if (g.y < LOWEST || g.y - AROUND >= box.y + box.size_y || g.y + AROUND < box.y) continue;
         // None fills a cave. Most are cracked, but not where anything could fall or run into the gap.
         g.cracked = place >> 24 < 240;
         int open = 0;
-        for (int z = g.z - FAR; z <= g.z + FAR; ++z) for (int x = g.x - FAR; x <= g.x + FAR; ++x) {
+        for (int z = g.z - AROUND; z <= g.z + AROUND; ++z) for (int x = g.x - AROUND; x <= g.x + AROUND; ++x) {
             const Square &s = squares.around(x, z);
             const int at = (z - s.z) * Square::SIZE + x - s.x, away = (x - g.x) * (x - g.x) + (z - g.z) * (z - g.z), half = away < 36 ? 6 - away / 8 : 0;
             for (int n = 0; n < HOLLOWS && half > 0; ++n) if (const Span &h = s.hollows[n][at]; h.is_open()) open += std::max(0, std::min<int>(h.top, g.y + half) - std::max<int>(h.floor, g.y - half));
             const CaveClimate &c = s.caves[at];
-            g.cracked = g.cracked && !c.lush && !c.dripstone && !(c.dark && g.y < FAR) && !(s.pond[at] > 0 && std::abs(s.hollows[HALL][at].floor - g.y) < FAR + POND_DEPTH + 1) &&
-                    !(s.mouth[at] && s.top_at(x - s.x, z - s.z) <= g.y + FAR);
+            g.cracked = g.cracked && !c.lush && !c.dripstone && !(c.dark && g.y < AROUND) && !(s.pond[at] > 0 && std::abs(s.hollows[HALL][at].floor - g.y) < AROUND + POND_DEPTH + 1) &&
+                    !(s.mouth[at] && s.top_at(x - s.x, z - s.z) <= g.y + AROUND);
         }
         if (open <= 90) found.push_back(g); // A tenth of it.
     }

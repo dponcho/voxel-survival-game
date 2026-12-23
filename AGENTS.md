@@ -55,6 +55,8 @@ Resolve exact source/toolchain pins and hashes; do not fill lockfiles with place
 
 All setup/build/export/package scripts run in cloud environments and are idempotent. Cache misses must build automatically. Cache keys include native module source, dependency revisions, patches, compiler identity and flags. A stale template is a build defect even if export succeeds.
 
+Windows headers define short names such as `FAR`, `NEAR`, `IN` and `small` as macros. Avoid them in native code: the Linux tests do not notice, and the Windows build fails an hour later.
+
 Keep `project.godot` and `export_presets.cfg` in source control. Import/export with the matching editor, audit the final executable/DLL dependencies, and test a fresh extraction. A PCK export alone is not a Windows distribution. Keep symbols separate from the portable player ZIP.
 
 Use least-privilege CI permissions, pin third-party actions and verify downloaded dependencies. Never expose secrets to untrusted PR code or include credentials/user data in packages. Ordinary candidate artifact creation is part of the development task; releases follow the repository's authorized tag/release process.
