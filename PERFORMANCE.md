@@ -36,13 +36,13 @@ No finite benchmark proves every possible operating-system event or construction
 | Resolution / scale | 1280 × 720 / 1.0 |
 | Display pacing | 60-Hz target; uncapped/VSync-off only for workload diagnosis |
 | Render distance | Six chunks (96 m). See below for others |
-| Distance fog | Over the last fifth of the render distance, opaque where the camera stops drawing |
+| Distance fog | Over the last fifth of the render distance, opaque where the camera stops drawing. Black in the dark of caves, from 38 to 96 m |
 | Loading radius | 16 m beyond the render distance, plus one data block around every meshed region |
 | Data / render block | 16³ / 32³, chosen in M1 |
 | Terrain CPU workers | One, chosen in M1 |
 | Terrain triangle colliders | Disabled; voxel/AABB contact instead |
 | Shadows | Disabled |
-| Lighting | Worked out when a mesh is built and kept in its corners: direction, neighbouring blocks, depth. Unshaded materials; no light node per lamp |
+| Lighting | Sunlight and lamplight are worked out when a mesh is built and kept in its corners. Unshaded materials; no light node per lamp. The hour of the day is one colour in the shader |
 | Anti-aliasing | Off initially; no rendering below 720p |
 | Post effects | SSAO, glow, SSR, depth of field, motion blur and volumetric effects off |
 | Texture policy | 16 px pictures as layers of one texture, nearest filtering, and smaller copies for distant blocks |
@@ -71,7 +71,9 @@ The most of eight views in one place, measured in a Linux build of the world of 
 
 That is two to four times what the bare hills cost before. On 2026-12-22 the laptop averaged 113 fps in normal play and 95 in fast travel at 12 chunks, with up to 1.06 million triangles in view, 777 MB of memory and no missing terrain. The bare hills had reached 76 fps at 24 chunks with 1.27 million. Two things pay for part of the difference: no light is worked out per pixel any more, and a corner takes 24 bytes instead of 28. The Nether is drawn to 160 m at most, where its fog ends.
 
-Regions deeper than the ground around them hold nothing but caves. From the surface nobody sees farther than 52 m into one, and in caves fog ends the view after 96 m. So they are drawn only within 124 m, measured to their middle. A region the player has dug into is always drawn.
+Regions deeper than the ground around them hold nothing but caves. From the surface nobody sees farther than 52 m into one, and in the dark black air ends the view after 96 m. So they are drawn only within 124 m, measured to their middle. A region the player has dug into is always drawn.
+
+Light changed little of this: in nine places at six chunks it added at most 2.3% triangles, most of them for the sky, and 0.6% graphics memory. It costs time where regions are built. On the cloud machine used for development the light of a region takes 0.6 ms on average and 3.0 at worst, as much as its faces, so a new world starts after 0.65 instead of 0.43 seconds at six chunks, and everything within 24 chunks is there after 7.6 instead of 5.2. Frame times stayed the same. With a hundred springs running down at once, a block the player places still shows within 22 ms, because the player's own changes are built first. None of this was measured on the laptop yet.
 
 If a long render distance is too slow, look at the trees first: they are 60% of what a jungle shows and a third of the plains. Merging equal faces that lie side by side, up to 4 × 4, would leave about 77% of a jungle's faces and 66% of the plains'. Caves near the surface are only about a tenth.
 
@@ -114,14 +116,14 @@ Pushing work to a thread does not remove its CPU, memory-bandwidth or power cost
 | Resident data chunks | Within demand | 8,192 |
 | Resident render regions | Within demand | 512 |
 | Resident render objects after payload splitting | Within demand | 768 |
-| Terrain material families | 3 | 3 |
+| Terrain material families | 4 | 4 |
 | Fully active creatures | 12 | 24 |
 | Fully active dropped-item stacks | 64 | 128 |
 | Visible particles | 128 | 256 |
 | Simultaneous audio voices | 16 | 24 |
 | AI path nodes expanded per frame, shared total | 512 | 1,024 |
-| Light cells processed per frame, shared total | 2,048 | 4,096 |
-| Fluid cells processed per update at 10 Hz | 128 | 256 |
+| Blocks that run, fall or come loose, per frame | 128 | 128 |
+| Blocks falling at a time | 200 | 200 |
 
 The first two rows were 250,000 and 250 until trees arrived on 2026-12-22. By then the laptop had shown at longer render distances that it can draw several times as much and still average over 60 fps. The whole-frame limits did not move. They hold on the route of the performance check, which leads through plains, two kinds of forest and a jungle.
 
@@ -131,7 +133,7 @@ Use 48 m for full creature simulation and a 64 m wake/persistence transition ban
 
 Initial construction guard: at most **16,384 exposed cube faces per 32³ render region**, plus equivalent measured cost for custom models. Track the aggregate view envelope as well; a local cap alone does not ensure the total triangle/draw budget. Maintain conservative region summaries and check every maximum-radius observation window affected by an edit, not only the player's current view. Start with 280,000 terrain triangles per such window, reserving the remaining normal allowance for actors and other geometry; generated terrain must satisfy the same envelope. Admission predicts affected border regions and draw-resource counts. Refuse an edit that exceeds the supported construction envelope rather than accepting it and omitting geometry. Dense permitted construction must still pass the normal frame gate; heavy allowances cover transient streaming work. If this starting cap is too high, reduce it before certification or improve the mesher; do not silently reinterpret existing worlds.
 
-The project's mesher merges only open water. Merging equal faces of solid blocks is an optimization to implement and test if needed, not a property assumed in these numbers. The densest natural region found in 1,500 random places had 11,000 faces.
+The project's mesher merges only open water in even light. Merging equal faces of solid blocks is an optimization to implement and test if needed, not a property assumed in these numbers. The densest natural region found in 1,500 random places had 11,000 faces.
 
 ## 5. RAM and graphics-memory budgets
 

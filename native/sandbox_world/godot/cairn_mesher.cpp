@@ -2,6 +2,7 @@
 #include "cairn_world.h"
 #include "engine_hooks.h"
 #include "region_blocks.h"
+#include "../core/light.h"
 #include "core/object/class_db.h"
 #include "modules/voxel/meshers/blocky/voxel_blocky_library.h"
 #include "modules/voxel/meshers/blocky/voxel_blocky_model_cube.h"
@@ -14,7 +15,7 @@ using zylann::voxel::VoxelBuffer;
 void CairnMesher::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_materials", "materials"), &CairnMesher::set_materials);
     ClassDB::bind_method(D_METHOD("get_materials"), &CairnMesher::get_materials);
-    ClassDB::bind_static_method("CairnMesher", D_METHOD("make_block", "block"), &CairnMesher::make_block);
+    ClassDB::bind_static_method("CairnMesher", D_METHOD("make_block", "block", "light"), &CairnMesher::make_block);
     ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "materials"), "set_materials", "get_materials");
     BIND_ENUM_CONSTANT(TOUCH_WALK);
     BIND_ENUM_CONSTANT(TOUCH_AIM);
@@ -99,7 +100,7 @@ public:
         for (int i = 0; i < 4; ++i) {
             const FaceCorner &c = corners[i];
             position[first + i] = Vector3(c.x, c.y, c.z);
-            uv[first + i] = Vector2(c.u, c.v);
+            uv[first + i] = Vector2(cairn::pack_light(c), c.v);
             colour[first + i] = Color(c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, c.shade / 255.0f);
         }
         ++faces;
@@ -149,32 +150,71 @@ private:
 };
 } // namespace
 
-Ref<ArrayMesh> CairnMesher::make_block(int block) {
+// What a region is made from: the blocks around it, up to 16 away, as far as light gets.
+constexpr int MARGIN = (cairn::Light::SIDE - cairn::REGION) / 2;
+CairnMesher::CairnMesher() { set_padding(MARGIN, MARGIN); }
+
+Ref<ArrayMesh> CairnMesher::make_block(int block, Vector2i light) {
     ERR_FAIL_COND_V(block < 0 || block >= cairn::BLOCK_COUNT || !cairn::is_cube(uint16_t(block)), Ref<ArrayMesh>());
     std::vector<uint16_t> blocks(cairn::REGION_CELLS, cairn::AIR);
     blocks[cairn::detail::step_to(1, 1, 1)] = uint16_t(block);
+    const std::vector<uint8_t> glow(cairn::REGION_CELLS, uint8_t(CLAMP(light.x, 0, 15) << 4 | CLAMP(light.y, 0, 15)));
     Upload upload;
-    cairn::mesh_region(blocks.data(), cairn::Surroundings(), 0, [&](cairn::Material, const FaceCorner (&corners)[4]) { upload.add(corners); });
+    cairn::mesh_region(blocks.data(), glow.data(), cairn::Surroundings(), 0, [&](cairn::Material, const FaceCorner (&corners)[4]) { upload.add(corners); });
     Ref<ArrayMesh> mesh;
     mesh.instantiate();
     mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, upload.take());
     return mesh;
 }
 
+namespace {
+// Never zero.
+uint64_t sum_up(const std::vector<uint16_t> &blocks, const std::vector<uint8_t> &light) {
+    uint64_t hash = 0x9E3779B97F4A7C15u;
+    const auto add = [&hash](const void *data, size_t size) {
+        const uint8_t *bytes = static_cast<const uint8_t *>(data);
+        for (size_t at = 0; at + 8 <= size; at += 8) {
+            uint64_t word;
+            std::memcpy(&word, bytes + at, 8);
+            hash = (hash ^ word) * 0xFF51AFD7ED558CCDu;
+            hash ^= hash >> 32;
+        }
+    };
+    static_assert(cairn::REGION_CELLS % 8 == 0);
+    add(blocks.data(), blocks.size() * sizeof(uint16_t));
+    add(light.data(), light.size());
+    return hash | 1;
+}
+} // namespace
+
 // Runs on the terrain worker.
 void CairnMesher::build(Output &output, const Input &input) {
+    using cairn::Light;
+    using cairn::REGION_SIDE;
     const Vector3i origin = input.origin_in_voxels;
     const CairnWorld *world = Object::cast_to<CairnWorld>(input.generator);
     ERR_FAIL_NULL(world);
-    ERR_FAIL_COND(input.voxels.get_size() != zylann::Vector3iUtil::create(cairn::REGION_SIDE));
-    std::vector<uint16_t> blocks;
-    if (!cairn::copy_region(input.voxels, origin.y, world->get_world_bounds(), blocks)) return;
+    ERR_FAIL_COND(input.voxels.get_size() != zylann::Vector3iUtil::create(Light::SIDE));
+    output.cairn_content = 1; // Nothing to see.
+    struct Desk { std::vector<uint16_t> blocks; std::vector<uint8_t> glow; Light light; std::vector<int> open_from; };
+    static thread_local Desk desk;
+    const uint16_t *around = cairn::blocks_of(input.voxels);
+    if (around == nullptr || !cairn::copy_region(around, MARGIN, origin.y, world->get_world_bounds(), desk.blocks)) return;
+
+    desk.open_from.resize(Light::SIDE * Light::SIDE);
+    world->find_open_sky(origin - Vector3i(MARGIN, MARGIN, MARGIN), desk.open_from.data());
+    desk.light.work_out(around, desk.open_from.data());
+    desk.glow.resize(cairn::REGION_CELLS);
+    for (int z = 0; z < REGION_SIDE; ++z) for (int x = 0; x < REGION_SIDE; ++x) for (int y = 0; y < REGION_SIDE; ++y)
+        desk.glow[size_t(cairn::detail::step_to(x, y, z))] = desk.light.both(x + MARGIN - 1, y + MARGIN - 1, z + MARGIN - 1);
+    output.cairn_content = sum_up(desk.blocks, desk.glow);
+    if (output.cairn_content == input.cairn_shown) return;
 
     cairn::Surroundings place;
     world->describe_region(origin, place);
     Upload uploads[cairn::MATERIALS];
     int faces = 0;
-    cairn::mesh_region(blocks.data(), place, cairn::hash_cell(1, origin.x, origin.z), [&](cairn::Material material, const FaceCorner (&corners)[4]) {
+    cairn::mesh_region(desk.blocks.data(), desk.glow.data(), place, cairn::hash_cell(1, origin.x, origin.z), [&](cairn::Material material, const FaceCorner (&corners)[4]) {
         Upload &upload = uploads[material];
         upload.add(corners);
         ++faces;

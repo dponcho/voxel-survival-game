@@ -12,12 +12,13 @@ using namespace cairn;
 struct Face { Material material; FaceCorner corners[4]; };
 struct Region {
     std::vector<uint16_t> blocks = std::vector<uint16_t>(REGION_CELLS, AIR);
+    std::vector<uint8_t> light = std::vector<uint8_t>(REGION_CELLS, 15 << 4); // The sun is everywhere.
     Surroundings place;
     uint16_t &at(int x, int y, int z) { return blocks[size_t(detail::step_to(x, y, z))]; } // From 0 to 33, border included.
     std::vector<Face> faces() const {
         std::vector<Face> result;
-        mesh_region(blocks.data(), place, 7, [&](Material m, const FaceCorner (&c)[4]) { result.push_back({ m, { c[0], c[1], c[2], c[3] } }); });
-        assert(int(result.size()) == count_faces(blocks.data()));
+        mesh_region(blocks.data(), light.data(), place, 7, [&](Material m, const FaceCorner (&c)[4]) { result.push_back({ m, { c[0], c[1], c[2], c[3] } }); });
+        assert(int(result.size()) <= count_faces(blocks.data()));
         return result;
     }
 };
@@ -77,12 +78,45 @@ static void shades() {
         if (n[1] < 0.5 || f.corners[0].y > 5.5) continue;
         for (const FaceCorner &c : f.corners) assert(c.shade == (c.x > 4.5 ? detail::CORNER_SHADE[1] : 255));
     }
-    // Light fades below the ground, and glowing blocks do not care.
-    Region deep;
-    deep.at(5, 5, 5) = STONE;
-    deep.at(9, 5, 5) = GLOWSTONE;
-    std::fill_n(deep.place.sky, REGION_SIDE * REGION_SIDE, int16_t(200));
-    for (const Face &f : deep.faces()) assert(f.corners[0].x > 7 ? f.corners[0].shade == 255 : f.corners[0].shade <= deep.place.dark[0]);
+}
+
+// Corners take the average of the light around them. What is solid does not count, and a
+// face never gets light through a block.
+static void light() {
+    Region r;
+    std::fill(r.light.begin(), r.light.end(), uint8_t(0));
+    r.at(5, 5, 5) = STONE;
+    const auto shine = [&](int x, int y, int z) -> uint8_t & { return r.light[size_t(detail::step_to(x, y, z))]; };
+    for (int z = 4; z < 7; ++z) for (int x = 4; x < 7; ++x) shine(x, 6, z) = uint8_t(4 << 4 | (x == 6 ? 12 : 8));
+    const auto top = [&] {
+        for (const Face &f : r.faces()) { double n[3]; normal_of(f, n); if (n[1] > 0.5 && f.corners[0].y == 5) return f; }
+        assert(false);
+        return Face();
+    };
+    for (const FaceCorner &c : top().corners) assert(c.sun == 16 && c.lamp == (c.x > 4.5 ? 40 : 32));
+    r.at(6, 6, 5) = STONE; // Now that side is in the shade of a block, and only the corner cells count.
+    for (const FaceCorner &c : top().corners) assert(c.sun == 16 && c.lamp == (c.x > 4.5 ? 3 * 8 + 12 : 32) && c.shade == (c.x > 4.5 ? detail::CORNER_SHADE[1] : 255));
+    // U holds both next to the place in the picture, exactly.
+    for (const Face &f : r.faces()) for (const FaceCorner &c : f.corners) {
+        const float both = std::floor(pack_light(c) / 64);
+        assert(pack_light(c) - both * 64 == c.u && int(both) % 64 == c.sun && int(both) / 64 == c.lamp);
+    }
+    // Plants are lit by the light in their own cell, and lamps look the same everywhere.
+    Region other;
+    std::fill(other.light.begin(), other.light.end(), uint8_t(3 << 4 | 5));
+    other.at(8, 8, 8) = POPPY;
+    other.at(12, 8, 8) = GLOWSTONE;
+    other.at(14, 8, 8) = MAGMA;
+    for (const Face &f : other.faces()) for (const FaceCorner &c : f.corners) assert(c.x > 10 ? c.shade == 255 && c.lamp == 60 : c.sun == 12 && c.lamp == 20);
+    // Elsewhere a ceiling is darker than the floor, but not in the Nether.
+    for (const bool even : { false, true }) {
+        Region place;
+        place.place.even = even;
+        place.at(8, 8, 8) = STONE;
+        int up = 0, down = 0, side = 0;
+        for (const Face &f : place.faces()) { double n[3]; normal_of(f, n); (n[1] > 0.5 ? up : n[1] < -0.5 ? down : side) = f.corners[0].shade; }
+        assert(even ? up == down && up > side : up > side && side > down);
+    }
 }
 
 static void water() {
@@ -97,7 +131,10 @@ static void water() {
         else if (n[1] > 0) ++seabed;
     }
     assert(surface == REGION * REGION && seabed == REGION * REGION); // One surface, and the ground shows through it.
-    assert(r.faces().size() == size_t(2 * REGION * REGION + REGION * REGION / 16)); // Drawn in squares of 4 x 4.
+    assert(r.faces().size() == size_t(2 * REGION * REGION + REGION * REGION / 16)); // Drawn in squares of 4 x 4,
+    r.light[size_t(detail::step_to(5, 7, 5))] = 1; // but not where the light is uneven.
+    assert(r.faces().size() == size_t(2 * REGION * REGION + REGION * REGION / 16 + 4 * 15));
+    r.light[size_t(detail::step_to(5, 7, 5))] = 15 << 4;
     // A post in the water breaks up the square around it. Water against stone has no side.
     r.at(10, 6, 10) = STONE;
     surface = 0;
@@ -267,6 +304,7 @@ static void pictures() {
 int main() {
     cubes();
     shades();
+    light();
     water();
     running_water();
     other_shapes();

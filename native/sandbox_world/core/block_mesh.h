@@ -7,9 +7,10 @@
 #include <cstring>
 
 namespace cairn {
-// Turns one render region of blocks into four-cornered faces. Nothing is lit while
-// the game runs: the shade of a face comes from the way it points, the blocks
-// around it and how deep it lies, and is stored in its corners.
+// Turns one render region of blocks into four-cornered faces. Every corner knows how
+// much sunlight and lamplight there is (see light.h), and its shade: that comes from the
+// way the face points and from the blocks that stand around the corner. The screen puts
+// them together, so that the sun can set without any new faces.
 
 constexpr int REGION = 32;                 // Blocks along a render region.
 constexpr int REGION_SIDE = REGION + 2;    // The same with a border of one block on every side.
@@ -32,21 +33,20 @@ struct FaceCorner {
     float u, v;          // In blocks. V also holds the number of the picture, times 64.
     uint8_t r, g, b;     // The biome's colour, for the parts of the picture that take it.
     uint8_t shade;
+    uint8_t sun, lamp;   // In quarters of a level of light, from 0 to 60.
 };
+// Light travels to the screen in U, above the place in the picture: that leaves it exact
+// to 1/64 of a block.
+constexpr float pack_light(const FaceCorner &c) { return c.u + 64.0f * float(c.sun + 64 * c.lamp); }
 
-// What the mesher needs to know about the place besides its blocks.
+// What the mesher needs to know about the place besides its blocks and their light.
 struct Surroundings {
-    static constexpr int POINTS = REGION + 1, COLUMNS = REGION_SIDE;
+    static constexpr int POINTS = REGION + 1;
     uint8_t colours[3][POINTS * POINTS][3]; // Grass, leaves and water at the corners of the columns.
-    int16_t sky[COLUMNS * COLUMNS];         // From this height up, light falls straight down. Border included.
-    int sea = -10000;                       // The first level above the sea.
     int height = 0;                         // Of the region's lowest blocks.
-    uint8_t dark[COLUMNS * COLUMNS];        // The shade far below the surface. 255 is no darker at all.
-    Surroundings() {
-        std::memset(dark, 175, sizeof dark);
-        std::memset(colours, 255, sizeof colours);
-        std::fill_n(sky, COLUMNS * COLUMNS, int16_t(-10000));
-    }
+    int lowest = -10000;                    // The first height above the lowest ground in its columns.
+    bool even = false;                      // Floors and ceilings are equally bright, as in the Nether.
+    Surroundings() { std::memset(colours, 255, sizeof colours); }
 };
 
 // The numbers of a block's pictures. They are counted in the order in which the
@@ -97,13 +97,8 @@ constexpr int step_to(int x, int y, int z) { return y + REGION_SIDE * (x + REGIO
 constexpr uint8_t CORNER_SHADE[4] = { 255, 206, 160, 118 }; // By how many of the three blocks around it stand in the way.
 constexpr uint8_t multiply(int a, int b) { return uint8_t((a * b + 127) / 255); }
 
-constexpr bool glows(uint16_t b) {
-    switch (b) {
-        case GLOWSTONE: case MAGMA: case FUNGUS_LIGHT: case GLOW_BERRIES: case FIRE: case SOUL_FIRE: case CRYSTALS: case HANGING_CRYSTALS: case SEA_PICKLES:
-        case LICHEN: case LICHEN_WEST: case LICHEN_EAST: case LICHEN_NORTH: case LICHEN_SOUTH: case LICHEN_ABOVE: return true;
-        default: return is_lava(b);
-    }
-}
+// These look the same from all sides, in the light and in the dark.
+constexpr bool glows(uint16_t b) { return b == GLOWSTONE || b == FUNGUS_LIGHT || b == MAGMA; }
 // Pictures without an up or down are turned at random, so that wide ground does not show a grid.
 constexpr bool any_way_up(uint16_t b) {
     switch (b) {
@@ -136,19 +131,35 @@ constexpr bool face_shows(uint16_t b, uint16_t beside, int face) {
 }
 
 // Calls add(material, corners) for every face of a region that can be seen. "blocks"
-// holds the region with its border, Y running fastest, then X, then Z.
+// holds the region with its border, Y running fastest, then X, then Z. "light" does the
+// same with a byte for each, sunlight in the upper half of it and lamplight in the lower.
+// Without it all is dark, and every block has faces of its own.
 template <class Add>
-void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t position_seed, Add &&add) {
+void mesh_region(const uint16_t *blocks, const uint8_t *light, const Surroundings &place, uint32_t position_seed, Add &&add) {
     using namespace detail;
     const TileTable &tile = tiles();
-    const auto cell_shade = [&](int x, int y, int z) -> int {
-        // "x" to "z" count from the border. Rock and seawater overhead take away light.
-        const int world_y = place.height + y - 1, column = z * Surroundings::COLUMNS + x, down = place.sky[column] - world_y;
-        int shade = 255;
-        if (down > 3) shade = std::max<int>(place.dark[column], 255 - 5 * (down - 3));
-        const uint16_t b = blocks[step_to(x, y, z)];
-        if (is_water(b) && down <= 0) shade = std::min(shade, std::max(70, 235 - 8 * (place.sea - 1 - world_y)));
-        return shade;
+    struct Glow { int sun, lamp; }; // In quarters of a level.
+    const auto glow_in = [&](int at) -> Glow { return light ? Glow{ (light[at] >> 4) * 4, (light[at] & 15) * 4 } : Glow{ 0, 0 }; };
+    const auto put_glow = [](FaceCorner &c, Glow g) { c.sun = uint8_t(g.sun); c.lamp = uint8_t(g.lamp); };
+    // At a corner that four cells touch: this one, one on either side of it, and the one
+    // across. Whatever keeps light out counts like the first.
+    const auto glow_at_corner = [&](int at, int one, int other) -> Glow {
+        if (!light) return { 0, 0 };
+        const bool closed_one = is_cube(blocks[at + one]), closed_other = is_cube(blocks[at + other]);
+        const int cells[4] = { at, closed_one ? at : at + one, closed_other ? at : at + other, (closed_one && closed_other) || is_cube(blocks[at + one + other]) ? at : at + one + other };
+        Glow g{ 0, 0 };
+        for (const int cell : cells) { g.sun += light[cell] >> 4; g.lamp += light[cell] & 15; }
+        return g;
+    };
+    const auto shade_of = [&](int face) -> uint8_t { return place.even && face < 2 ? 230 : FACES[face].shade; };
+    // The two directions along a face that lead to one of its corners.
+    const auto ways_along = [](const FaceShape &f, const int *p, int (&along)[2]) {
+        int n = 0;
+        for (int axis = 0; axis < 3; ++axis) if (f.out[axis] == 0) {
+            int d[3] = {};
+            d[axis] = p[axis] ? 1 : -1;
+            along[n++] = step_to(d[0], d[1], d[2]);
+        }
     };
     const auto colour = [&](FaceCorner &c, Tint tint, int column_x, int column_z) {
         const uint8_t *rgb = tint == Tint::PLAIN ? nullptr : place.colours[int(tint) - 1][column_z * Surroundings::POINTS + column_x];
@@ -169,7 +180,9 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
         const uint32_t roll = hash_cell(position_seed + uint32_t(face), x, y + place.height, z);
         const int turn = (face < 2 ? any_way_round(b) : any_way_up(b)) ? int(roll >> 7 & 3) : 0;
         const Tint tint = BLOCKS[b].tint;
-        const int base = glows(b) ? 255 : multiply(f.shade, cell_shade(x + f.out[0], y + f.out[1], z + f.out[2]));
+        // A face on the edge of its cell is lit from the next one, any other from its own.
+        const bool flush = face == 0 ? high == 1 : face == 1 ? low == 0 : inset == 0;
+        const int from = flush && !is_cube(blocks[at + out]) ? at + out : at;
         FaceCorner corners[4];
         for (int i = 0; i < 4; ++i) {
             const int *p = f.corners[i];
@@ -182,28 +195,25 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
             const float top = face < 2 ? 0.0f : 1.0f - high, bottom = face < 2 ? 1.0f : 1.0f - low;
             picture(c, t == 1 || t == 2 ? 1.0f : 0.0f, t >= 2 ? bottom : top, number);
             colour(c, tint, x - 1 + p[0], z - 1 + p[2]);
-            int shade = base;
+            c.shade = glows(b) ? 255 : shade_of(face);
+            put_glow(c, glows(b) ? Glow{ 0, 60 } : glow_in(from));
             if (!glows(b) && material == SOLID && inset == 0) {
-                // The two directions along the face that lead to this corner.
-                int along[2], n = 0;
-                for (int axis = 0; axis < 3; ++axis) if (f.out[axis] == 0) {
-                    int d[3] = {};
-                    d[axis] = p[axis] ? 1 : -1;
-                    along[n++] = step_to(d[0], d[1], d[2]);
-                }
+                int along[2];
+                ways_along(f, p, along);
                 const bool one = is_cube(blocks[at + out + along[0]]), other = is_cube(blocks[at + out + along[1]]);
                 const int around = one && other ? 3 : int(one) + int(other) + int(is_cube(blocks[at + out + along[0] + along[1]]));
-                shade = multiply(shade, CORNER_SHADE[around]);
+                c.shade = multiply(c.shade, CORNER_SHADE[around]);
+                if (flush && from != at) put_glow(c, glow_at_corner(from, along[0], along[1]));
             }
-            c.shade = uint8_t(shade);
         }
         // The renderer splits a face from its first to its third corner. Turned so that
         // this line joins the two brighter corners, all shadows look alike.
-        if (corners[0].shade + corners[2].shade < corners[1].shade + corners[3].shade) std::rotate(corners, corners + 1, corners + 4);
+        const auto bright = [&](int i) { return corners[i].shade * (15 + corners[i].sun + corners[i].lamp); };
+        if (bright(0) + bright(2) < bright(1) + bright(3)) std::rotate(corners, corners + 1, corners + 4);
         add(material, corners);
     };
     // An upright picture from one side to the other. Seen from both sides.
-    const auto add_upright = [&](int x, float y, int z, float x0, float z0, float x1, float z1, int number, Tint tint, int shade, int high = 1) {
+    const auto add_upright = [&](int x, float y, int z, float x0, float z0, float x1, float z1, int number, Tint tint, Glow glow, int high = 1) {
         FaceCorner corners[4];
         for (int i = 0; i < 4; ++i) {
             const bool right = i == 1 || i == 2, below = i >= 2;
@@ -213,13 +223,14 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
             c.z = float(z - 1) + (right ? z1 : z0);
             picture(c, right ? 1.0f : 0.0f, float(below ? high : 0), number);
             colour(c, tint, x - 1 + int(right ? x1 : x0), z - 1 + int(right ? z1 : z0));
-            c.shade = uint8_t(shade);
+            c.shade = 255;
+            put_glow(c, glow);
         }
         add(CUTOUT, corners);
     };
     // Some faces of a box inside one cell, or of one that reaches up through several.
     // Every face shows the part of the picture that lies at its place in the cell.
-    const auto add_box = [&](Material material, int x, int y, int z, const float (&from)[3], const float (&to)[3], int faces, const int (&numbers)[3], Tint tint, int shade_low, int shade_high) {
+    const auto add_box = [&](Material material, int x, int y, int z, const float (&from)[3], const float (&to)[3], int faces, const int (&numbers)[3], Tint tint, Glow below, Glow above) {
         for (int face = 0; face < 6; ++face) if (faces >> face & 1) {
             const FaceShape &f = FACES[face];
             FaceCorner corners[4];
@@ -233,19 +244,20 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
                 const float along = f.out[0] ? at[2] : at[0]; // Mirrored on two of the sides, which does not show.
                 picture(c, along, face < 2 ? at[2] : std::ceil(to[1]) - at[1], numbers[std::min(face, 2)]);
                 colour(c, tint, x - 1 + p[0], z - 1 + p[2]);
-                c.shade = multiply(f.shade, p[1] ? shade_high : shade_low);
+                c.shade = shade_of(face);
+                put_glow(c, p[1] ? above : below);
             }
             add(material, corners);
         }
     };
     // Two crossed pictures. The offset moves them off the middle.
-    const auto add_crossed = [&](int x, float y, int z, float off_x, float off_z, int number, Tint tint, int shade, int high = 1) {
+    const auto add_crossed = [&](int x, float y, int z, float off_x, float off_z, int number, Tint tint, Glow glow, int high = 1) {
         constexpr float from = 0.146f, to = 0.854f; // One block apart along the diagonal.
-        add_upright(x, y, z, from + off_x, from + off_z, to + off_x, to + off_z, number, tint, shade, high);
-        add_upright(x, y, z, from + off_x, to + off_z, to + off_x, from + off_z, number, tint, shade, high);
+        add_upright(x, y, z, from + off_x, from + off_z, to + off_x, to + off_z, number, tint, glow, high);
+        add_upright(x, y, z, from + off_x, to + off_z, to + off_x, from + off_z, number, tint, glow, high);
     };
     // A flat picture that covers a square of blocks, seen from above.
-    const auto add_flat = [&](Material material, int x, int z, int size, float y, int number, Tint tint, int shade) {
+    const auto add_flat = [&](Material material, int x, int z, int size, float y, int number, Tint tint, Glow glow) {
         FaceCorner corners[4];
         for (int i = 0; i < 4; ++i) {
             const int *p = FACES[0].corners[i];
@@ -255,7 +267,8 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
             c.z = float(z - 1 + p[2] * size);
             picture(c, float(p[0] * size), float(p[2] * size), number);
             colour(c, tint, x - 1 + p[0] * size, z - 1 + p[2] * size);
-            c.shade = uint8_t(shade);
+            c.shade = 255;
+            put_glow(c, glow);
         }
         add(material, corners);
     };
@@ -286,6 +299,7 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
                 picture(c, right ? 0.5625f : 0.4375f, face == 0 ? (lower ? 0.5f : 0.375f) : face == 1 ? (lower ? 1.0f : 0.875f) : (lower ? 1.0f : 0.375f), number);
                 colour(c, Tint::PLAIN, x - 1, z - 1);
                 c.shade = 255;
+                put_glow(c, glow_in(step_to(x, y, z)));
             }
             add(CUTOUT, corners);
         }
@@ -302,15 +316,16 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
         }
         return true;
     };
-    // Wide water is drawn in squares of 4 x 4 blocks. This notes for each whether it is wide.
+    // Wide water in even light is drawn in squares of 4 x 4 blocks. This notes for each whether it is that.
     enum Wide : uint8_t { UNKNOWN, WIDE, BROKEN };
     Wide squares[REGION / 4][REGION / 4][REGION]{};
     const auto is_wide = [&](int x, int y, int z) {
         Wide &known = squares[(z - 1) / 4][(x - 1) / 4][y - 1];
         if (known == UNKNOWN) {
-            const int first_x = (x - 1) / 4 * 4 + 1, first_z = (z - 1) / 4 * 4 + 1;
-            known = WIDE;
+            const int first_x = (x - 1) / 4 * 4 + 1, first_z = (z - 1) / 4 * 4 + 1, above = step_to(first_x, y + 1, first_z);
+            known = light ? WIDE : BROKEN;
             for (int k = 0; k < 4 && known == WIDE; ++k) for (int i = 0; i < 4 && known == WIDE; ++i) if (!is_calm(first_x + i, y, first_z + k)) known = BROKEN;
+            for (int k = -1; k < 5 && known == WIDE; ++k) for (int i = -1; i < 5; ++i) if (light[above + step_to(i, 0, k)] != light[above]) known = BROKEN;
         }
         return known == WIDE;
     };
@@ -320,13 +335,9 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
         const Liquid kind = liquid_in(b);
         const Material material = kind == Liquid::WATER ? CLEAR : MOLTEN;
         const Tint tint = kind == Liquid::WATER ? Tint::WATER : Tint::PLAIN;
-        const auto shade_of = [&](int face) {
-            const FaceShape &f = FACES[face];
-            return kind == Liquid::LAVA ? 255 : multiply(f.shade, cell_shade(x + f.out[0], y + f.out[1], z + f.out[2]));
-        };
         const bool open = face_shows(b, above, 0);
         if (open && kind == Liquid::WATER && is_wide(x, y, z)) {
-            if ((x - 1) % 4 == 0 && (z - 1) % 4 == 0) add_flat(CLEAR, x, z, 4, float(y - 1) + SURFACE, STILL, tint, shade_of(0));
+            if ((x - 1) % 4 == 0 && (z - 1) % 4 == 0) add_flat(CLEAR, x, z, 4, float(y - 1) + SURFACE, STILL, tint, glow_in(at + 1));
         } else {
             float high[2][2] = { { 1, 1 }, { 1, 1 } }; // At the corners, by X and Z.
             if (liquid_in(above) != kind) for (int i = 0; i < 2; ++i) for (int k = 0; k < 2; ++k) high[i][k] = height_at_corner(get, x + i, y, z + k, kind);
@@ -335,8 +346,8 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
             for (int face = 0; face < 6; ++face) {
                 const FaceShape &f = FACES[face];
                 if (face == 0 ? !open : !face_shows(b, blocks[at + step_to(f.out[0], f.out[1], f.out[2])], face)) continue;
-                const int shade = shade_of(face);
                 const bool runs = face > 1 || run_x != 0 || run_z != 0;
+                const int out = at + step_to(f.out[0], f.out[1], f.out[2]), from = is_cube(blocks[out]) ? at : out;
                 FaceCorner corners[4];
                 for (int i = 0; i < 4; ++i) {
                     const int *p = f.corners[i];
@@ -349,7 +360,10 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
                     else if (!runs) { c.u = c.x; c.v = c.z; }
                     else { c.u = c.x * run_z - c.z * run_x; c.v = c.x * run_x + c.z * run_z; }
                     colour(c, tint, x - 1 + p[0], z - 1 + p[2]);
-                    c.shade = uint8_t(shade);
+                    c.shade = shade_of(face);
+                    int along[2];
+                    ways_along(f, p, along);
+                    put_glow(c, from == out ? glow_at_corner(from, along[0], along[1]) : glow_in(from));
                 }
                 if (face < 2 && runs) {
                     // The film repeats after eight blocks. Neither coordinate may be negative.
@@ -382,9 +396,8 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
                     const uint32_t roll = hash_cell(position_seed, x, z);
                     const bool straight = b == SUGAR_CANE || b == TWISTING_VINES;
                     const float off_x = straight ? 0 : float(int(roll & 7) - 3) / 24.0f, off_z = straight ? 0 : float(int(roll >> 3 & 7) - 3) / 24.0f;
-                    const int shade = glows(b) ? 255 : cell_shade(x, y, z);
                     for (int part = 0; part < (type.shape == Shape::TALL_PLANT ? 2 : 1); ++part)
-                        add_crossed(x, float(y - 1 + part), z, off_x, off_z, part == 1 || type.shape == Shape::PLANT ? tile.top[b] : tile.side[b], type.tint, shade);
+                        add_crossed(x, float(y - 1 + part), z, off_x, off_z, part == 1 || type.shape == Shape::PLANT ? tile.top[b] : tile.side[b], type.tint, glow_in(at));
                     break;
                 }
                 case Shape::WATER_PLANT: {
@@ -394,38 +407,36 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
                     int high = 1;
                     while (b == KELP && y + high <= REGION && column[y + high] == KELP) ++high;
                     const int stem = b == KELP ? high - int(column[y + high] != KELP) : 0;
-                    if (stem > 0) add_crossed(x, float(y - 1), z, 0, 0, tile.side[b], type.tint, cell_shade(x, y + stem / 2, z), stem);
-                    if (stem < high) add_crossed(x, float(y - 1 + stem), z, 0, 0, tile.top[b], type.tint, glows(b) ? 255 : cell_shade(x, y + stem, z));
+                    if (stem > 0) add_crossed(x, float(y - 1), z, 0, 0, tile.side[b], type.tint, glow_in(at + stem / 2), stem);
+                    if (stem < high) add_crossed(x, float(y - 1 + stem), z, 0, 0, tile.top[b], type.tint, glow_in(at + stem));
                     break;
                 }
-                case Shape::HANGING: add_crossed(x, float(y - 1), z, 0, 0, tile.top[b], type.tint, glows(b) ? 255 : cell_shade(x, y, z)); break;
+                case Shape::HANGING: add_crossed(x, float(y - 1), z, 0, 0, tile.top[b], type.tint, glow_in(at)); break;
                 case Shape::SPIKE: {
                     const uint32_t roll = hash_cell(position_seed, x, z);
-                    add_crossed(x, float(y - 1), z, float(int(roll & 7) - 3) / 24.0f, float(int(roll >> 3 & 7) - 3) / 24.0f, tile.top[b], type.tint, cell_shade(x, y, z));
+                    add_crossed(x, float(y - 1), z, float(int(roll & 7) - 3) / 24.0f, float(int(roll >> 3 & 7) - 3) / 24.0f, tile.top[b], type.tint, glow_in(at));
                     break;
                 }
-                case Shape::PAD: {
-                    const int shade = cell_shade(x, y, z);
-                    add_crossed(x, float(y - 1), z, 0, 0, tile.side[b], type.tint, shade);
-                    add_flat(CUTOUT, x, z, 1, float(y - 1) + 0.94f, tile.top[b], type.tint, shade);
+                case Shape::PAD:
+                    add_crossed(x, float(y - 1), z, 0, 0, tile.side[b], type.tint, glow_in(at));
+                    add_flat(CUTOUT, x, z, 1, float(y - 1) + 0.94f, tile.top[b], type.tint, glow_in(at));
                     break;
-                }
                 case Shape::STALK: {
                     // A whole post at once, from its lowest block in this region up.
                     const uint32_t roll = hash_cell(position_seed, x, z);
                     const float off_x = float(int(roll & 3)) / 16.0f + 0.3125f, off_z = float(int(roll >> 2 & 3)) / 16.0f + 0.3125f;
-                    if (b == BAMBOO_TOP) add_crossed(x, float(y - 1), z, off_x + 0.09375f - 0.5f, off_z + 0.09375f - 0.5f, tile.bottom[b], type.tint, cell_shade(x, y, z));
+                    if (b == BAMBOO_TOP) add_crossed(x, float(y - 1), z, off_x + 0.09375f - 0.5f, off_z + 0.09375f - 0.5f, tile.bottom[b], type.tint, glow_in(at));
                     if (y > 1 && shape_of(column[y - 1]) == Shape::STALK) break;
                     int high = 1;
                     while (y + high <= REGION && shape_of(column[y + high]) == Shape::STALK) ++high;
                     const bool ends = shape_of(column[y + high]) != Shape::STALK;
                     const float from[3] = { off_x, 0, off_z }, to[3] = { off_x + 0.1875f, float(high), off_z + 0.1875f };
-                    add_box(SOLID, x, y, z, from, to, ends ? 0b111101 : 0b111100, { tile.top[b], tile.bottom[b], tile.side[b] }, type.tint, cell_shade(x, y, z), cell_shade(x, y + high - 1, z));
+                    add_box(SOLID, x, y, z, from, to, ends ? 0b111101 : 0b111100, { tile.top[b], tile.bottom[b], tile.side[b] }, type.tint, glow_in(at), glow_in(at + high - 1));
                     break;
                 }
                 case Shape::BRANCH: {
                     constexpr float LOW = 0.1875f, HIGH = 1 - LOW;
-                    const int shade = cell_shade(x, y, z), number = tile.side[b];
+                    const int number = tile.side[b];
                     int bare = 0;
                     for (int face = 0; face < 6; ++face) {
                         const FaceShape &f = FACES[face];
@@ -438,15 +449,15 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
                             else { from[axis] = 0; to[axis] = LOW; }
                             sides &= ~(axis == 1 ? 0b11 : axis == 0 ? 0b1100 : 0b110000);
                         }
-                        add_box(SOLID, x, y, z, from, to, sides, { number, number, number }, type.tint, shade, shade);
+                        add_box(SOLID, x, y, z, from, to, sides, { number, number, number }, type.tint, glow_in(at), glow_in(at));
                     }
-                    add_box(SOLID, x, y, z, { LOW, LOW, LOW }, { HIGH, HIGH, HIGH }, bare, { number, number, number }, type.tint, shade, shade);
+                    add_box(SOLID, x, y, z, { LOW, LOW, LOW }, { HIGH, HIGH, HIGH }, bare, { number, number, number }, type.tint, glow_in(at), glow_in(at));
                     break;
                 }
                 case Shape::LATTICE:
                     // Roots do not keep water out, so its surface goes on between them.
                     if (b == MANGROVE_ROOTS && (is_open(at + step_to(1, 0, 0)) || is_open(at - step_to(1, 0, 0)) || is_open(at + step_to(0, 0, 1)) || is_open(at - step_to(0, 0, 1))))
-                        add_flat(CLEAR, x, z, 1, float(y - 1) + SURFACE, STILL, Tint::WATER, 255);
+                        add_flat(CLEAR, x, z, 1, float(y - 1) + SURFACE, STILL, Tint::WATER, glow_in(at + 1));
                     for (int face = 0; face < 6; ++face) {
                         const FaceShape &f = FACES[face];
                         if (face_shows(b, blocks[at + step_to(f.out[0], f.out[1], f.out[2])], face)) add_side(CUTOUT, x, y, z, b, face, 0, 0, 1);
@@ -460,7 +471,7 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
                     break;
                 case Shape::COVER:
                     if (b == LILY_PAD || b == SCULK_VEIN || b == LICHEN || b == LICHEN_ABOVE) {
-                        add_flat(CUTOUT, x, z, 1, float(y - 1) + (b == LILY_PAD ? -0.08f : b == LICHEN_ABOVE ? 0.98f : 0.02f), tile.top[b], type.tint, b == LILY_PAD ? 235 : glows(b) ? 255 : cell_shade(x, y, z));
+                        add_flat(CUTOUT, x, z, 1, float(y - 1) + (b == LILY_PAD ? -0.08f : b == LICHEN_ABOVE ? 0.98f : 0.02f), tile.top[b], type.tint, glow_in(at));
                         break;
                     }
                     for (int face = 0; face < 6; ++face) if (face != 1) {
@@ -471,13 +482,12 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
                     break;
                 case Shape::VINE: {
                     constexpr float OFF = 0.04f;
-                    const int shade = glows(b) ? 255 : cell_shade(x, y, z);
                     const float low = float(y - 1);
                     switch (clings_to(b)) {
-                        case 0: add_upright(x, low, z, OFF, 0, OFF, 1, tile.top[b], type.tint, shade); break;
-                        case 1: add_upright(x, low, z, 1 - OFF, 1, 1 - OFF, 0, tile.top[b], type.tint, shade); break;
-                        case 2: add_upright(x, low, z, 1, OFF, 0, OFF, tile.top[b], type.tint, shade); break;
-                        default: add_upright(x, low, z, 0, 1 - OFF, 1, 1 - OFF, tile.top[b], type.tint, shade);
+                        case 0: add_upright(x, low, z, OFF, 0, OFF, 1, tile.top[b], type.tint, glow_in(at)); break;
+                        case 1: add_upright(x, low, z, 1 - OFF, 1, 1 - OFF, 0, tile.top[b], type.tint, glow_in(at)); break;
+                        case 2: add_upright(x, low, z, 1, OFF, 0, OFF, tile.top[b], type.tint, glow_in(at)); break;
+                        default: add_upright(x, low, z, 0, 1 - OFF, 1, 1 - OFF, tile.top[b], type.tint, glow_in(at));
                     }
                     break;
                 }
@@ -486,8 +496,8 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
                     const int side = clings_to(b), axis = side < 2 ? 0 : 2;
                     if (side & 1) { from[axis] = 0.625f; to[axis] = 1; }
                     else { from[axis] = 0; to[axis] = 0.375f; }
-                    const int back = axis == 0 ? (side & 1 ? 2 : 3) : (side & 1 ? 4 : 5), shade = cell_shade(x, y, z);
-                    add_box(SOLID, x, y, z, from, to, 0b111111 & ~(1 << back), { tile.top[b], tile.top[b], tile.top[b] }, type.tint, shade, shade);
+                    const int back = axis == 0 ? (side & 1 ? 2 : 3) : (side & 1 ? 4 : 5);
+                    add_box(SOLID, x, y, z, from, to, 0b111111 & ~(1 << back), { tile.top[b], tile.top[b], tile.top[b] }, type.tint, glow_in(at), glow_in(at));
                     break;
                 }
                 case Shape::CACTUS:
@@ -505,10 +515,11 @@ void mesh_region(const uint16_t *blocks, const Surroundings &place, uint32_t pos
     }
 }
 
+// The most faces these blocks can have in any light.
 inline int count_faces(const uint16_t *blocks) {
     static const Surroundings nowhere;
     int faces = 0;
-    mesh_region(blocks, nowhere, 0, [&](Material, const FaceCorner (&)[4]) { ++faces; });
+    mesh_region(blocks, nullptr, nowhere, 0, [&](Material, const FaceCorner (&)[4]) { ++faces; });
     return faces;
 }
 } // namespace cairn

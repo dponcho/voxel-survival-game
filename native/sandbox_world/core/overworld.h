@@ -4,6 +4,7 @@
 #include "blocks.h"
 #include "caves.h"
 #include "features.h"
+#include "light.h"
 #include "geodes.h"
 #include "ores.h"
 #include "saved_column.h"
@@ -324,6 +325,14 @@ inline Growth giants_of(Biome b) {
 }
 constexpr bool is_wide(FeatureKind k) { return k == DARK_OAK_TREE || k == MEGA_JUNGLE || k == MEGA_PINE || k == MEGA_SPRUCE; }
 
+// Pumpkins lie in rare patches, melons in many a jungle.
+constexpr bool has_melons(Biome b) { return b == JUNGLE || b == SPARSE_JUNGLE || b == BAMBOO_JUNGLE; }
+inline bool has_pumpkin(uint32_t seed, Biome b, int x, int z) {
+    const uint32_t field = hash_cell(seed ^ 0x406u, floor_div(x, 40), floor_div(z, 40));
+    if (field % (has_melons(b) ? 5 : 22) != 0 || b == MUSHROOM_FIELDS || is_snowy(b)) return false;
+    const int dx = floor_div(x, 40) * 40 + 8 + int(field >> 8) % 24 - x, dz = floor_div(z, 40) * 40 + 8 + int(field >> 16) % 24 - z;
+    return dx * dx + dz * dz < 22 && hash_cell(seed ^ 0x401u, x, z) % 1000 > 860;
+}
 // The small plant in the cell above the ground, or AIR. Now and then it is a pumpkin or a melon.
 inline Block small_plant(uint32_t seed, Biome b, Block ground, int x, int z) {
     const uint32_t h = hash_cell(seed ^ 0x401u, x, z);
@@ -333,13 +342,7 @@ inline Block small_plant(uint32_t seed, Biome b, Block ground, int x, int z) {
         const bool dry = ground == SAND || ground == RED_SAND || ground == TERRACOTTA || ground == ORANGE_TERRACOTTA;
         return dry && (b == DESERT || b == BADLANDS || b == ERODED_BADLANDS || b == WOODED_BADLANDS) && roll < 13 ? DEAD_BUSH : AIR;
     }
-    // Pumpkins lie in rare patches, melons in many a jungle.
-    const uint32_t field = hash_cell(seed ^ 0x406u, floor_div(x, 40), floor_div(z, 40));
-    const bool melons = b == JUNGLE || b == SPARSE_JUNGLE || b == BAMBOO_JUNGLE;
-    if (field % (melons ? 5 : 22) == 0 && b != MUSHROOM_FIELDS && !is_snowy(b)) {
-        const int dx = floor_div(x, 40) * 40 + 8 + int(field >> 8) % 24 - x, dz = floor_div(z, 40) * 40 + 8 + int(field >> 16) % 24 - z;
-        if (dx * dx + dz * dz < 22 && roll > 860) return melons ? MELON : PUMPKIN;
-    }
+    if (has_pumpkin(seed, b, x, z)) return has_melons(b) ? MELON : PUMPKIN;
     // Berry bushes grow in thickets, more of them where it does not snow.
     if (b == TAIGA || b == SNOWY_TAIGA || b == OLD_PINE_TAIGA || b == OLD_SPRUCE_TAIGA) {
         const uint32_t thicket = hash_cell(seed ^ 0x407u, floor_div(x, 48), floor_div(z, 48));
@@ -672,7 +675,7 @@ inline void write_notes(const Square &s, Bytes &out) {
     for (const int16_t top : s.top) put_number(out, uint16_t(top), 2);
     for (const Corner &c : s.corners) put_number(out, uint32_t(c.base), 4);
 }
-// Enough of the square to tell its biomes, colours and light. Nothing can be built from it.
+// Enough of the square to tell its biomes and colours. Nothing can be built from it.
 inline void read_notes(const uint8_t *notes, int square_x, int square_z, Square &s) {
     s = Square();
     s.x = square_x * Square::SIZE;
@@ -918,6 +921,29 @@ inline void measure_canopy(SquareCache &squares, Square &s) {
     });
 }
 
+// From which height up nothing takes light away from the columns of a square, along X
+// first. It gives what a look at all the blocks would give, only much quicker.
+inline void overworld_skyline(SquareCache &squares, int square_x, int square_z, int16_t *open_from) {
+    constexpr int SIZE = Square::SIZE;
+    const Square &s = squares.at(square_x, square_z);
+    for (int k = 0; k < SIZE; ++k) for (int i = 0; i < SIZE; ++i) {
+        const int top = s.top_at(i, k), at = k * SIZE + i;
+        const Biome b = s.biome_at(i, k);
+        const Berg berg = iceberg_at(squares.seed, b, s.x + i, s.z + k);
+        const bool sea = top < SEA - 1 && !s.mouth[at];
+        const bool pumpkin = !sea && !s.mouth[at] && has_pumpkin(squares.seed, b, s.x + i, s.z + k) && feeds_plants(skin_block(squares.seed, skin_of(s, squares.seed, i, k, top), top, 0));
+        open_from[at] = int16_t(std::max(berg.top, sea ? SEA : top + 1 + pumpkin));
+    }
+    features_near(squares, s.x, s.z, SIZE, SIZE, [&](const Feature &f) {
+        build_feature(f, [&](int dx, int dy, int dz, uint16_t block) {
+            const int i = f.x + dx - s.x, k = f.z + dz - s.z;
+            if (i < 0 || k < 0 || i >= SIZE || k >= SIZE || dims(block) == 0) return;
+            int16_t &from = open_from[k * SIZE + i];
+            from = std::max(from, int16_t(f.y + dy + 1));
+        });
+    });
+}
+
 // Fills in a box that starts out as air. Any split of the world into boxes gives
 // the same blocks.
 inline void build_overworld_box(SquareCache &squares, const BlockBox &box) {
@@ -1072,19 +1098,17 @@ inline Place overworld_spawn(SquareCache &squares) {
     return p;
 }
 
-// ---- Colours and light ----------------------------------------------------
+// ---- Colours ----------------------------------------------------
 
 // Describes the columns of one render region to the mesher: how the biomes colour
 // grass, leaves and water, blended across borders, and where the sky begins.
 inline void describe_overworld(SquareCache &squares, int x, int y, int z, Surroundings &place) {
     constexpr int STEP = 4, POINTS = REGION / STEP + 1, WIDE = POINTS + 2;
-    place.sea = SEA;
     place.height = y;
+    place.lowest = WORLD_TOP;
     for (int k = 0; k < REGION_SIDE; ++k) for (int i = 0; i < REGION_SIDE; ++i) {
         const Square &s = squares.around(x + i - 1, z + k - 1);
-        const int a = x + i - 1 - s.x, c = z + k - 1 - s.z;
-        place.sky[k * REGION_SIDE + i] = int16_t(s.top_at(a, c) + 1);
-        place.dark[k * REGION_SIDE + i] = uint8_t(place.dark[k * REGION_SIDE + i] + s.caves[c * Square::SIZE + a].light);
+        place.lowest = std::min(place.lowest, s.top_at(x + i - 1 - s.x, z + k - 1 - s.z) + 1);
     }
     int raw[WIDE * WIDE][3][3], smooth[POINTS * POINTS][3][3];
     for (int k = 0; k < WIDE; ++k) for (int i = 0; i < WIDE; ++i) {

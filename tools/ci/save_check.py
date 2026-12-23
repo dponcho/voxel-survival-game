@@ -20,6 +20,8 @@ from build_support import ROOT, REPORTS, read_json, write_json
 
 # Worlds that earlier versions of the game saved in this check, and what they contain.
 FIXTURES = ROOT / "tests/fixtures"
+# What the game says about its world that never changes in this check.
+KEPT = ["land", "exhibit", "day", "torches"]
 
 
 class Game:
@@ -125,9 +127,13 @@ def save_check(command, name, kills=6):
             (REPORTS / (name + "-saving.log")).open("w", encoding="utf-8") as log:
         data = Path(temp)
         saved = 0
+        built = None  # What every start has to find as it was, besides the stones.
         for _ in range(kills):
             game = Game(command, data, log)
-            game.check(saved)
+            found = game.check(saved)
+            built = built or {key: found[key] for key in KEPT}
+            if {key: found[key] for key in KEPT} != built:
+                raise RuntimeError(f"Something has changed. Expected {built}, found {found}")
             saved = max(saved, game.play(random.uniform(0.2, 1.5)))
             path = next(data.rglob("world.cairn"))
             examine(path)
@@ -197,7 +203,7 @@ def make_fixture(name, command):
         world.close()
         FIXTURES.mkdir(exist_ok=True)
         shutil.copy2(path, FIXTURES / (name + ".cairn"))
-        write_json(FIXTURES / (name + ".json"), {key: found[key] for key in ["stones", "moves", "land"]})
+        write_json(FIXTURES / (name + ".json"), {key: found[key] for key in ["stones", "moves", *KEPT]})
 
 
 if __name__ == "__main__":

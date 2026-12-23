@@ -13,12 +13,13 @@ public:
     // Collision masks: what stops the player, and what the crosshair meets.
     enum Touch { TOUCH_WALK = 1, TOUCH_AIM = 2 };
 
+    CairnMesher();
     // For solid blocks, for pictures with gaps, for water and for lava, in this order. Also
     // prepares the shapes that stop the player and the crosshair.
     void set_materials(const TypedArray<Material> &value);
     TypedArray<Material> get_materials() const;
-    // One block by itself, for example while it falls. Only for cubes.
-    static Ref<ArrayMesh> make_block(int block);
+    // One block by itself in even light, for example while it falls. Only for cubes.
+    static Ref<ArrayMesh> make_block(int block, Vector2i light);
 
     void build(Output &output, const Input &input) override;
     Ref<Material> get_material_by_index(unsigned int index) const override;

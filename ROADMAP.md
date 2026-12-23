@@ -1,6 +1,6 @@
 # Roadmap
 
-Design baseline: 2026-09-05; core Java-style product requirements revised 2026-09-26; M1 decided 2026-12-21. This is a sequence, not a calendar. M0 and M1 are done, worlds are saved (M3), and structures and light are what M2 still lacks. [docs/NEXT_TASK.md](docs/NEXT_TASK.md) says what comes next.
+Design baseline: 2026-09-05; core Java-style product requirements revised 2026-09-26; M1 decided 2026-12-21. This is a sequence, not a calendar. M0 and M1 are done, worlds are saved (M3), and structures are what M2 still lacks. [docs/NEXT_TASK.md](docs/NEXT_TASK.md) says what comes next.
 
 ## 1. Delivery rule
 
@@ -53,13 +53,14 @@ The test terrain was simple, and there was no saving, lighting or wildlife. The 
 | Biomes | Done: all 62 of Java Edition 1.19, 52 in the overworld and five each in the Nether and the End |
 | Trees and plants | Done: 16 kinds of trees, giant mushrooms and fungi, bamboo, chorus, cacti, sugar cane, boulders, ice spikes, flowers, grasses, vines, kelp and corals. Leaves stay when the trunk is cut |
 | The Nether and the End as worlds of their own | Done. Reached from the pause screen for now |
-| Water: lakes, rivers and seas to swim in, ice and icebergs | Done. It fills holes next to it but does not flow |
+| Water: lakes, rivers and seas to swim in, ice and icebergs | Done |
+| Water and lava that run, sand and gravel that fall (from M5) | Done, by Java Edition's rules |
 | Safe spawn | Done: a clearing in a mild biome near the centre |
 | Edit admission and detail limit | Done, including unloading and coming back |
 | Render distance setting | Done: 4 to 24 chunks, six unless the player changes it |
 | Eight ores, deepslate and other rock at the heights of Java Edition | Done |
 | Structures such as villages, mineshafts and fortresses | Not started |
-| Sunlight and lamps; caves are only a little darker than the surface today | Not started |
+| Sunlight and lamps, day and night, dark caves, torches | Done, by Java Edition's rules. Torches come from coal ore until there is crafting |
 | Same output when requests are reordered or cancelled | Done. Each block depends only on the seed and its position, and a test builds all three worlds whole and in uneven pieces |
 
 ### M3 so far
@@ -71,7 +72,8 @@ The test terrain was simple, and there was no saving, lighting or wildlife. The 
 | Land that was seen stays as it was when the generator changes | Done, as in Java Edition: every column that was ever loaded is in the file |
 | Backups and going back to one | Done: up to three, one for about every day of play |
 | Crashes, busy files, full disks, damaged files, newer versions | Done. Checked by ending the game while it saves, in both Windows players |
-| Chests, furnaces, creatures, time of day | Come with those features, in the same transaction |
+| Time of day, blocks on their way down | Done, in the same transaction |
+| Chests, furnaces, creatures | Come with those features, in the same transaction |
 | Keeping worlds beside the executable | Not started |
 
 ## 5. Per-task completion contract

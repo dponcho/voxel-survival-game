@@ -23,7 +23,7 @@ struct Span {
 // under mountains.
 struct CaveClimate {
     bool lush = false, dripstone = false, dark = false;
-    uint8_t light = 0; // Lush caves are a little brighter than others.
+    uint8_t light = 0; // Made lush caves a little brighter before the game had real light. Files still keep it.
     Biome at(int y, Biome above) const { return dark && y < 0 ? DEEP_DARK : lush ? LUSH_CAVES : dripstone ? DRIPSTONE_CAVES : above; }
 };
 constexpr CaveClimate cave_climate(int64_t humidity, int64_t continents, int64_t erosion) {

@@ -14,11 +14,11 @@ const WOOD := 4
 const LEAVES := 5
 const WATER := 6
 const WATER_TOP := 7
-static var TORCH := _find("Torch")
 const SIDES: Array[Vector3i] = [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK] # West, east, north and south.
 const Settings = preload("res://scripts/settings.gd")
 static var BLOCKS: Array = CairnWorld.list_blocks()
 static var BIOMES: Array = CairnWorld.list_biomes()
+static var TORCH := _find("Torch") # After the list that it looks in.
 
 var terrain := VoxelTerrain.new()
 var blocks: CairnWorld
@@ -28,7 +28,7 @@ var bounds: AABB
 var carried: Array[int] # How many of each block the player has, by its number.
 var materials: Array[Material]
 var falling := {} # The blocks on their way down, as they are drawn, by their numbers.
-var shapes := {} # The meshes for them, by block.
+var shapes := {} # The meshes for them, by block and light.
 
 func _init(from: CairnWorld, inventory: Array[int], drawn_with: Array[Material]) -> void:
 	blocks = from
@@ -92,7 +92,7 @@ func mine(cell: Vector3i, block: int) -> CairnWorld.EditResult:
 	var left := AIR
 	if BLOCKS[block].grows_in_water: left = WATER if BLOCKS[block_at(cell + Vector3i.UP)].water else WATER_TOP
 	var result := blocks.try_edit(terrain, cell, block, left) as CairnWorld.EditResult
-	if result == CairnWorld.EDIT_DONE and not BLOCKS[block].loose: carried[BLOCKS[block].yields] += 1
+	if result == CairnWorld.EDIT_DONE and not BLOCKS[block].loose: carried[BLOCKS[block].yields] += BLOCKS[block].yield_count
 	return result
 
 # "against" leads to the block that the player aimed at.
@@ -140,9 +140,10 @@ func _show_falling() -> void:
 	var gone := falling.duplicate()
 	for item: Array in blocks.get_falling():
 		if not falling.has(item[0]):
-			if not shapes.has(item[1]): shapes[item[1]] = CairnMesher.make_block(item[1])
+			var look := [item[1], blocks.get_light(terrain, Vector3i(item[2].floor()))]
+			if not shapes.has(look): shapes[look] = CairnMesher.make_block(look[0], look[1])
 			var shown := MeshInstance3D.new()
-			shown.mesh = shapes[item[1]]
+			shown.mesh = shapes[look]
 			shown.material_override = materials[0]
 			add_child(shown)
 			falling[item[0]] = shown

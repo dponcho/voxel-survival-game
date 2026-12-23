@@ -19,6 +19,7 @@ void CairnProbe::_bind_methods() {
     ClassDB::bind_method(D_METHOD("reset_terrain_work"), &CairnProbe::reset_terrain_work);
     ClassDB::bind_method(D_METHOD("memory"), &CairnProbe::memory);
     ClassDB::bind_method(D_METHOD("missing_terrain", "terrain", "camera"), &CairnProbe::missing_terrain);
+    ClassDB::bind_method(D_METHOD("drawn_content", "terrain", "position"), &CairnProbe::drawn_content);
     ClassDB::bind_method(D_METHOD("start_edit_trace"), &CairnProbe::start_edit_trace);
     ClassDB::bind_method(D_METHOD("tick_edit_trace"), &CairnProbe::tick_edit_trace);
     ClassDB::bind_method(D_METHOD("finish_edit_trace"), &CairnProbe::finish_edit_trace);
@@ -60,6 +61,7 @@ Dictionary CairnProbe::terrain_work() const {
     d["frames_over_time"] = int64_t(cairn::work.frames_over_time);
     d["frames_over_bytes"] = int64_t(cairn::work.frames_over_bytes);
     d["stale_results"] = int64_t(cairn::stale_results);
+    d["unchanged_results"] = int64_t(cairn::unchanged_results);
     d["faults"] = int64_t(cairn::faults.load());
     return d;
 }
@@ -81,6 +83,12 @@ Dictionary CairnProbe::memory() const {
     return d;
 }
 
+int64_t CairnProbe::drawn_content(Object *terrain_object, Vector3i position) const {
+    auto *terrain = Object::cast_to<VoxelTerrain>(terrain_object);
+    ERR_FAIL_NULL_V(terrain, 0);
+    return int64_t(terrain->get_cairn_content(zylann::math::floordiv(position, terrain->get_mesh_block_size())));
+}
+
 Dictionary CairnProbe::missing_terrain(Object *terrain_object, Object *camera_object) const {
     Dictionary d;
     auto *terrain = Object::cast_to<VoxelTerrain>(terrain_object);
@@ -98,7 +106,7 @@ Dictionary CairnProbe::missing_terrain(Object *terrain_object, Object *camera_ob
     double nearest = reach;
     near_eye.for_each_cell([&](Vector3i region) {
         const double distance = Math::sqrt(cairn::region_distance_squared(region.x, region.y, region.z, origin, side));
-        if (distance >= reach) return; // Hidden by the fog and the far plane.
+        if (distance >= reach) return; // Hidden by the air and the far plane.
         const Vector3 half = Vector3(side, side, side) * 0.5, centre = Vector3(region * side) + half;
         for (const Plane &p : planes)
             if (p.distance_to(centre) > Math::abs(p.normal.x) * half.x + Math::abs(p.normal.y) * half.y + Math::abs(p.normal.z) * half.z) return;

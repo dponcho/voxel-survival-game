@@ -20,6 +20,36 @@ struct Sample {
     uint16_t at(int x, int y, int z) const { return box.at(x, y, z); }
 };
 
+// The sky is known to reach down to the topmost block in each column that takes light away,
+// without any blocks being made. Believing that it ends a little higher does little harm,
+// because light gets the rest of the way from there. The other way round, places under a
+// roof would lie in the sun.
+static void check_skyline(uint32_t seed) {
+    World world(OVERWORLD, seed, 32);
+    constexpr int height = WORLD_TOP - WORLD_BOTTOM;
+    int columns = 0, too_high = 0;
+    for (int b = 0; b < BIOME_COUNT; ++b) {
+        if (dimension_of(Biome(b)) != OVERWORLD) continue;
+        const Place p = world.arrive_in(Biome(b), 0, 0);
+        if (!p.found) continue;
+        for (int dz = -1; dz <= 1; ++dz) for (int dx = -1; dx <= 1; ++dx) {
+            const int x = floor_div(p.x, CUBE) + dx, z = floor_div(p.z, CUBE) + dz;
+            Skyline open_from, by_blocks;
+            world.skyline(x, z, open_from);
+            const Sample s(world, x * CUBE, WORLD_BOTTOM, z * CUBE, CUBE, height, CUBE);
+            look_for_sky(WORLD_BOTTOM, height / CUBE, [&](int number, uint16_t *blocks) {
+                for (int column = 0; column < CUBE * CUBE; ++column) std::copy_n(&s.blocks[size_t(column * height + number * CUBE)], CUBE, blocks + column * CUBE);
+            }, by_blocks);
+            for (int column = 0; column < CUBE * CUBE; ++column) {
+                assert(open_from[column] >= by_blocks[column]);
+                too_high += open_from[column] > by_blocks[column];
+                ++columns;
+            }
+        }
+    }
+    assert(columns > 80000 && too_high * 1000 < columns);
+}
+
 // The same blocks come out however the world is cut into boxes.
 static void check_splits(Dimension d, uint32_t seed, int x, int z) {
     World world(d, seed, 16), other(d, seed, 4);
@@ -313,6 +343,7 @@ int main() {
         check_details(seed);
         check_geodes(seed);
         check_ores(seed);
+        check_skyline(seed);
     }
     // Places that were wrong once: a pond half of water and half of lava, and lichen above an open cave mouth.
     check_sense(1302657532u, -4158, -5951);

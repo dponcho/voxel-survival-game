@@ -333,10 +333,12 @@ constexpr uint16_t yields(uint16_t block) {
         case HANGING_CRYSTALS: return CRYSTALS;
         case COCOA_EAST: case COCOA_NORTH: case COCOA_SOUTH: return COCOA_WEST;
         case TORCH_WEST: case TORCH_EAST: case TORCH_NORTH: case TORCH_SOUTH: return TORCH;
+        case COAL_ORE: case DEEP_COAL_ORE: return TORCH; // Until the player can make them.
         case STALAGMITE: case STALACTITE: case STALACTITE_TIP: return STALAGMITE_TIP;
-        case DEEP_COAL_ORE: case DEEP_COPPER_ORE: case DEEP_IRON_ORE: case DEEP_GOLD_ORE: case DEEP_REDSTONE_ORE: case DEEP_LAPIS_ORE:
+        case DEEP_COPPER_ORE: case DEEP_IRON_ORE: case DEEP_GOLD_ORE: case DEEP_REDSTONE_ORE: case DEEP_LAPIS_ORE:
         case DEEP_DIAMOND_ORE: case DEEP_EMERALD_ORE: return uint16_t(block - 1);
         default: return block;
     }
 }
+constexpr int yield_count(uint16_t block) { return block == COAL_ORE || block == DEEP_COAL_ORE ? 4 : 1; }
 } // namespace cairn

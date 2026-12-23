@@ -44,12 +44,21 @@ static func button(parent: Control, caption: String, pos: Vector2, primary: bool
 	parent.add_child(item)
 	return item
 
-# A slider with its value inside, as in Java Edition's options.
 static func distance_slider(parent: Control, pos: Vector2, changed: Callable) -> HSlider:
+	return _slider(parent, pos, Vector3i(Settings.NEAREST, Settings.FARTHEST, Settings.STEP), Settings.set_render_distance, changed,
+		func() -> int: return Settings.render_distance, func(chunks: int) -> String: return "Render distance: %d chunks" % chunks)
+
+static func brightness_slider(parent: Control, pos: Vector2, changed: Callable) -> HSlider:
+	return _slider(parent, pos, Vector3i(0, 100, 5), Settings.set_brightness, changed,
+		func() -> int: return Settings.brightness, func(percent: int) -> String: return "Brightness: %s" % {0: "Moody", 100: "Bright"}.get(percent, "%d%%" % percent))
+
+# A slider with its value inside, as in Java Edition's options. "values" are the lowest
+# and the highest one and the step between them.
+static func _slider(parent: Control, pos: Vector2, values: Vector3i, write: Callable, changed: Callable, read: Callable, describe: Callable) -> HSlider:
 	var item := HSlider.new()
-	item.min_value = Settings.NEAREST
-	item.max_value = Settings.FARTHEST
-	item.step = Settings.STEP
+	item.min_value = values.x
+	item.max_value = values.y
+	item.step = values.z
 	item.position = pos
 	item.size = Vector2(290, 54)
 	for part: Array in [["slider", "203c47"], ["grabber_area", "2c5260"], ["grabber_area_highlight", "376879"]]:
@@ -73,11 +82,11 @@ static func distance_slider(parent: Control, pos: Vector2, changed: Callable) ->
 	item.add_child(label)
 	# The menu and the pause screen have one each, so read the setting when shown.
 	var show_value := func() -> void:
-		item.set_value_no_signal(Settings.render_distance)
-		label.text = "Render distance: %d chunks" % Settings.render_distance
+		item.set_value_no_signal(read.call())
+		label.text = describe.call(read.call())
 	item.visibility_changed.connect(show_value)
 	item.value_changed.connect(func(value: float) -> void:
-		Settings.set_render_distance(value)
+		write.call(value)
 		Settings.keep()
 		show_value.call()
 		changed.call())
@@ -104,7 +113,7 @@ func _draw() -> void:
 		draw_rect(Rect2(stone.position, Vector2(15, 44)), Color("ac7457"))
 	draw_colored_polygon(PackedVector2Array([Vector2(0,0), Vector2(490,0), Vector2(585,570),
 			Vector2(1280,570), Vector2(1280,720), Vector2(0,720)]), INK)
-	draw_string(font, Vector2(92, 144), "P L A Y A B L E    /    0 7", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, SUN)
+	draw_string(font, Vector2(92, 144), "P L A Y A B L E    /    0 8", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, SUN)
 	draw_string(font, Vector2(86, 243), "CAIRN", HORIZONTAL_ALIGNMENT_LEFT, -1, 96, SNOW)
 	draw_string(font, Vector2(92, 292), "Roam the wilds. Dig in. Build something.", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, SNOW)
 	draw_string(font, Vector2(92, 629), "Seeing farther needs a faster computer. The performance check shows what this one can do.", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("b3ccd0"))

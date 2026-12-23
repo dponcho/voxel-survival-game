@@ -23,7 +23,8 @@ int faces_after_edit(const VoxelData &data, const AABB &world, Vector3i region, 
     data.copy(origin, buffer, 1 << BLOCK_CHANNEL, false);
     buffer.set_voxel(after, position - origin, BLOCK_CHANNEL);
     std::vector<uint16_t> blocks;
-    return cairn::copy_region(buffer, origin.y + 1, world, blocks) ? cairn::count_faces(blocks.data()) : 0;
+    const uint16_t *source = cairn::blocks_of(buffer);
+    return source != nullptr && cairn::copy_region(source, 1, origin.y + 1, world, blocks) ? cairn::count_faces(blocks.data()) : 0;
 }
 } // namespace
 
@@ -44,12 +45,14 @@ void CairnWorld::_bind_methods() {
     ClassDB::bind_method(D_METHOD("resume_motion", "motion"), &CairnWorld::resume_motion);
     ClassDB::bind_method(D_METHOD("count_motion"), &CairnWorld::count_motion);
     ClassDB::bind_method(D_METHOD("has_support", "terrain", "position", "block"), &CairnWorld::has_support);
+    ClassDB::bind_method(D_METHOD("get_light", "terrain", "position"), &CairnWorld::get_light);
     ClassDB::bind_method(D_METHOD("get_current", "terrain", "position"), &CairnWorld::get_current);
     ClassDB::bind_method(D_METHOD("find_spawn"), &CairnWorld::find_spawn);
     ClassDB::bind_method(D_METHOD("find_landing", "near_position"), &CairnWorld::find_landing);
     ClassDB::bind_method(D_METHOD("find_biome", "biome", "near_position"), &CairnWorld::find_biome);
     ClassDB::bind_method(D_METHOD("get_biome", "position"), &CairnWorld::get_biome);
     ClassDB::bind_method(D_METHOD("get_depth", "position"), &CairnWorld::get_depth);
+    ClassDB::bind_method(D_METHOD("get_ground", "eye", "away_m", "directions"), &CairnWorld::get_ground);
     ClassDB::bind_method(D_METHOD("get_world_bounds"), &CairnWorld::get_world_bounds);
     ClassDB::bind_static_method("CairnWorld", D_METHOD("list_blocks"), &CairnWorld::list_blocks);
     ClassDB::bind_static_method("CairnWorld", D_METHOD("list_tiles"), &CairnWorld::list_tiles);
@@ -96,6 +99,7 @@ void CairnWorld::rebuild() {
     main_world = std::make_unique<cairn::World>(cairn::Dimension(dimension), world_seed, 8);
     depths = std::make_unique<Depth[]>(DEPTHS_ACROSS * DEPTHS_ACROSS);
     physics = std::make_unique<cairn::Physics>(dimension == NETHER);
+    skylines = dimension == OVERWORLD ? std::make_unique<cairn::Skylines>() : nullptr;
 }
 
 Array CairnWorld::list_blocks() {
@@ -111,6 +115,7 @@ Array CairnWorld::list_blocks() {
         d["hangs"] = cairn::hangs(uint16_t(b));
         d["clings_to"] = cairn::clings_to(uint16_t(b));
         d["yields"] = cairn::yields(uint16_t(b));
+        d["yield_count"] = cairn::yield_count(uint16_t(b));
         d["hangs_as"] = cairn::hangs_as(uint16_t(b));
         d["water"] = cairn::is_water(uint16_t(b));
         d["lava"] = cairn::is_lava(uint16_t(b));
@@ -157,13 +162,24 @@ bool CairnWorld::is_region_edited(Vector3i region, int region_size) const {
     return false;
 }
 
-bool CairnWorld::is_region_buried(Vector3i region) const {
-    if (dimension != OVERWORLD) return false;
+// Below this height the regions of a column are buried. Only the overworld has such regions.
+int CairnWorld::get_burial_height(int region_x, int region_z) const {
     constexpr int mask = DEPTHS_ACROSS - 1;
-    const uint64_t known = depths[size_t(region.z & mask) * DEPTHS_ACROSS + size_t(region.x & mask)].value.load(std::memory_order_relaxed);
-    if (known >> 16 != column_key(region.x, region.z)) return false;
-    const int lowest = int(known & 0xFFFF) + cairn::WORLD_BOTTOM;
-    return (region.y + 1) * cairn::REGION <= lowest - 8;
+    const uint64_t known = depths[size_t(region_z & mask) * DEPTHS_ACROSS + size_t(region_x & mask)].value.load(std::memory_order_relaxed);
+    if (dimension != OVERWORLD || known >> 16 != column_key(region_x, region_z)) return INT_MIN;
+    return int(known & 0xFFFF) + cairn::WORLD_BOTTOM - 8;
+}
+bool CairnWorld::is_region_buried(Vector3i region) const { return (region.y + 1) * cairn::REGION <= get_burial_height(region.x, region.z); }
+
+PackedFloat32Array CairnWorld::get_ground(Vector3 eye, float away_m, int directions) const {
+    PackedFloat32Array slopes;
+    slopes.resize(MAX(directions, 0));
+    for (int i = 0; i < slopes.size(); ++i) {
+        const float angle = (float(i) / directions - 0.5f) * float(Math::TAU);
+        const int x = int(Math::floor((eye.x + away_m * Math::cos(angle)) / cairn::REGION)), z = int(Math::floor((eye.z + away_m * Math::sin(angle)) / cairn::REGION));
+        slopes.set(i, float(MAX(get_burial_height(x, z), cairn::WORLD_BOTTOM - 1000) - eye.y) / away_m);
+    }
+    return slopes;
 }
 
 void cairn::limit_draw_distance(RID instance, Vector3i region, int region_size, const zylann::voxel::VoxelGenerator *generator) {
@@ -211,19 +227,20 @@ public:
     bool set(int x, int y, int z, uint16_t block) override {
         const Vector3i at(x, y, z);
         if (!bounds.padded(-1).contains(at)) return true; // The outermost layers stay as they are.
-        EditResult result = world.write(terrain, at, block, false);
-        while (waits && result == EDIT_BUSY) { OS::get_singleton()->delay_usec(50); result = world.write(terrain, at, block, false); }
+        EditResult result = world.write(*this, at, block, false);
+        while (waits && result == EDIT_BUSY) { OS::get_singleton()->delay_usec(50); result = world.write(*this, at, block, false); }
         return result == EDIT_DONE;
     }
     // Whether a cube and everything around it is loaded.
     bool has(Vector3i cube, int around) const { return data.has_all_blocks_in_area(Box3i(cube, Vector3i(1, 1, 1)).padded(around), 0); }
 
-private:
-    struct Entry { Vector3i cube; bool known = false; std::shared_ptr<VoxelBuffer> voxels; };
     CairnWorld &world;
     VoxelTerrain &terrain;
     VoxelData &data;
     const Box3i bounds;
+
+private:
+    struct Entry { Vector3i cube; bool known = false; std::shared_ptr<VoxelBuffer> voxels; };
     const bool waits;
     Entry entries[64];
 };
@@ -234,18 +251,56 @@ VoxelTerrain *CairnWorld::to_terrain(Object *object, const CairnWorld *world) {
     return terrain;
 }
 
-CairnWorld::EditResult CairnWorld::write(VoxelTerrain &terrain, Vector3i position, uint16_t block, bool by_player) {
+CairnWorld::EditResult CairnWorld::write(Land &land, Vector3i position, uint16_t block, bool by_player) {
+    const uint16_t before = land.get(position.x, position.y, position.z);
     // Neither lock is ever waited for: a busy worker means "ask again".
     std::unique_lock<std::mutex> lock(changes->mutex, std::try_to_lock);
     if (!lock.owns_lock()) return EDIT_BUSY;
     if (!changes->fresh.has_room()) return EDIT_FULL;
-    if (!terrain.get_storage().try_set_voxel(block, position, BLOCK_CHANNEL)) return EDIT_BUSY;
+    if (!land.data.try_set_voxel(block, position, BLOCK_CHANNEL)) return EDIT_BUSY;
     changes->fresh.set(position.x, position.y, position.z, block);
     lock.unlock();
     if (by_player) cairn::edit_visibility.begin(position.x, position.y, position.z, cairn::now_usec());
-    terrain.post_edit_voxel(position);
+    cairn::by_hand = by_player;
+    land.terrain.post_edit_voxel(position);
+    cairn::by_hand = false;
     if (by_player) cairn::edit_visibility.end(cairn::now_usec());
+    if (cairn::changes_light(before, block)) relight(land, position, block);
     return EDIT_DONE;
+}
+
+void CairnWorld::relight(Land &land, Vector3i at, uint16_t block) {
+    int low = at.y, high = at.y;
+    const auto find_height = [&] {
+        std::lock_guard<std::mutex> lock(sky_mutex);
+        const int16_t *height = skylines == nullptr ? nullptr : skylines->column(at.x, at.z);
+        return height == nullptr ? int(cairn::NO_SKY) : int(*height);
+    };
+    const int from = find_height();
+    if (from != cairn::NO_SKY) {
+        int now = from;
+        if (cairn::dims(block) > 0) now = MAX(from, at.y + 1);
+        else if (at.y + 1 == from) {
+            // The sky reaches farther down now, to the next block that is not clear.
+            uint16_t below = cairn::AIR;
+            for (now = at.y; now > land.bounds.position.y; --now) {
+                below = land.get(at.x, now - 1, at.z);
+                if (below == Land::UNKNOWN || cairn::dims(below) > 0) break;
+            }
+            if (below == Land::UNKNOWN) {
+                look_up(cairn::floor_div(at.x, cairn::CUBE), cairn::floor_div(at.z, cairn::CUBE), *main_world, nullptr);
+                now = find_height();
+            }
+        }
+        if (now != from) {
+            std::lock_guard<std::mutex> lock(sky_mutex);
+            if (int16_t *height = skylines->column(at.x, at.z)) *height = int16_t(now);
+            low = MIN(low, MIN(from, now));
+            high = MAX(high, MAX(from, now));
+        }
+    }
+    constexpr int REACH = cairn::BRIGHTEST;
+    land.terrain.update_cairn_light(Box3i(Vector3i(at.x - REACH, low - REACH, at.z - REACH), Vector3i(2 * REACH + 1, high - low + 2 * REACH + 1, 2 * REACH + 1)));
 }
 
 int CairnWorld::try_edit(Object *object, Vector3i position, int before, int after) {
@@ -278,7 +333,7 @@ int CairnWorld::try_edit(Object *object, Vector3i position, int before, int afte
     for (int i = 0; i < region_count; ++i)
         if (faces_after_edit(data, get_world_bounds(), regions[i], region_size, position, uint16_t(after)) > cairn::MAX_FACES) return EDIT_TOO_DETAILED;
 
-    const EditResult result = write(*terrain, position, uint16_t(after), true);
+    const EditResult result = write(land, position, uint16_t(after), true);
     if (result == EDIT_DONE) physics->notice(land, position.x, position.y, position.z);
     return result;
 }
@@ -364,6 +419,39 @@ bool CairnWorld::has_support(Object *object, Vector3i position, int block) {
     Land land(*this, *terrain);
     return cairn::Physics::is_held(land, position.x, position.y, position.z, uint16_t(block));
 }
+// Looks for light from here outwards. A way that costs more than any light is worth ends.
+Vector2i CairnWorld::get_light(Object *object, Vector3i position) {
+    VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_NULL_V(terrain, Vector2i());
+    Land land(*this, *terrain);
+    constexpr int REACH = cairn::BRIGHTEST, SIDE = 2 * REACH + 1;
+    std::vector<uint8_t> cost(SIDE * SIDE * SIDE, 255);
+    std::vector<Vector3i> found[REACH + 1]; // By what light loses on its way here from there.
+    const auto cost_at = [&](Vector3i c) -> uint8_t & { return cost[size_t(c.x + REACH + SIDE * (c.y + REACH + SIDE * (c.z + REACH)))]; };
+    int sun = 0, lamp = 0;
+    std::lock_guard<std::mutex> lock(sky_mutex);
+    found[0].push_back(Vector3i());
+    cost_at(Vector3i()) = 0;
+    for (int lost = 0; lost < REACH && (REACH - lost > sun || REACH - lost > lamp); ++lost) for (size_t i = 0; i < found[lost].size(); ++i) {
+        const Vector3i step = found[lost][i], at = position + step;
+        if (cost_at(step) != lost) continue;
+        const uint16_t block = land.get(at.x, at.y, at.z);
+        if (block == Land::UNKNOWN) continue;
+        lamp = MAX(lamp, cairn::shines(block) - lost);
+        const int16_t *open_from = skylines == nullptr ? nullptr : skylines->column(at.x, at.z);
+        if (open_from != nullptr && at.y >= *open_from) sun = MAX(sun, REACH - lost);
+        const int next = lost + MAX(cairn::dims(block), 1);
+        if (next > REACH) continue;
+        for (int way = 0; way < 6; ++way) {
+            Vector3i beside = step;
+            beside[way / 2] += way & 1 ? 1 : -1;
+            if (cost_at(beside) <= next) continue;
+            cost_at(beside) = uint8_t(next);
+            found[next].push_back(beside);
+        }
+    }
+    return Vector2i(sun, lamp);
+}
 Vector3 CairnWorld::get_current(Object *object, Vector3i position) {
     VoxelTerrain *terrain = to_terrain(object, this);
     ERR_FAIL_NULL_V(terrain, Vector3());
@@ -380,9 +468,46 @@ void CairnWorld::describe_region(Vector3i origin, cairn::Surroundings &place) co
     worker_world->describe(origin.x, origin.y, origin.z, place);
     if (dimension != OVERWORLD) return;
     const Vector3i region = zylann::math::floordiv(origin, cairn::REGION);
-    const int lowest = CLAMP(*std::min_element(std::begin(place.sky), std::end(place.sky)) - cairn::WORLD_BOTTOM, 0, 0xFFFF);
+    const int lowest = CLAMP(place.lowest - cairn::WORLD_BOTTOM, 0, 0xFFFF);
     constexpr int mask = DEPTHS_ACROSS - 1;
     depths[size_t(region.z & mask) * DEPTHS_ACROSS + size_t(region.x & mask)].value.store(column_key(region.x, region.z) << 16 | uint64_t(lowest), std::memory_order_relaxed);
+}
+
+void CairnWorld::find_open_sky(Vector3i origin, int *open_from) const {
+    using cairn::CUBE;
+    constexpr int SIDE = cairn::Light::SIDE;
+    std::fill_n(open_from, SIDE * SIDE, skylines != nullptr ? -SIDE : int(cairn::NO_SKY));
+    if (skylines == nullptr) return;
+    std::lock_guard<std::mutex> lock(sky_mutex);
+    for (int k = 0; k < SIDE; k += CUBE) for (int i = 0; i < SIDE; i += CUBE) {
+        const int x = cairn::floor_div(origin.x + i, CUBE), z = cairn::floor_div(origin.z + k, CUBE);
+        if (!skylines->has(x, z)) continue; // Beyond the edge of the world.
+        const cairn::Skyline &line = skylines->get(x, z);
+        for (int c = 0; c < CUBE; ++c) for (int a = 0; a < CUBE; ++a) open_from[(k + c) * SIDE + i + a] = line[c * CUBE + a] - origin.y;
+    }
+}
+void CairnWorld::look_up(int square_x, int square_z, cairn::World &generator, std::mutex *generator_mutex) {
+    using cairn::CUBE;
+    const cairn::Extent e = cairn::extent_of(cairn::Dimension(dimension));
+    std::vector<cairn::BlockChange> changed;
+    {
+        std::lock_guard<std::mutex> lock(changes->mutex);
+        changes->for_box(square_x * CUBE, e.bottom, square_z * CUBE, CUBE, e.top - e.bottom, CUBE,
+                [&](int x, int y, int z, uint16_t block) { changed.push_back({ x - square_x * CUBE, y - e.bottom, z - square_z * CUBE, block }); });
+    }
+    const CairnSave::Found column = save.is_valid() ? save->find(CairnSave::key(dimension, square_x, square_z)) : nullptr;
+    std::unique_lock<std::mutex> hold = generator_mutex != nullptr ? std::unique_lock<std::mutex>(*generator_mutex) : std::unique_lock<std::mutex>();
+    cairn::Skyline open_from;
+    if (changed.empty() && (column == nullptr || (column->edited == 0 && column->generator == cairn::GENERATOR_VERSION))) generator.skyline(square_x, square_z, open_from);
+    else cairn::look_for_sky(e.bottom, (e.top - e.bottom) / CUBE, [&](int number, uint16_t *blocks) {
+        if (column == nullptr || !cairn::read_cube(column->bytes, number, blocks)) {
+            std::fill_n(blocks, cairn::CUBE_CELLS, uint16_t(cairn::AIR));
+            generator.build({ square_x * CUBE, e.bottom + number * CUBE, square_z * CUBE, CUBE, CUBE, CUBE, blocks });
+        }
+        for (const cairn::BlockChange &c : changed) if (c.y / CUBE == number) blocks[c.y % CUBE + CUBE * (c.x + CUBE * c.z)] = c.block;
+    }, open_from);
+    std::lock_guard<std::mutex> lock(sky_mutex);
+    skylines->put(square_x, square_z, open_from);
 }
 
 bool CairnWorld::is_cube_edited(Vector3i origin) const {
@@ -424,6 +549,15 @@ CairnWorld::Result CairnWorld::generate_block(VoxelQueryData input) {
     if (!read_saved(origin, size, blocks.data())) {
         std::lock_guard<std::mutex> lock(worker_mutex);
         worker_world->build({ origin.x, origin.y, origin.z, size.x, size.y, size.z, blocks.data() });
+    }
+    if (skylines != nullptr) {
+        const int square_x = cairn::floor_div(origin.x, cairn::CUBE), square_z = cairn::floor_div(origin.z, cairn::CUBE);
+        bool known;
+        {
+            std::lock_guard<std::mutex> lock(sky_mutex);
+            known = skylines->has(square_x, square_z);
+        }
+        if (!known) look_up(square_x, square_z, *worker_world, &worker_mutex);
     }
     if (!changed.empty() || is_cube_edited(origin)) {
         std::lock_guard<std::mutex> lock(arrivals_mutex);

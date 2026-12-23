@@ -1,4 +1,4 @@
-CAIRN - playable prototype 07
+CAIRN - playable prototype 08
 
 Extract this ZIP completely, then open Cairn.exe. No installation, account,
 network connection or download is needed.
@@ -18,11 +18,16 @@ always gives the same land. Without one you get a random world.
   Right button   hold to place; it carries on from block to block
   1 to 9         choose what to place (or use the wheel)
   E              everything you carry; pick a block to take it into your hand
-  Esc            pause, travel, change the render distance, or leave
+  Esc            pause, travel, change the hour of the day, the render distance
+                 or the brightness, or leave
 
 The world has all biomes of Java Edition 1.19. Travel on the pause screen
 takes you to the nearest place of each, in caves, in the Nether and in the
 End too.
+A day takes 20 minutes. Nights are dim and caves are black. You start with 64
+torches; put them on the ground or on a wall. Every coal ore gives four more.
+If dark places are too dark on your screen, raise the brightness.
+Water and lava run. Sand and gravel fall when nothing is under them.
 To bridge over a drop, hold Shift, back out over the edge, look down at the
 block you stand on and hold the right button.
 

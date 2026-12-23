@@ -19,6 +19,9 @@ public:
 
     // Render regions in the camera's view that have no finished mesh yet.
     Dictionary missing_terrain(Object *terrain, Object *camera) const;
+    // A number that stands for the blocks and the light which the render region around this
+    // block shows on the screen. Zero if it is not drawn yet.
+    int64_t drawn_content(Object *terrain, Vector3i position) const;
 
     // Time from an accepted edit to its new meshes reaching the renderer.
     void start_edit_trace();

@@ -103,6 +103,7 @@ func _run() -> void:
 		await _water_checks()
 		await _running_checks()
 		await _falling_checks()
+		await _light_checks()
 		await _cave_checks()
 		await _travel_checks()
 		await _saving_checks()
@@ -121,6 +122,21 @@ func _edit(cell: Vector3i, block: int) -> CairnWorld.EditResult:
 	while result == CairnWorld.EDIT_BUSY:
 		result = game.world.blocks.try_edit(game.world.terrain, cell, game.world.block_at(cell), block) as CairnWorld.EditResult
 		if result == CairnWorld.EDIT_BUSY: await get_tree().process_frame
+	return result
+
+# As the player does it: while the terrain worker reads that place, try again in the next frame.
+func _mine(cell: Vector3i, block: int) -> CairnWorld.EditResult:
+	var result := game.world.mine(cell, block)
+	while result == CairnWorld.EDIT_BUSY:
+		await get_tree().process_frame
+		result = game.world.mine(cell, block)
+	return result
+
+func _place(cell: Vector3i, block: int, against: Vector3i = Vector3i.DOWN) -> CairnWorld.EditResult:
+	var result := game.world.place(cell, block, against)
+	while result == CairnWorld.EDIT_BUSY:
+		await get_tree().process_frame
+		result = game.world.place(cell, block, against)
 	return result
 
 # All blocks around a place, to compare them later.
@@ -155,6 +171,10 @@ func _start_checks() -> void:
 		await _look(turn * PI / 2, -0.3)
 		var view: Dictionary = probe.missing_terrain(game.world.terrain, game.camera)
 		_expect(int(view.checked) > 10 and int(view.missing) == 0, "No terrain is missing at the start, direction %d" % turn)
+	_expect(game.carried[World.TORCH] == game.FIRST_TORCHES and game.slots[8] == World.TORCH and _total(game.carried) == game.FIRST_TORCHES, "A new player has torches and nothing else")
+	_expect(game.Heavens.clock(game.day_seconds).begins_with("Day 1, 6:"), "The first day begins")
+	game.carried[World.TORCH] = 0
+	game.slots[8] = 0
 
 func _mining_checks() -> void:
 	await _make_lawn(Vector3i(game.world.spawn_point().floor()))
@@ -188,7 +208,7 @@ func _mining_checks() -> void:
 	_expect(game.carried[World.TURF] == 1 and game.carried[World.SOIL] == 2 and _total(game.carried) == 3, "One long press mined turf and two soil blocks")
 	_expect(game.slots.slice(0, 3) == [World.TURF, World.SOIL, 0], "New kinds of block go under the next free number")
 	_expect(not World.BLOCKS[game.world.block_at(column)].solid and not World.BLOCKS[game.world.block_at(column + Vector3i.DOWN)].solid, "The mined blocks are gone")
-	_expect(game.world.mine(column, World.TURF) == CairnWorld.EDIT_CHANGED and game.carried[World.TURF] == 1, "A block cannot be mined twice")
+	_expect(await _mine(column, World.TURF) == CairnWorld.EDIT_CHANGED and game.carried[World.TURF] == 1, "A block cannot be mined twice")
 
 func _placing_checks() -> void:
 	await _settled()
@@ -216,7 +236,7 @@ func _placing_checks() -> void:
 	while not World.BLOCKS[game.world.block_at(cell)].loose: cell.y += 1
 	while World.BLOCKS[game.world.block_at(cell + Vector3i.DOWN)].loose: cell.y -= 1
 	probe.start_edit_trace()
-	_expect(game.world.place(cell, World.SOIL) == CairnWorld.EDIT_DONE and game.carried[World.SOIL] == 1, "Placing uses exactly one block")
+	_expect(await _place(cell, World.SOIL) == CairnWorld.EDIT_DONE and game.carried[World.SOIL] == 1, "Placing uses exactly one block")
 	await _settled()
 	probe.finish_edit_trace()
 	var events: Array = probe.take_edit_events()
@@ -331,7 +351,7 @@ func _plant_checks() -> void:
 	await _look(-PI / 2, -0.75)
 	_expect(game.target_block == poppy, "A flower can be aimed at")
 	var had := game.carried[poppy]
-	game.world.mine(cell + Vector3i.DOWN, World.TURF)
+	await _mine(cell + Vector3i.DOWN, World.TURF)
 	await _until(func() -> bool: return game.world.block_at(cell) == 0, 3, "the flower comes loose")
 	_expect(game.carried[poppy] == had + 1, "The player gets the flower")
 	await _edit(cell + Vector3i.DOWN, World.TURF)
@@ -345,7 +365,7 @@ func _water_checks() -> void:
 	if not await _go(CairnWorld.OVERWORLD, "Ocean"): return
 	await _ticks(120)
 	_expect(game.in_water and game.head_under != 0 and not game.grounded, "The player sinks in the sea")
-	_expect(game.env.fog_depth_end <= 40, "One cannot see far under water")
+	_expect(game.air_m.y <= 40 and not game.sky.visible, "One cannot see far under water")
 	_key(KEY_SPACE, true)
 	await _ticks(240)
 	_expect(game.head_under == 0 and game.player.y > 61 and game.player.y < 63, "Space brings the player up to the surface (%.1f)" % game.player.y)
@@ -353,14 +373,14 @@ func _water_checks() -> void:
 	var cell := Vector3i(game.player.floor()) + Vector3i(2, 0, 0)
 	cell.y = 62
 	game.carried[World.STONE] = 3
-	_expect(game.world.block_at(cell) == World.WATER_TOP and game.world.place(cell, World.STONE) == CairnWorld.EDIT_DONE, "A block can be placed in water")
+	_expect(game.world.block_at(cell) == World.WATER_TOP and await _place(cell, World.STONE) == CairnWorld.EDIT_DONE, "A block can be placed in water")
 	await _look(-PI / 2, -0.3)
 	_key(KEY_W, true)
 	await _until(func() -> bool: return game.grounded and game.player.y > 62.99, 6, "the player climbs out of the water")
 	_key(KEY_W, false)
 	_key(KEY_SPACE, false)
 	_expect(not game.in_water, "The player stands dry")
-	_expect(game.world.mine(cell, World.STONE) == CairnWorld.EDIT_DONE and game.world.block_at(cell) == World.AIR, "The block leaves a hole")
+	_expect(await _mine(cell, World.STONE) == CairnWorld.EDIT_DONE and game.world.block_at(cell) == World.AIR, "The block leaves a hole")
 	await _until(func() -> bool: return game.world.block_at(cell) == World.WATER_TOP, 3, "water fills the hole again")
 
 # Water let out of a basin runs seven blocks far, takes the player along, washes flowers
@@ -378,7 +398,7 @@ func _running_checks() -> void:
 	await _edit(dam + Vector3i(3, 0, 0), poppy)
 	await _still()
 	_expect(game.world.block_at(dam + Vector3i.RIGHT) == World.AIR, "Water stays in its basin")
-	game.world.mine(dam, World.STONE)
+	await _mine(dam, World.STONE)
 	game.player = Vector3(dam) + Vector3(1.5, 0.05, 0.5)
 	await _still()
 	var levels: Array = range(9).map(func(step: int) -> int: return roundi(World.BLOCKS[game.world.block_at(dam + Vector3i(step, 0, 0))].level * 9))
@@ -406,20 +426,89 @@ func _falling_checks() -> void:
 	var post := middle + Vector3i(3, 0, 0)
 	for up: int in range(3): await _edit(post + Vector3i.UP * up, World.STONE)
 	_choose(sand, 5)
-	_expect(game.world.place(post + Vector3i(1, 2, 0), sand, Vector3i.LEFT) == CairnWorld.EDIT_DONE, "Sand can be placed at the side of a block")
+	_expect(await _place(post + Vector3i(1, 2, 0), sand, Vector3i.LEFT) == CairnWorld.EDIT_DONE, "Sand can be placed at the side of a block")
 	await _until(func() -> bool: return not game.world.falling.is_empty(), 3, "the sand begins to fall")
 	_expect(game.world.block_at(post + Vector3i(1, 2, 0)) == World.AIR, "It leaves its place")
 	await _still()
 	_expect(game.world.block_at(post + Vector3i.RIGHT) == sand and game.world.falling.is_empty(), "And lands on the ground")
-	for up: int in range(3, 7): game.world.place(post + Vector3i.UP * up, sand)
+	for up: int in range(3, 7): await _place(post + Vector3i.UP * up, sand)
 	await _still()
 	_expect(game.world.block_at(post + Vector3i.UP * 6) == sand and game.carried[sand] == 0, "On top of a block it stays")
-	for up: int in range(2, -1, -1): game.world.mine(post + Vector3i.UP * up, World.STONE)
+	for up: int in range(2, -1, -1): await _mine(post + Vector3i.UP * up, World.STONE)
 	await _until(func() -> bool: return game.world.falling.size() > 1, 3, "the pillar begins to fall")
 	# A world that is left in the middle of this has it all in its place later.
 	_expect(game.world.blocks.describe_motion().falling.size() > 1, "What falls is saved with the world")
 	game.world.settle()
 	_expect(range(4).all(func(up: int) -> bool: return game.world.block_at(post + Vector3i.UP * up) == sand) and game.world.block_at(post + Vector3i.UP * 4) == World.AIR, "A pillar of sand comes down as a pillar")
+
+func _light(cell: Vector3i) -> Vector2i:
+	return game.world.blocks.get_light(game.world.terrain, cell)
+
+# The light at the player's height all around a place, to compare it later.
+func _lights(middle: Vector3i) -> Array[Vector2i]:
+	var lights: Array[Vector2i] = []
+	for x: int in range(-8, 9): for z: int in range(-8, 9): lights.append(_light(middle + Vector3i(x, 1, z)))
+	return lights
+
+# Night falls and passes. Walls and a roof keep daylight out, and torches replace it.
+func _light_checks() -> void:
+	var middle := Vector3i(game.world.spawn_point().floor())
+	await _make_lawn(middle, 7)
+	await _still()
+	game._pause(true)
+	game.hud._show_travel()
+	_press("Night")
+	await _ticks(10)
+	_expect(not game.hud.paused and game.Heavens.clock(game.day_seconds).contains(", 22:0") and game.sky.stars.visible, "The night can be called, and the stars are out")
+	_expect(game.eye_light == Vector2i(15, 0) and game.Heavens.light_at(game.day_seconds).x < 0.2, "The same sunlight is dim at night")
+	var time := game.day_seconds
+	await _ticks(60)
+	_expect(absf(game.day_seconds - time - 1) < 0.2, "Time passes")
+	game.day_seconds = game.Heavens.next(game.day_seconds, 12)
+	await _ticks(10)
+	_expect(game.Heavens.light_at(game.day_seconds) == Vector3.ONE and game.gloom == 0 and not game.sky.stars.visible, "At noon it is as bright as can be")
+	# A torch lights up regions that it does not stand in, and leaves no trace when it is gone.
+	var corner := Vector3i(floori(middle.x / 32.0) * 32, 0, floori(middle.z / 32.0) * 32)
+	var torch := corner + Vector3i(8, 0, 8)
+	torch.y = game.world.tool.raycast(Vector3(torch.x + 0.5, 200, torch.z + 0.5), Vector3.DOWN, 200, CairnMesher.TOUCH_WALK).position.y + 1
+	var near := torch + Vector3i(-12, 0, 0)
+	var far := torch + Vector3i(-44, 0, 0)
+	await _settled()
+	var shown := func(cell: Vector3i) -> int: return probe.drawn_content(game.world.terrain, cell)
+	var before: Array = [torch, near, far].map(shown)
+	game.carried[World.TORCH] = 1
+	_expect(await _place(torch, World.TORCH) == CairnWorld.EDIT_DONE and game.carried[World.TORCH] == 0, "A torch can be placed on the ground")
+	await _settled()
+	var lit: Array = [torch, near, far].map(shown)
+	_expect(not 0 in before and lit[0] != before[0] and lit[1] != before[1] and lit[2] == before[2], "It lights up the region beside its own, but none farther away")
+	_expect(_light(torch) == Vector2i(15, 14) and _light(torch + Vector3i(0, 3, 0)).y == 11, "Its light gets weaker on the way")
+	_expect(await _mine(torch, World.TORCH) == CairnWorld.EDIT_DONE and game.carried[World.TORCH] == 1, "It can be taken along again")
+	await _settled()
+	_expect([torch, near, far].map(shown) == before, "Then everything looks as before")
+	# A single block high up shades the ground, although it is in another region.
+	var high := middle + Vector3i(4, 70, 4)
+	await _edit(high, World.STONE)
+	_expect(_light(middle + Vector3i(4, 0, 4)).x == 14 and _light(high + Vector3i.UP).x == 15, "What is high up casts a shadow")
+	await _edit(high, World.AIR)
+	_expect(_light(middle + Vector3i(4, 0, 4)).x == 15, "And the sun comes back when it is gone")
+	# A hut without a door.
+	for x: int in range(-3, 4): for z: int in range(-3, 4): for y: int in range(0, 5):
+		if y == 4 or absi(x) == 3 or absi(z) == 3: await _edit(middle + Vector3i(x, y, z), World.STONE)
+	_expect(_light(middle) == Vector2i.ZERO, "No light gets into a closed hut")
+	_expect(await _until(func() -> bool: return game.gloom == 1, 5, "the eyes notice the dark"), "It is dark inside")
+	_expect(await _place(middle + Vector3i(2, 2, 0), World.TORCH, Vector3i.RIGHT) == CairnWorld.EDIT_DONE and game.world.block_at(middle + Vector3i(2, 2, 0)) != World.TORCH, "A torch can hang on a wall")
+	_expect(_light(middle) == Vector2i(0, 10), "It lights up the hut")
+	await _edit(middle + Vector3i(-1, 4, 0), World.AIR)
+	_expect(_light(middle + Vector3i(-1, 0, 0)).x == 15 and _light(middle).x == 14, "Through a hole in the roof the sun shines on the floor")
+	_expect(await _until(func() -> bool: return game.gloom == 0, 5, "the eyes notice the light"), "It is day again")
+	await _mine(middle + Vector3i(3, 2, 0), World.STONE)
+	await _still()
+	_expect(_light(middle).y == 0 and game.carried[World.TORCH] == 1, "A torch falls with its wall")
+	# There is no way to make torches yet, so coal gives some.
+	var coal: int = range(World.BLOCKS.size()).filter(func(b: int) -> bool: return World.BLOCKS[b].name == "Coal ore")[0]
+	await _edit(middle + Vector3i(1, 0, 0), coal)
+	_expect(await _mine(middle + Vector3i(1, 0, 0), coal) == CairnWorld.EDIT_DONE and game.carried[World.TORCH] == 5, "Coal ore gives four torches")
+	game.carried[World.TORCH] = 0
 
 # Caves are dark, and what holds on to a block falls when that is gone.
 func _cave_checks() -> void:
@@ -427,7 +516,9 @@ func _cave_checks() -> void:
 	await _ticks(10)
 	var here := Vector3i(game.player.floor())
 	_expect(World.BIOMES[game.world.blocks.get_biome(here)].name == "Lush caves" and here.y < 40, "The player arrives in a cave")
-	_expect(game.gloom == 1 and game.env.background_color.v < 0.1 and game.camera.far <= game.CAVE_VIEW_M, "It is dark there")
+	_expect(game.gloom == 1 and game.eye_light.x == 0 and game.sky.visible, "No daylight gets there")
+	var slopes := game.world.blocks.get_ground(game.camera.position, 96, game.Heavens.DIRECTIONS)
+	_expect(slopes.size() == game.Heavens.DIRECTIONS and Array(slopes).all(func(slope: float) -> bool: return slope > 0 and slope < 2), "The ground reaches up all around, and no sky shines through it")
 	_expect(int(probe.missing_terrain(game.world.terrain, game.camera).missing) == 0, "Nothing is missing in the cave")
 	await _make_lawn(here, 5)
 	var hold := here + Vector3i(2, 4, 0)
@@ -436,7 +527,7 @@ func _cave_checks() -> void:
 	for down: int in range(1, 4): await _edit(hold + Vector3i.DOWN * down, berries)
 	_expect(not game.world.has_support(hold + Vector3i.UP, berries), "Vines need something to hang from")
 	var had := game.carried[berries]
-	game.world.mine(hold, World.STONE)
+	await _mine(hold, World.STONE)
 	await _until(func() -> bool: return game.world.block_at(hold + Vector3i.DOWN * 3) == 0, 3, "the vines fall")
 	_expect(game.carried[berries] == had + 3, "The player gets the berries")
 	var wall := here + Vector3i(-2, 3, 2)
@@ -445,19 +536,19 @@ func _cave_checks() -> void:
 	for cell: Vector3i in [wall + Vector3i.RIGHT, wall + Vector3i(1, -1, 0)]: await _edit(cell, vine)
 	await _edit(wall + Vector3i.LEFT, _number("Glow lichen") + 2) # This one clings to the east.
 	_expect(game.world.has_support(wall + Vector3i(1, -1, 0), vine) and not game.world.has_support(wall + Vector3i(2, 0, 0), vine), "Vines cling to a wall or hang from each other")
-	game.world.mine(wall, World.STONE)
+	await _mine(wall, World.STONE)
 	await _until(func() -> bool: return game.world.block_at(wall + Vector3i(1, -1, 0)) == 0 and game.world.block_at(wall + Vector3i.LEFT) == 0, 3, "vines and lichen fall with their wall")
 	var spike := _number("Stalagmite")
 	var ground := here + Vector3i(2, 0, 2)
 	await _edit(hold, World.STONE)
 	game.carried[spike] = 2
-	_expect(game.world.place(ground, spike) == CairnWorld.EDIT_DONE and game.world.block_at(ground) == spike, "A stalagmite stands on the ground")
-	_expect(game.world.place(hold + Vector3i.DOWN, spike) == CairnWorld.EDIT_DONE and World.BLOCKS[game.world.block_at(hold + Vector3i.DOWN)].hangs, "Under a ceiling it hangs")
+	_expect(await _place(ground, spike) == CairnWorld.EDIT_DONE and game.world.block_at(ground) == spike, "A stalagmite stands on the ground")
+	_expect(await _place(hold + Vector3i.DOWN, spike) == CairnWorld.EDIT_DONE and World.BLOCKS[game.world.block_at(hold + Vector3i.DOWN)].hangs, "Under a ceiling it hangs")
 	var plant := _number("Chorus plant")
 	var root := here + Vector3i(-2, 0, 0)
 	for cell: Vector3i in [root, root + Vector3i.UP, root + Vector3i(-1, 1, 0), root + Vector3i(-1, 2, 0)]: await _edit(cell, plant)
 	_expect(game.world.has_support(root + Vector3i(-1, 1, 0), plant) and not game.world.has_support(root + Vector3i(-2, 1, 0), plant), "A branch holds on to a stem beside it, but not to another branch")
-	game.world.mine(root, plant)
+	await _mine(root, plant)
 	await _until(func() -> bool: return game.world.block_at(root + Vector3i(-1, 2, 0)) == 0, 3, "the plant falls")
 	_expect(game.carried[plant] == 4, "Cutting its root fells the whole plant")
 	await _settled()
@@ -557,19 +648,22 @@ func _distance_checks() -> void:
 			gaps[0] += int(probe.missing_terrain(game.world.terrain, game.camera).missing)
 			return game.view_m == chunks * 16 and game.change_seconds <= 0 and not game.catching_up, 45, "a render distance of %d chunks" % chunks)
 		_expect(gaps[0] == 0, "No gap shows while changing to %d chunks" % chunks)
-		_expect(game.camera.far == chunks * 16 and game.env.fog_depth_end == chunks * 16, "The view and the fog end at %d chunks" % chunks)
+		_expect(game.camera.far == chunks * 16 and game.air_m.y == chunks * 16, "The view ends in the haze at %d chunks" % chunks)
 		for turn: int in range(4):
 			await _look(turn * PI / 2, -0.2)
 			gaps[0] += int(probe.missing_terrain(game.world.terrain, game.camera).missing)
 		_expect(gaps[0] == 0, "Nothing is missing around the player at %d chunks" % chunks)
 	var path := "user://settings-check.cfg"
 	Settings.set_render_distance(99)
+	Settings.set_brightness(85)
 	Settings.keep(path)
 	Settings.set_render_distance(usual)
+	Settings.set_brightness(50)
 	Settings.restore(path)
 	DirAccess.remove_absolute(path)
-	_expect(Settings.render_distance == Settings.FARTHEST, "The setting is kept within its range and remembered")
+	_expect(Settings.render_distance == Settings.FARTHEST and Settings.brightness == 85, "The settings are kept within their range and remembered")
 	Settings.set_render_distance(usual)
+	Settings.set_brightness(50)
 
 # One region that is too detailed must not stop the rest of the world from updating.
 func _detail_checks() -> void:
@@ -590,7 +684,7 @@ func _detail_checks() -> void:
 	await _settled()
 	var ground := game.world.tool.raycast(game.player + Vector3(2, 3, 2), Vector3.DOWN, 40, CairnMesher.TOUCH_WALK)
 	probe.start_edit_trace()
-	_expect(ground != null and game.world.mine(ground.position, game.world.block_at(ground.position)) == CairnWorld.EDIT_DONE, "Mining still works afterwards")
+	_expect(ground != null and await _mine(ground.position, game.world.block_at(ground.position)) == CairnWorld.EDIT_DONE, "Mining still works afterwards")
 	await _settled()
 	_expect(int(probe.edit_trace().shown) >= 1, "Terrain still updates afterwards")
 	probe.finish_edit_trace()
@@ -622,7 +716,7 @@ func _saving_checks() -> void:
 		var middle := Vector3i(game.player.floor())
 		for step: int in range(12): await _edit(middle + Vector3i(step - 6, 4, 6 - step), 1 + step)
 		await _still()
-		marks[dimension] = [middle, _copy(middle, 20)]
+		marks[dimension] = [middle, _copy(middle, 20), _lights(middle)]
 	await _until(func() -> bool: return game.grounded, 10, "the player lands")
 	_expect(await _until(func() -> bool: return game.world.blocks.count_changes() == 0, 5, "changes reach the file"), "Changed blocks are saved while playing")
 	var folder: String = Worlds.list()[0].folder
@@ -634,16 +728,20 @@ func _saving_checks() -> void:
 	var bag := game.carried.duplicate()
 	var hand := game.slots.duplicate()
 	var place := game.player
+	var time := game.day_seconds
 	await _leave()
 	_expect(DirAccess.get_files_at(folder) == PackedStringArray([Worlds.FILE]), "A world that is not being played is a single file")
 	_press("Play")
 	_press(NAME)
 	if not await _playing(): return
 	_expect(game.world.blocks.dimension == CairnWorld.NETHER and game.player.distance_to(place) < 0.1 and game.camera.rotation.is_equal_approx(Vector3(-0.3, 2.1, 0)), "The player is where they left")
-	_expect(game.carried == bag and game.slots == hand and game.slot == 4, "The player still has everything")
+	_expect(game.carried == bag and game.slots == hand and game.slot == 4, "The player still has everything, and no new torches")
+	_expect(absf(game.day_seconds - time) < 5, "It is still the same hour")
 	for dimension: int in [CairnWorld.NETHER, CairnWorld.THE_END, CairnWorld.OVERWORLD]:
 		if dimension != CairnWorld.NETHER and not await _go(dimension): return
 		_expect(_copy(marks[dimension][0], 20) == marks[dimension][1], "Every block in world %d is as it was" % dimension)
+		_expect(_lights(marks[dimension][0]) == marks[dimension][2], "And so is the light")
+	_expect(marks[CairnWorld.OVERWORLD][2].any(func(light: Vector2i) -> bool: return light.x < 15), "The blocks cast shadows")
 	# Leave in the air, and be there again.
 	game.flying = true
 	game.player.y += 30

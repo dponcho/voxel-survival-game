@@ -80,10 +80,13 @@ not evidence of implemented Cairn functionality.
 | Flight | Creative mode only: Space twice, 10.92 m/s, ends on the ground | Always there for now, to look at the world. The same speed |
 | Shape of the land and place of the biomes | [Five slow noises](https://minecraft.wiki/w/World_generation): temperature, humidity, continentalness, erosion and weirdness | The same five fields, the same levels and tables, own noise. Other seeds give other worlds |
 | Biomes | 62 in version 1.19, besides the Void of flat worlds | All 62 |
-| Swimming | Space rises, Shift sinks; against a bank the player climbs out | The same. No drowning, sprint swimming or currents yet |
-| Water | Flows from sources | Stands. It fills a hole dug beside or below it |
+| Swimming | Space rises, Shift sinks; against a bank the player climbs out; currents carry | The same. No drowning or sprint swimming yet |
+| [Water](https://minecraft.wiki/w/Water) and [lava](https://minecraft.wiki/w/Lava) | Run 7 and 3 blocks from a source, lava 7 in the Nether; look for a way down within 4 and 2; two sources of water make a third; together they make obsidian, cobblestone or stone, and basalt over soul soil beside blue ice | The same, at the same speeds. They wash away plants and torches. Lava burns nothing yet, and there are no buckets |
+| Falling blocks | Sand and gravel fall when nothing is under them | The same, red sand too |
 | Trees | Many kinds. [Leaves without a trunk disappear](https://minecraft.wiki/w/Tree) | The kinds of all built biomes, in shapes of their own. Leaves stay |
-| Light | Sun, moon and lamps in 16 levels | Fixed: the shade of a face by its direction, its corners and how deep it lies. Lamps and lava look bright but light nothing |
+| [Light](https://minecraft.wiki/w/Light) | Sunlight and lamplight in 16 levels, smooth at corners, with a brightness setting | The same levels, rules and curves. Lava, torches, glowstone, fire, glow berries, lichen and others shine |
+| Day and night | [20 minutes](https://minecraft.wiki/w/Daylight_cycle), sun, stars and a moon with 8 phases | The same length and course. Until there are beds, the travel page can skip to an hour |
+| Torches | Crafted from coal and sticks | Until there is crafting: 64 for every player at the start, and four from each coal ore |
 | Hotbar | Nine slots, a bag behind E | Nine slots. E lists what the player carries |
 | Render distance | [2 to 32 chunks, usually 12](https://minecraft.wiki/w/Options) | 4 to 24 chunks, usually 6 |
 | Mining feedback | [Cracks spread until they cover the block](https://minecraft.wiki/w/Breaking), particles fly, and the drop pops out and flies to the player | A progress bar under the crosshair. The animations come with drops in M4 |

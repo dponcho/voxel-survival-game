@@ -64,11 +64,15 @@ static void check_format() {
         CAIRN_BIOMES(X)
 #undef X
     };
-    Bytes names;
-    for (int b = 0; b < 191; ++b) for (const char *c = CODES[b]; ; ++c) { names.push_back(uint8_t(*c)); if (*c == 0) break; }
-    for (int b = 0; b < 62; ++b) for (const char *c = PLACES[b]; ; ++c) { names.push_back(uint8_t(*c)); if (*c == 0) break; }
-    std::cout << std::hex << "Format 0x" << checksum(packed) << ", names 0x" << checksum(names) << std::dec << std::endl;
-    assert(checksum(packed) == 0x691045b2cba2c5e4u && checksum(names) == 0xff7444ce4ec78d16u);
+    const auto spell = [](const char *const *codes, int from, int to, Bytes &names) {
+        for (int n = from; n < to; ++n) for (const char *c = codes[n]; ; ++c) { names.push_back(uint8_t(*c)); if (*c == 0) break; }
+    };
+    Bytes names, added; // The blocks and places of save format 1, and the blocks that came with format 2.
+    spell(CODES, 0, 191, names);
+    spell(PLACES, 0, 62, names);
+    spell(CODES, 191, 213, added);
+    std::cout << std::hex << "Format 0x" << checksum(packed) << ", names 0x" << checksum(names) << ", added 0x" << checksum(added) << std::dec << std::endl;
+    assert(checksum(packed) == 0x691045b2cba2c5e4u && checksum(names) == 0xff7444ce4ec78d16u && checksum(added) == 0x6daa4dca8838c974u);
 }
 
 // Whole columns of all three worlds, as they are and with changes.
@@ -125,8 +129,7 @@ static void check_notes() {
             Surroundings expected, found;
             world.describe(x, y, z, expected);
             later.describe(x, y, z, found);
-            assert(std::memcmp(expected.colours, found.colours, sizeof found.colours) == 0 && std::memcmp(expected.sky, found.sky, sizeof found.sky) == 0);
-            assert(std::memcmp(expected.dark, found.dark, sizeof found.dark) == 0 && expected.sea == found.sea && expected.height == found.height);
+            assert(std::memcmp(expected.colours, found.colours, sizeof found.colours) == 0 && expected.height == found.height && expected.lowest == found.lowest);
             for (int i = 0; i < 40; ++i) {
                 const int a = x + int(random() % 64) - 16, b = int(random() % 200) - 60, c = z + int(random() % 64) - 16;
                 assert(world.biome(a, b, c) == later.biome(a, b, c) && world.depth(a, b, c) == later.depth(a, b, c));

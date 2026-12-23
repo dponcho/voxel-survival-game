@@ -1,0 +1,80 @@
+[
+  {
+    "path": "meshers/voxel_mesher.h",
+    "why": "A region whose blocks and light are as before needs no new mesh. The mesher tells by comparing what it is made from.",
+    "old": "\t\tbool detail_texture_hint = false;\n\t};",
+    "replacement": "\t\tbool detail_texture_hint = false;\n\t\t// What the mesh on the screen was made from, or zero.\n\t\tuint64_t cairn_shown = 0;\n\t};"
+  },
+  {
+    "path": "meshers/voxel_mesher.h",
+    "why": "What this mesh is made from.",
+    "old": "\t\tStdVector<Surface> surfaces;\n\t\tFixedArray<StdVector<Surface>, Cube::SIDE_COUNT> transition_surfaces;",
+    "replacement": "\t\tStdVector<Surface> surfaces;\n\t\t// What it is made from. If that is what the screen shows already, there are no surfaces.\n\t\tuint64_t cairn_content = 0;\n\t\tFixedArray<StdVector<Surface>, Cube::SIDE_COUNT> transition_surfaces;"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_mesh_block_vt.h",
+    "why": "Remember what the mesh on the screen was made from, and whether the player has changed the region since.",
+    "old": "\tuint64_t cairn_revision = 0;",
+    "replacement": "\tuint64_t cairn_revision = 0;\n\tuint64_t cairn_content = 0;\n\tbool cairn_by_hand = false;"
+  },
+  {
+    "path": "meshers/mesh_block_task.h",
+    "why": "Tell the mesher what the screen shows.",
+    "old": "\tuint64_t cairn_revision = 0;",
+    "replacement": "\tuint64_t cairn_revision = 0;\n\tuint64_t cairn_shown = 0;"
+  },
+  {
+    "path": "meshers/mesh_block_task.cpp",
+    "why": "Tell the mesher what the screen shows.",
+    "old": "\t\ttrue // detail_texture_hint\n\t};",
+    "replacement": "\t\ttrue, // detail_texture_hint\n\t\tcairn_shown\n\t};"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "Tell the mesher what the screen shows.",
+    "old": "\t\ttask->cairn_revision = mesh_block->cairn_revision;",
+    "replacement": "\t\ttask->cairn_revision = mesh_block->cairn_revision;\n\t\ttask->cairn_shown = mesh_block->is_loaded ? mesh_block->cairn_content : 0;"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "Leave the mesh on the screen where nothing changed.",
+    "old": "\t\t\tif (data.type == VoxelEngine::BlockMeshOutput::TYPE_MESHED && data.visual_was_required &&\n",
+    "replacement": "\t\t\tif (block->is_loaded && data.surfaces.cairn_content != 0 && data.surfaces.cairn_content == block->cairn_content) {\n\t\t\t\t++cairn::unchanged_results;\n\t\t\t\tcairn::edit_visibility.mesh_submitted(\n\t\t\t\t\t\t{ data.position.x, data.position.y, data.position.z, data.cairn_revision }, cairn::now_usec()\n\t\t\t\t);\n\t\t\t\treturn;\n\t\t\t}\n\t\t\tif (data.type == VoxelEngine::BlockMeshOutput::TYPE_MESHED && data.visual_was_required &&\n"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "Remember what the mesh on the screen was made from.",
+    "old": "\t\t\tself->apply_mesh_update(data);\n",
+    "replacement": "\t\t\tself->apply_mesh_update(data);\n\t\t\tblock->cairn_content = data.surfaces.cairn_content;\n"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "Light can change in regions that an edit does not touch.",
+    "old": "void VoxelTerrain::post_edit_area(Box3i box_in_voxels, bool update_mesh) {",
+    "replacement": "void VoxelTerrain::update_cairn_light(Box3i box_in_voxels) {\n\tbox_in_voxels.downscaled(get_mesh_block_size()).for_each_cell([this](Vector3i pos) {\n\t\tif (VoxelMeshBlockVT *block = _mesh_map.get_block(pos)) {\n\t\t\ttry_schedule_mesh_update(*block);\n\t\t}\n\t});\n}\n\nuint64_t VoxelTerrain::get_cairn_content(Vector3i region) const {\n\tconst VoxelMeshBlockVT *block = _mesh_map.get_block(region);\n\treturn block != nullptr && block->is_loaded ? block->cairn_content : 0;\n}\n\nvoid VoxelTerrain::post_edit_area(Box3i box_in_voxels, bool update_mesh) {"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.h",
+    "why": "Light can change in regions that an edit does not touch.",
+    "old": "\tvoid post_edit_voxel(Vector3i pos);",
+    "replacement": "\tvoid post_edit_voxel(Vector3i pos);\n\t// Looks at every region in a box again. Those that would look the same keep their mesh.\n\tvoid update_cairn_light(Box3i box_in_voxels);\n\t// Tells what the mesh on the screen was made from, or zero without one.\n\tuint64_t get_cairn_content(Vector3i region) const;"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "With light, one change makes many regions look at themselves again. The player's own work goes first.",
+    "old": "\t\t\tif (block->mesh_viewers.get() > 0 && block->is_in_update_list) {\n\t\t\t\tcairn::edit_visibility.target(",
+    "replacement": "\t\t\tblock->cairn_by_hand |= cairn::by_hand;\n\t\t\tif (block->mesh_viewers.get() > 0 && block->is_in_update_list) {\n\t\t\t\tcairn::edit_visibility.target("
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "The player's own work goes first.",
+    "old": "\t\t\t\tblock != nullptr && block->is_loaded });",
+    "replacement": "\t\t\t\tblock != nullptr && block->is_loaded, block != nullptr && block->cairn_by_hand });"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "The player's own work is on its way.",
+    "old": "\t\tmesh_block->is_in_update_list = false;",
+    "replacement": "\t\tmesh_block->is_in_update_list = false;\n\t\tmesh_block->cairn_by_hand = false;"
+  }
+]

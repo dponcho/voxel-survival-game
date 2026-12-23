@@ -1,5 +1,6 @@
 #pragma once
 #include "../core/changes.h"
+#include "../core/light.h"
 #include "../core/physics.h"
 #include "../core/world.h"
 #include "cairn_save.h"
@@ -55,8 +56,13 @@ public:
     int64_t count_motion() const;
     // Whether a block would stay where it was put.
     bool has_support(Object *terrain, Vector3i position, int block);
+    // How light it is in a loaded cell: sunlight at noon first, then lamplight, from 0 to 15.
+    Vector2i get_light(Object *terrain, Vector3i position);
     // Which way the liquid at a place runs. Zero where it stands still.
     Vector3 get_current(Object *terrain, Vector3i position);
+    // How steeply one has to look up in each of so many directions, from west through north,
+    // to pass above the buried regions that lie this far away.
+    PackedFloat32Array get_ground(Vector3 eye, float away_m, int directions) const;
     // Whether a render region lies so deep that nobody can see into it from above.
     bool is_region_buried(Vector3i region) const;
 
@@ -74,6 +80,8 @@ public:
 
     // Tells the mesher about the columns of a render region. Runs on the terrain worker.
     void describe_region(Vector3i origin, cairn::Surroundings &place) const;
+    // From which cell up the sky is open over each column of the mesher's cube of blocks.
+    void find_open_sky(Vector3i origin, int *open_from) const;
     Result generate_block(VoxelQueryData input) override;
     int get_used_channels_mask() const override;
 
@@ -84,8 +92,13 @@ private:
     class Land;
     static zylann::voxel::VoxelTerrain *to_terrain(Object *object, const CairnWorld *world);
     void rebuild();
+    int get_burial_height(int region_x, int region_z) const;
     // Puts a block into the loaded world and the list of changes, and has it drawn.
-    EditResult write(zylann::voxel::VoxelTerrain &terrain, Vector3i position, uint16_t block, bool by_player);
+    EditResult write(Land &land, Vector3i position, uint16_t block, bool by_player);
+    // Works out how far the sky reaches down in a square that is about to be loaded.
+    void look_up(int square_x, int square_z, cairn::World &generator, std::mutex *generator_mutex);
+    // After a change that makes some place lighter or darker.
+    void relight(Land &land, Vector3i position, uint16_t block);
     void wake_arrivals(Land &land);
     // Reads a cube of blocks from the file. False if the generator has to build it.
     bool read_saved(Vector3i origin, Vector3i size, uint16_t *blocks) const;
@@ -102,6 +115,9 @@ private:
     static constexpr int DEPTHS_ACROSS = 64;
     struct Depth { std::atomic<uint64_t> value{ 0 }; };
     std::unique_ptr<Depth[]> depths;
+
+    std::unique_ptr<cairn::Skylines> skylines; // Of the overworld. The other two have no sky.
+    mutable std::mutex sky_mutex;
 
     Ref<CairnSave> save;
     std::shared_ptr<cairn::Changes> changes = std::make_shared<cairn::Changes>();

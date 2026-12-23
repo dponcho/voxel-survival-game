@@ -6,6 +6,7 @@ const Art = preload("res://scripts/explore_art.gd")
 const Hud = preload("res://scripts/explore_hud.gd")
 const World = preload("res://scripts/explore_world.gd")
 const Settings = preload("res://scripts/settings.gd")
+const Heavens = preload("res://scripts/sky.gd")
 const BODY := AABB(Vector3(-0.3, 0, -0.3), Vector3(0.6, 1.8, 0.6))
 const REACH := 4.5
 # Java Edition's numbers, so that moving and building feel familiar.
@@ -33,18 +34,21 @@ const LAVA_DRIFT := 0.35
 const SLOTS := 9
 const LOADING_VIEW_M := 32.0 # Little is drawn behind the loading screen, so that loading is quick.
 const START_VIEW_M := 128.0 # Play starts once the land is ready this far around. The rest follows.
-# What each world looks like from inside, how far one can see in it at most, and
-# which share of that is free of fog. In some biomes the air has another colour.
+# What each world looks like from inside: how much light there is where none gets, how
+# far one can see at most, and which share of that is free of fog. Under the open sky the
+# colour of the air follows the time of day. In some biomes it is another one.
 const SKIES: Array[Dictionary] = [
-	{"name": "Overworld", "sky": Color("98c4d8"), "light": Color.WHITE, "far": INF, "clear": 0.8, "air": {}},
-	{"name": "Nether", "sky": Color("4a100c"), "light": Color("e6cdbd"), "far": 160.0, "clear": 0.1, "air": {
+	{"name": "Overworld", "sky": Color.BLACK, "twilight": Vector3.ZERO, "far": INF, "clear": 0.8, "air": {}},
+	{"name": "Nether", "sky": Color("4a100c"), "twilight": Vector3(0.17, 0.125, 0.095), "far": 160.0, "clear": 0.1, "air": {
 		"Soul sand valley": Color("1c4a48"), "Crimson forest": Color("4c0608"), "Warped forest": Color("1c0f30"), "Basalt deltas": Color("655d6c")}},
-	{"name": "The End", "sky": Color("1a1424"), "light": Color("f5f2e8"), "far": INF, "clear": 0.4, "air": {}},
+	{"name": "The End", "sky": Color("1a1424"), "twilight": Vector3(0.29, 0.30, 0.28), "far": INF, "clear": 0.4, "air": {}},
 ]
-const CAVE_AIR := Color("0b0c10")
-# The farthest anyone sees in a cave. Regions deep underground are not drawn much
-# farther (see BURIED_VIEW_M in engine_hooks.h), and the fog hides where they end.
+# The farthest anyone sees where no daylight gets. Regions deep underground are not drawn
+# much farther (see BURIED_VIEW_M in engine_hooks.h), and dark air hides where they end.
 const CAVE_VIEW_M := 96.0
+const FIRST_TORCHES := 64 # For everybody, as long as the player cannot make any.
+const DAYLIGHT := 4 # With less sunlight than this around the eyes, distant dark places are black.
+const LIGHT_SECONDS := 0.1 # How often the light around the eyes is looked at.
 
 const SAVE_SECONDS := 1.0 # A changed block is in the file after about this long,
 const REST_SECONDS := 15.0 # and a player who only walks around after this.
@@ -93,8 +97,11 @@ var placing := false
 
 var in_water := false
 var head_under := 0 # The liquid the player looks out of: water, lava or none.
-var air := Color.BLACK # The colour of the distance here.
-var gloom := 0.0 # From 0 under the open sky to 1 deep underground.
+var air := Color.BLACK # The colour of the distance here,
+var air_m := Vector2.ZERO # from where on it hides things and from where on it hides everything.
+var gloom := 0.0 # From 0 near daylight to 1 where none of it gets.
+var eye_light := Vector2i(15, 0) # Sunlight at noon and lamplight where the player's eyes are.
+var light_age := INF
 var target: VoxelRaycastResult
 var target_block := 0
 var mining_cell := Vector3i.ZERO
@@ -107,18 +114,17 @@ var place_refusal := ""
 var message_seconds := 0.0
 var loading_seconds := 0.0
 var day_seconds := 0.0 # Since the first morning of this world.
+var has_torches := false # The player was given the first ones.
+var sky := Heavens.new()
 
 func _ready() -> void:
 	carried.resize(World.BLOCKS.size())
 	slots.resize(SLOTS)
 	mover.set_collision_mask(CairnMesher.TOUCH_WALK)
-	var sky := WorldEnvironment.new()
+	var surroundings := WorldEnvironment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.fog_enabled = true
-	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_density = 1.0
-	env.fog_depth_curve = 1.0
-	sky.environment = env
+	surroundings.environment = env
+	add_child(surroundings)
 	add_child(sky)
 	camera.rotation = Vector3(-0.1, 0, 0)
 	var flew := false
@@ -130,6 +136,7 @@ func _ready() -> void:
 		_enter(CairnWorld.OVERWORLD)
 		player = world.spawn_point()
 		arriving = true
+		_give_torches()
 	_start_loading()
 	flying = flew
 	camera.current = true
@@ -143,8 +150,10 @@ func _ready() -> void:
 	hud.resume.connect(_pause.bind(false))
 	hud.exit_requested.connect(_leave)
 	hud.distance_changed.connect(func() -> void: change_seconds = 0.25)
+	hud.brightness_changed.connect(_tint_view)
 	hud.travel_requested.connect(func(dimension: CairnWorld.Dimension, biome: int) -> void:
 		if not travel(dimension, biome): _notice("There is none in this world"))
+	hud.hour_requested.connect(func(hour: float) -> void: day_seconds = Heavens.next(day_seconds, hour))
 	_pause(false)
 	# Draw the outline and a bit of every material behind the loading screen. Otherwise
 	# the game would stutter when the player first sees water, a plant or the outline,
@@ -167,7 +176,6 @@ func _enter(dimension: CairnWorld.Dimension) -> void:
 	if visited[dimension] == null: visited[dimension] = World.make(dimension, save)
 	world = World.new(visited[dimension], carried, art.materials)
 	add_child(world)
-	art.set_light(SKIES[dimension].light)
 
 func _start_loading() -> void:
 	probe.set_loading(true)
@@ -202,38 +210,59 @@ func travel(dimension: CairnWorld.Dimension, biome: int = -1) -> bool:
 func _reach() -> float:
 	return minf(Settings.view_m(), SKIES[world.blocks.dimension].far)
 
-# The fog reaches full strength exactly where drawing stops.
+# The air hides everything exactly where drawing stops.
 func _see(metres: float) -> void:
 	view_m = metres
 	_tint_view()
 
 func _tint_view() -> void:
-	var color := air.lerp(CAVE_AIR, gloom)
-	var begin: float = lerpf(view_m * SKIES[world.blocks.dimension].clear, 0, gloom)
-	var end := lerpf(view_m, minf(view_m, CAVE_VIEW_M), gloom)
+	var here: Dictionary = SKIES[world.blocks.dimension]
+	var outside: bool = world.blocks.dimension == CairnWorld.OVERWORLD
+	var color := air
+	if outside:
+		# Towards the rising or setting sun the distance burns too.
+		var dawn := Heavens.dawn_at(day_seconds)
+		var towards := clampf(Vector2(-camera.basis.z.x, -camera.basis.z.z).normalized().dot(Vector2(Heavens.way_to_sun(day_seconds).x, 0).normalized()) * 0.5 + 0.5, 0, 1)
+		color = air.lerp(dawn, dawn.a * towards * towards)
+	air_m = Vector2(view_m * here.clear, view_m)
 	if head_under != 0:
 		var water: bool = World.BLOCKS[head_under].water
-		color = Color("1d3f78") if water else Color("a83a08")
-		begin = 0.0
-		end = minf(view_m, 40.0 if water else 3.0)
+		color = Color("1d3f78") * brightness_here() if water else Color("a83a08")
+		air_m = Vector2(0, minf(view_m, 40.0 if water else 3.0))
 	env.background_color = color
-	env.fog_light_color = color
-	env.fog_depth_begin = begin
-	env.fog_depth_end = end
-	camera.far = end
+	camera.far = air_m.y
+	sky.visible = outside and head_under == 0
+	if sky.visible: sky.show_time(day_seconds, gloom, air_m.y)
+	var cave_m := minf(view_m, CAVE_VIEW_M)
+	art.set_air(color, air_m, gloom if head_under == 0 else 0.0, Heavens.CAVE_AIR, Vector2(cave_m * 0.4, cave_m))
+	art.set_light(Heavens.light_at(day_seconds) if outside else Vector3.ZERO, here.twilight, Settings.brightness / 100.0)
 
-# The air takes on the colour of the biome, and caves are dark. After an arrival
-# that happens at once.
+# How bright a grey wall in front of the player would be, roughly.
+func brightness_here() -> float:
+	var day := Heavens.brightness_at(day_seconds) if world.blocks.dimension == CairnWorld.OVERWORLD else 0.0
+	return lerpf(0.12, 1.0, maxf(eye_light.x * day, eye_light.y) / 15.0)
+
+# The air takes on the colour of the hour or the biome, and where no daylight gets it is
+# dark. After an arrival that happens at once.
 func _change_air(delta: float) -> void:
-	var sky: Dictionary = SKIES[world.blocks.dimension]
 	var here := Vector3i(camera.position.floor())
-	var wanted: Color = sky.air.get(World.BIOMES[world.blocks.get_biome(here)].name, sky.sky)
-	var cover := clampf((world.blocks.get_depth(here) - 6) / 14.0, 0, 1)
-	if cover > 0 and world.tool.raycast(camera.position, Vector3.UP, 100) == null: cover = 0 # The player has dug it open.
-	if air.is_equal_approx(wanted) and gloom == cover: return
+	var outside: bool = world.blocks.dimension == CairnWorld.OVERWORLD
+	light_age += delta
+	if light_age >= LIGHT_SECONDS:
+		light_age = 0
+		eye_light = world.blocks.get_light(world.terrain, here)
+		if outside and eye_light.x < DAYLIGHT: sky.set_ground(world.blocks.get_ground(camera.position, minf(view_m, CAVE_VIEW_M), Heavens.DIRECTIONS))
+	var around: Dictionary = SKIES[world.blocks.dimension]
+	var wanted: Color = Heavens.horizon_at(day_seconds) if outside else around.air.get(World.BIOMES[world.blocks.get_biome(here)].name, around.sky)
 	air = air.lerp(wanted, minf(delta * 2, 1))
-	gloom = move_toward(gloom, cover, delta)
+	gloom = move_toward(gloom, clampf(1 - eye_light.x / float(DAYLIGHT), 0, 1) if outside else 0.0, delta)
 	_tint_view()
+
+# Until the player can make torches everybody has some. Coal ore gives more.
+func _give_torches() -> void:
+	carried[World.TORCH] += FIRST_TORCHES
+	if not World.TORCH in slots and slots[SLOTS - 1] == 0: slots[SLOTS - 1] = World.TORCH
+	has_torches = true
 
 func _request_distance() -> void:
 	world.load_within(_reach())
@@ -317,7 +346,7 @@ func _describe_player() -> String:
 	for block: int in range(carried.size()):
 		if carried[block] > 0: bag[block] = carried[block]
 	return JSON.stringify({"world": world.blocks.dimension, "position": [player.x, player.y, player.z], "view": [camera.rotation.x, camera.rotation.y],
-		"flying": flying, "slot": slot, "slots": slots, "carried": bag, "time": day_seconds, "motion": world.blocks.describe_motion()}, "", true, true)
+		"flying": flying, "slot": slot, "slots": slots, "carried": bag, "torches": has_torches, "time": day_seconds, "motion": world.blocks.describe_motion()}, "", true, true)
 
 # Takes up play where such a text says.
 func _return_to(saved: Dictionary) -> void:
@@ -329,6 +358,8 @@ func _return_to(saved: Dictionary) -> void:
 	player = Vector3(saved.position[0], saved.position[1], saved.position[2])
 	camera.rotation = Vector3(saved.view[0], saved.view[1], 0)
 	day_seconds = saved.get("time", 0.0)
+	has_torches = saved.get("torches", false)
+	if not has_torches: _give_torches()
 	_enter(int(saved.world) as CairnWorld.Dimension)
 	world.blocks.resume_motion(saved.get("motion", {}))
 
@@ -554,7 +585,7 @@ func _mine(delta: float) -> void:
 	if result == CairnWorld.EDIT_DONE:
 		if not World.BLOCKS[target_block].loose:
 			_put_in_hand(World.BLOCKS[target_block].yields)
-			_notice("+1 " + World.BLOCKS[target_block].name)
+			_notice("+%d %s" % [World.BLOCKS[target_block].yield_count, World.BLOCKS[World.BLOCKS[target_block].yields].name])
 		marker.hide()
 		target = null
 	else:

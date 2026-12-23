@@ -1,6 +1,7 @@
 #pragma once
 #include "nether.h"
 #include "overworld.h"
+#include "skyline.h"
 #include "the_end.h"
 
 namespace cairn {
@@ -69,8 +70,15 @@ public:
         const int i = x - s.x, k = z - s.z;
         return y > s.top_at(i, k) ? 0 : std::max(0, s.surface_at(i, k) - y);
     }
+    // From which height up nothing is between the sky and each column of a square, for
+    // land that this version of the generator makes. Only the overworld has a sky.
+    void skyline(int square_x, int square_z, int16_t *open_from) {
+        if (dimension == OVERWORLD) overworld_skyline(squares, square_x, square_z, open_from);
+        else std::fill_n(open_from, Square::SIZE * Square::SIZE, NO_SKY);
+    }
     void describe(int x, int y, int z, Surroundings &place) {
         place.height = y;
+        place.even = dimension == NETHER;
         if (dimension == OVERWORLD) describe_overworld(squares, x, y, z, place);
     }
     Place spawn() {

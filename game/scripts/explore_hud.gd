@@ -5,11 +5,15 @@ extends Control
 signal resume
 signal exit_requested
 signal distance_changed
+signal brightness_changed
 signal travel_requested(dimension: int, biome: int)
+signal hour_requested(hour: float)
 
 const Menu = preload("res://scripts/explore_menu.gd")
 const World = preload("res://scripts/explore_world.gd")
 const Art = preload("res://scripts/explore_art.gd")
+const Heavens = preload("res://scripts/sky.gd")
+const HOURS := {"Morning": 6.5, "Noon": 12.0, "Evening": 17.8, "Night": 22.0} # To pass the time until there are beds.
 const PANEL := Color("10242eef")
 const LIGHT := Color("fff9e5")
 const GOLD := Color("ffcf82")
@@ -38,7 +42,8 @@ func _ready() -> void:
 	resume_button = Menu.button(pause_page, "Resume", Vector2(495, 316), true)
 	Menu.button(pause_page, "Travel", Vector2(495, 384)).pressed.connect(_show_travel)
 	distance = Menu.distance_slider(pause_page, Vector2(495, 452), func() -> void: distance_changed.emit())
-	exit_button = Menu.button(pause_page, "Leave" if game.save == null else "Save and leave", Vector2(495, 520))
+	Menu.brightness_slider(pause_page, Vector2(495, 520), func() -> void: brightness_changed.emit())
+	exit_button = Menu.button(pause_page, "Leave" if game.save == null else "Save and leave", Vector2(495, 588))
 	resume_button.pressed.connect(func() -> void: resume.emit())
 	exit_button.pressed.connect(func() -> void: exit_requested.emit())
 	set_paused(false)
@@ -93,6 +98,15 @@ func _show_travel() -> void:
 				item.size = Vector2(224, 30)
 				item.pressed.connect(_travel_to.bind(dimension, there[i]))
 			top += ceili(there.size() / float(COLUMNS)) * 33 + 6
+		var at := 0
+		for hour: String in HOURS:
+			var item := Menu.button(travel_page, hour, Vector2(762 + at * 117, 112))
+			item.add_theme_font_size_override("font_size", 15)
+			item.size = Vector2(107, 28)
+			item.pressed.connect(func() -> void:
+				hour_requested.emit(HOURS[hour])
+				resume.emit())
+			at += 1
 		Menu.button(travel_page, "Back", Vector2(495, 642)).pressed.connect(func() -> void: set_paused(true))
 	travel_page.show()
 	queue_redraw()
@@ -153,17 +167,20 @@ func _draw() -> void:
 		_line("Building the world…", 340, 30, GOLD)
 		_line("Hold the left mouse button to mine and the right one to place.", 386, 18)
 		_line("Hold Shift to lean out over an edge without falling.", 414, 18)
+		if game.slots.has(World.TORCH): _line("Nights are dim and caves are dark. Your torches are number %d." % (game.slots.find(World.TORCH) + 1), 470, 18)
 		_line("Esc opens the menu, where you can travel to any biome.", 442, 18)
 
 func _draw_play() -> void:
 	var font := ThemeDB.fallback_font
-	if game.head_under != 0: draw_rect(Rect2(0, 0, 1280, 720), Color("1f4f9a44") if World.BLOCKS[game.head_under].water else Color("d8500caa"))
+	if game.head_under != 0: draw_rect(Rect2(0, 0, 1280, 720), Color(Color("1f4f9a") * game.brightness_here(), 0.27) if World.BLOCKS[game.head_under].water else Color("d8500caa"))
 	if banner.is_empty():
 		var at := Vector3i(game.player.floor())
 		draw_string_outline(font, Vector2(16, 30), World.BIOMES[game.world.blocks.get_biome(at)].name, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, 5, PANEL)
 		draw_string(font, Vector2(16, 30), World.BIOMES[game.world.blocks.get_biome(at)].name, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, LIGHT)
 		draw_string_outline(font, Vector2(16, 51), "%d  %d  %d" % [at.x, at.y, at.z], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 5, PANEL)
 		draw_string(font, Vector2(16, 51), "%d  %d  %d" % [at.x, at.y, at.z], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, LIGHT)
+		draw_string_outline(font, Vector2(16, 70), Heavens.clock(game.day_seconds), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 5, PANEL)
+		draw_string(font, Vector2(16, 70), Heavens.clock(game.day_seconds), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, LIGHT)
 	else:
 		draw_rect(Rect2(340, 20, 600, 38), PANEL)
 		_line(banner, 45, 16, GOLD)

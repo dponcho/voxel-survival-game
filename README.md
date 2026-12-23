@@ -19,7 +19,11 @@ one. It has all biomes of Java Edition 1.19, those of the Nether and the End inc
 | Lean out over an edge without falling, to build there | Shift, held down |
 | Choose what to place | 1 to 9 or the mouse wheel |
 | See everything you carry and pick from it | E |
-| Travel to a biome or another world, change the render distance or leave | Esc |
+| Travel to a biome or another world, skip to an hour of the day, change the render distance or the brightness, or leave | Esc |
+
+**A day** takes 20 minutes, as in Java Edition. Nights are dim and caves are black, so take
+torches: you start with 64, and every coal ore gives four more. **Water and lava** run, and
+**sand and gravel** fall when you take away what is under them.
 
 **Worlds** are saved by themselves while you play, about a second after every change. You
 come back to the same place with everything you carried. Make as many as you like. Cairn

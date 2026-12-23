@@ -28,7 +28,7 @@ int main() {
         pending.assign(count, {});
         size_t i = 0;
         for (auto &c : pending) {
-            c = { int(random() % 51) - 25, int(random() % 8) - 2, int(random() % 51) - 25, i % 13 != 0, i % 11 == 0 };
+            c = { int(random() % 51) - 25, int(random() % 8) - 2, int(random() % 51) - 25, i % 13 != 0, i % 11 == 0, i % 137 == 5 };
             ++i;
         }
         assert(mesh_order(pending, eye, side, first, order) && order.size() == count);
@@ -45,16 +45,17 @@ int main() {
             if (count > 500 && position >= 4) continue; // Checked against everything below, so keep it short.
             // Nothing left behind may be more urgent than what was chosen.
             for (size_t j = 0; j < count; ++j) if (!seen[j]) {
-                const unsigned a = mesh_urgency(pending[chosen]), b = mesh_urgency(pending[j]);
+                const MeshUrgency a = mesh_urgency(pending[chosen]), b = mesh_urgency(pending[j]);
                 assert(a <= b);
                 if (a != b) continue;
-                const double da = a == 1 ? box_distance_squared(pending[chosen], eye, side) : 0;
-                const double db = a == 1 ? box_distance_squared(pending[j], eye, side) : 0;
+                const double da = a == MISSING ? box_distance_squared(pending[chosen], eye, side) : 0;
+                const double db = a == MISSING ? box_distance_squared(pending[j], eye, side) : 0;
                 assert(da < db || (da == db && chosen < j));
             }
         }
     }
-    pending.assign(600, { 7, 0, -1, true, false });
+    assert(mesh_urgency({ 0, 0, 0, true, true, true }) < mesh_urgency({ 0, 0, 0, true, true, false }));
+    pending.assign(600, { 7, 0, -1, true, false, false });
     assert(mesh_order(pending, eye, 32, 600, order));
     for (size_t i = 0; i < order.size(); ++i) assert(order[i] == i); // Ties keep their place in line.
     pending.clear();
@@ -63,5 +64,5 @@ int main() {
         const double nowhere[] = { broken, 0, 0 };
         assert(!mesh_order(pending, nowhere, 32, 4, order));
     }
-    std::cout << "Mesh order verified: changed regions, then nearest first, then first come\n";
+    std::cout << "Mesh order verified: the player's own work, then other changes, then nearest first, then first come\n";
 }

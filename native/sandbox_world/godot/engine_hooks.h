@@ -20,19 +20,22 @@ namespace zylann::voxel { class VoxelGenerator; }
 namespace cairn {
 constexpr uint32_t MAX_RETIRED_MESHES = 128;
 
-// A region deep under the surface holds only caves, and in caves fog ends the view
+// A region deep under the surface holds only caves, and in caves dark air ends the view
 // after 96 m (CAVE_VIEW_M in explore.gd). So it is drawn only this near, measured to
-// its middle, which can be 28 m behind its nearest block. If the player has dug
-// there it is always drawn, because it may lie open to the sky.
+// its middle, which can be 28 m behind its nearest block. The sky is black where such a
+// region is missing (get_ground in cairn_world.h). If the player has dug there it is
+// always drawn, because it may lie open to the sky.
 constexpr float BURIED_VIEW_M = 124;
 void limit_draw_distance(RID instance, Vector3i region, int region_size, const zylann::voxel::VoxelGenerator *generator);
 
 inline TerrainWork work;
 inline EditVisibility edit_visibility;
+inline bool by_hand = false; // What changes right now is the player's own work.
 inline uint64_t next_revision = 0;
 inline uint32_t result_tasks = 0;   // Finished meshes waiting for their upload.
 inline uint32_t retired_meshes = 0; // Replaced meshes waiting for their release.
 inline uint64_t stale_results = 0;
+inline uint64_t unchanged_results = 0; // Regions that turned out to look as before.
 inline bool shutting_down = false;
 // Situations the limits are meant to rule out. They are counted and reported.
 // Terrain keeps updating whatever this says.
