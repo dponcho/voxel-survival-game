@@ -18,14 +18,18 @@ func _init() -> void:
 	var pictures := Texture2DArray.new()
 	pictures.create_from_images(layers)
 	for name: String in SHADERS:
-		var material := ShaderMaterial.new()
-		material.shader = load("res://art/%s.gdshader" % name)
+		var material := make_material(name)
 		material.set_shader_parameter("pictures", pictures)
 		materials.append(material)
 	icons = ImageTexture.create_from_image(_read("icons"))
 
 func set_light(color: Color) -> void:
 	for material: ShaderMaterial in materials: material.set_shader_parameter("light", color)
+
+static func make_material(shader: String) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = load("res://art/%s.gdshader" % shader)
+	return material
 
 static func icon_region(block: int) -> Rect2:
 	return Rect2(block % ACROSS * ICON, block / ACROSS * ICON, ICON, ICON)
@@ -55,28 +59,37 @@ static func _shrink(tile: Image) -> Image:
 		for i: int in range(size): data[start + strongest[i] * 4 + 3] = 255 if i < roundi(size * share / float(TILE * TILE)) else 0
 	return Image.create_from_data(TILE, TILE, true, Image.FORMAT_RGBA8, data)
 
+# The edges of a block, each a strip of two triangles that the shader spreads out. It is
+# made of the same things as the terrain, and drawn after everything else in the world.
 static func outline() -> MeshInstance3D:
 	var vertices := PackedVector3Array()
+	var ways := PackedVector2Array()
+	var colours := PackedColorArray()
+	var indices := PackedInt32Array()
 	for axis: int in range(3):
-		for a: float in [-0.003, 1.003]:
-			for b: float in [-0.003, 1.003]:
+		for a: float in [-0.002, 1.002]:
+			for b: float in [-0.002, 1.002]:
 				var corner := Vector3.ZERO
 				corner[(axis + 1) % 3] = a
 				corner[(axis + 2) % 3] = b
-				corner[axis] = -0.003
-				vertices.push_back(corner)
-				corner[axis] = 1.003
-				vertices.push_back(corner)
+				for index: int in [0, 1, 2, 0, 2, 3]: indices.push_back(vertices.size() + index)
+				for item: Array in [[-0.002, 1, 1], [-0.002, -1, 1], [1.002, 1, -1], [1.002, -1, -1]]:
+					corner[axis] = item[0]
+					vertices.push_back(corner)
+					ways.push_back(Vector2(item[1], item[2] * (axis + 1)))
+					colours.push_back(Color.WHITE)
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
-	var lines := ArrayMesh.new()
-	lines.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, arrays)
-	var ink := StandardMaterial3D.new()
-	ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	ink.albedo_color = Color("fff2ac")
+	arrays[Mesh.ARRAY_TEX_UV] = ways
+	arrays[Mesh.ARRAY_COLOR] = colours
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var strips := ArrayMesh.new()
+	strips.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var ink := make_material("outline")
+	ink.render_priority = Material.RENDER_PRIORITY_MAX
 	var result := MeshInstance3D.new()
-	result.mesh = lines
+	result.mesh = strips
 	result.material_override = ink
 	result.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	result.hide()
