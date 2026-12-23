@@ -10,8 +10,9 @@ Updated 2026-12-22 on branch `playable-world`.
   temperature, humidity, distance from the sea, erosion and rivers decide the shape of the
   land and its biome. This is version 3 of the generator.
 - **Underground** there are tunnels and ravines that open to the surface every 50 to 100
-  blocks, wide halls with pillars and ponds, lava at the bottom, deepslate, geodes, eight ores and
-  lumps of other rock. Next to water caves stay closed, because water does not flow yet.
+  blocks, wide halls with pillars and ponds, lava at the bottom, deepslate, geodes, eight
+  ores and lumps of other rock. Next to water caves stay closed, because water does not flow
+  yet.
 - **Travel** on the pause screen takes the player to the nearest place of any biome and to
   the other two worlds. Pressing Space twice starts flight. Both are there to look at the
   world and stand in for portals and maps until those exist.
@@ -38,7 +39,7 @@ The user decides which of these comes first.
    seed, generator version, changed blocks, carried blocks and position in all three worlds.
 2. **What the generator still lacks:** structures (villages, mineshafts, strongholds,
    temples, monuments, Nether fortresses and bastions, End cities and ancient cities), and
-   small things such as powder snow, cocoa, springs and snow of different depths.
+   small things such as powder snow, cocoa and springs.
 
 ## After that
 
