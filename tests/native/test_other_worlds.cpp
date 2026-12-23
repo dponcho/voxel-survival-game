@@ -161,8 +161,10 @@ static void check_nether(uint32_t seed, int x, int z, NetherShare &share) {
         share.high += highest >= 40;
         share.sea += is_lava(b.at(i, NETHER_LAVA - 1, k));
     }
-    // No liquid lies next to or above open air.
+    // No liquid lies next to or above open air, and no ancient debris can be seen.
     for (int k = z + 1; k < z + side - 1; ++k) for (int i = x + 1; i < x + side - 1; ++i) for (int y = 1; y < HEIGHT; ++y) {
+        if (b.at(i, y, k) == ANCIENT_DEBRIS) for (const uint16_t beside : { b.at(i - 1, y, k), b.at(i + 1, y, k), b.at(i, y, k - 1), b.at(i, y, k + 1), b.at(i, y - 1, k), b.at(i, y + 1, k) })
+            assert(is_cube(beside));
         if (!is_lava(b.at(i, y, k))) continue;
         for (const uint16_t beside : { b.at(i - 1, y, k), b.at(i + 1, y, k), b.at(i, y, k - 1), b.at(i, y, k + 1), b.at(i, y - 1, k) })
             assert(is_lava(beside) || is_solid(beside));
@@ -190,6 +192,7 @@ static void check_nether(uint32_t seed, int x, int z, NetherShare &share) {
 static void check_nether_biomes(const NetherShare &share) {
     struct Typical { Biome biome; uint16_t block; double least; }; // Of this block for every 1,000 columns.
     static constexpr Typical typical[] = { { NETHER_WASTES, NETHER_ROCK, 10000 }, { NETHER_WASTES, SOUL_SAND, 100 }, { NETHER_WASTES, GRAVEL, 20 }, { NETHER_WASTES, FIRE, 1 },
+        { NETHER_WASTES, QUARTZ_ORE, 200 }, { NETHER_WASTES, NETHER_GOLD_ORE, 80 }, { NETHER_WASTES, ANCIENT_DEBRIS, 1 },
         { SOUL_SAND_VALLEY, SOUL_SAND, 1500 }, { SOUL_SAND_VALLEY, SOUL_SOIL, 1500 }, { SOUL_SAND_VALLEY, BASALT, 100 }, { SOUL_SAND_VALLEY, BONE, 20 }, { SOUL_SAND_VALLEY, SOUL_FIRE, 5 },
         { CRIMSON_FOREST, CRIMSON_TURF, 700 }, { CRIMSON_FOREST, CRIMSON_STEM, 50 }, { CRIMSON_FOREST, CRIMSON_CAP, 800 }, { CRIMSON_FOREST, WEEPING_VINES, 200 }, { CRIMSON_FOREST, FUNGUS_LIGHT, 15 },
         { CRIMSON_FOREST, CRIMSON_ROOTS, 80 }, { CRIMSON_FOREST, CRIMSON_FUNGUS, 10 }, { WARPED_FOREST, WARPED_TURF, 700 }, { WARPED_FOREST, WARPED_STEM, 50 }, { WARPED_FOREST, WARPED_CAP, 400 },
@@ -445,7 +448,7 @@ static uint64_t fingerprint(const std::vector<std::pair<int, int>> &corners, int
         for (const uint16_t block : Blocks::whole<World>(seed, at.first, 0, at.second, side, HEIGHT, side).cells) hash = (hash ^ block) * 0x100000001B3u;
     return hash;
 }
-constexpr uint64_t NETHER_FINGERPRINT = 0x9532ecb03f287111u, END_FINGERPRINT = 0x706f6328bb4a5ed7u;
+constexpr uint64_t NETHER_FINGERPRINT = 0x78dc5e26cc056839u, END_FINGERPRINT = 0x706f6328bb4a5ed7u;
 
 int main() {
     static constexpr uint32_t seeds[] = { 1u, 738u, 20261221u, 0xFFFFFFFFu };

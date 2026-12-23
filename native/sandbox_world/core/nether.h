@@ -605,7 +605,7 @@ private:
         }
         // Ancient debris hides in the rock, mostly far down and never next to the open.
         const uint32_t vein = hash_cell(seed ^ 0xC8u, x0, y0, z0);
-        if (vein % 100 < (y0 < 32 ? 60u : 9u)) for (int n = 0; n <= int(vein >> 8 & 0xFF) % 3; ++n) {
+        if (vein % 100 < (y0 < 32 ? 40u : 6u)) for (int n = 0; n <= int(vein >> 8 & 0xFF) % 3; ++n) {
             const int i = 2 + int(vein >> 16 & 0xF) % 11 + (n & 1), j = 2 + int(vein >> 20 & 0xF) % 11, k = 2 + int(vein >> 24 & 0xF) % 11 + (n >> 1);
             const auto is_rock = [&](int a, int b, int c) { return blocks[c][a][b] == NETHER_ROCK || blocks[c][a][b] == ANCIENT_DEBRIS; };
             if (is_rock(i, j, k) && is_rock(i - 1, j, k) && is_rock(i + 1, j, k) && is_rock(i, j - 1, k) && is_rock(i, j + 1, k) && is_rock(i, j, k - 1) && is_rock(i, j, k + 1))
