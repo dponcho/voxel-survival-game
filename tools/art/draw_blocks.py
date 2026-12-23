@@ -1755,7 +1755,7 @@ def sculk_vein(p):
 def glow_lichen(p):
     """Flat flakes that spread over the rock and shine at their rims."""
     p.wraps = True
-    wide, fine, tones = p.noise(4), p.noise(8), ["54695f", "657d70", "789283", "93ad97", "bdd6ae", "e3f2c4"]
+    wide, fine, tones = p.noise(4), p.noise(8), ["466058", "557267", "678678", "7e9c88", "a2c09c", "cbe2a6"]
     for y in range(SIZE):
         for x in range(SIZE):
             here = wide(x, y) + 0.55 * fine(x, y) + p.spread(0.05)
