@@ -18,9 +18,11 @@ Updated 2026-12-22 on branch `playable-world`.
   world and stand in for portals and maps until those exist.
 - **Water** can be swum in and is where it lies: it fills a hole dug next to it, but it
   does not flow.
-- **The laptop has not run any of this yet.** The old hills passed the performance check
-  there at six chunks, and 24 chunks was good enough to play. A dense forest or jungle now
-  draws about three times as much at the same distance.
+- **The laptop runs it well.** On 2026-12-22 it averaged 113 fps in normal play at 12
+  chunks, and the user found 16 chunks quite smooth too. Two single frames were late, by 16
+  and 4 ms: one when the route of the check turns by 75° at once, one after an edit in a
+  forest. Probably a mesh costs most when it is first drawn. If a quick turn ever stutters
+  in play, draw every new region once when it arrives.
 - **Mouse:** the user found that movement is sometimes not registered and now thinks it is
   the touchpad: Windows ignores it for a moment after every key press. The last build also
   patches a matching bug of Godot 4.7.2. Look into it again when the user does.
@@ -53,7 +55,6 @@ The user decides which of these comes first.
 ## Waiting for the user
 
 - How the new world looks and feels, and which biomes need work.
-- The performance check on the laptop, at six chunks and at the distance the user likes.
 - Whether biomes should be larger. Rivers and mountains have about Java Edition's size, but
   climate zones are less than half as wide, so that the finite world holds all of them and
   a walk passes several. The periods in `climate_at()` set this.

@@ -69,7 +69,7 @@ The most of eight views in one place, measured in a Linux build of the world of 
 | 16 | 256 m | 1,221, 981,000, 204 MiB | 1,692, 1,433,000, 262 MiB |
 | 24 | 384 m | 2,414, 1,895,000, 409 MiB | 3,109, 2,637,000, 495 MiB |
 
-That is two to four times what the bare hills cost before. The laptop once averaged 76 fps with 1.27 million triangles in view, so 12 chunks should now be about as fast there as 24 were. Two things pay for part of the difference: no light is worked out per pixel any more, and a corner takes 24 bytes instead of 28. The Nether is drawn to 160 m at most, where its fog ends.
+That is two to four times what the bare hills cost before. On 2026-12-22 the laptop averaged 113 fps in normal play and 95 in fast travel at 12 chunks, with up to 1.06 million triangles in view, 777 MB of memory and no missing terrain. The bare hills had reached 76 fps at 24 chunks with 1.27 million. Two things pay for part of the difference: no light is worked out per pixel any more, and a corner takes 24 bytes instead of 28. The Nether is drawn to 160 m at most, where its fog ends.
 
 Regions deeper than the ground around them hold nothing but caves. From the surface nobody sees farther than 52 m into one, and in caves fog ends the view after 96 m. So they are drawn only within 124 m, measured to their middle. A region the player has dug into is always drawn.
 
