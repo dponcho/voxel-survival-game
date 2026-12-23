@@ -15,11 +15,12 @@ import zipfile
 
 from build_support import (ROOT, LOCK, BUNDLE, REPORTS, read_json, write_json, digest,
                            run, download, extract)
+from save_check import save_check
 
 
 # Raise this with the number of checks in explore_tests.gd, so that a session
 # that stops early cannot pass.
-MIN_EXPLORE_CHECKS = 98
+MIN_EXPLORE_CHECKS = 130
 
 
 def input_hash(root=ROOT):
@@ -188,6 +189,7 @@ def prepare():
             raise RuntimeError("Export reported errors")
         self_test(destination / "Cairn.exe", mode + "-self-test", ROOT)
         explore_check([destination / "Cairn.exe", "--headless"], mode)
+        save_check([destination / "Cairn.exe", "--headless"], mode)
         for chunks in [6, 24]: # The usual render distance and the farthest one.
             performance_smoke([destination / "Cairn.exe", "--headless"], mode, chunks)
     write_json(player / "BUILD_INFO.json", info)
@@ -217,7 +219,7 @@ def qualify():
     script = '''extends Node
 func _ready() -> void:
     var errors: Array[String] = []
-    for name_value: String in ["VoxelTerrain", "VoxelMesherBlocky", "VoxelBoxMover", "SandboxWorld", "CairnWorld", "CairnMesher", "CairnProbe"]:
+    for name_value: String in ["VoxelTerrain", "VoxelMesherBlocky", "VoxelBoxMover", "SandboxWorld", "CairnWorld", "CairnSave", "CairnMesher", "CairnProbe"]:
         if not ClassDB.can_instantiate(name_value): errors.append(name_value)
     if not errors.is_empty():
         push_error(str(errors))
