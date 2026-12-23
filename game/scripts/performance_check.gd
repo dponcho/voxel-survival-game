@@ -79,6 +79,7 @@ func _process(_delta: float) -> void:
 func _physics_process(_delta: float) -> void:
 	if not is_instance_valid(game) or game.hud.loading: return
 	if index < 0:
+		if game.catching_up: return
 		load_seconds += Time.get_ticks_usec() / 1e6
 		_next_phase()
 	elif settle_started > 0:

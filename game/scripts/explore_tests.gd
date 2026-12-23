@@ -376,6 +376,8 @@ func _travel_checks() -> void:
 		_expect(game.world.blocks.dimension == dimension and game.world.blocks.get_edit_count() == 0, "It is a world of its own")
 		_expect(game.in_water == false and World.BLOCKS[game.world.block_at(Vector3i(game.player.floor()) + Vector3i.DOWN)].solid, "The player arrives on solid ground")
 		_expect(int(probe.missing_terrain(game.world.terrain, game.camera).missing) == 0, "Nothing is missing there")
+		var ahead := game.world.tool.raycast(game.camera.position, -game.camera.basis.z, 4, CairnMesher.TOUCH_WALK)
+		_expect(ahead == null, "The player does not arrive facing a wall")
 	game.player = Vector3(3000, 20, 3000) # Far out, where the End has no ground.
 	game._sync_pose()
 	await _until(func() -> bool: return game.player.x < 1000, 60, "falling into the void ends")

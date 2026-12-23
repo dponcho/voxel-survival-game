@@ -30,6 +30,7 @@ const CLIMB_OUT_SPEED := 5.2 # Enough to get from the water onto a bank one bloc
 const FLOAT_M := 0.4 # Water this high above the feet carries the player.
 const SLOTS := 9
 const LOADING_VIEW_M := 32.0 # Little is drawn behind the loading screen, so that loading is quick.
+const START_VIEW_M := 128.0 # Play starts once the land is ready this far around. The rest follows.
 # What each world looks like from inside, how far one can see in it at most, and
 # which share of that is free of fog. In some biomes the air has another colour.
 const SKIES: Array[Dictionary] = [
@@ -60,6 +61,7 @@ var view_m := 0.0 # How far the player sees now. Follows the setting once that t
 var requested_frame := 0
 var change_seconds := 0.0 # Until a moved slider takes effect.
 var catching_up := false # A new render distance is still loading.
+var arriving := false # From a journey. The player has not looked around yet.
 var first_full_frame := -1
 var marker := Art.outline()
 var samples := Node3D.new()
@@ -177,6 +179,7 @@ func travel(dimension: CairnWorld.Dimension, biome: int = -1) -> bool:
 	if place == null: return false
 	_enter(dimension)
 	player = World.standing_on(place)
+	arriving = true
 	if dimension == CairnWorld.THE_END and Vector2(player.x, player.z).length() < 150: camera.rotation = Vector3(0, atan2(player.x, player.z), 0) # Towards the pillars.
 	_start_loading()
 	return true
@@ -237,11 +240,12 @@ func _change_distance() -> void:
 	probe.set_loading(true)
 	catching_up = true
 
+# The view widens as terrain arrives, and never shows a place that is not ready.
 func _catch_up(delta: float) -> void:
-	if not _has_settled(): return
 	if view_m < _reach():
-		_see(minf(view_m + 80 * delta, _reach()))
-	else:
+		var wider := minf(view_m + 80 * delta, _reach())
+		if _has_settled() or _is_drawn(wider): _see(wider)
+	elif _has_settled():
 		catching_up = false
 		probe.set_loading(false)
 
@@ -353,23 +357,38 @@ func _physics_process(delta: float) -> void:
 func _finish_loading(delta: float) -> void:
 	loading_seconds += delta
 	if first_full_frame < 0:
-		# Normally everything in range is ready. On a very slow computer, start once
-		# the ground nearby is, and let the distance catch up during play.
 		var reach := _reach()
 		if not _has_settled():
-			if loading_seconds < 20.0 or not _is_drawn(LOADING_VIEW_M): return
-			reach = LOADING_VIEW_M
-			while _is_drawn(reach + Settings.CHUNK_M): reach += Settings.CHUNK_M
+			# On a very slow computer, start with even less.
+			reach = START_VIEW_M if loading_seconds < 20.0 else LOADING_VIEW_M
+			if _reach() <= reach or not _is_drawn(reach): return
 			catching_up = true
-		_see(minf(reach, _reach()))
+		_see(reach)
 		first_full_frame = Engine.get_process_frames()
 	# Draw everything a few times behind the loading screen before it shows.
 	if Engine.get_process_frames() < first_full_frame + 4: return
 	samples.hide()
 	hud.loading = false
+	if arriving: _face_the_open()
+	arriving = false
 	_change_air(INF)
 	probe.set_loading(catching_up)
 	hud.queue_redraw()
+
+# After a journey the player looks where the view is widest, and not at a wall. If
+# the way they look already is as good as any, they keep looking there.
+func _face_the_open() -> void:
+	var widest := -INF
+	var yaw := camera.rotation.y
+	for turn: int in range(16):
+		var way := Vector3.FORWARD.rotated(Vector3.UP, yaw + turn * PI / 8)
+		var open := 0.0
+		for rise: float in [-0.1, 0.0, 0.15]:
+			var hit := world.tool.raycast(camera.position, (way + Vector3.UP * rise).normalized(), 64, CairnMesher.TOUCH_WALK)
+			open += 64.0 if hit == null else hit.distance
+		if open > widest + 1:
+			widest = open
+			camera.rotation = Vector3(-0.1, wrapf(yaw + turn * PI / 8, -PI, PI), 0)
 
 func _is_drawn(reach: float) -> bool:
 	return world.terrain.is_area_meshed(AABB(player - Vector3.ONE * reach, Vector3.ONE * reach * 2).intersection(world.bounds))
