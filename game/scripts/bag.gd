@@ -59,6 +59,10 @@ func count(item: int) -> int:
 		for stack: Vector3i in list: if stack.x == item: sum += stack.y
 	return sum
 
+# How many things have no place.
+func count_rest() -> int:
+	return rest.reduce(func(sum: int, stack: Vector3i) -> int: return sum + stack.y, 0)
+
 # Takes so many from one slot.
 func use(at: int, amount: int = 1) -> void:
 	slots[at].y -= amount

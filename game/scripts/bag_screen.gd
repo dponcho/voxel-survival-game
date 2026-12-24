@@ -441,9 +441,7 @@ func _draw() -> void:
 	_text("Large chest" if stores.size() > 1 else TITLES[kind], panel.position + Vector2(18, 30), 18, GOLD)
 	var below := panel.end.y - 4 * PITCH - 32
 	if kind != Kind.BAG: _text(TITLES[Kind.BAG], Vector2(panel.position.x + 18, below), 14, Menu.PALE)
-	if not bag.rest.is_empty():
-		var many := bag.rest.reduce(func(sum: int, stack: Vector3i) -> int: return sum + stack.y, 0) as int
-		draw_string(ThemeDB.fallback_font, Vector2(panel.position.x, below), "%d more things wait for free slots" % many, HORIZONTAL_ALIGNMENT_RIGHT, panel.size.x - 18, 14, GOLD)
+	if not bag.rest.is_empty(): draw_string(ThemeDB.fallback_font, Vector2(panel.position.x, below), "%d more things wait for free slots" % bag.count_rest(), HORIZONTAL_ALIGNMENT_RIGHT, panel.size.x - 18, 14, GOLD)
 	var over := place_at(pointer)
 	var shares: Array[int] = []
 	if spreading != 0 and spread.size() > 1: shares = _shares()

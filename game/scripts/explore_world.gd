@@ -139,6 +139,7 @@ func place(cell: Vector3i, item: int, against: Vector3i = Vector3i.DOWN, facing:
 			if beside == cell and block_at(other) == CHEST + facing:
 				form = CHEST + 4 * half + facing
 				beside = other
+	if form == before: return CairnWorld.EDIT_CHANGED
 	var result := blocks.try_edit(terrain, cell, before, form) as CairnWorld.EditResult
 	if result == CairnWorld.EDIT_DONE and beside != cell: _insist(beside, CHEST + 12 - (form - facing - CHEST) + facing)
 	return result

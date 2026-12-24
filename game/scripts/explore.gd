@@ -147,6 +147,7 @@ func _ready() -> void:
 	if before is Dictionary:
 		_return_to(before)
 		flew = flying
+		if not bag.rest.is_empty(): _notice("Your bag is full. %d more things wait for free slots" % bag.count_rest(), 10)
 	else:
 		_enter(CairnWorld.OVERWORLD)
 		player = world.spawn_point()
@@ -792,8 +793,9 @@ func _place() -> void:
 	if not Items.is_block(block) or block == 0:
 		place_asked = false
 		return
+	# Grass and the like give way, but not to more of the same.
 	var cell := Vector3i.ZERO
-	if target != null: cell = target.position if World.BLOCKS[target_block].loose else target.previous_position
+	if target != null: cell = target.position if World.BLOCKS[target_block].loose and World.BLOCKS[target_block].item != block else target.previous_position
 	var against := target.position - cell if target != null else Vector3i.DOWN
 	var form := world.form_for(cell, block, against, _side_to_me())
 	if target == null: place_refusal = "Aim at a nearby block"

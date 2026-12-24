@@ -547,7 +547,7 @@ func _bag_checks() -> void:
 	for block: int in range(20, 55): counts[str(block)] = 70
 	game.bag.restore_counts(counts, [World.TORCH, World.STONE, 0, 0, 0, 0, 0, 0, 0])
 	_expect(game.bag.slots[0] == Vector3i(World.TORCH, 64, 0) and game.bag.slots[1] == Vector3i(World.STONE, 64, 0) and _have(World.STONE) == 200, "Older bags are sorted into stacks")
-	var things: int = game.bag.slots.reduce(func(sum: int, stack: Vector3i) -> int: return sum + stack.y, 0) + game.bag.rest.reduce(func(sum: int, stack: Vector3i) -> int: return sum + stack.y, 0)
+	var things: int = game.bag.slots.reduce(func(sum: int, stack: Vector3i) -> int: return sum + stack.y, 0) + game.bag.count_rest()
 	_expect(things == 264 + 35 * 70 and not game.bag.rest.is_empty(), "What has no room waits, and nothing is lost")
 	var waiting := game.bag.rest[0].x
 	var had := _have(waiting)
@@ -815,6 +815,11 @@ func _plant_checks() -> void:
 	_expect(_lying(poppy) == 1, "The flower lies there")
 	await _edit(cell + Vector3i.DOWN, World.TURF)
 	await _edit(cell, grass)
+	_choose(grass, 2)
+	await _look(-PI / 2, -0.75)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(game.world.block_at(cell) == grass and not game.hud.message.contains("edge") and _have(grass) + _lying(grass) == 2 - int(game.world.block_at(cell + Vector3i.LEFT) == grass), "Grass does not take the place of grass")
+	await _edit(cell + Vector3i.LEFT, World.AIR)
 	_choose(World.STONE, 2)
 	await _look(-PI / 2, -0.75)
 	await _click(MOUSE_BUTTON_RIGHT)
