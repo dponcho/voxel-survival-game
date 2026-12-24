@@ -178,7 +178,7 @@ func _ready() -> void:
 	# while its shader compiles.
 	marker.position = camera.position - camera.basis.z * 3.0
 	marker.show()
-	for material: Material in art.materials + [art.cracks]:
+	for material: Material in art.materials + [art.cracks, art.skin]:
 		var sample := MeshInstance3D.new()
 		sample.mesh = QuadMesh.new()
 		sample.material_override = material

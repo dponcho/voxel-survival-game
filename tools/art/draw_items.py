@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Draws the pictures of everything that is no block into game/art/items.png, and the ten
-stages of cracks that spread over a block into game/art/cracks.png.
+"""Draws the pictures of everything that is no block into game/art/items.png, the ten stages
+of cracks that spread over a block into game/art/cracks.png, and the player's arm into
+game/art/arm.png.
 
 The items and their order come from native/sandbox_world/core/items.h. To add one, name it
 there and draw it here: a map of letters, and a colour for each letter.
@@ -403,6 +404,26 @@ def cracks():
     sheet.save(ROOT / "game/art/cracks.png")
 
 
+def arm():
+    """The four long sides beside each other, 4 x 12 pixels each with the hand at the bottom, and above the first one
+    the end of the hand."""
+    dice = random.Random("arm")
+    sheet = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 255))
+    sleeve, cuff, skin = ["2c5f66", "316a71", "2c5f66", "28575e"], ["d9b066", "cda259"], ["c68e63", "cc956a", "c0885e", "c68e63"]
+    for x in range(SIZE):
+        for y in range(4, SIZE):
+            colours = sleeve if y < 10 else cuff if y == 10 else skin
+            colour = bytes.fromhex(dice.choice(colours))
+            if y == 9 or (y == 11 and dice.random() < 0.7):  # In the shade of the cuff, above and below it.
+                colour = bytes(part * 84 // 100 for part in colour)
+            sheet.putpixel((x, y), (*colour, 255))
+    for x in range(4):
+        for y in range(4):
+            colour = bytes.fromhex(dice.choice(skin))
+            sheet.putpixel((x, y), (*(bytes(part * 88 // 100 for part in colour) if y == 2 else colour), 255))  # The line between the fingers.
+    sheet.save(ROOT / "game/art/arm.png")
+
+
 def main():
     names = re.findall(r'^\s*X\((\w+), "[^"]*", \d+, \w+, \w+\)', ITEMS.read_text(encoding="utf-8"), re.M)
     missing = [name for name in names if name not in DRAWINGS]
@@ -420,6 +441,7 @@ def main():
                     sheet.putpixel((number % PER_ROW * SIZE + x, number // PER_ROW * SIZE + y), (*bytes.fromhex(colours[letter]), 255))
     sheet.save(ROOT / "game/art/items.png")
     cracks()
+    arm()
     print(f"{len(names)} things")
 
 

@@ -15,6 +15,7 @@ var materials: Array[Material] = [] # Of the land, in the order CairnMesher asks
 var thing := make_material("thing") # For what lies around or is in the hand,
 var chip := make_material("chip") # and for the pieces that fly off a block.
 var cracks := make_material("cracks") # Over the block that is being mined.
+var skin := make_material("arm") # On the player's bare arm.
 var icons: ImageTexture # One per item, for the screen.
 var layers: Array[Image] = [] # The pictures of the blocks, and then of what is no block.
 var meshes := {} # What items look like, by their numbers, as soon as one was needed.
@@ -36,6 +37,7 @@ func _init() -> void:
 	spreading.create_from_images(stages)
 	cracks.set_shader_parameter("cracks", spreading)
 	icons = ImageTexture.create_from_image(read_picture("icons"))
+	skin.set_shader_parameter("picture", ImageTexture.create_from_image(read_picture("arm")))
 
 func _read_layers(name: String, count: int) -> void:
 	var sheet := read_picture(name)
@@ -48,10 +50,25 @@ func mesh_of(item: int) -> Mesh:
 		meshes[item] = CairnMesher.make_item(item, null if number < 0 else layers[number])
 	return meshes[item]
 
+# The player's arm, 4 x 4 x 12 pixels long, from the shoulder at the top to the hand below.
+static func arm() -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var add := func(corners: Array[Vector3], piece: Rect2) -> void:
+		tool.set_normal((corners[2] - corners[0]).cross(corners[1] - corners[0]).normalized())
+		for index: int in [0, 1, 2, 0, 2, 3]:
+			tool.set_uv((piece.position + piece.size * [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)][index]) / TILE)
+			tool.add_vertex(corners[index] / TILE)
+	for side: int in range(4):
+		var out := Basis(Vector3.UP, side * PI / 2)
+		add.call([out * Vector3(-2, 6, 2), out * Vector3(2, 6, 2), out * Vector3(2, -6, 2), out * Vector3(-2, -6, 2)] as Array[Vector3], Rect2(side * 4, 4, 4, 12))
+	add.call([Vector3(-2, -6, 2), Vector3(2, -6, 2), Vector3(2, -6, -2), Vector3(-2, -6, -2)] as Array[Vector3], Rect2(0, 0, 4, 4))
+	return tool.commit()
+
 # What full sunlight looks like now, what there is where no light gets at all, and how far
 # the player has brightened up dark places, from 0 to 1.
 func set_light(daylight: Vector3, twilight: Vector3, brightness: float) -> void:
-	for material: ShaderMaterial in materials + [thing, chip]:
+	for material: ShaderMaterial in materials + [thing, chip, skin]:
 		material.set_shader_parameter("daylight", daylight)
 		material.set_shader_parameter("twilight", twilight)
 		material.set_shader_parameter("brightness", brightness)
@@ -60,7 +77,7 @@ func set_light(daylight: Vector3, twilight: Vector3, brightness: float) -> void:
 # it hides everything. "gloom" says how dark it is around the eyes, "cave_m" the same
 # distances for places where no daylight gets.
 func set_air(colour: Color, air_m: Vector2, gloom: float, cave_air: Color, cave_m: Vector2) -> void:
-	for material: ShaderMaterial in materials + [thing, chip]:
+	for material: ShaderMaterial in materials + [thing, chip, skin]:
 		material.set_shader_parameter("air", colour)
 		material.set_shader_parameter("air_m", air_m)
 		material.set_shader_parameter("gloom", gloom)
