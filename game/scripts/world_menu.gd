@@ -7,7 +7,7 @@ signal back
 
 const Menu = preload("res://scripts/explore_menu.gd")
 const Worlds = preload("res://scripts/worlds.gd")
-const PALE := Color("b3ccd0")
+const PALE := Menu.PALE
 var page: Control
 var way_back: Callable # What the Back button and Esc do.
 var heading := ""

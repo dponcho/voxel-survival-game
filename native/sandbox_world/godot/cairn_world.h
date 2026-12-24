@@ -77,6 +77,10 @@ public:
     // place, and in the nearest patch of a biome. Null if there is none.
     Variant find_spawn() const;
     Variant find_landing(Vector3i near_position) const;
+    // The first free block above natural ground at exactly this X and Z, and the nearest one
+    // from this height upwards where the player fits into natural land.
+    Variant find_ground(Vector3i position) const;
+    Variant find_room(Vector3i position) const;
     Variant find_biome(int biome, Vector3i near_position) const;
     int get_biome(Vector3i position) const;
     // How much natural land lies above a place. Zero under the open sky.

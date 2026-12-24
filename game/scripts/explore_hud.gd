@@ -98,6 +98,31 @@ func _show_travel() -> void:
 				item.size = Vector2(224, 30)
 				item.pressed.connect(_travel_to.bind(dimension, there[i]))
 			top += ceili(there.size() / float(COLUMNS)) * 33 + 6
+		var goal := LineEdit.new()
+		goal.placeholder_text = "Go to X Y Z, such as 120 70 -340"
+		goal.position = Vector2(60, 34)
+		goal.size = Vector2(330, 36)
+		goal.add_theme_font_size_override("font_size", 16)
+		travel_page.add_child(goal)
+		var advice := Label.new()
+		advice.position = Vector2(60, 76)
+		advice.add_theme_font_size_override("font_size", 14)
+		travel_page.add_child(advice)
+		var explain := func(text: String, tint: Color) -> void:
+			advice.text = text
+			advice.add_theme_color_override("font_color", tint)
+		travel_page.visibility_changed.connect(func() -> void:
+			explain.call("X and Z alone lead to the ground there. ~ means here.", Menu.PALE)
+			if travel_page.is_visible_in_tree(): goal.grab_focus())
+		var go := func(text: String) -> void:
+			var problem: String = game.teleport(text)
+			if problem.is_empty(): resume.emit()
+			else: explain.call(problem, GOLD)
+		goal.text_submitted.connect(go)
+		var ready := Menu.button(travel_page, "Go", Vector2(398, 34))
+		ready.add_theme_font_size_override("font_size", 16)
+		ready.size = Vector2(64, 36)
+		ready.pressed.connect(func() -> void: go.call(goal.text))
 		var at := 0
 		for hour: String in HOURS:
 			var item := Menu.button(travel_page, hour, Vector2(762 + at * 117, 112))
@@ -108,6 +133,7 @@ func _show_travel() -> void:
 				resume.emit())
 			at += 1
 		Menu.button(travel_page, "Back", Vector2(495, 642)).pressed.connect(func() -> void: set_paused(true))
+		travel_page.hide()
 	travel_page.show()
 	queue_redraw()
 

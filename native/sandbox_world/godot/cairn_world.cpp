@@ -52,6 +52,8 @@ void CairnWorld::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_current", "terrain", "position"), &CairnWorld::get_current);
     ClassDB::bind_method(D_METHOD("find_spawn"), &CairnWorld::find_spawn);
     ClassDB::bind_method(D_METHOD("find_landing", "near_position"), &CairnWorld::find_landing);
+    ClassDB::bind_method(D_METHOD("find_ground", "position"), &CairnWorld::find_ground);
+    ClassDB::bind_method(D_METHOD("find_room", "position"), &CairnWorld::find_room);
     ClassDB::bind_method(D_METHOD("find_biome", "biome", "near_position"), &CairnWorld::find_biome);
     ClassDB::bind_method(D_METHOD("get_biome", "position"), &CairnWorld::get_biome);
     ClassDB::bind_method(D_METHOD("get_depth", "position"), &CairnWorld::get_depth);
@@ -198,6 +200,8 @@ Variant to_variant(const cairn::Place &p) { return p.found ? Variant(Vector3i(p.
 } // namespace
 Variant CairnWorld::find_spawn() const { return to_variant(main_world->spawn()); }
 Variant CairnWorld::find_landing(Vector3i near_position) const { return to_variant(main_world->landing(near_position.x, near_position.z)); }
+Variant CairnWorld::find_ground(Vector3i position) const { return to_variant(main_world->ground(position.x, position.z)); }
+Variant CairnWorld::find_room(Vector3i position) const { return to_variant(main_world->room(position.x, position.y, position.z)); }
 Variant CairnWorld::find_biome(int biome, Vector3i near_position) const {
     ERR_FAIL_INDEX_V(biome, int(cairn::BIOME_COUNT), Variant());
     return to_variant(main_world->arrive_in(cairn::Biome(biome), near_position.x, near_position.z));

@@ -8,6 +8,7 @@ const Settings = preload("res://scripts/settings.gd")
 const INK := Color("11252f")
 const SUN := Color("ffcf82")
 const SNOW := Color("f7f3e5")
+const PALE := Color("b3ccd0")
 var start: Button
 var build := ""
 
@@ -116,6 +117,6 @@ func _draw() -> void:
 	draw_string(font, Vector2(92, 144), "P L A Y A B L E    /    0 8", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, SUN)
 	draw_string(font, Vector2(86, 243), "CAIRN", HORIZONTAL_ALIGNMENT_LEFT, -1, 96, SNOW)
 	draw_string(font, Vector2(92, 292), "Roam the wilds. Dig in. Build something.", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, SNOW)
-	draw_string(font, Vector2(92, 629), "Seeing farther needs a faster computer. The performance check shows what this one can do.", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("b3ccd0"))
-	draw_string(font, Vector2(92, 655), "Your worlds are saved on this computer.", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("b3ccd0"))
+	draw_string(font, Vector2(92, 629), "Seeing farther needs a faster computer. The performance check shows what this one can do.", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, PALE)
+	draw_string(font, Vector2(92, 655), "Your worlds are saved on this computer.", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, PALE)
 	draw_string(font, Vector2(92, 684), build, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("6f8f98"))

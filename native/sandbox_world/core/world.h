@@ -88,6 +88,22 @@ public:
     Place landing(int x, int z) {
         return dimension == OVERWORLD ? landing_near(squares, x, z) : dimension == NETHER ? nether_spawn(seed, x, z) : end_spawn(seed);
     }
+    // The first free block above the ground or the water of one column of natural land. Trees
+    // do not count, and in the Nether it is the lowest floor above the lava.
+    Place ground(int x, int z) {
+        const Column c(*this, x, z);
+        const auto carries = [&](int y) { const uint16_t b = c.at(y); return (is_solid(b) && !is_leaves(b) && !is_log(b)) || liquid_in(b) != Liquid::NONE; };
+        if (dimension == NETHER) {
+            for (int y = NETHER_LAVA; y < c.top - 2; ++y) if (is_solid(c.at(y)) && !carries(y + 1) && !carries(y + 2)) return { x, y + 1, z, true };
+        } else for (int y = c.top - 1; y >= c.bottom; --y) if (carries(y)) return { x, y + 1, z, true };
+        return {};
+    }
+    // The nearest place in natural land, at this height or above, where the player fits in.
+    Place room(int x, int y, int z) {
+        const Column c(*this, x, z);
+        while (is_solid(c.at(y)) || is_solid(c.at(y + 1))) ++y;
+        return { x, y, z, true };
+    }
     // Where to arrive in the nearest patch of a biome.
     Place arrive_in(Biome wanted, int x, int z) {
         if (dimension == NETHER) return find_nether_biome(seed, wanted, x, z);
@@ -98,6 +114,15 @@ public:
     }
 
 private:
+    // All natural blocks above each other at one place.
+    struct Column {
+        Column(World &world, int x, int z) : bottom(extent_of(world.dimension).bottom), top(extent_of(world.dimension).top), blocks(size_t(top - bottom), AIR) {
+            world.build({ x, bottom, z, 1, top - bottom, 1, blocks.data() });
+        }
+        uint16_t at(int y) const { return y >= bottom && y < top ? blocks[size_t(y - bottom)] : uint16_t(AIR); }
+        const int bottom, top;
+        std::vector<uint16_t> blocks;
+    };
     SquareCache squares;
     NetherSquares nether_squares;
 };

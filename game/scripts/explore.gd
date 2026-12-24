@@ -76,6 +76,7 @@ var requested_frame := 0
 var change_seconds := 0.0 # Until a moved slider takes effect.
 var catching_up := false # A new render distance is still loading.
 var arriving := false # From a journey or for the first time, with the best way to look still to be found.
+var floating := false # Someone who arrives in the air stays there.
 var first_full_frame := -1
 var marker := Art.outline()
 var samples := Node3D.new()
@@ -213,6 +214,40 @@ func travel(dimension: CairnWorld.Dimension, biome: int = -1) -> bool:
 	if not arriving: camera.rotation = Vector3(0, atan2(player.x, player.z), 0) # Towards the pillars.
 	_start_loading()
 	return true
+
+# Goes to a point of this world, as Java Edition's /tp does. The text gives X, Y and Z, or
+# only X and Z for the ground there. A "~" counts from where the player is. Returns what is
+# wrong with it, or nothing. In a survival world this will not be there.
+func teleport(text: String) -> String:
+	var parts := text.replace(",", " ").replace("/tp", " ").split(" ", false)
+	if parts.size() != 2 and parts.size() != 3: return "Three numbers are needed, or two for X and Z."
+	var to := player
+	for i: int in range(parts.size()):
+		var axis := i if parts.size() == 3 else i * 2
+		var part := parts[i].trim_prefix("~")
+		var from_here := parts[i].begins_with("~")
+		if not part.is_valid_float() and not (from_here and part.is_empty()): return "\"%s\" is not a number." % parts[i]
+		to[axis] = (player[axis] if from_here else 0.0) + float(part)
+		if axis != 1 and not from_here and part.is_valid_int(): to[axis] += 0.5 # The middle of the block.
+	var room := world.bounds.grow(-2)
+	if not is_finite(to.x + to.y + to.z) or to.clamp(room.position, room.end) != to:
+		return "This world goes from %d to %d, and from %d to %d in height." % [room.position.x, room.end.x, room.position.y, room.end.y]
+	var here := Vector3i(to.floor())
+	if parts.size() == 2:
+		var ground: Variant = world.blocks.find_ground(here)
+		if ground == null: return "There is no ground there. Give a height too."
+		to.y = ground.y + 0.05
+	else:
+		var room_above: Vector3i = world.blocks.find_room(here)
+		if room_above != here:
+			to.y = room_above.y + 0.05
+			_notice("There is rock at that height. This is the first free place above.", 6)
+	var flew := flying
+	player = to
+	arriving = false
+	_start_loading()
+	floating = flew or parts.size() == 3
+	return ""
 
 # How far the player can see here with the chosen render distance.
 func _reach() -> float:
@@ -469,6 +504,10 @@ func _finish_loading(delta: float) -> void:
 	_step_out_of_blocks()
 	if arriving: _face_the_open()
 	arriving = false
+	if floating and not flying and not _has_ground(Vector3.ZERO) and _liquid_at(player) == 0:
+		flying = true
+		_notice("Flying. Press Space twice to stop", 4)
+	floating = false
 	_change_air(INF)
 	probe.set_loading(catching_up)
 	hud.queue_redraw()

@@ -323,6 +323,13 @@ constexpr bool is_leaves(uint16_t block) {
         default: return false;
     }
 }
+constexpr bool is_log(uint16_t block) {
+    switch (block) {
+        case OAK_WOOD: case BIRCH_WOOD: case SPRUCE_WOOD: case JUNGLE_WOOD: case ACACIA_WOOD: case DARK_OAK_WOOD: case MANGROVE_WOOD:
+        case CRIMSON_STEM: case WARPED_STEM: return true;
+        default: return false;
+    }
+}
 // What a block turns into when it is put under another one instead of on the ground. Zero is nothing.
 constexpr uint16_t hangs_as(uint16_t block) { return block == STALAGMITE_TIP ? STALACTITE_TIP : block == CRYSTALS ? HANGING_CRYSTALS : 0; }
 // What the player gets for a block, where that is not the block itself.
