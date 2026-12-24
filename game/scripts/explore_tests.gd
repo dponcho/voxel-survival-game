@@ -398,7 +398,7 @@ func _drop_checks() -> void:
 	game.bag.slots[35] = Vector3i(_item("Coal"), 60, 0)
 	game.world.blocks.drop(_item("Coal"), 10, 0, game.player + Vector3.UP, Vector3.ZERO, 0)
 	await _ticks(20)
-	_expect(_have(_item("Coal")) == 64 and _lying(_item("Coal")) == 6, "The player takes as many as there is room for")
+	_expect(_have(_item("Coal")) == 64 and _lying(_item("Coal")) == 6 and game.hud.message.contains("full"), "The player takes as many as there is room for, and learns why the rest stays")
 	game.bag.slots[3] = Items.NOTHING
 	await _ticks(5)
 	_expect(_have(_item("Coal")) == 70 and game.bag.slots[3].y == 6, "And the rest once there is more")

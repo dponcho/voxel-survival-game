@@ -130,6 +130,7 @@ var place_asked := false # A click that has not been answered yet.
 var place_count := 0 # Blocks placed since the button went down.
 var place_refusal := ""
 var message_seconds := 0.0
+var full_seconds := 0.0 # Until it is time to say again that the bag is full.
 var loading_seconds := 0.0
 var day_seconds := 0.0 # Since the first morning of this world.
 var sky := Heavens.new()
@@ -549,11 +550,15 @@ func throw_away(stack: Vector3i) -> void:
 	world.blocks.drop(stack.x, stack.y, stack.z, camera.position + Vector3.DOWN * 0.3, speed_now, 40)
 
 # Everything around the player's body comes along, as far as there is room for it.
-func _pick_up() -> void:
+func _pick_up(delta: float) -> void:
+	full_seconds -= delta
 	var around := AABB(player + BODY.position - Vector3(1, 0.5, 1), BODY.size + Vector3(2, 1, 2))
 	for heap: Array in world.blocks.find_drops(around):
 		var left := bag.add(Vector3i(heap[1], heap[2], heap[3]), slot)
 		if left.y < heap[2]: world.blocks.take_drop(heap[0], heap[2] - left.y)
+		elif full_seconds <= 0:
+			full_seconds = 30
+			_notice("Your bag is full", 2)
 
 func _physics_process(delta: float) -> void:
 	if closing: return
@@ -577,7 +582,7 @@ func _physics_process(delta: float) -> void:
 	target = aim()
 	target_block = 0 if target == null else world.block_at(target.position)
 	_mine(delta)
-	_pick_up()
+	_pick_up(delta)
 	world.live(delta, camera.position, player + Vector3.UP * 0.9)
 	hand.show_item(in_hand(), eye_light, delta)
 	day_seconds += delta
