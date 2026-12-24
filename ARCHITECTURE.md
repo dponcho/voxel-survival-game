@@ -201,7 +201,7 @@ Use a 60 Hz fixed player/movement tick with presentation interpolation. AI decis
 | `core/touch.h` | The room a block takes up, for the player, the crosshair, things and pieces alike |
 | `game/scripts/bag.gd`, `store.gd` | What the player carries; what is in a chest, or in a furnace and its fire |
 | `game/scripts/bag_screen.gd` | Everything that opens with slots, with the rules of the mouse and the recipe book |
-| `game/scripts/things.gd`, `hand.gd` | Shows what lies around, and what the player holds |
+| `game/scripts/things.gd`, `hand.gd` | Shows what lies around, and what the player holds or their bare arm |
 
 **What lies around** belongs to `CairnWorld` and moves with the same 20 ticks a second as falling sand: things fall, slide, float on water and drift with it, join others of their kind, burn in lava and disappear after five minutes. Where nothing is loaded they wait and do not get older. What a block leaves appears in the same moment as the block goes, so every handover to the file has either the one or the other. The same holds between bag, chest and ground.
 
@@ -242,7 +242,7 @@ A world is one SQLite file, `worlds/<name>/world.cairn` in the game's data folde
 
 **Backups.** On opening a world that was played since the last one, at most about once a day, the thread first writes a compact copy (`VACUUM INTO`, renamed when complete). Three are kept. Going back to one turns the present state into a backup too. Deleting a world moves its folder to the recycle bin.
 
-**Versions.** `CairnSave::FORMAT` numbers the file format, `GENERATOR_VERSION` the generator. Numbers of blocks and biomes and the bytes of a column are fixed by checksums in `test_saved_column.cpp`; add new blocks at the end. Raise the format for anything an older game could not read or would throw away, such as a new field about the player. Every later version reads all earlier formats; `tests/fixtures/` holds a world of each, and `save_check.py` opens them. A world of an earlier format gets a backup before anything new is written into it. Format 2 (2026-12-23) brought running liquids, torches and cobblestone, and the time of day. Format 3 followed on the same day with items, stacks, things that lie around, and the table `stores`. Whoever carried more in an older world than 36 slots hold keeps it: the rest moves up as slots become free.
+**Versions.** `CairnSave::FORMAT` numbers the file format, `GENERATOR_VERSION` the generator. Numbers of blocks, things and biomes and the bytes of a column are fixed by checksums in `test_saved_column.cpp`; add new ones at the end. Raise the format for anything an older game could not read or would throw away, such as a new field about the player. Every later version reads all earlier formats; `tests/fixtures/` holds a world of each, and `save_check.py` opens them. A world of an earlier format gets a backup before anything new is written into it. Format 2 (2026-12-23) brought running liquids, torches and cobblestone, and the time of day. Format 3 followed on the same day with items, stacks, things that lie around, and the table `stores`. Whoever carried more in an older world than 36 slots hold keeps it: the rest moves up as slots become free.
 
 The core contract adds more state to this: armour, health, hunger and death. An emptied inventory and the items that drop from it are one handover. Crops that are not loaded pause, as furnaces do, and the age of dropped items never follows the system clock. The core reference is a behaviour contract, not compatibility with Minecraft's saves or protocol.
 
