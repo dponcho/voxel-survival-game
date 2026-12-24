@@ -63,6 +63,7 @@ func _init(of: Node3D, what: Kind, opened: Array = []) -> void:
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	if not game.scripted: pointer = get_local_mouse_position() # In the middle, until the mouse moves.
 	var rows := 3 * maxi(stores.size() if kind == Kind.CHEST else 1, 1)
 	var has_book := kind in [Kind.BAG, Kind.TABLE]
 	panel.size = Vector2(9 * PITCH + 32, (rows + 4) * PITCH + 96)
