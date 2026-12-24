@@ -174,7 +174,7 @@ static void check_washing() {
             room.put(30, 10, 30, lava ? LAVA_TOP : WATER_TOP);
             room.pass(40);
             assert(liquid_in(room.at(31, 10, 30)) == (lava ? Liquid::LAVA : Liquid::WATER));
-            assert(room.physics.loose.size() == size_t(!lava && !is_loose(soft[i])));
+            assert(room.physics.loose.size() == size_t(!lava && soft[i] != FIRE));
         }
         for (const uint16_t block : firm) {
             room.at(31, 10, 30) = block;
@@ -211,7 +211,7 @@ static void check_falling() {
     pillar.at(40, 10, 40) = TORCH;
     pillar.put(40, 12, 40, SAND);
     pillar.pass(60);
-    assert(pillar.at(40, 10, 40) == TORCH && pillar.physics.loose == std::vector<uint16_t>{ SAND });
+    assert(pillar.at(40, 10, 40) == TORCH && pillar.physics.loose.size() == 1 && pillar.physics.loose[0].block == SAND && pillar.physics.loose[0].cell.y == 10);
 
     // More than may fall at once: the rest waits for its turn, and none is lost.
     Room many;
@@ -261,7 +261,7 @@ static void check_holds() {
     room.pass(20);
     assert(room.count(SUGAR_CANE) == 0 && room.count(WEEPING_VINES) == 0 && room.count(TORCH) + room.count(TORCH_WEST) == 0);
     std::map<uint16_t, int> bag;
-    for (const uint16_t b : room.physics.loose) ++bag[b];
+    for (const Physics::Loose &l : room.physics.loose) ++bag[item_of(l.block)];
     assert(bag[SUGAR_CANE] == 2 && bag[WEEPING_VINES] == 3 && bag[TORCH] == 2 && bag.size() == 3);
     // A water plant leaves its water behind.
     Room pond;

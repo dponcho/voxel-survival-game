@@ -1,0 +1,81 @@
+#include "cairn_items.h"
+#include "../core/recipes.h"
+#include "core/object/class_db.h"
+#include <algorithm>
+#include <vector>
+
+static_assert(CairnItems::FIRST_THING == cairn::FIRST_THING);
+
+void CairnItems::_bind_methods() {
+    ClassDB::bind_static_method("CairnItems", D_METHOD("list_things"), &CairnItems::list_things);
+    ClassDB::bind_static_method("CairnItems", D_METHOD("seconds_to_mine", "block", "held", "slower"), &CairnItems::seconds_to_mine);
+    ClassDB::bind_static_method("CairnItems", D_METHOD("wear_from", "block", "held"), &CairnItems::wear_from);
+    ClassDB::bind_static_method("CairnItems", D_METHOD("list_recipes"), &CairnItems::list_recipes);
+    ClassDB::bind_static_method("CairnItems", D_METHOD("find_recipe", "grid"), &CairnItems::find_recipe);
+    ClassDB::bind_static_method("CairnItems", D_METHOD("smelts_into", "item"), &CairnItems::smelts_into);
+    ClassDB::bind_static_method("CairnItems", D_METHOD("burns_for", "item"), &CairnItems::burns_for);
+    ClassDB::bind_static_method("CairnItems", D_METHOD("leaves_behind", "item"), &CairnItems::leaves_behind);
+    BIND_CONSTANT(FIRST_THING);
+}
+
+Array CairnItems::list_things() {
+    Array result;
+    for (int n = 0; n < cairn::THING_COUNT; ++n) {
+        const uint16_t item = uint16_t(cairn::FIRST_THING + n);
+        Dictionary d;
+        d["name"] = cairn::THINGS[n].name;
+        d["stack"] = cairn::stack_size(item);
+        d["uses"] = cairn::uses_of(item);
+        d["is_tool"] = cairn::tool_of(item) != cairn::Tool::NONE;
+        result.push_back(d);
+    }
+    return result;
+}
+double CairnItems::seconds_to_mine(int block, int held, int slower) {
+    ERR_FAIL_INDEX_V(block, int(cairn::BLOCK_COUNT), -1);
+    const int ticks = cairn::ticks_to_mine(uint16_t(held), uint16_t(block), MAX(slower, 1));
+    return ticks < 0 ? -1 : ticks / 20.0;
+}
+int CairnItems::wear_from(int block, int held) {
+    ERR_FAIL_INDEX_V(block, int(cairn::BLOCK_COUNT), 0);
+    return cairn::wear_from(uint16_t(held), uint16_t(block));
+}
+Array CairnItems::list_recipes() {
+    std::vector<uint16_t> items;
+    for (int item = 1; item < cairn::AFTER_THINGS; ++item) if (cairn::is_item(uint16_t(item))) items.push_back(uint16_t(item));
+    Array result;
+    for (const cairn::Recipe &r : cairn::RECIPES) {
+        const cairn::Layout layout = cairn::lay_out(r);
+        const auto fitting = [&](uint16_t need) {
+            PackedInt32Array found;
+            if (need != cairn::AIR) for (const uint16_t item : items) if (cairn::fits(need, item)) found.push_back(item);
+            return found;
+        };
+        Array needs, wants;
+        const int places = layout.across * layout.down;
+        for (int place = 0; place < places; ++place) needs.push_back(fitting(layout.needs[place]));
+        for (const uint16_t need : r.needs) {
+            const int count = int(std::count(layout.needs, layout.needs + places, need));
+            if (need != cairn::AIR && count > 0) wants.push_back(varray(cairn::name_of(need), count, fitting(need)));
+        }
+        Dictionary d;
+        d["makes"] = r.makes;
+        d["count"] = r.count;
+        d["across"] = layout.across;
+        d["down"] = layout.down;
+        d["any_order"] = layout.any_order;
+        d["needs"] = needs;
+        d["wants"] = wants;
+        result.push_back(d);
+    }
+    return result;
+}
+int CairnItems::find_recipe(const PackedInt32Array &grid) {
+    ERR_FAIL_COND_V(grid.size() != 4 && grid.size() != 9, -1);
+    uint16_t cells[9]{};
+    for (int i = 0; i < grid.size(); ++i) cells[i] = uint16_t(grid[i]);
+    return cairn::find_recipe(cells, grid.size() == 4 ? 2 : 3);
+}
+int CairnItems::smelts_into(int item) { return cairn::smelts_into(uint16_t(item)); }
+int CairnItems::burns_for(int item) { return cairn::burns_for(uint16_t(item)); }
+int CairnItems::leaves_behind(int item) { return cairn::leaves_behind(uint16_t(item)); }

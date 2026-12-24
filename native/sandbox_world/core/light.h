@@ -26,6 +26,7 @@ constexpr int shines(uint16_t block) {
     switch (block) {
         case GLOWSTONE: case FUNGUS_LIGHT: case FIRE: return 15;
         case TORCH: case TORCH_WEST: case TORCH_EAST: case TORCH_NORTH: case TORCH_SOUTH: case GLOW_BERRIES: return 14;
+        case BURNING_FURNACE_WEST: case BURNING_FURNACE_EAST: case BURNING_FURNACE_NORTH: case BURNING_FURNACE_SOUTH: return 13;
         case SEA_PICKLES: return 12;
         case SOUL_FIRE: return 10;
         case LICHEN: case LICHEN_WEST: case LICHEN_EAST: case LICHEN_NORTH: case LICHEN_SOUTH: case LICHEN_ABOVE: return 7;

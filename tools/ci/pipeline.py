@@ -20,7 +20,7 @@ from save_check import save_check
 
 # Raise this with the number of checks in explore_tests.gd, so that a session
 # that stops early cannot pass.
-MIN_EXPLORE_CHECKS = 175
+MIN_EXPLORE_CHECKS = 250
 
 
 def input_hash(root=ROOT):

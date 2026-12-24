@@ -1,7 +1,6 @@
 extends Control
 
-# Everything on the screen during play, the pause screen, the list of places to
-# travel to and the bag with everything the player carries.
+# Everything on the screen during play, the pause screen and the list of places to travel to.
 signal resume
 signal exit_requested
 signal distance_changed
@@ -11,7 +10,6 @@ signal hour_requested(hour: float)
 
 const Menu = preload("res://scripts/explore_menu.gd")
 const World = preload("res://scripts/explore_world.gd")
-const Art = preload("res://scripts/explore_art.gd")
 const Heavens = preload("res://scripts/sky.gd")
 const HOURS := {"Morning": 6.5, "Noon": 12.0, "Evening": 17.8, "Night": 22.0} # To pass the time until there are beds.
 const PANEL := Color("10242eef")
@@ -25,11 +23,8 @@ var give_up_button: Button
 var distance: HSlider
 var pause_page := Control.new()
 var travel_page: Control
-var bag_page: Control
-var bag_open := false
 var paused := false
 var loading := true
-var progress := 0.0
 var message := ""
 var banner := "" # Shown at the top during the performance check.
 var trouble := "" # Why the world cannot be saved right now.
@@ -62,16 +57,11 @@ func _process(_delta: float) -> void:
 	give_up_button.visible = not trouble.is_empty()
 	queue_redraw()
 
-func set_paused(value: bool, show_bag: bool = false) -> void:
+func set_paused(value: bool) -> void:
 	paused = value
-	bag_open = value and show_bag
-	pause_page.visible = value and not show_bag
+	pause_page.visible = value
 	if travel_page != null: travel_page.hide()
-	if bag_page != null:
-		bag_page.queue_free()
-		bag_page = null
-	if bag_open: _show_bag()
-	elif value: resume_button.grab_focus()
+	if value: resume_button.grab_focus()
 	queue_redraw()
 
 # Every biome of Java Edition 1.19 has its place in the list.
@@ -141,29 +131,6 @@ func _travel_to(dimension: int, biome: int) -> void:
 	travel_requested.emit(dimension, biome)
 	resume.emit()
 
-func _show_bag() -> void:
-	bag_page = Control.new()
-	add_child(bag_page)
-	var at := 0
-	for block: int in range(World.BLOCKS.size()):
-		if game.carried[block] == 0: continue
-		# There is room for one of everything.
-		var item := Menu.button(bag_page, str(game.carried[block]), Vector2(122 + at % 10 * 104, 166 + at / 10 * 38))
-		var picture := AtlasTexture.new()
-		picture.atlas = game.art.icons
-		picture.region = Art.icon_region(block)
-		item.icon = picture
-		item.add_theme_font_size_override("font_size", 15)
-		item.size = Vector2(100, 34)
-		item.tooltip_text = World.BLOCKS[block].name
-		item.pressed.connect(func() -> void:
-			var already: int = game.slots.find(block)
-			if already >= 0: game.slots[already] = game.slots[game.slot]
-			game.slots[game.slot] = block
-			resume.emit())
-		at += 1
-	if at > 0: (bag_page.get_child(0) as Button).grab_focus()
-
 func _line(text: String, y: float, size_px: int, tint: Color = LIGHT) -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(0, y), text, HORIZONTAL_ALIGNMENT_CENTER, 1280, size_px, tint)
 
@@ -175,11 +142,7 @@ func _draw() -> void:
 		return
 	if paused:
 		draw_rect(Rect2(0, 0, 1280, 720), Color("10242ee8"))
-		if bag_open:
-			_line("What you carry", 110, 32)
-			_line("Pick a block to take it into your hand." if bag_page.get_child_count() > 0 else "Nothing yet. Hold the left mouse button to mine a block.", 145, 17)
-			_line("E or Esc closes the bag", 690, 15)
-		elif travel_page != null and travel_page.visible:
+		if travel_page != null and travel_page.visible:
 			_line("Travel", 62, 32)
 			_line("Takes you to the nearest place of each kind.", 96, 17)
 		else:
@@ -193,8 +156,8 @@ func _draw() -> void:
 		_line("Building the world…", 340, 30, GOLD)
 		_line("Hold the left mouse button to mine and the right one to place.", 386, 18)
 		_line("Hold Shift to lean out over an edge without falling.", 414, 18)
-		if game.slots.has(World.TORCH): _line("Nights are dim and caves are dark. Your torches are number %d." % (game.slots.find(World.TORCH) + 1), 470, 18)
-		_line("Esc opens the menu, where you can travel to any biome.", 442, 18)
+		_line("E opens your bag, where you can also craft: planks from wood, then a crafting table.", 442, 18)
+		_line("Esc opens the menu, where you can travel to any biome.", 470, 18)
 
 func _draw_play() -> void:
 	var font := ThemeDB.fallback_font
@@ -219,9 +182,6 @@ func _draw_play() -> void:
 		var from := Vector2(640, 360) + direction * 3
 		draw_line(from, from + direction * 7, PANEL, 4)
 		draw_line(from, from + direction * 7, color, 2)
-	if progress > 0:
-		draw_rect(Rect2(599, 381, 82, 8), PANEL)
-		draw_rect(Rect2(601, 383, 78 * progress, 4), GOLD)
 	if not message.is_empty() or target != 0:
 		var label: String = message if not message.is_empty() else World.BLOCKS[target].name
 		var width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 32
@@ -231,11 +191,7 @@ func _draw_play() -> void:
 		var slot := Rect2(373 + i * 60, 594, 54, 58)
 		draw_rect(slot, PANEL)
 		if i == game.slot: draw_rect(slot, GOLD, false, 3)
-		var block: int = game.slots[i]
-		if block == 0:
-			draw_string(font, slot.position + Vector2(0, 36), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 54, 15, Color(LIGHT, 0.35))
-			continue
-		draw_texture_rect_region(game.art.icons, Rect2(slot.position + Vector2(9, 5), Vector2(36, 36)), Art.icon_region(block))
-		draw_string(font, slot.position + Vector2(0, 53), str(game.carried[block]), HORIZONTAL_ALIGNMENT_RIGHT, 48, 13, LIGHT)
+		if game.bag.slots[i].y == 0: draw_string(font, slot.position + Vector2(0, 36), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 54, 15, Color(LIGHT, 0.35))
+		else: game.art.draw_stack(self, slot, game.bag.slots[i])
 	draw_rect(Rect2(0, 666, 1280, 54), PANEL)
-	_line("WASD  Move    Ctrl  Sprint    Space  Jump, twice to fly    Shift  Sneak    Hold left  Mine    Hold right  Place    1–9  Select    E  Bag    Esc  Menu", 699, 16)
+	_line("WASD  Move    Ctrl  Sprint    Space  Jump, twice to fly    Shift  Sneak    Hold left  Mine    Hold right  Place, open    1–9  Select    Q  Drop    E  Bag    Esc  Menu", 699, 15)

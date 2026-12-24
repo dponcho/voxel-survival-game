@@ -1,19 +1,26 @@
 extends Node
 
-# Moves stones between the world and the bag and saves all the time, until
-# tools/ci/pipeline.py ends the game by force in the middle of it. Every start counts
-# them first. None may be lost or doubled, and nothing that was reported as saved may be
-# missing. The number of moves is kept as dirt in the bag, so that it is saved with them.
+# Moves stones between the world, the ground, the bag and two chests, and saves all the
+# time, until tools/ci/save_check.py ends the game by force in the middle of it. Every start
+# counts them first. None may be lost or doubled, and nothing that was reported as saved may
+# be missing. A pickaxe that wears with every move counts the moves, and is saved with them.
 const Explore = preload("res://scripts/explore.gd")
 const World = preload("res://scripts/explore_world.gd")
 const Worlds = preload("res://scripts/worlds.gd")
+const Items = preload("res://scripts/items.gd")
+const Store = preload("res://scripts/store.gd")
 const STONES := 600
 const ACROSS := 40 # So wide that they lie in several columns of the file.
 const LAYERS := 3
 const HEIGHT := 60 # Above the player, where nothing grows. The player never moves.
 const EXHIBIT := Vector3i(0, 10, 0) # From the corner of the stones.
+const CHESTS: Array[Vector3i] = [Vector3i(-2, 1, -2), Vector3i(ACROSS + 1, 1, ACROSS + 1)] # The same.
+const COUNTER_SLOT := 35
 const DAY := 4
 var game: Explore
+var corner: Vector3i
+var cobble := Items.find("Cobblestone")
+var pickaxe := Items.find("Diamond pickaxe")
 
 func _ready() -> void:
 	_run.call_deferred()
@@ -33,37 +40,85 @@ func _run() -> void:
 		return
 	game.scripted = true
 	while game.hud.loading: await get_tree().process_frame
-	var corner := Vector3i(game.player.floor()) + Vector3i(-ACROSS / 2, HEIGHT, -ACROSS / 2)
-	if game.carried[World.SOIL] == 0: game.carried[World.STONE] = STONES
-	if not "--finish" in OS.get_cmdline_user_args() and game.world.block_at(corner + EXHIBIT) != World.WOOD: await _build(corner + EXHIBIT)
-	var stones := game.carried[World.STONE]
-	for index: int in range(ACROSS * ACROSS * LAYERS): stones += int(game.world.block_at(corner + _cell(index)) == World.STONE)
-	_say("SAVE", {"stones": stones, "expected": STONES, "moves": game.carried[World.SOIL], "land": _sum_up(corner), "message": game.hud.message,
-		"exhibit": _sum_up_exhibit(corner + EXHIBIT), "day": int(game.day_seconds / game.Heavens.DAY_SECONDS), "torches": game.carried[World.TORCH],
+	corner = Vector3i(game.player.floor()) + Vector3i(-ACROSS / 2, HEIGHT, -ACROSS / 2)
+	var finishing := "--finish" in OS.get_cmdline_user_args()
+	if not finishing and game.world.block_at(corner + EXHIBIT) != World.WOOD:
+		await _build(corner + EXHIBIT)
+		for chest: Vector3i in CHESTS: await _put(corner + chest, World.CHEST)
+		game.bag.slots[COUNTER_SLOT] = Vector3i(pickaxe, 1, 0)
+		game.bag.add(Vector3i(cobble, STONES, 0))
+	# Worlds from before there were tools count their moves in soil, and have stone.
+	var counter := game.bag.slots[COUNTER_SLOT]
+	_say("SAVE", {"stones": _count_stones(), "expected": STONES, "moves": counter.z if counter.x == pickaxe else game.bag.count(World.SOIL),
+		"land": _sum_up(), "message": game.hud.message, "exhibit": _sum_up_exhibit(corner + EXHIBIT), "chest": _describe_chest(corner + EXHIBIT),
+		"day": int(game.day_seconds / game.Heavens.DAY_SECONDS), "torches": game.bag.count(World.TORCH),
 		"missing": game.probe.missing_terrain(game.world.terrain, game.camera).missing})
-	if "--finish" in OS.get_cmdline_user_args():
+	if finishing:
 		title.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
 		return
 	var trouble := ""
 	var handed := 0
 	while true:
-		for turn: int in range(10):
-			var cell := corner + _cell(randi() % (ACROSS * ACROSS * LAYERS))
-			var result := game.world.mine(cell, World.STONE) if game.world.block_at(cell) == World.STONE else game.world.place(cell, World.STONE)
-			if result == CairnWorld.EDIT_DONE: game.carried[World.SOIL] += 1
+		for turn: int in range(12): _move()
 		# This only succeeds once everything handed over before is in the file.
-		if game.save.write(game._describe_player()):
+		if game._hand_over():
 			_say("SAVED", handed)
-			handed = game.carried[World.SOIL]
+			handed = game.bag.slots[COUNTER_SLOT].z
 		if game.save.get_error() != trouble:
 			trouble = game.save.get_error()
 			_say("TROUBLE", trouble)
 		await get_tree().process_frame
 
-# One of everything that came with the second format of the file: water and lava that have
-# run as far as they can and down into a hole, torches on the ground and on all sides of a
-# post, and cobblestone. The block of wood at the corner comes last, so it is only there if
-# all the rest is.
+# Every stone there is, wherever it is at the moment.
+func _count_stones() -> int:
+	var kinds := [cobble, World.STONE]
+	var stones := 0
+	for kind: int in kinds: stones += game.bag.count(kind)
+	for index: int in range(ACROSS * ACROSS * LAYERS): stones += int(game.world.block_at(corner + _cell(index)) in kinds)
+	for heap: Array in game.world.blocks.describe_drops(): if int(heap[0]) in kinds: stones += int(heap[1])
+	for store: Store in game.world.stores.values(): for stack: Vector3i in store.slots: if stack.x in kinds: stones += stack.y
+	return stones
+
+# One of the ways of a stone: into the world and out of it again, up from the ground, or
+# between bag and chest.
+func _move() -> void:
+	var done := false
+	match randi() % 4:
+		0:
+			var at := game.bag.slots.find_custom(func(stack: Vector3i) -> bool: return stack.x == cobble)
+			var cell := corner + _cell(randi() % (ACROSS * ACROSS * LAYERS))
+			if at >= 0 and game.world.block_at(cell) == World.AIR and game.world.place(cell, cobble) == CairnWorld.EDIT_DONE:
+				game.bag.use(at)
+				done = true
+		1:
+			for attempt: int in range(12):
+				var cell := corner + _cell(randi() % (ACROSS * ACROSS * LAYERS))
+				if game.world.block_at(cell) != cobble: continue
+				done = game.world.mine(cell, cobble, pickaxe) == CairnWorld.EDIT_DONE
+				break
+		2:
+			for heap: Array in game.world.blocks.find_drops(game.world.bounds):
+				var left := game.bag.add(Vector3i(heap[1], heap[2], heap[3]))
+				game.world.blocks.take_drop(heap[0], heap[2] - left.y)
+				done = true
+				if randi() % 3 == 0: break
+		3:
+			var store := game.world.store_at(corner + CHESTS[randi() % CHESTS.size()])
+			var from: Array[Vector3i] = store.slots if randi() % 2 == 0 else game.bag.slots
+			var to: Array[Vector3i] = game.bag.slots if from == store.slots else store.slots
+			var at := from.find_custom(func(stack: Vector3i) -> bool: return stack.x == cobble)
+			var free := to.find(Items.NOTHING)
+			if at >= 0 and free >= 0:
+				to[free] = from[at]
+				from[at] = Items.NOTHING
+				game.world.touch(store)
+				done = true
+	if done: game.bag.slots[COUNTER_SLOT].z += 1
+
+# One of everything that the file has to keep: water and lava that have run as far as they
+# can and down into a hole, torches on the ground and on all sides of a post, blocks that
+# are crafted, and a chest and a furnace with something in them. The block of wood at the
+# corner comes last, so it is only there if all the rest is.
 func _build(at: Vector3i) -> void:
 	game.day_seconds = DAY * game.Heavens.DAY_SECONDS
 	for x: int in range(1, 17): for z: int in range(9): await _put(at + Vector3i(x, 0, z), World.STONE)
@@ -80,6 +135,13 @@ func _build(at: Vector3i) -> void:
 	await _put(post, _number("Cobblestone"))
 	for side: int in range(4): await _put(post - World.SIDES[side], World.TORCH + 1 + side)
 	await _put(at + Vector3i(13, 1, 7), World.TORCH)
+	for index: int in range(Items.BLOCKS.size() - _number("Oak planks")): await _put(at + Vector3i(1 + index % 16, 3, index / 16), _number("Oak planks") + index)
+	await _put(at + Vector3i(8, 1, 7), World.CHEST)
+	game.world.store_at(at + Vector3i(8, 1, 7)).slots.assign(range(Store.CHEST_SLOTS).map(func(n: int) -> Vector3i: return Vector3i(Items.FIRST + n * 2 % Items.THINGS.size(), 1, n % 7) if n % 4 != 3 else Items.NOTHING))
+	game.world.touch(game.world.stores[at + Vector3i(8, 1, 7)])
+	await _put(at + Vector3i(10, 1, 7), World.FURNACE)
+	game.world.store_at(at + Vector3i(10, 1, 7)).slots.assign([Vector3i(Items.find("Raw iron"), 12, 0), Items.NOTHING, Vector3i(Items.find("Iron ingot"), 3, 0)])
+	game.world.touch(game.world.stores[at + Vector3i(10, 1, 7)])
 	for tick: int in range(20): await get_tree().physics_frame
 	while game.world.blocks.count_motion() > 0: await get_tree().physics_frame
 	await _put(at, World.WOOD)
@@ -96,8 +158,13 @@ func _sum_up_exhibit(at: Vector3i) -> String:
 	for x: int in range(-1, 18): for z: int in range(-1, 10): for y: int in range(-2, 4): blocks.append(game.world.block_at(at + Vector3i(x, y, z)))
 	return _checksum(blocks)
 
+func _describe_chest(at: Vector3i) -> String:
+	var texts: Array = []
+	for cell: Vector3i in [at + Vector3i(8, 1, 7), at + Vector3i(10, 1, 7)]: if game.world.stores.has(cell): texts.append(game.world.stores[cell].describe())
+	return "\n".join(texts).md5_text().left(16)
+
 # A checksum of the land below the stones, down to the bottom of the world.
-func _sum_up(corner: Vector3i) -> String:
+func _sum_up() -> String:
 	var blocks := PackedInt32Array()
 	for x: int in range(0, ACROSS, 3): for z: int in range(0, ACROSS, 3):
 		for y: int in range(int(game.world.bounds.position.y), corner.y): blocks.append(game.world.block_at(Vector3i(corner.x + x, y, corner.z + z)))

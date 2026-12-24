@@ -1,6 +1,7 @@
 #include "sandbox_world.h"
 #include "../build_identity.gen.h"
 #include "../register_types.h"
+#include "cairn_items.h"
 #include "cairn_mesher.h"
 #include "cairn_probe.h"
 #include "cairn_save.h"
@@ -24,6 +25,7 @@ void initialize_sandbox_world_module(ModuleInitializationLevel p_level) {
         ClassDB::register_class<SandboxWorld>();
         ClassDB::register_class<CairnWorld>();
         ClassDB::register_class<CairnMesher>();
+        ClassDB::register_class<CairnItems>();
         ClassDB::register_class<CairnProbe>();
         ClassDB::register_class<CairnSave>();
     }

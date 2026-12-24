@@ -98,7 +98,7 @@ public:
             }
         }
         // Something is not loaded. What is left goes to where it is now.
-        for (const Falling &f : falling) if (!is_loose(ground.get(f.x, int(std::floor(f.y)), f.z)) || !ground.set(f.x, int(std::floor(f.y)), f.z, f.block)) give(f.block);
+        for (const Falling &f : falling) if (const int y = int(std::floor(f.y)); !is_loose(ground.get(f.x, y, f.z)) || !ground.set(f.x, y, f.z, f.block)) give(f.block, f.x, y, f.z);
         falling.clear();
     }
 
@@ -127,7 +127,9 @@ public:
         return std::any_of(std::begin(SIDES), std::end(SIDES), [&](const Cell &side) { return shape_of(ground.get(x + side.x, y, z + side.z)) == Shape::BRANCH && carries(side.x, -1, side.z); });
     }
     std::vector<Falling> falling;
-    std::vector<uint16_t> loose; // What came loose since the player last looked, as what they get for it.
+    // What came loose, and where. Whoever looks after the world makes something of it.
+    struct Loose { uint16_t block; Cell cell; };
+    std::vector<Loose> loose;
     // Places that something was planned for, but that are not loaded any more. Whoever loads
     // them again has to see to it.
     struct Left { Cell cell; bool is_liquid; };
@@ -195,12 +197,12 @@ private:
             case COMES_LOOSE:
                 if (is_held(ground, p.x, p.y, p.z, block)) return true;
                 if (!change(ground, p.x, p.y, p.z, shape_of(block) == Shape::WATER_PLANT ? still_water(ground, p.x, p.y, p.z) : uint16_t(AIR))) return false;
-                give(block);
+                give(block, p.x, p.y, p.z);
                 return true;
         }
         return true;
     }
-    void give(uint16_t block) { if (!is_loose(block)) loose.push_back(yields(block)); }
+    void give(uint16_t block, int x, int y, int z) { if (item_of(block) != AIR) loose.push_back({ block, { x, y, z } }); }
 
     // ---- Falling ----------------------------------------------------------
 
@@ -217,7 +219,7 @@ private:
                 if (below == Ground::UNKNOWN) { f.speed = 0; return true; }
                 const uint16_t here = ground.get(f.x, cell, f.z);
                 if (is_loose(here)) return !change(ground, f.x, cell, f.z, f.block);
-                give(f.block); // There is no room, so it breaks.
+                give(f.block, f.x, cell, f.z); // There is no room, so it breaks.
                 return false;
             }
             --cell;
@@ -319,7 +321,7 @@ private:
         const uint16_t level = level_at(ground, x, y, z, kind);
         if (level == AIR) return true;
         if (!change(ground, x, y, z, level)) return false;
-        if (kind == Liquid::WATER) give(there); // Lava burns what is in its way.
+        if (kind == Liquid::WATER) give(there, x, y, z); // Lava burns what is in its way.
         return true;
     }
 

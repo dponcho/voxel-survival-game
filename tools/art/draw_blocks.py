@@ -2083,13 +2083,372 @@ def peony(p):
         p.stamp(x, y, bloom, {"W": "fbdbe8", "P": "f3abc8", "p": "e184ad", "d": "bd5c8a"})
 
 
+# What the player makes
+
+def planks(light, dark):
+    """Four boards above each other. Their ends are staggered, with a nail on either side."""
+    def draw(p):
+        grain, tones, ends = p.noise(3, 16), [1.02, 0.97, 1.0, 0.95], [11, 3, 14, 6]
+
+        def colour(x, y):
+            board, row = y // 4, y % 4
+            if row == 3 or x == ends[board]:
+                return shade(dark, 1.0 + 0.1 * (row != 3) + p.spread(0.05))
+            return shade(light, tones[board] * (1.05 if row == 0 else 1) * (1 + 0.07 * grain(x, y) + p.spread(0.025)))
+        p.fill(colour)
+        for board, end in enumerate(ends):
+            p.tone(end - 2, 4 * board + 1, 0.78)
+            p.tone(end + 2, 4 * board + 1, 0.78)
+    return draw
+
+
+WOODS = {"oak": ("b28c58", "7a5c36"), "birch": ("d5c390", "a58f5e"), "spruce": ("7e5e3a", "523a22"), "jungle": ("ab7d59", "76503a"),
+         "acacia": ("b7653b", "7f3d22"), "dark_oak": ("533923", "301f10"), "mangrove": ("81392f", "511e1b"), "crimson": ("7d3b59", "4c1f36"),
+         "warped": ("37857d", "1d544f")}
+DRAWINGS.update({name + "_planks": planks(*tones) for name, tones in WOODS.items()})
+
+
+def rim(p, light, dark, inset=0, share=1.0):
+    """A raised edge: lit from the upper left, in shadow at the lower right."""
+    last = SIZE - 1 - inset
+    for i in range(inset, last + 1):
+        for x, y, tone in (i, inset, light), (inset, i, light), (i, last, dark), (last, i, dark):
+            p.tone(x, y, 1 + (tone - 1) * share)
+
+
+def onto(p, name):
+    """Begins with another picture."""
+    base = Picture(name)
+    DRAWINGS[name](base)
+    p.pixels.update(base.pixels)
+
+
+@draws
+def crafting_table_top(p):
+    """A board of light wood with a grid of nine fields, in a dark frame."""
+    grain = p.noise(4, 16)
+    for y in range(SIZE):
+        for x in range(SIZE):
+            edge = min(x, y, 15 - x, 15 - y)
+            if edge < 2:
+                colour = shade("7a5333", 1.08 - 0.16 * edge + p.spread(0.03))
+            elif (x - 2) % 4 == 0 and x != 2 or (y - 2) % 4 == 0 and y != 2:
+                colour = shade("8d6a41", 1 + p.spread(0.04))
+            else:
+                colour = shade("c9a468", 1 + 0.06 * grain(x, y) + p.spread(0.025))
+            p.put(x, y, colour)
+    for x, y in (1, 1), (14, 1), (1, 14), (14, 14):
+        p.put(x, y, "3f4a50")
+
+
+@draws
+def crafting_table_side(p):
+    """Its tools hang on the side: a saw, and a hammer."""
+    onto(p, "oak_planks")
+    for x in range(SIZE):
+        p.put(x, 0, shade("7a5333", 1.08))
+        p.put(x, 1, shade("7a5333", 0.92))
+        p.tone(x, 2, 0.8)
+    for y in range(2, SIZE):
+        for x in (0, 15):
+            p.put(x, y, shade("7a5333", 0.98 + p.spread(0.04)))
+    p.stamp(2, 4, ["hh....", "hHs...", "hhss..", ".sSs..", ".tsSs.", "..tss.", "...ts.", "....t."],
+            {"h": "5b3a22", "H": "7b5233", "s": "b9c3c8", "S": "dbe2e5", "t": "7d888e"})
+    p.stamp(9, 4, ["mMMm.", "mMMmn", "nnhnn", "..h..", "..h..", "..h..", "..h..", "..g.."],
+            {"m": "8b969c", "M": "aeb8bd", "n": "667177", "h": "8a5f39", "g": "5b3a22"})
+
+
+FURNACE = ["5d6063", "6a6e71", "777b7e", "84888b", "919598"]
+
+
+def furnace_body(p):
+    p.mottle(FURNACE[1:4], 0.15, 0.25, 0.12)
+    rim(p, 1.13, 0.8)
+
+
+@draws
+def furnace_top(p):
+    furnace_body(p)
+    rim(p, 0.84, 1.08, 3)
+
+
+@draws
+def furnace_side(p):
+    furnace_body(p)
+    for x in range(1, 15):
+        p.tone(x, 7, 0.78)
+        p.tone(x, 8, 1.07)
+    for x, y in (5, 1), (10, 9):
+        for i in range(6):
+            p.tone(x, y + i, 0.8)
+            p.tone(x + 1, y + i, 1.06)
+
+
+def furnace_front(mouth):
+    def draw(p):
+        furnace_body(p)
+        # A slot for the draught above, and an arch over the fire.
+        for x in range(4, 12):
+            p.put(x, 3, "2b2d2f")
+            p.tone(x, 4, 1.12)
+        for y in range(7, 14):
+            for x in range(3, 13):
+                if y == 7 and x in (3, 4, 11, 12) or y == 8 and x in (3, 12):
+                    continue
+                p.put(x, y, "232426")
+        for x in range(4, 12):
+            p.tone(x, 6, 0.8)
+        mouth(p)
+        for x in range(3, 13):  # The grate.
+            p.put(x, 14, "44484b" if x % 2 else "5a5f62")
+    return draw
+
+
+def embers(p):
+    for x in range(3, 13):
+        p.put(x, 13, p.pick(["322c2a", "3a3330"]))
+
+
+def blaze(p):
+    p.stamp(3, 8, ["...o..o...", "..oyo.oo..", "o.oyyooyo.", "ooyyywoyoo", "oyywwwyyyo", "ryywwwyyor"],
+            {"o": "e0731c", "y": "f7b32e", "w": "ffef9e", "r": "b5400f"})
+
+
+DRAWINGS.update(furnace_front=furnace_front(embers), burning_furnace_front=furnace_front(blaze))
+
+CHEST_WOOD, CHEST_FRAME = "a5743c", "5f3f20"
+
+
+def chest_boards(p, edges, seam=None):
+    """Boards in a dark frame. The edges are the columns and rows of that frame."""
+    left, right, top, bottom = edges
+    grain = p.noise(3, 16)
+    for y in range(SIZE):
+        for x in range(SIZE):
+            if x <= left or x >= right or y <= top or y >= bottom:
+                colour = shade(CHEST_FRAME, 1 + p.spread(0.06) + 0.12 * (y == top or x == left))
+            elif seam is not None and y in (seam, seam + 1):
+                colour = shade(CHEST_FRAME, 0.72 if y == seam else 1.1)
+            else:
+                colour = shade(CHEST_WOOD, (0.9 if y % 4 == 3 else 1.02) * (1 + 0.08 * grain(x, y) + p.spread(0.03)))
+            p.put(x, y, colour)
+
+
+DRAWINGS.update(
+    chest_top=lambda p: chest_boards(p, (1, 14, 1, 14)),
+    chest_side=lambda p: chest_boards(p, (1, 14, 2, 15), 6),
+    wide_chest_top=lambda p: chest_boards(p, (1, 99, 1, 14)),
+    wide_chest_side=lambda p: chest_boards(p, (1, 99, 2, 15), 6),
+)
+
+
+@draws
+def chest_latch(p):
+    p.fill(lambda x, y: shade("c3cbd0", 1.12 - 0.09 * (y - 5) + p.spread(0.03)))
+
+
+@draws
+def glass(p):
+    """Only its edges and a few reflections."""
+    for i in range(SIZE):
+        for x, y in (i, 0), (0, i), (i, 15), (15, i):
+            p.put(x, y, "d3e8ec" if x == 0 or y == 0 else "aecdd4")
+    for x, y, length in (3, 5, 3), (3, 8, 5), (10, 13, 3):
+        p.line(x, y, 1, -1, ["eef9fb"] * length)
+
+
+@draws
+def cobbled_deepslate(p):
+    stones, light = p.stones(11), p.levels(11)
+
+    def colour(x, y):
+        stone, dx, dy, gap = stones(x, y)
+        if gap < 0.9:
+            return step(0.5 + p.spread(0.4), ["2c2c30", "35353a"])
+        return step(light[stone] - 0.09 * (dx + dy) + p.spread(0.06), ["434348", "4e4e54", "5a5a61", "66666d", "73737a"])
+    p.fill(colour)
+
+
+def bars(colours):
+    """Cast metal: four bars side by side."""
+    def draw(p):
+        p.fill(lambda x, y: shade(colours[1], (1.07, 1.02, 0.98, 0.86)[y % 4] * (1 + p.spread(0.015))))
+        for y, x in (0, 5), (4, 11), (8, 3), (12, 9):
+            p.line(x, y, 1, 0, [colours[2]] * 4)
+        rim(p, 1.12, 0.8)
+    return draw
+
+
+def facets(colours):
+    """Cut stones, set side by side."""
+    def draw(p):
+        def colour(x, y):
+            i, j = x % 8, y % 8
+            if i in (0, 7) and j in (0, 7):
+                return colours[0]
+            if i + j < 4 or j == 0:
+                return colours[3]
+            if i + j > 11 or i == 7 or j == 7:
+                return colours[0]
+            return colours[2] if i + j < 8 else colours[1]
+        p.fill(lambda x, y: shade(colour(x, y), 1 + p.spread(0.02)))
+    return draw
+
+
+def packed(colours, count, joint=0.72):
+    """Lumps, pressed together."""
+    def draw(p):
+        lumps, light = p.stones(count), p.levels(count, 0.3, 0.8)
+
+        def colour(x, y):
+            lump, dx, dy, gap = lumps(x, y)
+            tone = step(light[lump] - 0.08 * (dx + dy) + p.spread(0.08), colours)
+            return shade(tone, joint) if gap < 0.8 else tone
+        p.fill(colour)
+        rim(p, 1.1, 0.86)
+    return draw
+
+
+DRAWINGS.update(
+    coal_block=packed(["15171a", "1c1f22", "25292c", "32373b"], 13),
+    iron_block=bars(["9aa1a4", "d5d9da", "f1f3f3"]),
+    gold_block=bars(["b9801c", "f0c13a", "fdeb8f"]),
+    copper_block=bars(["8f4a2f", "c56e4b", "e39a76"]),
+    diamond_block=facets(["3fa9ad", "62cdce", "8de5e2", "d2f9f6"]),
+    emerald_block=facets(["158a3f", "2bb458", "57d784", "b4f5c8"]),
+    lapis_block=packed(["1d3579", "26479b", "3259b8", "4b74d2"], 18, 0.85),
+    redstone_block=packed(["7d1012", "9c1617", "b92020", "d8372f"], 18, 0.85),
+    raw_iron_block=packed(["8d6a56", "a98370", "c49f88", "dbbfa9"], 12),
+    raw_copper_block=packed(["874a33", "aa5f42", "c97a57", "5c9a7d"], 12),
+    raw_gold_block=packed(["a8741c", "cc9426", "e8b638", "f8d766"], 12),
+)
+
+
+def polished(name, strength=1.0):
+    """The rock itself, ground smooth and with an edge."""
+    def draw(p):
+        onto(p, name)
+        middle = [sum(colour[i] for colour in p.pixels.values()) / len(p.pixels) for i in range(3)]
+        for at, colour in p.pixels.items():
+            p.pixels[at] = tuple(part * 0.62 + mean * 0.38 for part, mean in zip(colour, middle)) + (OWN,)
+        rim(p, 1.13, 0.8, share=strength)
+    return draw
+
+
+DRAWINGS.update(
+    polished_granite=polished("granite"), polished_diorite=polished("diorite", 0.8), polished_andesite=polished("andesite"),
+    polished_deepslate=polished("deepslate_top"), polished_blackstone=polished("blackstone", 1.3), polished_basalt_top=polished("basalt_top"),
+)
+
+
+@draws
+def polished_basalt_side(p):
+    onto(p, "basalt_side")
+    for y in (0, 1, 14, 15):
+        for x in range(SIZE):
+            p.put(x, y, shade("5a5b60", 1.12 if y in (0, 14) else 0.86))
+
+
+@draws
+def quartz_top(p):
+    p.mottle(["e4ded6", "eae5de", "f0ece6", "f5f2ee"], 0.2, 0.2, 0.08)
+    rim(p, 1.03, 0.93)
+
+
+@draws
+def quartz_side(p):
+    streaks = p.noise(8, 2)
+    p.fill(lambda x, y: 0.55 + 0.35 * streaks(x, y) + p.spread(0.08), ["e2dcd4", "e9e4dd", "efebe5", "f4f1ec"])
+    rim(p, 1.03, 0.93)
+
+
+def masonry(colours, joint, high, wide, rough=0.12):
+    """Bricks in rows, each shifted by half a brick. Every brick is lit from above."""
+    def draw(p):
+        fine, rows = p.noise(8), SIZE // high
+        tones = [[p.spread(0.05) for _ in range(SIZE // wide + 1)] for _ in range(rows)]
+
+        def colour(x, y):
+            row, shift = y // high, wide // 2 * (y // high % 2)
+            across, down = (x + shift) % wide, y % high
+            if down == high - 1 or across == wide - 1:
+                return shade(joint, 1 + p.spread(0.05))
+            lit = 1.06 * (down == 0 or across == 0) or (0.93 if down == high - 2 or across == wide - 2 else 1)
+            return shade(step(0.5 + rough * 3 * fine(x, y) + p.spread(rough), colours), lit * (1 + tones[row][(x + shift) % SIZE // wide]))
+        p.fill(colour)
+    return draw
+
+
+DRAWINGS.update(
+    stone_bricks=masonry(["7d8890", "87929a", "909aa1"], "5e686f", 8, 16),
+    deepslate_bricks=masonry(["47474d", "515157", "5a5a61"], "2b2b2f", 8, 16),
+    deepslate_tiles=masonry(["38383d", "414147", "4a4a50"], "222226", 4, 8),
+    blackstone_bricks=masonry(["2c282f", "353037", "3e3840"], "18151b", 8, 16),
+    end_stone_bricks=masonry(["d6d79d", "dee0a8", "e6e8b4"], "b1b17c", 4, 8, 0.08),
+    quartz_bricks=masonry(["e8e3dc", "eeeae4", "f3f0eb"], "cfc8be", 8, 16, 0.06),
+    nether_bricks=masonry(["34161b", "3f1b21", "4a2127"], "1c0b0f", 4, 8),
+    bricks=masonry(["94503f", "a35a47", "b06651"], "b9ab9f", 4, 8),
+)
+
+
+@draws
+def mossy_stone_bricks(p):
+    onto(p, "stone_bricks")
+    cushions, fine = p.stones(6), p.noise(8)
+    for y in range(SIZE):
+        for x in range(SIZE):
+            _, mx, my, _ = cushions(x, y)
+            far = math.hypot(mx, my) + 1.6 * fine(x, y) - 0.8 * (y % 8 == 7)
+            if far < 1.7:
+                p.put(x, y, step(0.75 - 0.13 * (mx + my) - 0.12 * far + p.spread(0.1), ["516a3a", "5e7a43", "6c894c", "7a9756"]))
+
+
+@draws
+def cracked_stone_bricks(p):
+    onto(p, "stone_bricks")
+    cracks(p, 0.66, 1.06, (2, 0, 0.6, 1, 4), (4, 4, -0.5, 1, 3), (11, 1, -0.7, 1, 5), (12, 9, 0.5, 1, 5), (3, 9, 1, 0.6, 5), (8, 12, -0.4, 1, 3))
+
+
+@draws
+def red_sandstone_top(p):
+    p.mottle(["b4622c", "ba6830", "c06e35", "c6743a"], 0.25, 0.15, 0.08)
+
+
+@draws
+def red_sandstone_side(p):
+    bend, fine = p.noise(4), p.noise(8, 16)
+    layers = ["ba6830", "c2703a", "c2703a", "ba6830", "ad5d29", "b6652f", "ba6830", "c6743c",
+              "c6743c", "ba6830", "a55724", "b2612c", "b2612c", "c06e36", "c06e36", "ad5d29"]
+    p.fill(lambda x, y: shade(layers[(y + round(bend(x, y))) % SIZE], 1 + 0.02 * fine(x, y) + p.spread(0.012)))
+
+
+def cut_stone(name):
+    """A smooth face with a groove around the middle."""
+    def draw(p):
+        onto(p, name)
+        rim(p, 1.07, 0.87)
+        for i in range(3, 13):
+            for x, y, tone in (i, 3, 0.86), (3, i, 0.86), (i, 12, 1.07), (12, i, 1.07):
+                p.tone(x, y, tone)
+    return draw
+
+
+DRAWINGS.update(cut_sandstone=cut_stone("sandstone_top"), cut_red_sandstone=cut_stone("red_sandstone_top"))
+
+
+@draws
+def smooth_stone(p):
+    p.mottle(["959da2", "9ba3a8", "a1a9ad", "a7afb3"], 0.2, 0.2, 0.08)
+    rim(p, 1.08, 0.82)
+
+
 # The sheet
 
 def table():
     """Every picture's name, with the shape and the tint of the first block that uses it."""
     pictures = {}
     for line in re.findall(r"^\s*X\(.*", BLOCKS.read_text(encoding="utf-8"), re.M):
-        row = re.match(r'\s*X\(\w+, "[^"]*", (\w+), (\w+), "(\w*)", "(\w*)", "(\w*)", \d+\)', line)
+        row = re.match(r'\s*X\(\w+, "[^"]*", (\w+), (\w+), "(\w*)", "(\w*)", "(\w*)", -?\d+, \w+, \w+\)', line)
         if not row:  # Skipping it would shift the numbers of all later pictures.
             sys.exit(f"tools/art/draw_blocks.py cannot read this line of blocks.h: {line.strip()}")
         shape, tint, *names = row.groups()

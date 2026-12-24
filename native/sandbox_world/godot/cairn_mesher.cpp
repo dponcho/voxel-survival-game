@@ -2,7 +2,9 @@
 #include "cairn_world.h"
 #include "engine_hooks.h"
 #include "region_blocks.h"
+#include "../core/items.h"
 #include "../core/light.h"
+#include "../core/touch.h"
 #include "core/object/class_db.h"
 #include "modules/voxel/meshers/blocky/voxel_blocky_library.h"
 #include "modules/voxel/meshers/blocky/voxel_blocky_model_cube.h"
@@ -15,7 +17,9 @@ using zylann::voxel::VoxelBuffer;
 void CairnMesher::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_materials", "materials"), &CairnMesher::set_materials);
     ClassDB::bind_method(D_METHOD("get_materials"), &CairnMesher::get_materials);
-    ClassDB::bind_static_method("CairnMesher", D_METHOD("make_block", "block", "light"), &CairnMesher::make_block);
+    ClassDB::bind_static_method("CairnMesher", D_METHOD("make_block", "block", "light", "cell"), &CairnMesher::make_block, DEFVAL(Vector3i()));
+    ClassDB::bind_static_method("CairnMesher", D_METHOD("make_item", "item", "picture"), &CairnMesher::make_item);
+    ClassDB::bind_static_method("CairnMesher", D_METHOD("get_item_picture", "item"), &CairnMesher::get_item_picture);
     ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "materials"), "set_materials", "get_materials");
     BIND_ENUM_CONSTANT(TOUCH_WALK);
     BIND_ENUM_CONSTANT(TOUCH_AIM);
@@ -33,41 +37,8 @@ Ref<zylann::voxel::VoxelBlockyLibraryBase> CairnMesher::touch_shapes() {
             library->add_model(nothing);
             continue;
         }
-        AABB box(Vector3(), Vector3(1, 1, 1));
-        const auto narrow = [&](real_t gap) { box = AABB(Vector3(gap, 0, gap), Vector3(1 - 2 * gap, 1, 1 - 2 * gap)); };
-        constexpr real_t THIN = 0.0625;
-        switch (shape) {
-            case Shape::PLANT: case Shape::TALL_PLANT: narrow(0.15); box.size.y = 0.8; break;
-            case Shape::HANGING: narrow(0.15); box.position.y = 0.2; box.size.y = 0.8; break;
-            case Shape::PAD: narrow(0.05); box.size.y = 0.95; break;
-            case Shape::COVER:
-                box.size.y = b == cairn::SNOW_COVER || b == cairn::LILY_PAD ? 2 * THIN : THIN;
-                if (cairn::hangs(uint16_t(b))) box.position.y = 1 - THIN;
-                break;
-            case Shape::SLAB: box.size.y = 0.5; break;
-            case Shape::CACTUS: narrow(THIN); break;
-            case Shape::STALK: narrow(0.3); break;
-            case Shape::SPIKE: narrow(0.25); break;
-            case Shape::BRANCH: narrow(0.1875); break;
-            case Shape::TORCH: {
-                const int side = cairn::clings_to(uint16_t(b));
-                narrow(0.375);
-                box.size.y = 0.625;
-                if (side < 0) break;
-                const int axis = side < 2 ? Vector3::AXIS_X : Vector3::AXIS_Z;
-                box = AABB(Vector3(0.35, 0.1875, 0.35), Vector3(0.3, 0.625, 0.3));
-                box.position[axis] = side & 1 ? 0.7 : 0;
-                break;
-            }
-            case Shape::VINE: case Shape::POD: {
-                const int side = cairn::clings_to(uint16_t(b)), axis = side < 2 ? Vector3::AXIS_X : Vector3::AXIS_Z;
-                if (shape == Shape::POD) { narrow(5 * THIN); box.position.y = 4 * THIN; box.size.y = 9 * THIN; }
-                box.size[axis] = shape == Shape::POD ? 6 * THIN : THIN;
-                box.position[axis] = side & 1 ? 1 - box.size[axis] : 0;
-                break;
-            }
-            default: break;
-        }
+        const cairn::Box room = cairn::box_of(uint16_t(b));
+        const AABB box(Vector3(room.from[0], room.from[1], room.from[2]), Vector3(room.to[0] - room.from[0], room.to[1] - room.from[1], room.to[2] - room.from[2]));
         Ref<zylann::voxel::VoxelBlockyModelCube> model;
         model.instantiate();
         model->set_collision_aabbs(zylann::Span<const AABB>(&box, 1));
@@ -154,17 +125,102 @@ private:
 constexpr int MARGIN = (cairn::Light::SIDE - cairn::REGION) / 2;
 CairnMesher::CairnMesher() { set_padding(MARGIN, MARGIN); }
 
-Ref<ArrayMesh> CairnMesher::make_block(int block, Vector2i light) {
-    ERR_FAIL_COND_V(block < 0 || block >= cairn::BLOCK_COUNT || !cairn::is_cube(uint16_t(block)), Ref<ArrayMesh>());
-    std::vector<uint16_t> blocks(cairn::REGION_CELLS, cairn::AIR);
-    blocks[cairn::detail::step_to(1, 1, 1)] = uint16_t(block);
-    const std::vector<uint8_t> glow(cairn::REGION_CELLS, uint8_t(CLAMP(light.x, 0, 15) << 4 | CLAMP(light.y, 0, 15)));
-    Upload upload;
-    cairn::mesh_region(blocks.data(), glow.data(), cairn::Surroundings(), 0, [&](cairn::Material, const FaceCorner (&corners)[4]) { upload.add(corners); });
+namespace {
+Ref<ArrayMesh> to_mesh(Upload &upload) {
     Ref<ArrayMesh> mesh;
     mesh.instantiate();
-    mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, upload.take());
+    if (!upload.is_empty()) mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, upload.take());
     return mesh;
+}
+} // namespace
+
+Ref<ArrayMesh> CairnMesher::make_mesh(int block, Vector2i light, Vector3i cell, const cairn::Surroundings &around, Vector3 offset) {
+    const Vector3i origin = zylann::math::floordiv(cell, cairn::REGION) * cairn::REGION, at = cell - origin;
+    std::vector<uint16_t> blocks(cairn::REGION_CELLS, cairn::AIR);
+    blocks[size_t(cairn::detail::step_to(at.x + 1, at.y + 1, at.z + 1))] = uint16_t(block);
+    const std::vector<uint8_t> glow(cairn::REGION_CELLS, uint8_t(CLAMP(light.x, 0, 15) << 4 | CLAMP(light.y, 0, 15)));
+    cairn::Surroundings place = around;
+    place.height = origin.y;
+    Upload upload;
+    cairn::mesh_region(blocks.data(), glow.data(), place, cairn::hash_cell(1, origin.x, origin.z), [&](cairn::Material, const FaceCorner (&corners)[4]) {
+        FaceCorner moved[4];
+        for (int i = 0; i < 4; ++i) {
+            moved[i] = corners[i];
+            moved[i].x += float(offset.x - at.x);
+            moved[i].y += float(offset.y - at.y);
+            moved[i].z += float(offset.z - at.z);
+        }
+        upload.add(moved);
+    });
+    return to_mesh(upload);
+}
+Ref<ArrayMesh> CairnMesher::make_block(int block, Vector2i light, Vector3i cell) {
+    ERR_FAIL_INDEX_V(block, int(cairn::BLOCK_COUNT), Ref<ArrayMesh>());
+    return make_mesh(block, light, cell, cairn::Surroundings(), Vector3());
+}
+
+int CairnMesher::get_item_picture(int item) {
+    if (cairn::is_thing(uint16_t(item))) return cairn::tiles().count + item - cairn::FIRST_THING;
+    ERR_FAIL_INDEX_V(item, int(cairn::BLOCK_COUNT), -1);
+    switch (cairn::shape_of(uint16_t(item))) {
+        case Shape::CUBE: case Shape::CACTUS: case Shape::LATTICE: case Shape::SLAB: case Shape::BRANCH: case Shape::POD: case Shape::CHEST: return -1;
+        case Shape::COVER: if (cairn::BLOCKS[item].side[0] != 0) return -1; break;
+        default: break;
+    }
+    return cairn::tiles().top[item];
+}
+Ref<ArrayMesh> CairnMesher::make_item(int item, const Ref<Image> &picture) {
+    // As on a plain. The icons on the screen have the same colours (see tools/art/draw_icons.py).
+    static constexpr uint8_t TINTS[4][3] = { { 255, 255, 255 }, { 143, 187, 88 }, { 88, 156, 56 }, { 63, 116, 212 } };
+    const bool is_block = !cairn::is_thing(uint16_t(item));
+    const int number = get_item_picture(item);
+    if (number < 0) {
+        cairn::Surroundings plain;
+        for (int kind = 0; kind < 3; ++kind) for (auto &colour : plain.colours[kind]) for (int part = 0; part < 3; ++part) colour[part] = TINTS[kind + 1][part];
+        return make_mesh(item, Vector2i(), Vector3i(), plain, Vector3(-0.5, -0.5, -0.5));
+    }
+    constexpr int SIZE = 16;
+    ERR_FAIL_COND_V(picture.is_null() || picture->get_width() != SIZE || picture->get_height() != SIZE, Ref<ArrayMesh>());
+    const auto is_there = [&](int x, int y) { return x >= 0 && y >= 0 && x < SIZE && y < SIZE && picture->get_pixel(x, y).a > 0.5f; };
+    const uint8_t *tint = TINTS[is_block ? int(cairn::BLOCKS[item].tint) : 0];
+    Upload upload;
+    // A face with its corners clockwise from the top left. X and Y are pixels of the picture.
+    const auto add = [&](const float (&at)[4][3], const float (&uv)[4][2], uint8_t shade) {
+        if (upload.is_full()) return;
+        FaceCorner corners[4]{};
+        for (int i = 0; i < 4; ++i) {
+            FaceCorner &c = corners[i];
+            c.x = at[i][0] / SIZE - 0.5f;
+            c.y = 0.5f - at[i][1] / SIZE;
+            c.z = at[i][2] / SIZE;
+            c.u = uv[i][0] / SIZE;
+            c.v = uv[i][1] / SIZE + float(number * 64);
+            c.r = tint[0];
+            c.g = tint[1];
+            c.b = tint[2];
+            c.shade = shade;
+        }
+        upload.add(corners);
+    };
+    constexpr float S = SIZE, FRONT = 0.5f, BACK = -0.5f;
+    add({ { 0, 0, FRONT }, { S, 0, FRONT }, { S, S, FRONT }, { 0, S, FRONT } }, { { 0, 0 }, { S, 0 }, { S, S }, { 0, S } }, 240);
+    add({ { S, 0, BACK }, { 0, 0, BACK }, { 0, S, BACK }, { S, S, BACK } }, { { S, 0 }, { 0, 0 }, { 0, S }, { S, S } }, 240);
+    // The edges, a row of pixels at a time. They have the colours of the pixels they belong to.
+    for (int line = 0; line < SIZE; ++line) for (const int way : { -1, 1 }) for (int from = 0, to; from < SIZE; from = to + 1) {
+        for (to = from; to < SIZE && is_there(to, line) && !is_there(to, line + way); ++to) {}
+        if (to == from) continue;
+        const float a = float(from), b = float(to), y = float(line) + (way > 0 ? 1.0f : 0.0f), v = float(line) + 0.5f;
+        if (way < 0) add({ { a, y, BACK }, { b, y, BACK }, { b, y, FRONT }, { a, y, FRONT } }, { { a, v }, { b, v }, { b, v }, { a, v } }, 255);
+        else add({ { a, y, FRONT }, { b, y, FRONT }, { b, y, BACK }, { a, y, BACK } }, { { a, v }, { b, v }, { b, v }, { a, v } }, 150);
+    }
+    for (int line = 0; line < SIZE; ++line) for (const int way : { -1, 1 }) for (int from = 0, to; from < SIZE; from = to + 1) {
+        for (to = from; to < SIZE && is_there(line, to) && !is_there(line + way, to); ++to) {}
+        if (to == from) continue;
+        const float a = float(from), b = float(to), x = float(line) + (way > 0 ? 1.0f : 0.0f), u = float(line) + 0.5f;
+        if (way < 0) add({ { x, a, BACK }, { x, a, FRONT }, { x, b, FRONT }, { x, b, BACK } }, { { u, a }, { u, a }, { u, b }, { u, b } }, 190);
+        else add({ { x, a, FRONT }, { x, a, BACK }, { x, b, BACK }, { x, b, FRONT } }, { { u, a }, { u, a }, { u, b }, { u, b } }, 190);
+    }
+    return to_mesh(upload);
 }
 
 namespace {

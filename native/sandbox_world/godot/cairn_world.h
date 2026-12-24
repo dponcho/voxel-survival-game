@@ -1,5 +1,7 @@
 #pragma once
 #include "../core/changes.h"
+#include "../core/chips.h"
+#include "../core/drops.h"
 #include "../core/light.h"
 #include "../core/physics.h"
 #include "../core/world.h"
@@ -45,13 +47,34 @@ public:
     void pass_time(Object *terrain, double seconds);
     // Brings everything that is falling to its end at once.
     void settle(Object *terrain);
-    // What came loose since the last call, as the numbers of what the player gets.
-    PackedInt32Array take_loose();
     // The blocks on their way down: for each its own number, the block and where it is now.
     Array get_falling() const;
     // The same for the file, with the cells of blocks that are about to fall.
     Dictionary describe_motion() const;
     void resume_motion(const Dictionary &motion);
+    // What lies around (see core/drops.h). Something new, for example thrown by the player,
+    // that nobody can pick up for so many ticks:
+    void drop(int item, int count, int wear, Vector3 position, Vector3 speed, int wait_ticks);
+    // What a block leaves when the player breaks it with something in the hand.
+    void harvest(Vector3i position, int block, int held);
+    // What can be picked up in a box, or everything there: the number of each heap, its item,
+    // how many, and its wear.
+    Array find_drops(AABB box, bool also_new) const;
+    // Somebody takes some of a heap. It flies to where show_drops() is told.
+    void take_drop(int64_t number, int count);
+    int64_t count_drops() const { return int64_t(drops.all.size()); }
+    // The same for the file.
+    Array describe_drops() const;
+    void resume_drops(const Array &heaps);
+    // Where to draw them around a place, by item, in the form of a MultiMesh's buffer with
+    // colours and the light as custom data. "to" is where things fly that were just picked up.
+    Dictionary show_drops(Vector3i origin, Vector3 eye, Vector3 to) const;
+
+    // Pieces fly when a block breaks, and one of them from the face that is being mined.
+    void burst(Object *terrain, Vector3i position, int block);
+    void chip(Object *terrain, Vector3i position, int block, Vector3i face);
+    PackedFloat32Array show_chips(Vector3i origin) const;
+
     // The cubes of 16 blocks in which liquids are still running, or were when they were last
     // loaded: three numbers for each. They go on when the player comes back. Everywhere else
     // liquids stay as they are, whatever has changed near them.
@@ -111,6 +134,11 @@ private:
     // After a change that makes some place lighter or darker.
     void relight(Land &land, Vector3i position, uint16_t block);
     void wake_arrivals(Land &land);
+    Vector2i light_at(Land &land, Vector3i position);
+    cairn::Chips::Look look_at(Land &land, Vector3i position, uint16_t block);
+    // What has lost its hold turns into heaps, and one of those that lie somewhere else than
+    // before finds out how light it is there. That takes too long to do it for all at once.
+    void tend_drops(Land &land);
     void note_running(Vector3i cube);
     void note_left();
     // Reads a cube of blocks from the file. False if the generator has to build it.
@@ -139,6 +167,14 @@ private:
     static constexpr int THINGS_AT_ONCE = 128, ARRIVALS_AT_ONCE = 4, LOOKS_AT_ONCE = 32, MOST_RUNNING = 4096;
     std::unique_ptr<cairn::Physics> physics;
     double clock = 0; // The part of a tick that has passed.
+    cairn::Drops drops;
+    cairn::Chips chips;
+    cairn::Dice dice{ 1 };
+    // On its way to somebody who picked it up.
+    struct Flight { cairn::Drops::Drop from; int ticks; };
+    std::vector<Flight> flights;
+    static constexpr int FLIGHT_TICKS = 3, LIGHT_LASTS = 240; // The second in frames, for what lies still.
+    static constexpr double DROPS_SHOW_M = 32;
     struct Arrival { Vector3i place; uint64_t usec; };
     // Cubes in which a liquid has to run on once they are loaded.
     std::vector<Vector3i> running;

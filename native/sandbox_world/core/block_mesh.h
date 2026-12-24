@@ -2,6 +2,7 @@
 #include "blocks.h"
 #include "liquids.h"
 #include "noise.h"
+#include "touch.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -55,7 +56,7 @@ constexpr int MAX_TILES = 3 * BLOCK_COUNT;
 struct TileTable {
     const char *names[MAX_TILES]{};
     int count = 0;
-    uint8_t top[BLOCK_COUNT]{}, side[BLOCK_COUNT]{}, bottom[BLOCK_COUNT]{};
+    uint16_t top[BLOCK_COUNT]{}, side[BLOCK_COUNT]{}, bottom[BLOCK_COUNT]{};
     TileTable() {
         for (int b = 0; b < BLOCK_COUNT; ++b) {
             top[b] = number(BLOCKS[b].top);
@@ -65,11 +66,11 @@ struct TileTable {
     }
 
 private:
-    uint8_t number(const char *name) {
+    uint16_t number(const char *name) {
         if (name[0] == 0) return 0;
-        for (int i = 0; i < count; ++i) if (std::strcmp(names[i], name) == 0) return uint8_t(i);
+        for (int i = 0; i < count; ++i) if (std::strcmp(names[i], name) == 0) return uint16_t(i);
         names[count] = name;
-        return uint8_t(count++);
+        return uint16_t(count++);
     }
 };
 inline const TileTable &tiles() {
@@ -93,6 +94,7 @@ inline constexpr FaceShape FACES[6] = {
     { { 0, 0, 1 }, { { 0, 1, 1 }, { 1, 1, 1 }, { 1, 0, 1 }, { 0, 0, 1 } }, 212 },
     { { 0, 0, -1 }, { { 1, 1, 0 }, { 0, 1, 0 }, { 0, 0, 0 }, { 1, 0, 0 } }, 212 },
 };
+inline constexpr int FACE_ON[4] = { 3, 2, 5, 4 }; // The face on the west, east, north and south side.
 constexpr int step_to(int x, int y, int z) { return y + REGION_SIDE * (x + REGION_SIDE * z); }
 constexpr uint8_t CORNER_SHADE[4] = { 255, 206, 160, 118 }; // By how many of the three blocks around it stand in the way.
 constexpr uint8_t multiply(int a, int b) { return uint8_t((a * b + 127) / 255); }
@@ -176,7 +178,8 @@ void mesh_region(const uint16_t *blocks, const uint8_t *light, const Surrounding
     const auto add_side = [&](Material material, int x, int y, int z, uint16_t b, int face, float inset, float low, float high) {
         const FaceShape &f = FACES[face];
         const int at = step_to(x, y, z), out = step_to(f.out[0], f.out[1], f.out[2]);
-        const int number = face == 0 ? tile.top[b] : face == 1 ? tile.bottom[b] : tile.side[b];
+        const int front = front_of(b);
+        const int number = face == 0 || (face == 1 && front >= 0) ? tile.top[b] : face == 1 || (front >= 0 && face == FACE_ON[front]) ? tile.bottom[b] : tile.side[b];
         const uint32_t roll = hash_cell(position_seed + uint32_t(face), x, y + place.height, z);
         const int turn = (face < 2 ? any_way_round(b) : any_way_up(b)) ? int(roll >> 7 & 3) : 0;
         const Tint tint = BLOCKS[b].tint;
@@ -303,6 +306,53 @@ void mesh_region(const uint16_t *blocks, const uint8_t *light, const Surrounding
             }
             add(CUTOUT, corners);
         }
+    };
+    // A chest or half of a wide one, with its latch. The pictures of a wide one show its left
+    // half, as seen from the front. The right half is the same turned round.
+    const auto add_chest = [&](int x, int y, int z, uint16_t b) {
+        constexpr double PIXEL = 1 / 16.0;
+        const int front = front_of(b), to_right = side_to_the_right(front), inside = other_half(b);
+        const bool wide = inside >= 0, right_half = b >= CHEST_RIGHT_WEST;
+        const Glow glow = glow_in(step_to(x, y, z));
+        // How far along from one side of the cell to the other, up to 1 at the named side.
+        const auto towards = [](const double (&at)[3], int side) { const double a = at[side < 2 ? 0 : 2]; return side & 1 ? a : 1 - a; };
+        const auto add_part = [&](const Box &box, bool latch) {
+            for (int face = 0; face < 6; ++face) {
+                const FaceShape &f = FACES[face];
+                if (face == 1 && (latch || is_cube(blocks[step_to(x, y - 1, z)]))) continue;
+                if (wide && !latch && face == FACE_ON[inside]) continue;
+                const bool ahead = face == FACE_ON[front], behind = face == FACE_ON[front ^ 1];
+                const int number = latch ? tile.bottom[CHEST_WEST] : face < 2 ? tile.top[b] : wide && !ahead && !behind ? tile.bottom[b] : tile.side[b];
+                FaceCorner corners[4];
+                for (int i = 0; i < 4; ++i) {
+                    const int *p = f.corners[i];
+                    const double at[3] = { p[0] ? box.to[0] : box.from[0], p[1] ? box.to[1] : box.from[1], p[2] ? box.to[2] : box.from[2] };
+                    const int along = f.out[0] != 0 ? 2 : 0;
+                    double u = f.corners[1][along] > f.corners[0][along] ? at[along] : 1 - at[along], v = 1 - at[1];
+                    if (face < 2) { u = towards(at, to_right); v = towards(at, front); }
+                    if (wide && (behind ? !right_half : right_half)) u = 1 - u;
+                    FaceCorner &c = corners[i];
+                    c.x = float(x - 1 + at[0]);
+                    c.y = float(y - 1 + at[1]);
+                    c.z = float(z - 1 + at[2]);
+                    picture(c, float(u), float(v), number);
+                    colour(c, Tint::PLAIN, x - 1, z - 1);
+                    c.shade = shade_of(face);
+                    put_glow(c, glow);
+                }
+                add(SOLID, corners);
+            }
+        };
+        add_part(box_of(b), false);
+        // The latch is two pixels wide, in the middle of the chest.
+        const double low = wide ? (right_half ? 0 : 15 * PIXEL) : 7 * PIXEL, high = wide ? low + PIXEL : 9 * PIXEL;
+        Box latch{ { 0, 7 * PIXEL, 0 }, { 0, 11 * PIXEL, 0 } };
+        const int across = to_right < 2 ? 0 : 2, forward = front < 2 ? 0 : 2;
+        latch.from[across] = to_right & 1 ? low : 1 - high;
+        latch.to[across] = to_right & 1 ? high : 1 - low;
+        latch.from[forward] = front & 1 ? 15 * PIXEL : 0;
+        latch.to[forward] = front & 1 ? 1 : PIXEL;
+        add_part(latch, true);
     };
     const auto get = [&](int x, int y, int z) { return blocks[step_to(x, y, z)]; };
     // Water that can be seen from above, and that lies level with everything around it.
@@ -454,6 +504,7 @@ void mesh_region(const uint16_t *blocks, const uint8_t *light, const Surrounding
                     add_box(SOLID, x, y, z, { LOW, LOW, LOW }, { HIGH, HIGH, HIGH }, bare, { number, number, number }, type.tint, glow_in(at), glow_in(at));
                     break;
                 }
+                case Shape::CHEST: add_chest(x, y, z, b); break;
                 case Shape::LATTICE:
                     // Roots do not keep water out, so its surface goes on between them.
                     if (b == MANGROVE_ROOTS && (is_open(at + step_to(1, 0, 0)) || is_open(at - step_to(1, 0, 0)) || is_open(at + step_to(0, 0, 1)) || is_open(at - step_to(0, 0, 1))))

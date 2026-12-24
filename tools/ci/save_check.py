@@ -21,11 +21,11 @@ from build_support import ROOT, REPORTS, read_json, write_json
 # Worlds that earlier versions of the game saved in this check, and what they contain.
 FIXTURES = ROOT / "tests/fixtures"
 # What the game says about its world that never changes in this check.
-KEPT = ["land", "exhibit", "day", "torches"]
+KEPT = ["land", "exhibit", "chest", "day", "torches"]
 
 
 class Game:
-    """The game while it moves stones between the world and the bag, and saves all the time."""
+    """The game while it moves stones between the world, the ground, the bag and chests, and saves all the time."""
 
     def __init__(self, command, data, log, *options):
         env = {**os.environ, "APPDATA": str(data), "LOCALAPPDATA": str(data), "HOME": str(data)}

@@ -290,15 +290,15 @@ static void posts() {
 
 static void pictures() {
     const TileTable &t = tiles();
-    assert(t.count > 90 && t.count < 256);
+    assert(t.count > 90 && t.count < 1000); // With more, the place in a picture would get lost in its number.
     for (int b = 1; b < BLOCK_COUNT; ++b) {
         assert(std::string(t.names[t.top[b]]) == BLOCKS[b].top);
         if (BLOCKS[b].side[0]) assert(std::string(t.names[t.side[b]]) == BLOCKS[b].side);
-        assert(BLOCKS[b].mining_ms >= 0 && BLOCKS[b].name[0]);
+        assert(BLOCKS[b].hardness >= -1 && BLOCKS[b].name[0]);
     }
     assert(is_loose(GRASS) && !is_loose(POPPY) && needs_ground(POPPY) && needs_ground(CACTUS) && !needs_ground(STONE) && is_solid(CACTUS) && !is_cube(CACTUS));
     assert(hangs(GLOW_BERRIES) && !needs_ground(GLOW_BERRIES) && hangs(STALACTITE_TIP) && !hangs(STALAGMITE) && needs_ground(STALAGMITE) && is_solid(STALACTITE));
-    for (int b = 0; b < BLOCK_COUNT; ++b) assert(yields(yields(uint16_t(b))) == yields(uint16_t(b)) && !(hangs(uint16_t(b)) && needs_ground(uint16_t(b))));
+    for (int b = 0; b < BLOCK_COUNT; ++b) assert(!(hangs(uint16_t(b)) && needs_ground(uint16_t(b))));
 }
 
 int main() {

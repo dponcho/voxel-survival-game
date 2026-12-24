@@ -26,8 +26,9 @@ class CairnSave : public RefCounted {
 public:
     // Of the file. Every later version has to read the earlier ones. Since 2 there may be
     // running liquids, torches and cobblestone, and the text about the player knows the
-    // time of day and what is falling.
-    static constexpr int FORMAT = 2;
+    // time of day and what is falling. Since 3 there are things to craft and stacks to carry,
+    // and a table for what is in chests and furnaces.
+    static constexpr int FORMAT = 3;
 
     // One column as the file has it.
     struct Record {
@@ -49,9 +50,14 @@ public:
     // The text about the player from the last handover, empty in a new world.
     String get_state() const { return state; }
 
-    // Hands over every block changed so far together with a text about the player. False
-    // while an earlier handover is still being written: ask again.
-    bool write(const String &player);
+    // Hands over every block changed so far together with a text about the player, and texts
+    // about those chests and furnaces that have changed, by their numbers from store_key().
+    // An empty text means that there is none any more. False while an earlier handover is
+    // still being written: ask again.
+    bool write(const String &player, const Dictionary &stores);
+    // The texts about all chests and furnaces of a world as the file has them, by place.
+    Dictionary read_stores(int dimension);
+    static int64_t store_key(int dimension, Vector3i cell);
     // Writes a copy of the whole file as it is now, before anything handed over later.
     void back_up(const String &path);
     // Writes what is left and closes the file. Until is_finished() this may take a while.
@@ -139,6 +145,7 @@ private:
     uint64_t arrivals = 0; // Counts what reached the file, to notice an outdated answer.
     std::deque<int64_t> queue; // Columns to be written for the first time.
     String next_state, backup;
+    std::unordered_map<int64_t, cairn::Bytes> next_stores;
     bool waiting = false; // A handover has not arrived yet.
     bool finishing = false, giving_up = false, finished = true;
     String error, notice;

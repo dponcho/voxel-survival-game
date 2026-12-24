@@ -16,25 +16,44 @@ const WATER := 6
 const WATER_TOP := 7
 const SIDES: Array[Vector3i] = [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK] # West, east, north and south.
 const Settings = preload("res://scripts/settings.gd")
-static var BLOCKS: Array = CairnWorld.list_blocks()
+const Items = preload("res://scripts/items.gd")
+const Art = preload("res://scripts/explore_art.gd")
+const Things = preload("res://scripts/things.gd")
+const Store = preload("res://scripts/store.gd")
+static var BLOCKS: Array = Items.BLOCKS
 static var BIOMES: Array = CairnWorld.list_biomes()
-static var TORCH := _find("Torch") # After the list that it looks in.
+static var TORCH := Items.find("Torch")
+static var TABLE := Items.find("Crafting table")
+static var ICE := Items.find("Ice")
+# The first of the forms of each. They follow each other as in core/blocks.h: four for the
+# sides a front can look at, for furnaces then four that burn, and for chests four each for
+# the left and for the right half of a wide one.
+static var FURNACE := Items.find("Furnace")
+static var CHEST := Items.find("Chest")
+const TO_THE_RIGHT: Array[int] = [3, 2, 0, 1] # Of somebody who looks at a front on each side.
 
 var terrain := VoxelTerrain.new()
 var blocks: CairnWorld
 var tool: VoxelTool
 var viewer := VoxelViewer.new()
 var bounds: AABB
-var carried: Array[int] # How many of each block the player has, by its number.
-var materials: Array[Material]
+var art: Art
+var things: Things
+var stores: Dictionary # What is in chests and furnaces, by place.
+var touched: Dictionary # Places of those that may differ from what the file has.
+var fires := {} # Places of the furnaces that are at work.
+var fire_clock := 0.0
 var falling := {} # The blocks on their way down, as they are drawn, by their numbers.
 var shapes := {} # The meshes for them, by block and light.
 
-func _init(from: CairnWorld, inventory: Array[int], drawn_with: Array[Material]) -> void:
+func _init(from: CairnWorld, drawn_with: Art, contents: Dictionary = {}, unsaved: Dictionary = {}) -> void:
 	blocks = from
-	carried = inventory
-	materials = drawn_with
+	art = drawn_with
+	stores = contents
+	touched = unsaved
+	for cell: Vector3i in stores: if stores[cell].is_furnace() and stores[cell].is_at_work(): fires[cell] = true
 	bounds = blocks.get_world_bounds()
+	things = Things.new(art)
 
 # One of the three worlds in a file. Without a file it lasts until the player leaves.
 static func make(dimension: CairnWorld.Dimension, save: CairnSave) -> CairnWorld:
@@ -46,7 +65,7 @@ static func make(dimension: CairnWorld.Dimension, save: CairnSave) -> CairnWorld
 
 func _ready() -> void:
 	var mesher := CairnMesher.new()
-	mesher.materials = materials
+	mesher.materials = art.materials
 	for side: int in range(6):
 		mesher.set_shadow_occluder_side(side, false)
 	terrain.mesh_block_size = 32
@@ -60,6 +79,7 @@ func _ready() -> void:
 	tool.channel = VoxelBuffer.CHANNEL_TYPE
 	viewer.requires_collisions = false
 	add_child(viewer)
+	add_child(things)
 
 func spawn_point() -> Vector3:
 	return standing_on(blocks.find_spawn())
@@ -86,33 +106,149 @@ func is_settled(probe: CairnProbe) -> bool:
 func block_at(cell: Vector3i) -> int:
 	return tool.get_voxel(cell) if bounds.has_point(cell) else AIR
 
-# Mining and placing move exactly one block between the world and the player, or
-# change nothing at all and say why.
-func mine(cell: Vector3i, block: int) -> CairnWorld.EditResult:
-	var left := AIR
-	if BLOCKS[block].grows_in_water: left = WATER if BLOCKS[block_at(cell + Vector3i.UP)].water else WATER_TOP
-	var result := blocks.try_edit(terrain, cell, block, left) as CairnWorld.EditResult
-	if result == CairnWorld.EDIT_DONE and not BLOCKS[block].loose: carried[BLOCKS[block].yields] += BLOCKS[block].yield_count
+# Breaks a block with what is in the player's hand, or changes nothing at all and says why.
+# What it leaves pops out of it in the same moment, so that a saved world always has either
+# the one or the other.
+func mine(cell: Vector3i, block: int, held: int = AIR) -> CairnWorld.EditResult:
+	var result := blocks.try_edit(terrain, cell, block, _left_by(cell, block)) as CairnWorld.EditResult
+	if result == CairnWorld.EDIT_DONE:
+		blocks.harvest(cell, block, held)
+		blocks.burst(terrain, cell, block)
+		if is_store(block): _spill(cell, block)
 	return result
 
-# "against" leads to the block that the player aimed at.
-func place(cell: Vector3i, block: int, against: Vector3i = Vector3i.DOWN) -> CairnWorld.EditResult:
+# Plants in water leave the water, and ice melts if it lies on something.
+func _left_by(cell: Vector3i, block: int) -> int:
+	var below: Dictionary = BLOCKS[block_at(cell + Vector3i.DOWN)]
+	if BLOCKS[block].grows_in_water or (block == ICE and blocks.dimension != CairnWorld.NETHER and (below.solid or below.level > 0)):
+		return WATER if BLOCKS[block_at(cell + Vector3i.UP)].water else WATER_TOP
+	return AIR
+
+# Puts a block that the player carries into the world, or changes nothing and says why. The
+# player pays for it. "against" leads to the block they aimed at, and "facing" is the side
+# on which they stand, counted as in SIDES. A chest joins one beside it that looks the same
+# way, unless it is to stay alone.
+func place(cell: Vector3i, item: int, against: Vector3i = Vector3i.DOWN, facing: int = 3, alone: bool = false) -> CairnWorld.EditResult:
 	var before := block_at(cell)
-	if carried[block] <= 0 or not BLOCKS[before].loose:
-		return CairnWorld.EDIT_CHANGED
-	var result := blocks.try_edit(terrain, cell, before, form_for(cell, block, against)) as CairnWorld.EditResult
-	if result == CairnWorld.EDIT_DONE:
-		carried[block] -= 1
+	if not BLOCKS[before].loose: return CairnWorld.EDIT_CHANGED
+	var form := form_for(cell, item, against, facing)
+	var beside := cell
+	if item == CHEST and not alone:
+		for half: int in [1, 2]: # The left one, and then the right one.
+			var other := cell + SIDES[TO_THE_RIGHT[facing] ^ (half - 1)]
+			if beside == cell and block_at(other) == CHEST + facing:
+				form = CHEST + 4 * half + facing
+				beside = other
+	var result := blocks.try_edit(terrain, cell, before, form) as CairnWorld.EditResult
+	if result == CairnWorld.EDIT_DONE and beside != cell: _insist(beside, CHEST + 12 - (form - facing - CHEST) + facing)
 	return result
+
+# A change that belongs to another one, which has been made already. It only ever has to
+# wait for the moment in which the terrain worker reads this place.
+func _insist(cell: Vector3i, after: int) -> void:
+	if block_at(cell) == after: return
+	while blocks.try_edit(terrain, cell, block_at(cell), after) == CairnWorld.EDIT_BUSY: OS.delay_usec(50)
+
+# ---- Chests and furnaces --------------------------------------------------
+
+static func is_furnace(block: int) -> bool:
+	return block >= FURNACE and block < FURNACE + 8
+
+static func is_chest(block: int) -> bool:
+	return block >= CHEST and block < CHEST + 12
+
+static func is_store(block: int) -> bool:
+	return is_furnace(block) or is_chest(block)
+
+# What is in the chest or furnace at a place.
+func store_at(cell: Vector3i) -> Store:
+	if not stores.has(cell): stores[cell] = Store.new(Store.CHEST_SLOTS if is_chest(block_at(cell)) else Store.OUTPUT + 1)
+	stores[cell].cell = cell
+	return stores[cell]
+
+# Somebody has moved something in it.
+func touch(store: Store) -> void:
+	store.changed = true
+	touched[store.cell] = true
+	if store.is_furnace() and store.is_at_work(): fires[store.cell] = true
+
+# The place of the other half of a wide chest, or the same place.
+func other_half(cell: Vector3i, block: int) -> Vector3i:
+	var half := (block - CHEST) / 4
+	if not is_chest(block) or half == 0: return cell
+	var facing := (block - CHEST) % 4
+	var other := cell + SIDES[TO_THE_RIGHT[facing] ^ (half - 1)]
+	return other if block_at(other) == CHEST + 4 * (3 - half) + facing else cell
+
+# Everything that opens with a chest or furnace, the left half of a wide chest first.
+# Nothing if something solid lies on the lid.
+func open_stores(cell: Vector3i) -> Array:
+	var block := block_at(cell)
+	if is_furnace(block): return [store_at(cell)]
+	var other := other_half(cell, block)
+	for each: Vector3i in [cell, other]: if BLOCKS[block_at(each + Vector3i.UP)].full: return []
+	if other == cell: return [store_at(cell)]
+	return [store_at(cell), store_at(other)] if (block - CHEST) / 4 == 1 else [store_at(other), store_at(cell)]
+
+# A chest or furnace has been broken. Everything in it falls out, and of a wide chest the
+# other half stays.
+func _spill(cell: Vector3i, block: int) -> void:
+	if stores.has(cell):
+		for stack: Vector3i in stores[cell].slots:
+			if stack.y > 0: blocks.drop(stack.x, stack.y, stack.z, Vector3(cell) + Vector3(randf_range(0.2, 0.8), randf_range(0.2, 0.6), randf_range(0.2, 0.8)), Vector3(randf_range(-0.05, 0.05), 0.2, randf_range(-0.05, 0.05)), 10)
+		stores.erase(cell)
+		fires.erase(cell)
+		touched[cell] = true
+	var other := other_half(cell, block)
+	if other != cell: _insist(other, CHEST + (block - CHEST) % 4)
+
+# Lets the furnaces burn, 20 times a second. Their fronts show whether they do.
+func _tend_fires(delta: float) -> void:
+	fire_clock = minf(fire_clock + delta * 20, 3)
+	while fire_clock >= 1:
+		fire_clock -= 1
+		for cell: Vector3i in fires.keys():
+			if not is_loaded(AABB(Vector3(cell), Vector3.ONE)): continue
+			var store: Store = stores[cell]
+			store.tick()
+			touched[cell] = true
+			var block := block_at(cell)
+			if is_furnace(block): _insist(cell, FURNACE + (block - FURNACE) % 4 + (4 if store.burns > 0 else 0))
+			if not store.is_at_work(): fires.erase(cell)
+
+# Whether something in the chests and furnaces of a world has changed since the last handover.
+static func has_news(contents: Dictionary, unsaved: Dictionary) -> bool:
+	return unsaved.keys().any(func(cell: Vector3i) -> bool: return not contents.has(cell) or contents[cell].changed)
+
+# What has to be written with the next handover, as texts by the numbers the file has for
+# these places. Empty chests need no text. "forget_news" has to follow once it is handed over.
+static func describe_stores(dimension: int, contents: Dictionary, unsaved: Dictionary) -> Dictionary:
+	var texts := {}
+	for cell: Vector3i in unsaved: texts[CairnSave.store_key(dimension, cell)] = "" if not contents.has(cell) or contents[cell].is_empty() else contents[cell].describe()
+	return texts
+
+static func forget_news(contents: Dictionary, unsaved: Dictionary) -> void:
+	for cell: Vector3i in unsaved: if contents.has(cell): contents[cell].changed = false
+	unsaved.clear()
+
+# What the file knows about one of the worlds.
+static func read_stores(save: CairnSave, dimension: CairnWorld.Dimension) -> Dictionary:
+	var found := {}
+	var texts := save.read_stores(dimension) if save != null else {}
+	for cell: Vector3i in texts:
+		var store := Store.restore(texts[cell])
+		if store != null: found[cell] = store
+	return found
 
 # Some blocks need ground below them, some a block to hang from and some a wall.
 func has_support(cell: Vector3i, block: int) -> bool:
 	return blocks.has_support(terrain, cell, block)
 
 # What a block looks like in this place. A stalagmite put under a ceiling hangs, cocoa
-# turns to the first side where there is something to cling to, and a torch leans on
-# the wall that the player aimed at.
-func form_for(cell: Vector3i, block: int, against: Vector3i = Vector3i.DOWN) -> int:
+# turns to the first side where there is something to cling to, a torch leans on the wall
+# that the player aimed at, and what has a front turns it to them.
+func form_for(cell: Vector3i, block: int, against: Vector3i = Vector3i.DOWN, facing: int = 3) -> int:
+	if BLOCKS[block].front >= 0: return block - BLOCKS[block].front + facing
 	if block == TORCH:
 		if against in SIDES and has_support(cell, TORCH + 1 + SIDES.find(against)): return TORCH + 1 + SIDES.find(against)
 		if has_support(cell, TORCH): return TORCH
@@ -124,16 +260,17 @@ func form_for(cell: Vector3i, block: int, against: Vector3i = Vector3i.DOWN) -> 
 	var hanging: int = BLOCKS[block].hangs_as
 	return hanging if hanging != 0 and not has_support(cell, block) and has_support(cell, hanging) else block
 
-# Lets liquids run and sand fall, and gives the player what has lost its hold.
-func live(delta: float) -> void:
+# Lets liquids run, sand fall and things lie about. "eye" is where the player sees from, and
+# "to" where things fly that they pick up.
+func live(delta: float, eye: Vector3, to: Vector3) -> void:
 	blocks.pass_time(terrain, delta)
-	for block: int in blocks.take_loose(): carried[block] += 1
+	_tend_fires(delta)
 	_show_falling()
+	things.show_all(blocks, eye, to)
 
 # Brings everything that falls to its end at once, before the player leaves.
 func settle() -> void:
 	blocks.settle(terrain)
-	for block: int in blocks.take_loose(): carried[block] += 1
 	_show_falling()
 
 func _show_falling() -> void:
@@ -144,7 +281,7 @@ func _show_falling() -> void:
 			if not shapes.has(look): shapes[look] = CairnMesher.make_block(look[0], look[1])
 			var shown := MeshInstance3D.new()
 			shown.mesh = shapes[look]
-			shown.material_override = materials[0]
+			shown.material_override = art.materials[0]
 			add_child(shown)
 			falling[item[0]] = shown
 		falling[item[0]].position = item[2]
@@ -152,12 +289,6 @@ func _show_falling() -> void:
 	for number: int in gone:
 		falling[number].queue_free()
 		falling.erase(number)
-
-# The number of the first block with this name.
-static func _find(name: String) -> int:
-	for block: int in range(BLOCKS.size()):
-		if BLOCKS[block].name == name: return block
-	return AIR
 
 static func explain(result: CairnWorld.EditResult) -> String:
 	match result:

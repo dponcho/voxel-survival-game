@@ -1,4 +1,5 @@
 #include "cairn_world.h"
+#include "cairn_mesher.h"
 #include "engine_hooks.h"
 #include "region_blocks.h"
 #include "modules/voxel/storage/voxel_data.h"
@@ -6,6 +7,7 @@
 #include "servers/rendering/rendering_server.h"
 #include <algorithm>
 #include <iterator>
+#include <unordered_map>
 
 using cairn::BLOCK_CHANNEL;
 using zylann::Box3i;
@@ -39,7 +41,17 @@ void CairnWorld::_bind_methods() {
     ClassDB::bind_method(D_METHOD("count_changes"), &CairnWorld::count_changes);
     ClassDB::bind_method(D_METHOD("pass_time", "terrain", "seconds"), &CairnWorld::pass_time);
     ClassDB::bind_method(D_METHOD("settle", "terrain"), &CairnWorld::settle);
-    ClassDB::bind_method(D_METHOD("take_loose"), &CairnWorld::take_loose);
+    ClassDB::bind_method(D_METHOD("drop", "item", "count", "wear", "position", "speed", "wait_ticks"), &CairnWorld::drop);
+    ClassDB::bind_method(D_METHOD("harvest", "position", "block", "held"), &CairnWorld::harvest);
+    ClassDB::bind_method(D_METHOD("find_drops", "box", "also_new"), &CairnWorld::find_drops, DEFVAL(false));
+    ClassDB::bind_method(D_METHOD("take_drop", "number", "count"), &CairnWorld::take_drop);
+    ClassDB::bind_method(D_METHOD("count_drops"), &CairnWorld::count_drops);
+    ClassDB::bind_method(D_METHOD("describe_drops"), &CairnWorld::describe_drops);
+    ClassDB::bind_method(D_METHOD("resume_drops", "heaps"), &CairnWorld::resume_drops);
+    ClassDB::bind_method(D_METHOD("show_drops", "origin", "eye", "to"), &CairnWorld::show_drops);
+    ClassDB::bind_method(D_METHOD("burst", "terrain", "position", "block"), &CairnWorld::burst);
+    ClassDB::bind_method(D_METHOD("chip", "terrain", "position", "block", "face"), &CairnWorld::chip);
+    ClassDB::bind_method(D_METHOD("show_chips", "origin"), &CairnWorld::show_chips);
     ClassDB::bind_method(D_METHOD("get_falling"), &CairnWorld::get_falling);
     ClassDB::bind_method(D_METHOD("describe_motion"), &CairnWorld::describe_motion);
     ClassDB::bind_method(D_METHOD("resume_motion", "motion"), &CairnWorld::resume_motion);
@@ -104,6 +116,7 @@ void CairnWorld::rebuild() {
     main_world = std::make_unique<cairn::World>(cairn::Dimension(dimension), world_seed, 8);
     depths = std::make_unique<Depth[]>(DEPTHS_ACROSS * DEPTHS_ACROSS);
     physics = std::make_unique<cairn::Physics>(dimension == NETHER);
+    dice.state = uint32_t(cairn::now_usec());
     skylines = dimension == OVERWORLD ? std::make_unique<cairn::Skylines>() : nullptr;
 }
 
@@ -113,14 +126,16 @@ Array CairnWorld::list_blocks() {
         const cairn::BlockType &type = cairn::BLOCKS[b];
         Dictionary d;
         d["name"] = type.name;
-        d["seconds"] = type.mining_ms / 1000.0;
         d["solid"] = cairn::is_solid(uint16_t(b));
         d["full"] = cairn::is_cube(uint16_t(b));
         d["loose"] = cairn::is_loose(uint16_t(b));
         d["hangs"] = cairn::hangs(uint16_t(b));
         d["clings_to"] = cairn::clings_to(uint16_t(b));
-        d["yields"] = cairn::yields(uint16_t(b));
-        d["yield_count"] = cairn::yield_count(uint16_t(b));
+        d["item"] = cairn::item_of(uint16_t(b)); // The number under which it is carried.
+        d["front"] = cairn::front_of(uint16_t(b));
+        d["source"] = type.shape == cairn::Shape::LIQUID && cairn::is_source(uint16_t(b)); // A bucket can take it up.
+        const cairn::Box room = cairn::box_of(uint16_t(b));
+        d["box"] = AABB(Vector3(room.from[0], room.from[1], room.from[2]), Vector3(room.to[0] - room.from[0], room.to[1] - room.from[1], room.to[2] - room.from[2]));
         d["hangs_as"] = cairn::hangs_as(uint16_t(b));
         d["water"] = cairn::is_water(uint16_t(b));
         d["lava"] = cairn::is_lava(uint16_t(b));
@@ -350,9 +365,16 @@ void CairnWorld::pass_time(Object *object, double seconds) {
     ERR_FAIL_NULL(terrain);
     Land land(*this, *terrain);
     wake_arrivals(land);
-    for (clock = MIN(clock + seconds * TICKS_A_SECOND, MOST_TICKS); clock >= 1; clock -= 1) physics->tick(land);
+    for (clock = MIN(clock + seconds * TICKS_A_SECOND, MOST_TICKS); clock >= 1; clock -= 1) {
+        physics->tick(land);
+        drops.tick(land, land.bounds.position.y);
+        chips.tick(land);
+        for (Flight &f : flights) ++f.ticks;
+        flights.erase(std::remove_if(flights.begin(), flights.end(), [](const Flight &f) { return f.ticks >= FLIGHT_TICKS; }), flights.end());
+    }
     physics->work(land, THINGS_AT_ONCE);
     note_left();
+    tend_drops(land);
 }
 void CairnWorld::note_running(Vector3i cube) {
     if (running.size() < MOST_RUNNING && std::find(running.begin(), running.end(), cube) == running.end()) running.push_back(cube);
@@ -419,13 +441,144 @@ void CairnWorld::settle(Object *object) {
     Land land(*this, *terrain, true);
     physics->settle(land);
     note_left();
+    tend_drops(land);
 }
-PackedInt32Array CairnWorld::take_loose() {
-    PackedInt32Array result;
-    for (const uint16_t block : physics->loose) result.push_back(block);
+
+// ---- What lies around -----------------------------------------------------
+
+void CairnWorld::tend_drops(Land &land) {
+    for (const cairn::Physics::Loose &l : physics->loose) harvest(Vector3i(l.cell.x, l.cell.y, l.cell.z), l.block, cairn::AIR);
     physics->loose.clear();
+    cairn::Drops::Drop *oldest = nullptr;
+    for (cairn::Drops::Drop &d : drops.all) {
+        d.light_age += cairn::Drops::moved_on(d) ? LIGHT_LASTS / 4 : 1;
+        if (oldest == nullptr || d.light_age > oldest->light_age) oldest = &d;
+    }
+    if (oldest == nullptr || oldest->light_age < LIGHT_LASTS) return;
+    const Vector2i light = light_at(land, Vector3i(int(Math::floor(oldest->x)), int(Math::floor(oldest->y + 0.1)), int(Math::floor(oldest->z))));
+    oldest->sun = uint8_t(light.x);
+    oldest->lamp = uint8_t(light.y);
+    oldest->light_age = 0;
+}
+void CairnWorld::drop(int item, int count, int wear, Vector3 position, Vector3 speed, int wait_ticks) {
+    ERR_FAIL_COND(!cairn::is_item(uint16_t(item)) || count <= 0);
+    drops.add({ uint16_t(item), count, wear }, position.x, position.y, position.z, speed.x, speed.y, speed.z, wait_ticks).light_age = LIGHT_LASTS;
+}
+void CairnWorld::harvest(Vector3i position, int block, int held) {
+    ERR_FAIL_INDEX(block, int(cairn::BLOCK_COUNT));
+    cairn::harvest(uint16_t(block), uint16_t(held), dice, [&](uint16_t item, int count) { drops.pop({ item, count, 0 }, position.x, position.y, position.z, dice); });
+}
+Array CairnWorld::find_drops(AABB box, bool also_new) const {
+    Array result;
+    for (const cairn::Drops::Drop &d : drops.all) {
+        const cairn::Box b = cairn::Drops::box_around(d);
+        if ((d.wait == 0 || also_new) && box.intersects(AABB(Vector3(b.from[0], b.from[1], b.from[2]), Vector3(1, 1, 1) * cairn::Drops::WIDE))) result.push_back(varray(int64_t(d.number), d.what.item, d.what.count, d.what.wear));
+    }
     return result;
 }
+void CairnWorld::take_drop(int64_t number, int count) {
+    if (const cairn::Drops::Drop *d = drops.find(uint32_t(number))) flights.push_back({ *d, 0 });
+    drops.take(uint32_t(number), count);
+}
+// Places and speeds are written in thousandths, which keeps the text short.
+Array CairnWorld::describe_drops() const {
+    const auto thousandths = [](double value) { return int64_t(Math::round(value * 1000)); };
+    Array result;
+    for (const cairn::Drops::Drop &d : drops.all) result.push_back(varray(d.what.item, d.what.count, d.what.wear, thousandths(d.x), thousandths(d.y), thousandths(d.z),
+            thousandths(d.speed[0]), thousandths(d.speed[1]), thousandths(d.speed[2]), d.age, d.wait));
+    return result;
+}
+void CairnWorld::resume_drops(const Array &heaps) {
+    for (const Variant &each : heaps) {
+        const Array h = each;
+        ERR_CONTINUE(h.size() != 11 || !cairn::is_item(uint16_t(int(h[0]))) || int(h[1]) <= 0);
+        cairn::Drops::Drop &d = drops.add({ uint16_t(int(h[0])), int(h[1]), int(h[2]) }, double(h[3]) / 1000, double(h[4]) / 1000, double(h[5]) / 1000, double(h[6]) / 1000, double(h[7]) / 1000, double(h[8]) / 1000, int(h[10]));
+        d.age = int(h[9]);
+        d.light_age = LIGHT_LASTS;
+    }
+}
+Dictionary CairnWorld::show_drops(Vector3i origin, Vector3 eye, Vector3 to) const {
+    struct Looks { std::vector<float> numbers; };
+    std::unordered_map<uint16_t, Looks> by_item;
+    const double part = CLAMP(clock, 0.0, 1.0);
+    const auto show = [&](const cairn::Drops::Drop &d, double x, double y, double z) {
+        std::vector<float> &out = by_item[d.what.item].numbers;
+        const bool flat = CairnMesher::get_item_picture(d.what.item) >= 0;
+        const double phase = d.number % 64 * 0.1, scale = flat ? 0.5 : 0.25, turn = (d.age + part) / 20 + phase;
+        const double cosine = Math::cos(turn) * scale, sine = Math::sin(turn) * scale;
+        const int count = d.what.count, copies = count > 48 ? 5 : count > 32 ? 4 : count > 16 ? 3 : count > 1 ? 2 : 1;
+        for (int copy = 0; copy < copies; ++copy) {
+            // Several are drawn for a heap, side by side or one behind the other.
+            const uint32_t roll = cairn::hash_cell(uint32_t(copy), d.what.item, copy);
+            const auto aside = [&](int shift, double reach) { return copy == 0 ? 0.0 : (double(roll >> shift & 255) / 255 - 0.5) * 2 * reach; };
+            double off_x = aside(0, flat ? 0.075 : 0.15), off_y = aside(8, flat ? 0.075 : 0.15), off_z = flat ? 0 : aside(16, 0.15);
+            if (flat) off_z = 0.047 * (copy - (copies - 1) / 2.0);
+            const double unit = 1 / scale;
+            const float row[20] = { float(cosine), 0, float(sine), float(x + (off_x * cosine + off_z * sine) * unit - origin.x), 0, float(scale), 0, float(y + off_y - origin.y),
+                float(-sine), 0, float(cosine), float(z + (off_z * cosine - off_x * sine) * unit - origin.z), 1, 1, 1, 1, float(d.sun * 4), float(d.lamp * 4), 0, 0 };
+            out.insert(out.end(), std::begin(row), std::end(row));
+        }
+    };
+    for (const cairn::Drops::Drop &d : drops.all) {
+        const double x = Math::lerp(d.before[0], d.x, part), y = Math::lerp(d.before[1], d.y, part), z = Math::lerp(d.before[2], d.z, part);
+        if (Vector3(x, y, z).distance_squared_to(eye) < DROPS_SHOW_M * DROPS_SHOW_M) show(d, x, y + 0.35 + 0.1 * Math::sin((d.age + part) / 10 + d.number % 64 * 0.1), z);
+    }
+    for (const Flight &f : flights) {
+        const double way = MIN((f.ticks + part) / FLIGHT_TICKS, 1.0), share = way * way;
+        show(f.from, Math::lerp(f.from.x, double(to.x), share), Math::lerp(f.from.y + 0.35, double(to.y), share), Math::lerp(f.from.z, double(to.z), share));
+    }
+    Dictionary result;
+    for (const auto &[item, looks] : by_item) {
+        PackedFloat32Array numbers;
+        numbers.resize(int64_t(looks.numbers.size()));
+        std::copy(looks.numbers.begin(), looks.numbers.end(), numbers.ptrw());
+        result[item] = numbers;
+    }
+    return result;
+}
+
+cairn::Chips::Look CairnWorld::look_at(Land &land, Vector3i position, uint16_t block) {
+    const Vector2i light = light_at(land, position);
+    cairn::Chips::Look look;
+    look.sun = uint8_t(light.x);
+    look.lamp = uint8_t(light.y);
+    const cairn::Tint tint = cairn::BLOCKS[block].tint;
+    if (tint == cairn::Tint::PLAIN || block == cairn::TURF) return look; // Pieces of turf are soil.
+    const cairn::BiomeType &here = cairn::BIOMES[get_biome(position)];
+    const uint32_t colour = tint == cairn::Tint::GRASS ? here.grass : tint == cairn::Tint::LEAVES ? here.leaves : here.water;
+    look.r = uint8_t(colour >> 16);
+    look.g = uint8_t(colour >> 8);
+    look.b = uint8_t(colour);
+    return look;
+}
+void CairnWorld::burst(Object *object, Vector3i position, int block) {
+    VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_COND(terrain == nullptr || block <= cairn::AIR || block >= cairn::BLOCK_COUNT);
+    Land land(*this, *terrain);
+    chips.burst(uint16_t(block), position.x, position.y, position.z, look_at(land, position, uint16_t(block)), dice);
+}
+void CairnWorld::chip(Object *object, Vector3i position, int block, Vector3i side) {
+    VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_COND(terrain == nullptr || block <= cairn::AIR || block >= cairn::BLOCK_COUNT);
+    Land land(*this, *terrain);
+    int face = 0;
+    for (int f = 0; f < 6; ++f) if (const int *out = cairn::detail::FACES[f].out; Vector3i(out[0], out[1], out[2]) == side) face = f;
+    chips.chip(uint16_t(block), position.x, position.y, position.z, face, look_at(land, position + side, uint16_t(block)), dice);
+}
+PackedFloat32Array CairnWorld::show_chips(Vector3i origin) const {
+    PackedFloat32Array numbers;
+    numbers.resize(int64_t(chips.all.size()) * 20);
+    float *out = numbers.ptrw();
+    const double part = CLAMP(clock, 0.0, 1.0);
+    for (const cairn::Chips::Chip &c : chips.all) {
+        const float x = float(Math::lerp(c.before[0], c.x, part) - origin.x), y = float(Math::lerp(c.before[1], c.y, part) - origin.y), z = float(Math::lerp(c.before[2], c.z, part) - origin.z);
+        const float row[20] = { c.size, 0, 0, x, 0, c.size, 0, y, 0, 0, c.size, z, c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, 1,
+            float(c.picture), float(c.left + 16 * c.top), float(c.sun * 4), float(c.lamp * 4) };
+        out = std::copy(std::begin(row), std::end(row), out);
+    }
+    return numbers;
+}
+
 Array CairnWorld::get_falling() const {
     Array result;
     for (const cairn::Physics::Falling &f : physics->falling)
@@ -461,11 +614,14 @@ bool CairnWorld::has_support(Object *object, Vector3i position, int block) {
     Land land(*this, *terrain);
     return cairn::Physics::is_held(land, position.x, position.y, position.z, uint16_t(block));
 }
-// Looks for light from here outwards. A way that costs more than any light is worth ends.
 Vector2i CairnWorld::get_light(Object *object, Vector3i position) {
     VoxelTerrain *terrain = to_terrain(object, this);
     ERR_FAIL_NULL_V(terrain, Vector2i());
     Land land(*this, *terrain);
+    return light_at(land, position);
+}
+// Looks for light from here outwards. A way that costs more than any light is worth ends.
+Vector2i CairnWorld::light_at(Land &land, Vector3i position) {
     constexpr int REACH = cairn::BRIGHTEST, SIDE = 2 * REACH + 1;
     std::vector<uint8_t> cost(SIDE * SIDE * SIDE, 255);
     std::vector<Vector3i> found[REACH + 1]; // By what light loses on its way here from there.

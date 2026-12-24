@@ -6,6 +6,9 @@ const Explore = preload("res://scripts/explore.gd")
 const World = preload("res://scripts/explore_world.gd")
 const Settings = preload("res://scripts/settings.gd")
 const Worlds = preload("res://scripts/worlds.gd")
+const Items = preload("res://scripts/items.gd")
+const BagScreen = preload("res://scripts/bag_screen.gd")
+const Part = BagScreen.Part
 const NAME := "Cairn é 世界"
 var failures: Array[String] = []
 var checks := 0
@@ -95,6 +98,15 @@ func _run() -> void:
 		await _placing_checks()
 		await _bridging_checks()
 		await _tree_checks()
+		await _drop_checks()
+		await _tool_checks()
+		await _bag_checks()
+		await _crafting_checks()
+		await _chest_checks()
+		await _furnace_checks()
+		await _bucket_checks()
+		await _random_checks()
+		await _teleport_checks()
 		await _walking_checks()
 		await _distance_checks()
 		await _detail_checks()
@@ -114,8 +126,17 @@ func _run() -> void:
 	print("CAIRN_EXPLORE=" + JSON.stringify({"checks": checks, "failures": failures, "passed": failures.is_empty()}))
 	get_tree().quit(0 if failures.is_empty() else 1)
 
-func _total(numbers: Array[int]) -> int:
-	return numbers.reduce(func(sum: int, n: int) -> int: return sum + n, 0)
+# How many of an item the player carries, and how many lie around.
+func _have(item: int) -> int:
+	return game.bag.count(item)
+
+func _lying(item: int) -> int:
+	return game.world.blocks.describe_drops().reduce(func(sum: int, heap: Array) -> int: return sum + (int(heap[1]) if int(heap[0]) == item else 0), 0)
+
+# The player has nothing, and nothing lies around.
+func _clear_away() -> void:
+	for heap: Array in game.world.blocks.find_drops(game.world.bounds, true): game.world.blocks.take_drop(heap[0], 9999)
+	game.bag.slots.fill(Items.NOTHING)
 
 func _edit(cell: Vector3i, block: int) -> CairnWorld.EditResult:
 	if game.world.block_at(cell) == block: return CairnWorld.EDIT_DONE
@@ -126,18 +147,18 @@ func _edit(cell: Vector3i, block: int) -> CairnWorld.EditResult:
 	return result
 
 # As the player does it: while the terrain worker reads that place, try again in the next frame.
-func _mine(cell: Vector3i, block: int) -> CairnWorld.EditResult:
-	var result := game.world.mine(cell, block)
+func _mine(cell: Vector3i, block: int, held: int = 0) -> CairnWorld.EditResult:
+	var result := game.world.mine(cell, block, held)
 	while result == CairnWorld.EDIT_BUSY:
 		await get_tree().process_frame
-		result = game.world.mine(cell, block)
+		result = game.world.mine(cell, block, held)
 	return result
 
-func _place(cell: Vector3i, block: int, against: Vector3i = Vector3i.DOWN) -> CairnWorld.EditResult:
-	var result := game.world.place(cell, block, against)
+func _place(cell: Vector3i, block: int, against: Vector3i = Vector3i.DOWN, facing: int = 3) -> CairnWorld.EditResult:
+	var result := game.world.place(cell, block, against, facing)
 	while result == CairnWorld.EDIT_BUSY:
 		await get_tree().process_frame
-		result = game.world.place(cell, block, against)
+		result = game.world.place(cell, block, against, facing)
 	return result
 
 # All blocks around a place, to compare them later.
@@ -157,9 +178,10 @@ func _make_lawn(middle: Vector3i, reach: int = 6) -> void:
 	game.vertical = 0
 	await _ticks(10)
 
-func _choose(block: int, count: int) -> void:
-	game.carried[block] = count
-	game.slots[0] = block
+# This and nothing else is in the first slot, and in the hand.
+func _choose(item: int, count: int = 1, wear: int = 0) -> void:
+	for at: int in range(game.bag.slots.size()): if game.bag.slots[at].x == item: game.bag.slots[at] = Items.NOTHING
+	game.bag.slots[0] = Vector3i(item, count, wear)
 	_key(KEY_1, true)
 	_key(KEY_1, false)
 
@@ -172,10 +194,8 @@ func _start_checks() -> void:
 		await _look(turn * PI / 2, -0.3)
 		var view: Dictionary = probe.missing_terrain(game.world.terrain, game.camera)
 		_expect(int(view.checked) > 10 and int(view.missing) == 0, "No terrain is missing at the start, direction %d" % turn)
-	_expect(game.carried[World.TORCH] == game.FIRST_TORCHES and game.slots[8] == World.TORCH and _total(game.carried) == game.FIRST_TORCHES, "A new player has torches and nothing else")
+	_expect(game.bag.slots.size() == 36 and game.bag.slots.all(func(stack: Vector3i) -> bool: return stack.y == 0), "A new player has nothing")
 	_expect(game.Heavens.clock(game.day_seconds).begins_with("Day 1, 6:"), "The first day begins")
-	game.carried[World.TORCH] = 0
-	game.slots[8] = 0
 
 func _mining_checks() -> void:
 	await _make_lawn(Vector3i(game.world.spawn_point().floor()))
@@ -186,30 +206,34 @@ func _mining_checks() -> void:
 	_expect(game.marker.visible and game.marker.position == Vector3(first), "The outline marks the targeted block")
 	var around := _copy(first, 3)
 	await _click(MOUSE_BUTTON_RIGHT)
-	_expect(_copy(first, 3) == around and game.hud.message.begins_with("Your hand is empty"), "An empty hand places nothing")
+	_expect(_copy(first, 3) == around and game.hud.message.is_empty(), "An empty hand places nothing")
 	_mouse(MOUSE_BUTTON_LEFT)
-	await _ticks(8)
-	_expect(game.hud.progress > 0 and game.hud.progress < 1, "Mining shows progress")
+	await _ticks(20)
+	_expect(game.mined > 0.2 and game.mined < 0.6 and game.cracks.visible and game.cracks.position == Vector3(first) and not game.world.blocks.show_chips(first).is_empty(), "While the player mines, cracks spread and pieces fly")
 	await _look(0.9, -0.8)
-	_expect(game.target.position != first and game.hud.progress < 0.2, "Aiming at another block starts over")
+	_expect(game.target.position != first and game.mined < 0.1 and not game.cracks.visible, "Aiming at another block starts over")
 	_mouse(MOUSE_BUTTON_LEFT, false)
 	await _ticks(2)
-	_expect(game.hud.progress == 0 and _copy(first, 3) == around, "Letting go stops mining")
+	_expect(game.mined == 0 and not game.cracks.visible and _copy(first, 3) == around, "Letting go stops mining")
 	_mouse(MOUSE_BUTTON_LEFT)
 	game._notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
 	_expect(game.hud.paused and not game.mining, "Losing focus pauses the game")
 	game.hud.resume_button.pressed.emit()
-	# Hold the button once: turf, then the two soil blocks under it.
+	# Hold the button once: turf, then the two soil blocks under it. All of them leave soil,
+	# which flies to the player.
 	await _look(0.3, -1.5)
 	var column: Vector3i = game.target.position
+	var began := Time.get_ticks_msec()
 	_mouse(MOUSE_BUTTON_LEFT)
-	await _until(func() -> bool: return _total(game.carried) >= 3, 6, "one press keeps mining")
+	await _until(func() -> bool: return _have(World.SOIL) == 1, 4, "the player picks up what the block leaves")
+	_expect(not World.BLOCKS[game.world.block_at(column)].solid, "The mined block is gone")
+	await _until(func() -> bool: return _have(World.SOIL) >= 3, 6, "one press keeps mining")
 	_mouse(MOUSE_BUTTON_LEFT, false)
 	await _ticks(2)
-	_expect(game.carried[World.TURF] == 1 and game.carried[World.SOIL] == 2 and _total(game.carried) == 3, "One long press mined turf and two soil blocks")
-	_expect(game.slots.slice(0, 3) == [World.TURF, World.SOIL, 0], "New kinds of block go under the next free number")
-	_expect(not World.BLOCKS[game.world.block_at(column)].solid and not World.BLOCKS[game.world.block_at(column + Vector3i.DOWN)].solid, "The mined blocks are gone")
-	_expect(await _mine(column, World.TURF) == CairnWorld.EDIT_CHANGED and game.carried[World.TURF] == 1, "A block cannot be mined twice")
+	_expect(Time.get_ticks_msec() - began > 2800, "Three blocks by hand take three seconds")
+	_expect(game.bag.slots[0] == Vector3i(World.SOIL, 3, 0) and _have(World.TURF) == 0, "They lie in one stack in the first slot")
+	_expect(not World.BLOCKS[game.world.block_at(column + Vector3i.DOWN)].solid, "The blocks below are gone too")
+	_expect(await _mine(column, World.TURF) == CairnWorld.EDIT_CHANGED and _lying(World.SOIL) == 0, "A block cannot be mined twice")
 
 func _placing_checks() -> void:
 	await _settled()
@@ -221,11 +245,11 @@ func _placing_checks() -> void:
 	_expect(game.slot == 0, "The wheel goes round to the first block")
 	_mouse(MOUSE_BUTTON_WHEEL_UP)
 	_expect(game.slot == 8, "And back to the last")
-	for step: int in range(2): _mouse(MOUSE_BUTTON_WHEEL_DOWN)
-	_expect(game.slots[game.slot] == World.SOIL, "The wheel chooses a block")
+	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
+	_expect(game.in_hand() == World.SOIL and game.hud.message == "Soil", "What comes into the hand is named")
 	await _look(0.3, -1.5)
 	await _click(MOUSE_BUTTON_RIGHT)
-	_expect(game.carried[World.SOIL] == 2 and game.hud.message == "You are standing there", "A block cannot be placed inside the player")
+	_expect(_have(World.SOIL) == 3 and game.hud.message == "You are standing there", "A block cannot be placed inside the player")
 	# Stand on the surface again, at a corner where four regions meet, and build there.
 	var spawn := game.world.spawn_point()
 	var corner := Vector3(floorf(spawn.x / 32) * 32, 0, floorf(spawn.z / 32) * 32)
@@ -237,7 +261,7 @@ func _placing_checks() -> void:
 	while not World.BLOCKS[game.world.block_at(cell)].loose: cell.y += 1
 	while World.BLOCKS[game.world.block_at(cell + Vector3i.DOWN)].loose: cell.y -= 1
 	probe.start_edit_trace()
-	_expect(await _place(cell, World.SOIL) == CairnWorld.EDIT_DONE and game.carried[World.SOIL] == 1, "Placing uses exactly one block")
+	_expect(await _place(cell, World.SOIL) == CairnWorld.EDIT_DONE and game.world.block_at(cell) == World.SOIL, "A block can be placed at a corner where regions meet")
 	await _settled()
 	probe.finish_edit_trace()
 	var events: Array = probe.take_edit_events()
@@ -265,8 +289,8 @@ func _bridging_checks() -> void:
 	await _ticks(2)
 	var length := 0
 	while game.world.block_at(slab + Vector3i(length + 1, 0, 0)) == World.STONE: length += 1
-	_expect(length >= 4 and game.carried[World.STONE] == 20 - length, "Holding the button while backing out builds a bridge (%d blocks)" % length)
-	_expect(absf(game.player.y - slab.y - 1) < 0.01 and game.hud.message.is_empty(), "The player never leaves the bridge")
+	_expect(length >= 4 and _have(World.STONE) == 20 - length, "Holding the button while backing out builds a bridge (%d blocks)" % length)
+	_expect(absf(game.player.y - slab.y - 1) < 0.01 and not game.hud.message.contains("standing"), "The player never leaves the bridge")
 	_key(KEY_SHIFT, false)
 	_key(KEY_S, true)
 	await _ticks(45)
@@ -312,21 +336,28 @@ func _tree_checks() -> void:
 	await _look(PI / 2, 0)
 	_expect(game.target_block == World.WOOD, "The trunk can be aimed at")
 	var cut: Vector3i = game.target.position
-	var had := game.carried[World.WOOD]
+	_clear_away()
+	_choose(_item("Stone axe"))
 	_mouse(MOUSE_BUTTON_LEFT)
-	await _until(func() -> bool: return game.carried[World.WOOD] == had + 1, 3, "a log is cut")
+	await _until(func() -> bool: return game.world.block_at(cut) == 0, 1.5, "a log is cut quickly with an axe")
 	_mouse(MOUSE_BUTTON_LEFT, false)
-	_expect(game.world.block_at(cut) == 0 and game.world.block_at(cut + Vector3i.UP) == World.WOOD, "Only that log is gone")
+	_expect(_lying(World.WOOD) == 1 and game.bag.slots[0].z == 1 and game.world.block_at(cut + Vector3i.UP) == World.WOOD, "The log lies there, and only that one is gone")
+	_key(KEY_W, true)
+	await _until(func() -> bool: return _have(World.WOOD) == 1, 4, "the player picks it up")
+	_key(KEY_W, false)
 	_choose(World.WOOD, 1)
+	await _stand_on(trunk + Vector3i(2, -1, 0))
 	await _look(PI / 2, -0.75)
 	await _click(MOUSE_BUTTON_RIGHT)
-	_expect(game.carried[World.WOOD] == 0 and game.slots[0] == 0, "The log can be placed again, and the hand is empty then")
+	_expect(_have(World.WOOD) == 0 and game.in_hand() == 0, "The log can be placed again, and the hand is empty then")
 
-# The number of a block that the player can carry.
+# The number of a block, the first of those with this name.
 func _number(block: String) -> int:
-	for b: int in range(World.BLOCKS.size()):
-		if World.BLOCKS[b].name == block and World.BLOCKS[b].yields == b: return b
-	return -1
+	return World.BLOCKS.find_custom(func(b: Dictionary) -> bool: return b.name == block)
+
+# And that of anything the player can carry.
+func _item(item: String) -> int:
+	return Items.find(item)
 
 # Travels the way the menu does and waits until the place is ready.
 func _go(dimension: CairnWorld.Dimension, biome: String = "") -> bool:
@@ -336,6 +367,433 @@ func _go(dimension: CairnWorld.Dimension, biome: String = "") -> bool:
 	_expect(game.travel(dimension, number), "There is a way to %s" % (biome if number >= 0 else game.SKIES[dimension].name))
 	await _ticks(2)
 	return await _until(func() -> bool: return not game.hud.loading, 60, "arriving in " + biome)
+
+# ---- Things, tools and crafting -------------------------------------------
+
+func _back_home(reach: int = 6) -> Vector3i:
+	game.travel(CairnWorld.OVERWORLD)
+	await _until(func() -> bool: return not game.hud.loading, 60, "back at the start")
+	var middle := Vector3i(game.world.spawn_point().floor())
+	await _make_lawn(middle, reach)
+	_clear_away()
+	return middle
+
+# What a block leaves pops out of it, falls down, and comes along with a player who is near.
+# Nothing gets lost if there is no room.
+func _drop_checks() -> void:
+	var middle := await _back_home()
+	var cell := middle + Vector3i(4, 2, 0)
+	await _edit(cell, _number("Cobblestone"))
+	await _mine(cell, _number("Cobblestone"), _item("Stone pickaxe"))
+	_expect(_lying(_item("Cobblestone")) == 1 and game.world.blocks.count_drops() == 1, "What a block leaves pops out of it")
+	await _ticks(60)
+	var heap: Array = game.world.blocks.describe_drops()[0]
+	_expect(absi(int(heap[4]) - middle.y * 1000) < 5 and _have(_item("Cobblestone")) == 0, "It falls to the ground, and stays there while nobody is near")
+	_expect(game.world.things.kinds.has(_item("Cobblestone")) and game.world.things.kinds[_item("Cobblestone")].visible, "It is shown")
+	game.player = Vector3(int(heap[3]) / 1000.0 - 1.2, middle.y + 0.05, int(heap[5]) / 1000.0)
+	await _until(func() -> bool: return _have(_item("Cobblestone")) == 1, 3, "the player picks it up")
+	_expect(game.world.blocks.count_drops() == 0, "It is gone from the ground")
+	# With a full bag it stays where it is, until something makes room.
+	for at: int in range(36): game.bag.slots[at] = Vector3i(World.WOOD, 64, 0)
+	game.bag.slots[35] = Vector3i(_item("Coal"), 60, 0)
+	game.world.blocks.drop(_item("Coal"), 10, 0, game.player + Vector3.UP, Vector3.ZERO, 0)
+	await _ticks(20)
+	_expect(_have(_item("Coal")) == 64 and _lying(_item("Coal")) == 6, "The player takes as many as there is room for")
+	game.bag.slots[3] = Items.NOTHING
+	await _ticks(5)
+	_expect(_have(_item("Coal")) == 70 and game.bag.slots[3].y == 6, "And the rest once there is more")
+	# Q throws one away, with Ctrl all of them. It cannot be picked up again at once.
+	_clear_away()
+	await _look(PI / 2, -0.2)
+	_choose(World.SOIL, 5)
+	_key(KEY_Q, true)
+	_key(KEY_Q, false)
+	_expect(_have(World.SOIL) == 4 and _lying(World.SOIL) == 1, "Q throws one away")
+	var stroke := InputEventKey.new()
+	stroke.keycode = KEY_Q
+	stroke.ctrl_pressed = true
+	stroke.pressed = true
+	Input.parse_input_event(stroke)
+	Input.flush_buffered_events()
+	_expect(_have(World.SOIL) == 0 and _lying(World.SOIL) == 5, "With Ctrl it throws the whole stack")
+	await _until(func() -> bool: return game.world.blocks.count_drops() == 1, 5, "things of a kind join")
+	_expect(_lying(World.SOIL) == 5 and _have(World.SOIL) == 0, "They lie in one heap ahead of the player")
+	# Where water runs it takes them along, and lava burns them.
+	_clear_away()
+	game.world.blocks.drop(_item("Stick"), 3, 0, Vector3(middle) + Vector3(-3.5, 1, 3.5), Vector3.ZERO, 0)
+	await _edit(middle + Vector3i(-4, -1, 3), _number("Lava") + 1)
+	await _until(func() -> bool: return game.world.blocks.count_drops() == 0, 5, "lava burns what falls into it")
+	await _edit(middle + Vector3i(-4, -1, 3), World.TURF)
+
+# A tool is faster, gets more out of blocks and wears out.
+func _tool_checks() -> void:
+	var middle := await _back_home()
+	var cell := middle + Vector3i(0, 1, -2)
+	await _look(0, 0)
+	var times := {}
+	for held: String in ["Wooden pickaxe", "Stone pickaxe", "Iron pickaxe", "Diamond pickaxe"]:
+		await _edit(cell, World.STONE)
+		_choose(_item(held))
+		await _ticks(2)
+		var began := Engine.get_physics_frames()
+		_mouse(MOUSE_BUTTON_LEFT)
+		await _until(func() -> bool: return game.world.block_at(cell) == World.AIR, 3, "stone breaks")
+		times[held] = Engine.get_physics_frames() - began
+		_mouse(MOUSE_BUTTON_LEFT, false)
+	_expect(absi(times["Wooden pickaxe"] - 69) < 4 and absi(times["Stone pickaxe"] - 36) < 4 and absi(times["Iron pickaxe"] - 24) < 4 and absi(times["Diamond pickaxe"] - 18) < 4, "Better pickaxes are faster, as in Java Edition %s" % times)
+	_expect(_lying(_item("Cobblestone")) + _have(_item("Cobblestone")) == 4 and game.bag.slots[0].z == 1, "Stone leaves cobblestone, and the tool wears")
+	_clear_away()
+	for item: Array in [["Coal ore", "Wooden pickaxe", "Coal"], ["Iron ore", "Stone pickaxe", "Raw iron"], ["Diamond ore", "Iron pickaxe", "Diamond"], ["Oak leaves", "Shears", "Oak leaves"], ["Clay", "", "Clay ball"]]:
+		await _edit(cell, _number(item[0]))
+		await _mine(cell, _number(item[0]), maxi(_item(item[1]), 0))
+		_expect(_lying(_item(item[2])) + _have(_item(item[2])) > 0, "%s leaves %s" % [item[0], item[2]])
+	_clear_away()
+	for item: Array in [["Stone", ""], ["Iron ore", "Wooden pickaxe"], ["Glass", "Diamond pickaxe"], ["Obsidian", "Iron pickaxe"]]:
+		await _edit(cell, _number(item[0]))
+		await _mine(cell, _number(item[0]), maxi(_item(item[1]), 0))
+	_expect(game.world.blocks.count_drops() == 0, "The wrong tool gets nothing out of a block")
+	# The last use breaks it.
+	await _edit(cell, World.STONE)
+	_choose(_item("Wooden pickaxe"), 1, 58)
+	_mouse(MOUSE_BUTTON_LEFT)
+	await _until(func() -> bool: return game.world.block_at(cell) == World.AIR, 3, "stone breaks once more")
+	_mouse(MOUSE_BUTTON_LEFT, false)
+	_expect(game.in_hand() == 0 and game.hud.message.contains("broke"), "A worn out tool breaks")
+	# Ice melts, and turf comes back as soil.
+	await _edit(cell + Vector3i.DOWN, World.STONE)
+	await _edit(cell, World.ICE)
+	await _mine(cell, World.ICE, 0)
+	_expect(World.BLOCKS[game.world.block_at(cell)].water, "Ice on a block melts")
+	await _edit(cell, World.AIR)
+	await _still()
+
+# The place on the screen for a slot of the open bag.
+func _slot(part: BagScreen.Part, at: int = 0) -> BagScreen.Place:
+	return game.screen.parts([part])[at]
+
+# Presses and lets go of a mouse button over a point of the screen.
+func _press_at(point: Vector2, button: MouseButton = MOUSE_BUTTON_LEFT, shift: bool = false, twice: bool = false) -> void:
+	_point_at(point)
+	for down: bool in [true, false]: _hold_at(point, button, down, shift, twice and down)
+
+func _hold_at(point: Vector2, button: MouseButton, down: bool, shift: bool = false, twice: bool = false) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = button
+	event.pressed = down
+	event.position = point
+	event.global_position = point
+	event.shift_pressed = shift
+	event.double_click = twice
+	get_viewport().push_input(event, true)
+
+func _point_at(point: Vector2) -> void:
+	var event := InputEventMouseMotion.new()
+	event.position = point
+	event.global_position = point
+	get_viewport().push_input(event, true)
+
+func _on(part: BagScreen.Part, at: int = 0, button: MouseButton = MOUSE_BUTTON_LEFT, shift: bool = false, twice: bool = false) -> void:
+	_press_at(_slot(part, at).box.get_center(), button, shift, twice)
+
+func _open_bag() -> void:
+	_key(KEY_E, true)
+	_key(KEY_E, false)
+
+# Slots work as in Java Edition.
+func _bag_checks() -> void:
+	await _back_home()
+	var wood := World.WOOD
+	game.bag.slots[0] = Vector3i(wood, 10, 0)
+	game.bag.slots[9] = Vector3i(World.STONE, 60, 0)
+	game.bag.slots[10] = Vector3i(World.STONE, 7, 0)
+	_open_bag()
+	_expect(game.screen != null and game.screen.kind == BagScreen.Kind.BAG and not game.hud.paused, "E opens the bag, and the world goes on")
+	_on(Part.HAND, 0, MOUSE_BUTTON_RIGHT)
+	_expect(game.bag.held == Vector3i(wood, 5, 0) and game.bag.slots[0].y == 5, "The right button takes half a stack")
+	_on(Part.PACK, 5, MOUSE_BUTTON_RIGHT)
+	_expect(game.bag.held.y == 4 and game.bag.slots[14] == Vector3i(wood, 1, 0), "And puts down one at a time")
+	_on(Part.PACK, 0)
+	_expect(game.bag.held == Vector3i(World.STONE, 60, 0) and game.bag.slots[9] == Vector3i(wood, 4, 0), "Different stacks change places")
+	_on(Part.PACK, 1)
+	_expect(game.bag.held.y == 3 and game.bag.slots[10].y == 64, "Stacks of a kind join, up to 64")
+	# Drag over four slots.
+	_on(Part.PACK, 2)
+	game.bag.held = Vector3i(World.SOIL, 10, 0)
+	_hold_at(_slot(Part.PACK, 18).box.get_center(), MOUSE_BUTTON_LEFT, true)
+	for at: int in range(18, 22): _point_at(_slot(Part.PACK, at).box.get_center())
+	_hold_at(_slot(Part.PACK, 21).box.get_center(), MOUSE_BUTTON_LEFT, false)
+	_expect(range(27, 31).all(func(at: int) -> bool: return game.bag.slots[at] == Vector3i(World.SOIL, 2, 0)) and game.bag.held.y == 2, "Dragging spreads a stack out evenly")
+	_on(Part.PACK, 18)
+	_on(Part.PACK, 18)
+	_on(Part.PACK, 18, MOUSE_BUTTON_LEFT, false, true)
+	_expect(game.bag.held == Vector3i(World.SOIL, 10, 0), "A double click gathers all of a kind")
+	_on(Part.HAND, 4)
+	_on(Part.HAND, 4, MOUSE_BUTTON_LEFT, true)
+	_expect(game.bag.slots[4].y == 0 and game.bag.slots.slice(9).any(func(stack: Vector3i) -> bool: return stack == Vector3i(World.SOIL, 10, 0)), "Shift sends a stack to the other part of the bag")
+	_point_at(_slot(Part.PACK, 1).box.get_center())
+	_key(KEY_3, true)
+	_key(KEY_3, false)
+	_expect(game.bag.slots[2] == Vector3i(World.STONE, 64, 0) and game.bag.slots[10].y == 0, "A number key takes what is under the pointer into the hand")
+	_on(Part.HAND, 2)
+	_press_at(Vector2(30, 300))
+	_expect(game.bag.held.y == 0 and _lying(World.STONE) == 64, "A click outside throws a stack away")
+	_on(Part.HAND, 0)
+	_open_bag()
+	_expect(game.screen == null and _have(wood) == 10 and game.bag.held.y == 0, "E closes the bag, and what was on the pointer is back in it")
+	# From a world where the player could carry any number of blocks.
+	var before := game.bag
+	game.bag = game.Bag.new()
+	var counts := {str(World.STONE): 200, str(World.TORCH): 64}
+	for block: int in range(20, 55): counts[str(block)] = 70
+	game.bag.restore_counts(counts, [World.TORCH, World.STONE, 0, 0, 0, 0, 0, 0, 0])
+	_expect(game.bag.slots[0] == Vector3i(World.TORCH, 64, 0) and game.bag.slots[1] == Vector3i(World.STONE, 64, 0) and _have(World.STONE) == 200, "Older bags are sorted into stacks")
+	var things: int = game.bag.slots.reduce(func(sum: int, stack: Vector3i) -> int: return sum + stack.y, 0) + game.bag.rest.reduce(func(sum: int, stack: Vector3i) -> int: return sum + stack.y, 0)
+	_expect(things == 264 + 35 * 70 and not game.bag.rest.is_empty(), "What has no room waits, and nothing is lost")
+	var waiting := game.bag.rest[0].x
+	var had := _have(waiting)
+	game.bag.use(5, 64)
+	_expect(game.bag.slots[5].y > 0 and _have(waiting) == had, "It moves up into a free slot")
+	game.bag = before
+
+# From a log to a stone pickaxe, by hand and with the recipe book.
+func _crafting_checks() -> void:
+	var middle := await _back_home()
+	game.bag.slots[0] = Vector3i(World.WOOD, 3, 0)
+	_open_bag()
+	_on(Part.HAND, 0)
+	_on(Part.GRID, 0, MOUSE_BUTTON_RIGHT)
+	_expect(_slot(Part.RESULT).stack == Vector3i(_item("Oak planks"), 4, 0), "A log makes four planks")
+	_on(Part.HAND, 0)
+	_on(Part.RESULT)
+	_expect(game.bag.held == Vector3i(_item("Oak planks"), 4, 0) and game.bag.grid[0].y == 0 and _slot(Part.RESULT).stack.y == 0, "Taking them uses up the log")
+	_on(Part.PACK, 0)
+	# Planks, sticks and a table from the book.
+	var book := func(item: String, shift: bool = false) -> void:
+		game.screen.search.text = item
+		game.screen._refresh()
+		_press_at(game.screen._book_cell(0).get_center(), MOUSE_BUTTON_LEFT, shift)
+	book.call("oak planks", true)
+	_expect(game.bag.grid[0].y == 2 or game.bag.grid[1].y == 2, "The recipe book puts everything into the grid")
+	_on(Part.RESULT, 0, MOUSE_BUTTON_LEFT, true)
+	_expect(_have(_item("Oak planks")) == 12 and _have(World.WOOD) == 0, "Shift makes as many as possible")
+	book.call("crafting table")
+	_on(Part.RESULT, 0, MOUSE_BUTTON_LEFT, true)
+	book.call("stick")
+	_on(Part.RESULT, 0, MOUSE_BUTTON_LEFT, true)
+	_expect(_have(World.TABLE) == 1 and _have(_item("Stick")) == 4 and _have(_item("Oak planks")) == 6, "Planks make a crafting table and sticks")
+	game.screen.search.text = "pickaxe"
+	game.screen._refresh()
+	_expect(game.screen.listed.is_empty(), "A pickaxe does not fit into the small grid")
+	_open_bag()
+	# Put the table on the ground and open it.
+	_choose(World.TABLE)
+	await _look(0, -0.7)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(game.target_block == World.TABLE and _have(World.TABLE) == 0, "The table stands on the ground")
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(game.screen != null and game.screen.kind == BagScreen.Kind.TABLE and game.screen.parts([Part.GRID]).size() == 9, "It opens with a grid of nine")
+	game.bag.slots[8] = Vector3i(_item("Cobblestone"), 5, 0)
+	book.call("stone pickaxe")
+	_expect(_slot(Part.RESULT).stack == Vector3i(_item("Stone pickaxe"), 1, 0) and game.bag.grid[4].x == _item("Stick") and game.bag.grid[7].x == _item("Stick"), "Three stones and two sticks make a pickaxe")
+	_on(Part.RESULT, 0, MOUSE_BUTTON_LEFT, true)
+	book.call("diamond pickaxe")
+	_expect(not game.screen.ghost.is_empty() and game.bag.grid.all(func(stack: Vector3i) -> bool: return stack.y == 0) and _slot(Part.RESULT).stack.y == 0, "What cannot be made only shows what it needs")
+	_on(Part.HAND, 8)
+	_on(Part.GRID, 4)
+	_key(KEY_ESCAPE, true)
+	_key(KEY_ESCAPE, false)
+	_expect(game.screen == null and not game.hud.paused and _have(_item("Cobblestone")) == 2 and _have(_item("Stone pickaxe")) == 1 and _have(_item("Stick")) == 2, "Esc closes it, and what lay in the grid is back in the bag")
+	_expect(game.world.blocks.count_drops() == 0 and middle != Vector3i.ZERO, "Nothing fell to the ground")
+	# Sneaking with a block in the hand builds instead of opening.
+	_choose(World.STONE, 1)
+	_key(KEY_SHIFT, true)
+	await _ticks(20)
+	await _look(0, -0.62)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_key(KEY_SHIFT, false)
+	_expect(game.screen == null and _have(World.STONE) == 0, "Who sneaks builds against the table")
+
+# Two chests side by side become one. Nothing in them gets lost when they break.
+func _chest_checks() -> void:
+	var middle := await _back_home()
+	var left := middle + Vector3i(0, 0, -2)
+	_expect(await _place(left, World.CHEST, Vector3i.DOWN, 3) == CairnWorld.EDIT_DONE and game.world.block_at(left) == World.CHEST + 3, "A chest looks at the player")
+	_expect(await _place(left + Vector3i(0, 0, -1), World.CHEST, Vector3i.DOWN, 3) == CairnWorld.EDIT_DONE and game.world.block_at(left) == World.CHEST + 3, "One behind another stays single")
+	await _edit(left + Vector3i(0, 0, -1), World.AIR)
+	await _look(0, -0.6)
+	game.bag.slots[0] = Vector3i(World.STONE, 64, 0)
+	game.bag.slots[1] = Vector3i(_item("Iron pickaxe"), 1, 12)
+	game.slot = 2
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(game.screen != null and game.screen.kind == BagScreen.Kind.CHEST and game.screen.parts([Part.STORE]).size() == 27, "It opens")
+	for at: int in range(2): _on(Part.HAND, at, MOUSE_BUTTON_LEFT, true)
+	_open_bag()
+	_expect(_have(World.STONE) == 0 and game.world.stores[left].slots[0] == Vector3i(World.STONE, 64, 0) and game.world.stores[left].slots[1].z == 12, "Shift puts things into it")
+	var right := left + Vector3i.RIGHT
+	_expect(await _place(right, World.CHEST, Vector3i.DOWN, 3) == CairnWorld.EDIT_DONE and game.world.block_at(left) == World.CHEST + 7 and game.world.block_at(right) == World.CHEST + 11, "A second one beside it makes a large chest")
+	game.bag.slots[0] = Vector3i(World.SOIL, 9, 0)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(game.screen != null and game.screen.parts([Part.STORE]).size() == 54 and _slot(Part.STORE, 0).stack.x == World.STONE, "It has 54 slots, the left ones first")
+	_on(Part.HAND, 0)
+	_on(Part.STORE, 30)
+	_open_bag()
+	_expect(game.world.stores[right].slots[3] == Vector3i(World.SOIL, 9, 0), "The right half has its own")
+	await _edit(right + Vector3i.UP, World.STONE)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(game.screen == null and game.hud.message.contains("lid"), "A block on top keeps it shut")
+	await _edit(right + Vector3i.UP, World.AIR)
+	await _mine(left, World.CHEST + 7)
+	_expect(_lying(World.STONE) == 64 and _lying(_item("Iron pickaxe")) == 1 and _lying(World.CHEST) == 1 and _lying(World.SOIL) == 0, "Everything falls out of the half that breaks")
+	_expect(game.world.block_at(right) == World.CHEST + 3 and game.world.stores[right].slots[3].y == 9 and not game.world.stores.has(left), "The other half stays, with what is in it")
+	await _mine(right, World.CHEST + 3)
+	_expect(_lying(World.SOIL) == 9 and _lying(World.CHEST) == 2 and game.world.stores.is_empty(), "And that one too")
+
+# Raw iron and coal make iron while time passes, and only as much as there is fuel for.
+func _furnace_checks() -> void:
+	var middle := await _back_home()
+	var place := middle + Vector3i(0, 0, -2)
+	await _place(place, World.FURNACE, Vector3i.DOWN, 3)
+	await _look(0, -0.6)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(game.screen != null and game.screen.kind == BagScreen.Kind.FURNACE, "A furnace opens")
+	game.bag.slots[0] = Vector3i(_item("Raw iron"), 5, 0)
+	game.bag.slots[1] = Vector3i(_item("Oak planks"), 2, 0)
+	_on(Part.HAND, 0, MOUSE_BUTTON_LEFT, true)
+	_on(Part.HAND, 1, MOUSE_BUTTON_LEFT, true)
+	var store: BagScreen.Store = game.world.stores[place]
+	_expect(store.slots[0] == Vector3i(_item("Raw iron"), 5, 0) and store.slots[1] == Vector3i(_item("Oak planks"), 2, 0), "Shift puts ore on top and fuel below")
+	await _ticks(20)
+	_expect(store.burns > 280 and store.slots[1].y == 1 and store.done > 0, "The fire burns")
+	_expect(game.world.block_at(place) == World.FURNACE + 7 and _light(place + Vector3i(0, 0, 1)).y == 12, "It can be seen, and gives light")
+	_on(Part.HAND, 5)
+	_open_bag()
+	for tick: int in range(580): store.tick()
+	await _ticks(60)
+	_expect(store.slots[2] == Vector3i(_item("Iron ingot"), 3, 0) and store.slots[0].y == 2 and store.slots[1].y == 0, "Two planks smelt three pieces")
+	_expect(store.burns == 0 and game.world.block_at(place) == World.FURNACE + 3 and not game.world.fires.has(place), "Without fuel the fire goes out")
+	await _click(MOUSE_BUTTON_RIGHT)
+	_on(Part.OUTPUT, 0, MOUSE_BUTTON_LEFT, true)
+	_open_bag()
+	_expect(_have(_item("Iron ingot")) == 3 and store.slots[2].y == 0, "The iron comes into the bag")
+	# A lava bucket is fuel too, and the bucket is left.
+	store.slots[1] = Vector3i(_item("Lava bucket"), 1, 0)
+	game.world.touch(store)
+	await _ticks(20)
+	_expect(store.slots[1] == Vector3i(_item("Bucket"), 1, 0) and store.burns > 19900, "Of a lava bucket the bucket is left")
+	await _mine(place, World.FURNACE + 7, _item("Stone pickaxe"))
+	_expect(_lying(World.FURNACE) == 1 and _lying(_item("Raw iron")) == 2 and _lying(_item("Bucket")) == 1, "When it breaks everything falls out")
+
+func _bucket_checks() -> void:
+	var middle := await _back_home()
+	var pool := middle + Vector3i(0, -1, -2)
+	await _edit(pool, World.WATER_TOP)
+	await _still()
+	await _look(0, -0.75)
+	_choose(_item("Bucket"), 3)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(game.world.block_at(pool) == World.AIR and _have(_item("Bucket")) == 2 and _have(_item("Water bucket")) == 1, "A bucket takes up water")
+	_clear_away()
+	_choose(_item("Water bucket"))
+	await _look(0, -0.76)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(World.BLOCKS[game.world.block_at(pool)].source and game.in_hand() == _item("Bucket"), "And pours it out again")
+	await _edit(pool, World.TURF)
+	await _still()
+
+# How many of everything there is: in the bag, in chests and furnaces and on the ground.
+func _count_all() -> Dictionary:
+	var stacks: Array = game.bag.slots + game.bag.grid + game.bag.rest + [game.bag.held]
+	for store: BagScreen.Store in game.world.stores.values(): stacks.append_array(store.slots)
+	for heap: Array in game.world.blocks.describe_drops(): stacks.append(Vector3i(heap[0], heap[1], heap[2]))
+	var sums := {}
+	for stack: Vector3i in stacks: if stack.y > 0: sums[stack.x] = sums.get(stack.x, 0) + stack.y
+	return sums
+
+# Whether the difference between two counts is nothing, or what a recipe says, any number of times.
+func _is_paid(before: Dictionary, after: Dictionary, recipe: int) -> bool:
+	if before == after: return true
+	if recipe < 0: return false
+	var about: Dictionary = Items.RECIPES[recipe]
+	var times: int = (after.get(about.makes, 0) - before.get(about.makes, 0)) / about.count
+	var used := 0
+	for item: int in before: if item != about.makes: used += before[item] - after.get(item, 0)
+	return times > 0 and used == times * about.wants.reduce(func(sum: int, want: Array) -> int: return sum + want[1], 0)
+
+# Clicks, drags and keys at random, in the bag, at a table, at a furnace and at chests. Nothing
+# gets lost or doubled, and what is crafted costs what its recipe says.
+func _random_checks() -> void:
+	await _back_home()
+	seed(9)
+	game.set_physics_process(false) # No furnace burns and nobody picks anything up meanwhile.
+	var items: Array = ["Oak wood", "Oak planks", "Stick", "Cobblestone", "Coal", "Iron ingot", "Snowball", "Stone pickaxe", "Lava bucket", "Raw iron"].map(_item)
+	var wrong := {}
+	var crafted := 0
+	for round: int in range(96):
+		var kind := round % 4 as BagScreen.Kind
+		var opened: Array = []
+		for number: int in range([0, 0, 1, 2][kind]):
+			var store := BagScreen.Store.new(3 if kind == BagScreen.Kind.FURNACE else 27)
+			store.cell = Vector3i(number, 300, 0)
+			game.world.stores[store.cell] = store
+			opened.append(store)
+		for at: int in range(game.bag.slots.size()):
+			var item: int = items.pick_random()
+			if randf() < 0.7: game.bag.slots[at] = Vector3i(item, 1 + randi() % Items.stack_size(item), 0)
+		game.open_screen(kind, opened)
+		var screen := game.screen
+		for step: int in range(60):
+			var before := _count_all()
+			var recipe := screen._find_recipe() if screen.grid_side > 0 else -1
+			var spots: Array = screen.places.map(func(place: BagScreen.Place) -> Vector2: return place.box.get_center())
+			if screen.book.has_area(): for index: int in range(20): spots.append(screen._book_cell(index).get_center())
+			spots.append(Vector2(20, 300)) # Outside, which throws things away.
+			var spot: Vector2 = spots.pick_random() if screen.result[0].y == 0 or randf() < 0.7 else _slot(Part.RESULT).box.get_center()
+			var button := MOUSE_BUTTON_LEFT if randf() < 0.6 else MOUSE_BUTTON_RIGHT
+			var what: String = ["click", "click", "shift", "drag", "drag", "number", "throw"].pick_random()
+			match what:
+				"click", "shift": _press_at(spot, button, what == "shift")
+				"drag":
+					_hold_at(spot, button, true)
+					for stop: int in range(1 + randi() % 6): _point_at(spots.pick_random())
+					_hold_at(spots.pick_random(), button, false)
+				_:
+					_point_at(spot)
+					_key(KEY_Q if what == "throw" else KEY_1 + randi() % 9 as Key, true)
+			var after := _count_all()
+			crafted += int(before != after)
+			if not _is_paid(before, after, recipe): wrong[what] = [before, after]
+		var full := _count_all()
+		game.close_screen()
+		if _count_all() != full or game.bag.held.y > 0 or game.bag.grid.any(func(stack: Vector3i) -> bool: return stack.y > 0): wrong.closing = full
+		game.world.stores.clear()
+		_clear_away()
+	_expect(wrong.is_empty() and crafted > 50, "Nothing is lost or doubled, whatever the player clicks: %d crafted, %s" % [crafted, wrong])
+	randomize()
+	game.set_physics_process(true)
+
+# The travel page takes the player to any place, and knows what makes no sense.
+func _teleport_checks() -> void:
+	var here := game.player
+	game._pause(true)
+	game.hud._show_travel()
+	var field: LineEdit = game.hud.travel_page.find_children("*", "LineEdit", true, false)[0]
+	field.text_submitted.emit("over there")
+	_expect(game.hud.paused and game.player == here, "Words lead nowhere")
+	field.text_submitted.emit("99999 70 0")
+	_expect(game.hud.paused and game.player == here, "Nor does a place outside of the world")
+	field.text_submitted.emit("-420 131 77.25")
+	_expect(not game.hud.paused and game.hud.loading, "A place in the world does")
+	await _until(func() -> bool: return not game.hud.loading, 60, "arriving there")
+	await _ticks(20)
+	_expect(game.player.is_equal_approx(Vector3(-419.5, 131, 77.25)) and game.flying, "The player is exactly there, and does not fall")
+	_expect(game.teleport("300 -200").is_empty(), "Two numbers will do")
+	await _until(func() -> bool: return not game.hud.loading, 60, "arriving on the ground")
+	await _ticks(30)
+	_expect(floori(game.player.x) == 300 and floori(game.player.z) == -200 and (game.grounded or game.in_water) and not game.flying, "Then they stand on the ground")
+	_expect(game.teleport("~ ~-40 ~5").is_empty(), "It can count from here")
+	await _until(func() -> bool: return not game.hud.loading, 60, "arriving below")
+	_expect(not World.BLOCKS[game.world.block_at(Vector3i(game.player.floor()))].solid and floori(game.player.z) == -195, "Nobody ends up in solid rock")
+	game.flying = false
 
 # A flower comes loose when the ground under it goes, and gives way to nothing.
 func _plant_checks() -> void:
@@ -351,10 +809,10 @@ func _plant_checks() -> void:
 	_expect(not game.world.has_support(cell + Vector3i.UP, poppy) and game.world.has_support(cell, _number("Sugar cane")), "They do not grow on each other")
 	await _look(-PI / 2, -0.75)
 	_expect(game.target_block == poppy, "A flower can be aimed at")
-	var had := game.carried[poppy]
+	_clear_away()
 	await _mine(cell + Vector3i.DOWN, World.TURF)
 	await _until(func() -> bool: return game.world.block_at(cell) == 0, 3, "the flower comes loose")
-	_expect(game.carried[poppy] == had + 1, "The player gets the flower")
+	_expect(_lying(poppy) == 1, "The flower lies there")
 	await _edit(cell + Vector3i.DOWN, World.TURF)
 	await _edit(cell, grass)
 	_choose(World.STONE, 2)
@@ -373,7 +831,6 @@ func _water_checks() -> void:
 	# Build a block at the surface, swim against it and climb out.
 	var cell := Vector3i(game.player.floor()) + Vector3i(2, 0, 0)
 	cell.y = 62
-	game.carried[World.STONE] = 3
 	_expect(game.world.block_at(cell) == World.WATER_TOP and await _place(cell, World.STONE) == CairnWorld.EDIT_DONE, "A block can be placed in water")
 	await _look(-PI / 2, -0.3)
 	_key(KEY_W, true)
@@ -395,7 +852,7 @@ func _running_checks() -> void:
 	for cell: Vector3i in [Vector3i.ZERO, Vector3i(-2, 0, 0), Vector3i(-1, 0, 1), Vector3i(-1, 0, -1)]: await _edit(dam + cell, World.STONE)
 	await _edit(dam + Vector3i.LEFT, World.WATER_TOP)
 	var poppy := _number("Poppy")
-	var had := game.carried[poppy]
+	_clear_away()
 	await _edit(dam + Vector3i(3, 0, 0), poppy)
 	await _still()
 	_expect(game.world.block_at(dam + Vector3i.RIGHT) == World.AIR, "Water stays in its basin")
@@ -404,7 +861,7 @@ func _running_checks() -> void:
 	await _still()
 	var levels: Array = range(9).map(func(step: int) -> int: return roundi(World.BLOCKS[game.world.block_at(dam + Vector3i(step, 0, 0))].level * 9))
 	_expect(levels == [7, 6, 5, 4, 3, 2, 1, 0, 0], "Water runs seven blocks and gets lower on the way %s" % [levels])
-	_expect(game.carried[poppy] == had + 1, "It washes a flower away")
+	_expect(_lying(poppy) + _have(poppy) == 1, "It washes a flower away")
 	await _until(func() -> bool: return game.player.x > dam.x + 5, 5, "the water takes the player along")
 	_expect(not game.in_water, "One can walk where it is shallow")
 	await _edit(dam, World.STONE)
@@ -451,7 +908,7 @@ func _falling_checks() -> void:
 	_expect(game.world.block_at(post + Vector3i.RIGHT) == sand and game.world.falling.is_empty(), "And lands on the ground")
 	for up: int in range(3, 7): await _place(post + Vector3i.UP * up, sand)
 	await _still()
-	_expect(game.world.block_at(post + Vector3i.UP * 6) == sand and game.carried[sand] == 0, "On top of a block it stays")
+	_expect(game.world.block_at(post + Vector3i.UP * 6) == sand, "On top of a block it stays")
 	for up: int in range(2, -1, -1): await _mine(post + Vector3i.UP * up, World.STONE)
 	await _until(func() -> bool: return game.world.falling.size() > 1, 3, "the pillar begins to fall")
 	# A world that is left in the middle of this has it all in its place later.
@@ -494,13 +951,13 @@ func _light_checks() -> void:
 	await _settled()
 	var shown := func(cell: Vector3i) -> int: return probe.drawn_content(game.world.terrain, cell)
 	var before: Array = [torch, near, far].map(shown)
-	game.carried[World.TORCH] = 1
-	_expect(await _place(torch, World.TORCH) == CairnWorld.EDIT_DONE and game.carried[World.TORCH] == 0, "A torch can be placed on the ground")
+	_clear_away()
+	_expect(await _place(torch, World.TORCH) == CairnWorld.EDIT_DONE, "A torch can be placed on the ground")
 	await _settled()
 	var lit: Array = [torch, near, far].map(shown)
 	_expect(not 0 in before and lit[0] != before[0] and lit[1] != before[1] and lit[2] == before[2], "It lights up the region beside its own, but none farther away")
 	_expect(_light(torch) == Vector2i(15, 14) and _light(torch + Vector3i(0, 3, 0)).y == 11, "Its light gets weaker on the way")
-	_expect(await _mine(torch, World.TORCH) == CairnWorld.EDIT_DONE and game.carried[World.TORCH] == 1, "It can be taken along again")
+	_expect(await _mine(torch, World.TORCH) == CairnWorld.EDIT_DONE and _lying(World.TORCH) == 1, "It can be taken along again")
 	await _settled()
 	_expect([torch, near, far].map(shown) == before, "Then everything looks as before")
 	# A single block high up shades the ground, although it is in another region.
@@ -521,12 +978,7 @@ func _light_checks() -> void:
 	_expect(await _until(func() -> bool: return game.gloom == 0, 5, "the eyes notice the light"), "It is day again")
 	await _mine(middle + Vector3i(3, 2, 0), World.STONE)
 	await _still()
-	_expect(_light(middle).y == 0 and game.carried[World.TORCH] == 1, "A torch falls with its wall")
-	# There is no way to make torches yet, so coal gives some.
-	var coal: int = range(World.BLOCKS.size()).filter(func(b: int) -> bool: return World.BLOCKS[b].name == "Coal ore")[0]
-	await _edit(middle + Vector3i(1, 0, 0), coal)
-	_expect(await _mine(middle + Vector3i(1, 0, 0), coal) == CairnWorld.EDIT_DONE and game.carried[World.TORCH] == 5, "Coal ore gives four torches")
-	game.carried[World.TORCH] = 0
+	_expect(_light(middle).y == 0 and _lying(World.TORCH) + _have(World.TORCH) == 2, "A torch falls with its wall")
 
 # Caves are dark, and what holds on to a block falls when that is gone.
 func _cave_checks() -> void:
@@ -544,10 +996,10 @@ func _cave_checks() -> void:
 	await _edit(hold, World.STONE)
 	for down: int in range(1, 4): await _edit(hold + Vector3i.DOWN * down, berries)
 	_expect(not game.world.has_support(hold + Vector3i.UP, berries), "Vines need something to hang from")
-	var had := game.carried[berries]
+	_clear_away()
 	await _mine(hold, World.STONE)
 	await _until(func() -> bool: return game.world.block_at(hold + Vector3i.DOWN * 3) == 0, 3, "the vines fall")
-	_expect(game.carried[berries] == had + 3, "The player gets the berries")
+	_expect(_lying(berries) + _have(berries) == 3, "They leave berries")
 	var wall := here + Vector3i(-2, 3, 2)
 	var vine := _number("Vines") # The first of four looks to the west for its wall.
 	await _edit(wall, World.STONE)
@@ -556,10 +1008,9 @@ func _cave_checks() -> void:
 	_expect(game.world.has_support(wall + Vector3i(1, -1, 0), vine) and not game.world.has_support(wall + Vector3i(2, 0, 0), vine), "Vines cling to a wall or hang from each other")
 	await _mine(wall, World.STONE)
 	await _until(func() -> bool: return game.world.block_at(wall + Vector3i(1, -1, 0)) == 0 and game.world.block_at(wall + Vector3i.LEFT) == 0, 3, "vines and lichen fall with their wall")
-	var spike := _number("Stalagmite")
+	var spike := _item("Stalagmite")
 	var ground := here + Vector3i(2, 0, 2)
 	await _edit(hold, World.STONE)
-	game.carried[spike] = 2
 	_expect(await _place(ground, spike) == CairnWorld.EDIT_DONE and game.world.block_at(ground) == spike, "A stalagmite stands on the ground")
 	_expect(await _place(hold + Vector3i.DOWN, spike) == CairnWorld.EDIT_DONE and World.BLOCKS[game.world.block_at(hold + Vector3i.DOWN)].hangs, "Under a ceiling it hangs")
 	var plant := _number("Chorus plant")
@@ -568,7 +1019,7 @@ func _cave_checks() -> void:
 	_expect(game.world.has_support(root + Vector3i(-1, 1, 0), plant) and not game.world.has_support(root + Vector3i(-2, 1, 0), plant), "A branch holds on to a stem beside it, but not to another branch")
 	await _mine(root, plant)
 	await _until(func() -> bool: return game.world.block_at(root + Vector3i(-1, 2, 0)) == 0, 3, "the plant falls")
-	_expect(game.carried[plant] == 4, "Cutting its root fells the whole plant")
+	_expect(_lying(plant) + _have(plant) == 4, "Cutting its root fells the whole plant")
 	await _settled()
 
 # Each world is kept while the player is in another one.
@@ -592,12 +1043,6 @@ func _travel_checks() -> void:
 	_expect(game.world.blocks.dimension == CairnWorld.THE_END, "Falling out of the world leads back to its start")
 	if not await _go(CairnWorld.OVERWORLD): return
 	_expect(game.world.block_at(mark) == World.STONE, "The first world is as it was left")
-	_key(KEY_E, true)
-	_key(KEY_E, false)
-	_expect(game.hud.paused and game.hud.bag_open and game.hud.bag_page.get_child_count() > 0, "E opens the bag")
-	_key(KEY_E, true)
-	_key(KEY_E, false)
-	_expect(not game.hud.paused, "And closes it")
 
 func _click(button: MouseButton) -> void:
 	_mouse(button)
@@ -748,15 +1193,28 @@ func _saving_checks() -> void:
 			await _edit(middle + Vector3i(0, 27, 0), World.WATER_TOP)
 			_expect(game.world.block_at(middle + Vector3i(7, 27, 0)) == World.AIR and game.world.blocks.get_running().size() >= 3, "Where water runs is known")
 	await _until(func() -> bool: return game.grounded, 10, "the player lands")
+	# A chest, a furnace at work, and something on the ground out of reach.
+	var chest := Vector3i(game.player.floor()) + Vector3i(3, 5, 3)
+	await _place(chest, World.CHEST)
+	game.world.store_at(chest).slots[26] = Vector3i(_item("Diamond"), 11, 0)
+	game.world.touch(game.world.stores[chest])
+	await _place(chest + Vector3i.UP * 2, World.FURNACE)
+	var fire: BagScreen.Store = game.world.store_at(chest + Vector3i.UP * 2)
+	fire.slots.assign([Vector3i(_number("Sand"), 64, 0), Vector3i(_item("Coal"), 8, 0), Items.NOTHING])
+	game.world.touch(fire)
+	game.world.blocks.drop(_item("Emerald"), 7, 0, Vector3(chest) + Vector3(0.5, 1.2, 0.5), Vector3.ZERO, 0)
+	await _ticks(30)
+	var home: Vector3i = marks[CairnWorld.NETHER][0]
+	marks[CairnWorld.NETHER] = [home, _copy(home, 20), _lights(home)]
 	_expect(await _until(func() -> bool: return game.world.blocks.count_changes() == 0, 5, "changes reach the file"), "Changed blocks are saved while playing")
 	var folder: String = Worlds.list()[0].folder
 	var why: Array[String] = []
 	_expect(Worlds.open(folder, why) == null and why[0].contains("already open"), "A world can only be open once")
 	_choose(World.WOOD, 7)
+	game.bag.slots[20] = Vector3i(_item("Iron pickaxe"), 1, 77)
 	game.slot = 4
 	game.camera.rotation = Vector3(-0.3, 2.1, 0)
-	var bag := game.carried.duplicate()
-	var hand := game.slots.duplicate()
+	var bag := game.bag.slots.duplicate()
 	var place := game.player
 	var time := game.day_seconds
 	await _leave()
@@ -765,7 +1223,11 @@ func _saving_checks() -> void:
 	_press(NAME)
 	if not await _playing(): return
 	_expect(game.world.blocks.dimension == CairnWorld.NETHER and game.player.distance_to(place) < 0.1 and game.camera.rotation.is_equal_approx(Vector3(-0.3, 2.1, 0)), "The player is where they left")
-	_expect(game.carried == bag and game.slots == hand and game.slot == 4, "The player still has everything, and no new torches")
+	_expect(game.bag.slots == bag and game.slot == 4, "The player still has everything in its place")
+	var again: BagScreen.Store = game.world.stores.get(chest + Vector3i.UP * 2)
+	_expect(game.world.stores.has(chest) and game.world.stores[chest].slots[26] == Vector3i(_item("Diamond"), 11, 0), "The chest still holds what was in it")
+	_expect(again != null and again.slots[1].y == 7 and again.burns < fire.burns + 1 and again.burns > fire.burns - 80, "The furnace goes on where it was")
+	_expect(_lying(_item("Emerald")) == 7, "And what lay around lies there still")
 	_expect(absf(game.day_seconds - time) < 5, "It is still the same hour")
 	for dimension: int in [CairnWorld.NETHER, CairnWorld.THE_END, CairnWorld.OVERWORLD]:
 		if dimension != CairnWorld.NETHER and not await _go(dimension): return

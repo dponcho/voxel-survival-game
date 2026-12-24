@@ -18,8 +18,14 @@ public:
     // prepares the shapes that stop the player and the crosshair.
     void set_materials(const TypedArray<Material> &value);
     TypedArray<Material> get_materials() const;
-    // One block by itself in even light, for example while it falls. Only for cubes.
-    static Ref<ArrayMesh> make_block(int block, Vector2i light);
+    // One block by itself in even light, for example while it falls. Its lowest corner is at
+    // zero. "cell" is where it stands: some plants stand a little off the middle.
+    static Ref<ArrayMesh> make_block(int block, Vector2i light, Vector3i cell);
+    // Something to carry, one block wide around its middle, for "thing.gdshader". Many blocks
+    // look like themselves. Everything else is cut out of its picture, as thick as a pixel.
+    static Ref<ArrayMesh> make_item(int item, const Ref<Image> &picture);
+    // The number of the picture an item is cut out of, or -1 if it looks like a block.
+    static int get_item_picture(int item);
 
     void build(Output &output, const Input &input) override;
     Ref<Material> get_material_by_index(unsigned int index) const override;
@@ -30,6 +36,7 @@ protected:
 
 private:
     static Ref<zylann::voxel::VoxelBlockyLibraryBase> touch_shapes();
+    static Ref<ArrayMesh> make_mesh(int block, Vector2i light, Vector3i cell, const cairn::Surroundings &place, Vector3 offset);
 
     Ref<Material> materials[cairn::MATERIALS];
 };

@@ -1,3 +1,4 @@
+#include "../../native/sandbox_world/core/items.h"
 #include "../../native/sandbox_world/core/world.h"
 #include <cassert>
 #include <iostream>
@@ -55,8 +56,13 @@ static void check_format() {
     assert(whole[0] == 3 && find_notes(whole) == whole.data() + whole.size());
     packed.insert(packed.end(), whole.begin(), whole.end());
     static constexpr const char *CODES[] = {
-#define X(id, name, shape, tint, top, side, bottom, ms) #id,
+#define X(id, ...) #id,
         CAIRN_BLOCKS(X)
+#undef X
+    };
+    static constexpr const char *THING_CODES[] = {
+#define X(id, ...) #id,
+        CAIRN_THINGS(X)
 #undef X
     };
     static constexpr const char *PLACES[] = {
@@ -67,12 +73,14 @@ static void check_format() {
     const auto spell = [](const char *const *codes, int from, int to, Bytes &names) {
         for (int n = from; n < to; ++n) for (const char *c = codes[n]; ; ++c) { names.push_back(uint8_t(*c)); if (*c == 0) break; }
     };
-    Bytes names, added; // The blocks and places of save format 1, and the blocks that came with format 2.
+    Bytes names, added, crafted; // The blocks and places of save format 1, the blocks that came with format 2, and the blocks and things of format 3.
     spell(CODES, 0, 191, names);
     spell(PLACES, 0, 62, names);
     spell(CODES, 191, 213, added);
-    std::cout << std::hex << "Format 0x" << checksum(packed) << ", names 0x" << checksum(names) << ", added 0x" << checksum(added) << std::dec << std::endl;
-    assert(checksum(packed) == 0x691045b2cba2c5e4u && checksum(names) == 0xff7444ce4ec78d16u && checksum(added) == 0x6daa4dca8838c974u);
+    spell(CODES, 213, 280, crafted);
+    spell(THING_CODES, 0, 51, crafted);
+    std::cout << std::hex << "Format 0x" << checksum(packed) << ", names 0x" << checksum(names) << ", added 0x" << checksum(added) << ", crafted 0x" << checksum(crafted) << std::dec << std::endl;
+    assert(checksum(packed) == 0x691045b2cba2c5e4u && checksum(names) == 0xff7444ce4ec78d16u && checksum(added) == 0x6daa4dca8838c974u && checksum(crafted) == 0x859826d511d02da6u);
 }
 
 // Whole columns of all three worlds, as they are and with changes.

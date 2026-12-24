@@ -1,22 +1,27 @@
 extends RefCounted
 
-# The pictures of all blocks and the materials they are drawn with. The pictures are
+# The pictures of all blocks and items, and what they are drawn with. The pictures are
 # original and come from tools/art.
+const Items = preload("res://scripts/items.gd")
 const TILE := 16
 const ICON := 32
 const ACROSS := 16 # Pictures in one row of either file.
+const STAGES := 10 # Of cracks.
 const FILM := 128 # The size of one picture of a film, in pixels.
 const FILM_ACROSS := 8
 const SHADERS: Array[String] = ["solid", "cutout", "water", "lava"]
 
-var materials: Array[Material] = [] # In the order CairnMesher asks for them.
-var icons: ImageTexture # One per block, for the screen.
+var materials: Array[Material] = [] # Of the land, in the order CairnMesher asks for them.
+var thing := make_material("thing") # For what lies around or is in the hand,
+var chip := make_material("chip") # and for the pieces that fly off a block.
+var cracks := make_material("cracks") # Over the block that is being mined.
+var icons: ImageTexture # One per item, for the screen.
+var layers: Array[Image] = [] # The pictures of the blocks, and then of what is no block.
+var meshes := {} # What items look like, by their numbers, as soon as one was needed.
 
 func _init() -> void:
-	var sheet := read_picture("blocks")
-	var layers: Array[Image] = []
-	for number: int in range(CairnWorld.list_tiles().size()):
-		layers.append(_shrink(sheet.get_region(Rect2i(number % ACROSS * TILE, number / ACROSS * TILE, TILE, TILE))))
+	_read_layers("blocks", CairnWorld.list_tiles().size())
+	_read_layers("items", Items.THINGS.size())
 	var pictures := Texture2DArray.new()
 	pictures.create_from_images(layers)
 	for name: String in SHADERS:
@@ -24,12 +29,29 @@ func _init() -> void:
 		if name in ["water", "lava"]: material.set_shader_parameter("film", _read_film(name))
 		else: material.set_shader_parameter("pictures", pictures)
 		materials.append(material)
+	for material: ShaderMaterial in [thing, chip, cracks]: material.set_shader_parameter("pictures", pictures)
+	var stages: Array[Image] = []
+	for stage: int in range(STAGES): stages.append(read_picture("cracks").get_region(Rect2i(stage * TILE, 0, TILE, TILE)))
+	var spreading := Texture2DArray.new()
+	spreading.create_from_images(stages)
+	cracks.set_shader_parameter("cracks", spreading)
 	icons = ImageTexture.create_from_image(read_picture("icons"))
+
+func _read_layers(name: String, count: int) -> void:
+	var sheet := read_picture(name)
+	for number: int in range(count): layers.append(_shrink(sheet.get_region(Rect2i(number % ACROSS * TILE, number / ACROSS * TILE, TILE, TILE))))
+
+# What an item looks like in the world, one block wide around its middle.
+func mesh_of(item: int) -> Mesh:
+	if not meshes.has(item):
+		var number := CairnMesher.get_item_picture(item)
+		meshes[item] = CairnMesher.make_item(item, null if number < 0 else layers[number])
+	return meshes[item]
 
 # What full sunlight looks like now, what there is where no light gets at all, and how far
 # the player has brightened up dark places, from 0 to 1.
 func set_light(daylight: Vector3, twilight: Vector3, brightness: float) -> void:
-	for material: ShaderMaterial in materials:
+	for material: ShaderMaterial in materials + [thing, chip]:
 		material.set_shader_parameter("daylight", daylight)
 		material.set_shader_parameter("twilight", twilight)
 		material.set_shader_parameter("brightness", brightness)
@@ -38,7 +60,7 @@ func set_light(daylight: Vector3, twilight: Vector3, brightness: float) -> void:
 # it hides everything. "gloom" says how dark it is around the eyes, "cave_m" the same
 # distances for places where no daylight gets.
 func set_air(colour: Color, air_m: Vector2, gloom: float, cave_air: Color, cave_m: Vector2) -> void:
-	for material: ShaderMaterial in materials:
+	for material: ShaderMaterial in materials + [thing, chip]:
 		material.set_shader_parameter("air", colour)
 		material.set_shader_parameter("air_m", air_m)
 		material.set_shader_parameter("gloom", gloom)
@@ -50,8 +72,25 @@ static func make_material(shader: String) -> ShaderMaterial:
 	material.shader = load("res://art/%s.gdshader" % shader)
 	return material
 
-static func icon_region(block: int) -> Rect2:
-	return Rect2(block % ACROSS * ICON, block / ACROSS * ICON, ICON, ICON)
+static func icon_region(item: int) -> Rect2:
+	var number := item if Items.is_block(item) else Items.BLOCKS.size() + item - Items.FIRST
+	return Rect2(number % ACROSS * ICON, number / ACROSS * ICON, ICON, ICON)
+
+# A stack in a slot on the screen: its icon, how many there are, and how worn a tool is.
+func draw_stack(on: Control, box: Rect2, stack: Vector3i, tint: Color = Color.WHITE) -> void:
+	if stack.y == 0: return
+	var corner := (box.position + (box.size - Vector2(ICON, ICON)) / 2).round()
+	on.draw_texture_rect_region(icons, Rect2(corner, Vector2(ICON, ICON)), icon_region(stack.x), tint)
+	var uses := Items.uses_of(stack.x)
+	if stack.z > 0 and uses > 0:
+		var left := maxf(1.0 - stack.z / float(uses), 0)
+		on.draw_rect(Rect2(corner + Vector2(3, 29), Vector2(26, 4)), Color.BLACK)
+		on.draw_rect(Rect2(corner + Vector2(3, 29), Vector2(ceilf(26 * left), 2)), Color.from_hsv(left / 3, 0.9, 0.95))
+	if stack.y > 1:
+		var font := ThemeDB.fallback_font
+		var at := box.position + Vector2(0, box.size.y - 5)
+		on.draw_string_outline(font, at, str(stack.y), HORIZONTAL_ALIGNMENT_RIGHT, box.size.x - 5, 14, 5, Color("101c22"))
+		on.draw_string(font, at, str(stack.y), HORIZONTAL_ALIGNMENT_RIGHT, box.size.x - 5, 14, Color("fff9e5"))
 
 static func read_picture(name: String) -> Image:
 	var image := Image.new()

@@ -146,7 +146,8 @@ func _steer() -> void:
 				tally.detours += 1
 			checkpoint = game.player
 
-# Take one block from the ground beside the path, then put it back.
+# Take one block from the ground beside the path, then put it back. What it leaves stays
+# lying there, and pieces fly, as in play.
 func _edit() -> void:
 	var every: int = PHASES[index].get("edit_ticks", 0)
 	if every == 0 or ticks % every != 0: return
@@ -154,7 +155,7 @@ func _edit() -> void:
 	game.probe.take_edit_events()
 	var result := CairnWorld.EDIT_NOT_LOADED
 	if borrowed_block != 0:
-		result = game.world.place(borrowed, borrowed_block)
+		result = game.world.blocks.try_edit(game.world.terrain, borrowed, game.world.block_at(borrowed), borrowed_block) as CairnWorld.EditResult
 		borrowed_block = 0
 	else:
 		var side := (game.camera.basis.x * 1.6 + Vector3.DOWN).normalized()
