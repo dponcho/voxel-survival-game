@@ -1,4 +1,4 @@
-CAIRN - playable prototype 08
+CAIRN - playable prototype 09
 
 Extract this ZIP completely, then open Cairn.exe. No installation, account,
 network connection or download is needed.
@@ -15,17 +15,37 @@ always gives the same land. Without one you get a random world.
   Space twice    start or stop flying; then Space rises and Shift sinks
   Shift          sneak; you can lean out over an edge without falling
   Left button    hold to mine; it carries on from block to block
-  Right button   hold to place; it carries on from block to block
-  1 to 9         choose what to place (or use the wheel)
-  E              everything you carry; pick a block to take it into your hand
+  Right button   hold to place; it carries on from block to block. It also
+                 opens a crafting table, a furnace or a chest (hold Shift to
+                 build against one instead) and uses buckets
+  1 to 9         choose what is in your hand (or use the wheel)
+  Middle button  take the block you look at into your hand, if you have one
+  E              open the bag and craft by hand
+  Q              throw one away; Ctrl with Q throws the whole stack
   Esc            pause, travel, change the hour of the day, the render distance
                  or the brightness, or leave
 
-The world has all biomes of Java Edition 1.19. Travel on the pause screen
-takes you to the nearest place of each, in caves, in the Nether and in the
-End too.
-A day takes 20 minutes. Nights are dim and caves are black. You start with 64
-torches; put them on the ground or on a wall. Every coal ore gives four more.
+CRAFTING AND TOOLS
+Break a tree by hand. Wood makes planks, two planks make sticks, four make a
+crafting table. Place the table and click it with the right button for the
+large grid: tools, a furnace, chests. The recipe book on the left shows all
+there is, what it needs, and in green what you can make now. A click puts a
+recipe into the grid, with Shift as often as possible; then take the result.
+Tools decide how fast a block breaks and what you get. Stone needs a pickaxe,
+iron ore one of stone, diamonds one of iron. Tools wear out.
+In the bag the left button takes a stack or puts it down, the right one takes
+half or puts down one. Hold either and drag to spread a stack out. Shift with
+a click sends it to the other side, and a double click gathers a kind.
+What you break pops out and flies to you when you are near. What nobody picks
+up is gone after five minutes. Two chests side by side open as one.
+
+THE WORLD
+It has all biomes of Java Edition 1.19. Travel on the pause screen takes you
+to the nearest place of each, in caves, in the Nether and in the End too, or
+to any coordinates: X Y Z, or X Z for the ground there. A ~ counts from where
+you are.
+A day takes 20 minutes. Nights are dim and caves are black. Make torches from
+a stick and coal or charcoal, and put them on the ground or on a wall.
 If dark places are too dark on your screen, raise the brightness.
 Water and lava run. Sand and gravel fall when nothing is under them.
 To bridge over a drop, hold Shift, back out over the edge, look down at the
@@ -33,10 +53,10 @@ block you stand on and hold the right button.
 
 YOUR WORLDS
 Worlds are saved by themselves while you play, about a second after every
-change. You come back to the same place with everything you carried. About
-once a day Cairn makes a backup of a world before you play it, and keeps the
-last three. Backups in the list of worlds takes you back to one. Delete moves
-a world to the recycle bin.
+change. You come back to the same place with everything you carried and put
+into chests. About once a day Cairn makes a backup of a world before you play
+it, and keeps the last three. Backups in the list of worlds takes you back to
+one. Delete moves a world to the recycle bin.
 A world takes about 9 MB per square kilometre you have seen.
 New versions of Cairn find your worlds again. The land you have seen stays as
 it was. Do not go back to an older version of Cairn with the same world: it

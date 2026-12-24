@@ -81,15 +81,23 @@ not evidence of implemented Cairn functionality.
 | Shape of the land and place of the biomes | [Five slow noises](https://minecraft.wiki/w/World_generation): temperature, humidity, continentalness, erosion and weirdness | The same five fields, the same levels and tables, own noise. Other seeds give other worlds |
 | Biomes | 62 in version 1.19, besides the Void of flat worlds | All 62 |
 | Swimming | Space rises, Shift sinks; against a bank the player climbs out; currents carry | The same. No drowning or sprint swimming yet |
-| [Water](https://minecraft.wiki/w/Water) and [lava](https://minecraft.wiki/w/Lava) | Run 7 and 3 blocks from a source, lava 7 in the Nether; look for a way down within 4 and 2; two sources of water make a third; together they make obsidian, cobblestone or stone, and basalt over soul soil beside blue ice | The same, at the same speeds. They wash away plants and torches. Lava burns nothing yet, and there are no buckets |
+| [Water](https://minecraft.wiki/w/Water) and [lava](https://minecraft.wiki/w/Lava) | Run 7 and 3 blocks from a source, lava 7 in the Nether; look for a way down within 4 and 2; two sources of water make a third; together they make obsidian, cobblestone or stone, and basalt over soul soil beside blue ice | The same, at the same speeds. They wash away plants and torches. Lava burns what falls into it, but sets nothing on fire yet |
 | Falling blocks | Sand and gravel fall when nothing is under them | The same, red sand too |
 | Trees | Many kinds. [Leaves without a trunk disappear](https://minecraft.wiki/w/Tree) | The kinds of all built biomes, in shapes of their own. Leaves stay |
 | [Light](https://minecraft.wiki/w/Light) | Sunlight and lamplight in 16 levels, smooth at corners, with a brightness setting | The same levels, rules and curves. Lava, torches, glowstone, fire, glow berries, lichen and others shine |
 | Day and night | [20 minutes](https://minecraft.wiki/w/Daylight_cycle), sun, stars and a moon with 8 phases | The same length and course. Until there are beds, the travel page can skip to an hour |
-| Torches | Crafted from coal and sticks | Until there is crafting: 64 for every player at the start, and four from each coal ore |
-| Hotbar | Nine slots, a bag behind E | Nine slots. E lists what the player carries |
+| Teleporting | `/tp` where cheats are allowed: X, Y and Z, with `~` for where the player is | The same on the travel page. X and Z alone lead to the ground there. Inside rock it takes the first free place above |
 | Render distance | [2 to 32 chunks, usually 12](https://minecraft.wiki/w/Options) | 4 to 24 chunks, usually 6 |
-| Mining feedback | [Cracks spread until they cover the block](https://minecraft.wiki/w/Breaking), particles fly, and the drop pops out and flies to the player | A progress bar under the crosshair. The animations come with drops in M4 |
-| Mining times and drops | By hardness, tool and tier; turf drops soil | Fixed times by hand; every block drops itself. M4 |
+| Mining feedback | [Cracks spread in ten steps](https://minecraft.wiki/w/Breaking), particles fly, and the drop pops out | The same, and the hand swings with what it holds |
+| Mining times | By hardness, tool and tier; five times slower under water and off the ground | The same, also while swimming. Flying does not slow it down as long as everybody can fly |
+| What a block leaves | By tool and tier: stone leaves cobblestone, turf soil, ores raw metal or gems | The same without enchantments, so ice, glass, corals and sculk leave nothing. There are no seeds, saplings, apples and flint yet, and melons, cocoa pods, berries and chorus leave themselves |
+| Tools | Pickaxe, axe, shovel, hoe, sword and shears; wood, stone, iron, gold and diamond; each lasts a certain number of blocks | The same speeds and numbers. No netherite. Tools only mine: axes strip no logs, shovels make no paths and hoes no farmland |
+| [Things on the ground](https://minecraft.wiki/w/Item_(entity)) | Turn and bob, fly to the player nearby, join others, float, burn in lava and go after five minutes in which they were loaded | The same. At most 1,024 heaps in each world; then the oldest goes |
+| Bag | 36 slots with stacks of 64, 16 or one; all clicks, dragging, Shift, double click, number keys, Q | The same. No slots for armour and the other hand yet |
+| Crafting | 2 × 2 in the bag, 3 × 3 at a table, recipe book | The same, with 103 recipes for everything there is so far. All of them are known from the start |
+| [Furnace](https://minecraft.wiki/w/Smelting) | 10 seconds a piece; fuel burns on even if nothing is left to smelt; works while loaded | The same. It gives no experience, and there is nothing to cook yet |
+| Chest | 27 slots, two side by side make 54, a solid block on the lid keeps it shut, everything falls out when it breaks | The same. The lid does not move yet |
+| Buckets | Take up a source of water or lava, pour it out again; water turns to steam in the Nether | The same |
+| Blocks to craft | | Planks, bricks, polished and cut stone, blocks of metal and gems, glass. No stairs, slabs, doors and fences yet, and logs always stand upright |
 
 M4 owns the complete survival loop, including final movement, tools and drops.

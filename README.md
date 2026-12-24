@@ -15,21 +15,32 @@ one. It has all biomes of Java Edition 1.19, those of the Nether and the End inc
 | Jump, and keep hopping up a slope; swim up | Space, held down |
 | Fly, and stop flying | Space twice; then Space rises and Shift sinks |
 | Mine, block after block | Left mouse button, held down |
-| Place, block after block | Right mouse button, held down |
+| Place, block after block; open a crafting table, a furnace or a chest; use a bucket | Right mouse button, held down |
 | Lean out over an edge without falling, to build there | Shift, held down |
-| Choose what to place | 1 to 9 or the mouse wheel |
-| See everything you carry and pick from it | E |
-| Travel to a biome or another world, skip to an hour of the day, change the render distance or the brightness, or leave | Esc |
+| Choose what is in your hand | 1 to 9 or the mouse wheel. The middle button takes what you look at, if you have it |
+| Open the bag and craft by hand | E |
+| Throw one away, or the whole stack | Q, or Ctrl with Q |
+| Travel to a biome, another world or any coordinates, skip to an hour of the day, change the render distance or the brightness, or leave | Esc |
 
-**A day** takes 20 minutes, as in Java Edition. Nights are dim and caves are black, so take
-torches: you start with 64, and every coal ore gives four more. **Water and lava** run, and
-**sand and gravel** fall when you take away what is under them.
+**Crafting** works as in Java Edition. Wood makes planks, planks make sticks and a crafting
+table, and from there it goes on to tools, a furnace and chests. The recipe book beside the
+grid shows everything there is, what it needs, and in green what you can make now. A click
+puts it into the grid. **Tools** decide how fast a block breaks and what you get: stone needs
+a pickaxe, iron ore one of stone and diamonds one of iron. Tools wear out.
+
+In the bag the left button takes a stack or puts it down, and the right one takes half or
+puts down one. Hold either and drag to spread a stack out. Shift with a click sends it to the
+other side.
+
+**A day** takes 20 minutes, as in Java Edition. Nights are dim and caves are black, so make
+torches from sticks and coal or charcoal. **Water and lava** run, and **sand and gravel**
+fall when you take away what is under them.
 
 **Worlds** are saved by themselves while you play, about a second after every change. You
-come back to the same place with everything you carried. Make as many as you like. Cairn
-keeps up to three backups of each, one for about every day you play. A new version of the
-game finds your worlds again. What you have seen of a world stays as it was, and only land
-that nobody has seen yet can turn out differently.
+come back to the same place with everything you carried and put into chests. Make as many as
+you like. Cairn keeps up to three backups of each, one for about every day you play. A new
+version of the game finds your worlds again. What you have seen of a world stays as it was,
+and only land that nobody has seen yet can turn out differently.
 
 **Render distance** goes from 4 to 24 chunks of 16 blocks. Six is the usual setting.
 Farther looks much better and costs more speed. Forests cost more than plains.

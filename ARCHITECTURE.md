@@ -1,6 +1,6 @@
 # Architecture
 
-Design baseline: 2026-09-05; gameplay-state requirements clarified 2026-09-26; streaming policy settled 2026-12-21; world height, biomes and mesher changed 2026-12-22; moving liquids, falling blocks and light added 2026-12-23. Status: implementation specification; [docs/M1_RESULT.md](docs/M1_RESULT.md) and [docs/NEXT_TASK.md](docs/NEXT_TASK.md) record what exists. [GAME_DESIGN.md](GAME_DESIGN.md) owns product scope; [PERFORMANCE.md](PERFORMANCE.md) owns budgets; [TESTING.md](TESTING.md) owns evidence requirements.
+Design baseline: 2026-09-05; gameplay-state requirements clarified 2026-09-26; streaming policy settled 2026-12-21; world height, biomes and mesher changed 2026-12-22; moving liquids, falling blocks, light, items and crafting added 2026-12-23. Status: implementation specification; [docs/M1_RESULT.md](docs/M1_RESULT.md) and [docs/NEXT_TASK.md](docs/NEXT_TASK.md) record what exists. [GAME_DESIGN.md](GAME_DESIGN.md) owns product scope; [PERFORMANCE.md](PERFORMANCE.md) owns budgets; [TESTING.md](TESTING.md) owns evidence requirements.
 
 ## 1. Engine decision
 
@@ -106,7 +106,7 @@ As built (generator version 4), the code is in `native/sandbox_world/core/`:
 | File | What it decides |
 | --- | --- |
 | `noise.h` | Hashes and smooth noise in two and three dimensions, integers only |
-| `blocks.h` | Every block: name, shape, what colours it, pictures, mining time |
+| `blocks.h` | Every block: name, shape, what colours it, pictures, how hard it is and which tool it needs |
 | `biomes.h` | Every biome of Java Edition 1.19 with its colours, the five climate fields, and the tables that turn a climate into a biome |
 | `overworld.h` | The height and roughness of the land by the same climate, ground cover, plants, where caves and ravines run, and the search for places |
 | `caves.h`, `ores.h` | Halls and ponds, the biomes of caves and what grows in them; ores and lumps of other rock |
@@ -116,7 +116,7 @@ As built (generator version 4), the code is in `native/sandbox_world/core/`:
 
 The overworld works in squares of 16 × 16 columns. Climate and the noise behind lumps and overhangs are worked out on a coarse grid and blended. A square holds its heights, biomes, caves and features, and boxes of blocks are cut from it. It never depends on which box asked first. Features that reach into a box come from the squares around it, always in the same order; where two meet, wood wins over leaves and leaves over vines. The terrain worker and the main thread each keep their own recent squares, so neither waits for the other. A cave or ravine that would break through next to water is left closed there, the ground around a pond is levelled, and no tunnel cuts into it. That dates from before water could flow. It is still right: nothing in new land has to run before the player touches it.
 
-To add a biome: give it a line in `CAIRN_BIOMES`, a place in the tables of `BiomePicker`, its ground in `skin_block`, its trees in `growth_of` and its plants in `small_plant`. Caves have `cave_climate` and `dress_hollow` instead, and the other two worlds `nether_biome` and `end_biome`. To add a block: a line at the end of `CAIRN_BLOCKS`, a picture in `tools/art/draw_blocks.py`, then run both scripts in `tools/art`.
+To add a biome: give it a line in `CAIRN_BIOMES`, a place in the tables of `BiomePicker`, its ground in `skin_block`, its trees in `growth_of` and its plants in `small_plant`. Caves have `cave_climate` and `dress_hollow` instead, and the other two worlds `nether_biome` and `end_biome`. To add a block: a line at the end of `CAIRN_BLOCKS`, a picture in `tools/art/draw_blocks.py`, what it leaves in `harvest()` if that is not itself, and recipes. To add another thing to carry: a line at the end of `CAIRN_THINGS` in `items.h` and a picture in `tools/art/draw_items.py`. Then run the three scripts in `tools/art`, `draw_icons.py` last.
 
 Spawn selection is a bounded deterministic search with a safe fallback. Validate essential resources, standing clearance and access to a refuge-sized area. Generation must not recursively load neighbouring chunks or read live scene state.
 
@@ -139,6 +139,8 @@ Voxel Tools exposes thread-count controls and a main-thread task time budget. Th
 | Changed blocks that are not in the file yet | 262,144 blocks | Refuse further changes; the player reads why saving fails |
 | Lighting work | No queue of its own | A region whose light may have changed waits once in the queue of meshes, behind the player's own changes |
 | Blocks that are about to run, fall or come loose | 100,000, and 200 falling at a time; 128 things are done per frame | What does not fit is dropped, or waits its turn if it falls. A liquid goes on when something beside it changes or its land is loaded again |
+| Heaps of things that lie around | 1,024 in each of the three worlds | The oldest disappears, as all do after five minutes |
+| Pieces that fly off blocks | 256 | The oldest disappear. They are only for the eye |
 
 These are project requirements. They are not all stock Voxel Tools settings. M1 must instrument the pinned implementation, identify which internal queues bypass admission, and add minimal native hooks where needed. An unbounded internal queue behind a capped public queue fails this design.
 
@@ -155,6 +157,8 @@ Never discard unsaved state during eviction. Once its complete transaction is du
 ## 7. Meshing, rendering and lighting
 
 Terrain uses `VoxelTerrain` with hidden-face removal and frustum culling. Since 2026-12-22 the project builds its own meshes in `core/block_mesh.h`: cubes, water and lava with sloping surfaces, crossed plants, flat covers, vines, torches and cacti. Each corner carries a picture, the colour of its biome, a shade from the direction of the face and the blocks around the corner, and its sunlight and lamplight. `CairnMesher` still derives from the stock `VoxelMesherBlocky`, because Voxel Tools looks up there which blocks stop the player and which can be aimed at. The stock mesher could not colour blocks by biome or draw water, and left surfaces to be split afterwards. Equal faces are not merged yet, except on open water in even light.
+
+**Things** outside the terrain use the same corners, pictures and light. `CairnMesher.make_item` makes the mesh of something to carry: many blocks look like themselves, and everything else is cut out of its picture, one pixel thick. The same mesh lies on the ground and in the player's hand. All copies of a kind are drawn in one go, as a `MultiMesh` whose buffer the native code fills. **It needs colours, all white:** without them the Compatibility renderer draws it black. Cracks are the faces of the block itself, drawn once more with one of ten pictures. One layered texture holds the pictures of all blocks and then those of all other things.
 
 Keep at most four terrain material families: opaque, cutout, water and lava. The core block set includes stairs/slabs and bounded water/lava/falling-block behaviour; collision shapes, orientation and fluid/light state must remain data-driven with no node per voxel. Empty surfaces create no draw calls. Prefer opaque geometry for leaves and small plants where it remains attractive; keep cutout coverage bounded. Use minimal unlit shaders over one layered texture, no normal maps or real-time shadows on the target preset, and linear/distance fog. Use ordinary frustum/backface/hidden-face culling first; dynamic occluder baking is not part of the initial implementation.
 
@@ -187,6 +191,22 @@ Use a 60 Hz fixed player/movement tick with presentation interpolation. AI decis
 
 **What blocks do by themselves** is in `core/physics.h`, by Java Edition's rules and its 20 ticks a second: water and lava run, look for the way down, dry up and turn each other into rock; sand and gravel fall; plants, vines and torches come loose without their hold. Nothing happens to blocks that were left alone. A change makes a block and the six around it think again a few ticks later, and what they do then is the next change, through the same door as the player's own. So nothing ever scans the world. Falling blocks are no part of the ground until they land, and the file keeps them with the player. It also keeps the cubes of 16³ blocks in which a liquid still had something to do when they were unloaded or the world was saved. There it goes on later. Everywhere else liquids stay exactly as they are, as in Java Edition, even if a nearer way down has opened meanwhile.
 
+**What the player carries** goes by numbers. A block has the same number as in the world, and everything else counts from 4,096. All forms of a block (the sides a furnace can face, the halves of a wide chest) are one item, `item_of()`. A stack is an item, how many of it, and how often a tool was used; in GDScript that is a `Vector3i`.
+
+| File | What it decides |
+| --- | --- |
+| `core/items.h` | All things that are no blocks, stacks, tools; how long a block takes with what is in the hand; what it leaves |
+| `core/recipes.h` | Recipes for the grids, what a furnace makes of something, what burns and for how long |
+| `core/drops.h`, `core/chips.h` | What lies around, and the pieces that fly off a block |
+| `core/touch.h` | The room a block takes up, for the player, the crosshair, things and pieces alike |
+| `game/scripts/bag.gd`, `store.gd` | What the player carries; what is in a chest, or in a furnace and its fire |
+| `game/scripts/bag_screen.gd` | Everything that opens with slots, with the rules of the mouse and the recipe book |
+| `game/scripts/things.gd`, `hand.gd` | Shows what lies around, and what the player holds |
+
+**What lies around** belongs to `CairnWorld` and moves with the same 20 ticks a second as falling sand: things fall, slide, float on water and drift with it, join others of their kind, burn in lava and disappear after five minutes. Where nothing is loaded they wait and do not get older. What a block leaves appears in the same moment as the block goes, so every handover to the file has either the one or the other. The same holds between bag, chest and ground.
+
+**Chests and furnaces** are blocks whose contents lie in a table by their place (`stores` in `explore_world.gd`). A furnace burns only while its place is loaded, and is looked at only while it has something to do. To show its fire it changes its own block through the usual door, which also lights up the place around it.
+
 Entities use compact records and a spatial hash. Instantiate presentation nodes only for active nearby actors. Maximum counts, sensing radii and path-search expansions are explicit. Terrain edits invalidate nearby path regions, not a global navigation mesh. Growth/workstation catch-up is a bounded arithmetic update, not one iteration per missed tick.
 
 ## 9. Persistence and recovery
@@ -205,10 +225,11 @@ A world is one SQLite file, `worlds/<name>/world.cairn` in the game's data folde
 
 | Table | Contents |
 | --- | --- |
-| `world` | Name and value: the world's name, seed, when it was made and last played, all generator versions that shaped it, the last build that wrote it, and the player as JSON: which world, place, view, flying, hotbar, bag, the time of day, blocks on their way down, where liquids are still running, and whether the first torches were handed out |
+| `world` | Name and value: the world's name, seed, when it was made and last played, all generator versions that shaped it, the last build that wrote it, and the player as JSON: which world, place, view, flying, the 36 slots, the time of day, blocks on their way down, where liquids are still running, and what lies around in each of the three worlds |
 | `columns` | Id (which world, z, x), the generator version that made it, one bit for every cube of 16³ the player changed, and the blocks: a palette for each cube, packed cells, zstd, with length and checksum |
+| `stores` | Id (which world, y, z, x) and what is in the chest or furnace there: JSON, zstd, with length and checksum. Empty ones are not listed |
 
-**One transaction.** About a second after a change, and every 15 seconds otherwise, the game hands over all changed blocks and the state of the player, both of the same moment. They reach the file together or not at all, so a mined block can neither be lost nor doubled. The journal (WAL with `synchronous=FULL`) is on the disk before a handover counts as written. No block is mined without its item in the same transaction, and that has to stay so: whatever comes later and belongs together (chests, furnaces, creatures) goes into this same handover, never into a file of its own.
+**One transaction.** About a second after a change, and every 15 seconds otherwise, the game hands over all changed blocks, the state of the player and the contents of every chest and furnace that has changed, all of the same moment. They reach the file together or not at all, so nothing can be lost or doubled on its way between the land, the ground, the bag and a chest. The journal (WAL with `synchronous=FULL`) is on the disk before a handover counts as written. No block is mined without its item in the same transaction, and that has to stay so: whatever comes later and belongs together, creatures for example, goes into this same handover, never into a file of its own.
 
 **Nobody waits.** `CairnSave::write` only swaps two containers. The thread then changes the columns and writes them. Columns the terrain worker built for the first time are queued; the thread builds them once more as a whole and writes them in groups of 32, and rests as long as it worked, so that it takes half of one core at most. Until changed blocks have arrived in the file they stay in memory, and the generator lays them over what it reads. At most 262,144 may wait; then further changes are refused.
 
@@ -221,9 +242,9 @@ A world is one SQLite file, `worlds/<name>/world.cairn` in the game's data folde
 
 **Backups.** On opening a world that was played since the last one, at most about once a day, the thread first writes a compact copy (`VACUUM INTO`, renamed when complete). Three are kept. Going back to one turns the present state into a backup too. Deleting a world moves its folder to the recycle bin.
 
-**Versions.** `CairnSave::FORMAT` numbers the file format, `GENERATOR_VERSION` the generator. Numbers of blocks and biomes and the bytes of a column are fixed by checksums in `test_saved_column.cpp`; add new blocks at the end. Raise the format for anything an older game could not read or would throw away, such as a new field about the player. Every later version reads all earlier formats; `tests/fixtures/` holds a world of each, and `save_check.py` opens them. A world of an earlier format gets a backup before anything new is written into it. Format 2 (2026-12-23) brought running liquids, torches and cobblestone, and the time of day.
+**Versions.** `CairnSave::FORMAT` numbers the file format, `GENERATOR_VERSION` the generator. Numbers of blocks and biomes and the bytes of a column are fixed by checksums in `test_saved_column.cpp`; add new blocks at the end. Raise the format for anything an older game could not read or would throw away, such as a new field about the player. Every later version reads all earlier formats; `tests/fixtures/` holds a world of each, and `save_check.py` opens them. A world of an earlier format gets a backup before anything new is written into it. Format 2 (2026-12-23) brought running liquids, torches and cobblestone, and the time of day. Format 3 followed on the same day with items, stacks, things that lie around, and the table `stores`. Whoever carried more in an older world than 36 slots hold keeps it: the rest moves up as slots become free.
 
-The core contract adds more state to this: 27 backpack slots, armour, crafting grids, furnaces, durability, dropped items and death. Grid consumption and output, an emptied inventory and the items that drop from it are one handover. Crops and furnaces that are not loaded pause, and the age of dropped items never follows the system clock. The core reference is a behaviour contract, not compatibility with Minecraft's saves or protocol.
+The core contract adds more state to this: armour, health, hunger and death. An emptied inventory and the items that drop from it are one handover. Crops that are not loaded pause, as furnaces do, and the age of dropped items never follows the system clock. The core reference is a behaviour contract, not compatibility with Minecraft's saves or protocol.
 
 A portable mode that keeps worlds beside the executable is still to come.
 
@@ -282,7 +303,7 @@ GitHub-hosted machines can validate builds and logic, but their hardware is not 
 | CPU oversubscription/thermal throttling | M1 chose one worker; a sustained target run remains for M7 |
 | Geometry explosion | Mesh splitting and an edit limit are in place; add greedy meshing if whole-frame results need it |
 | Module build drift or missing runtime dependency | M0 clean-cache build, matching classes and DLL audit |
-| Inconsistent saves between systems | One transaction for blocks and player, checked by ending the game while it saves (`tools/ci/save_check.py`) |
+| Inconsistent saves between systems | One transaction for blocks, player, chests and furnaces, checked by ending the game while it saves (`tools/ci/save_check.py`) |
 | False determinism | M2 Windows/Linux golden hashes under reordered and cancelled requests |
 | Missing light/queue hooks in upstream API | Settled: the project's own mesher works out light, and patches order the queues |
 

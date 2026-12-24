@@ -69,11 +69,11 @@ The most of eight views in one place, measured in a Linux build of the world of 
 | 16 | 256 m | 1,221, 981,000, 204 MiB | 1,692, 1,433,000, 262 MiB |
 | 24 | 384 m | 2,414, 1,895,000, 409 MiB | 3,109, 2,637,000, 495 MiB |
 
-That is two to four times what the bare hills cost before. On 2026-12-22 the laptop averaged 113 fps in normal play and 95 in fast travel at 12 chunks, with up to 1.06 million triangles in view, 777 MB of memory and no missing terrain. The bare hills had reached 76 fps at 24 chunks with 1.27 million. Two things pay for part of the difference: no light is worked out per pixel any more, and a corner takes 24 bytes instead of 28. The Nether is drawn to 160 m at most, where its fog ends.
+That is two to four times what the bare hills cost before. On 2026-12-22 the laptop averaged 113 fps in normal play and 95 in fast travel at 12 chunks, with up to 1.06 million triangles in view, 777 MB of memory and no missing terrain. The bare hills had reached 76 fps at 24 chunks with 1.27 million. On 2026-12-23, with light, it averaged 85 fps in normal play and 75 in fast travel at 14 chunks, with 1.2 to 1.28 million triangles in 1,420 to 1,520 draw calls, 937 MB of memory and no missing terrain. In normal play the 99th percentile was 15.9 ms, and 25 of 5,078 frames were late, the slowest with 47.5 ms, so the check asked to be run once more. None was late in fast travel. Two things pay for part of the difference: no light is worked out per pixel any more, and a corner takes 24 bytes instead of 28. The Nether is drawn to 160 m at most, where its fog ends.
 
 Regions deeper than the ground around them hold nothing but caves. From the surface nobody sees farther than 52 m into one, and in the dark black air ends the view after 96 m. So they are drawn only within 124 m, measured to their middle. A region the player has dug into is always drawn.
 
-Light changed little of this: in nine places at six chunks it added at most 2.3% triangles, most of them for the sky, and 0.6% graphics memory. It costs time where regions are built. On the cloud machine used for development the light of a region takes 0.6 ms on average and 3.0 at worst, as much as its faces, so a new world starts after 0.65 instead of 0.43 seconds at six chunks, and everything within 24 chunks is there after 7.6 instead of 5.2. Frame times stayed the same. With a hundred springs running down at once, a block the player places still shows within 22 ms, because the player's own changes are built first. None of this was measured on the laptop yet.
+Light changed little of this: in nine places at six chunks it added at most 2.3% triangles, most of them for the sky, and 0.6% graphics memory. It costs time where regions are built. On the cloud machine used for development the light of a region takes 0.6 ms on average and 3.0 at worst, as much as its faces, so a new world starts after 0.65 instead of 0.43 seconds at six chunks, and everything within 24 chunks is there after 7.6 instead of 5.2. Frame times stayed the same. With a hundred springs running down at once, a block the player places still shows within 22 ms, because the player's own changes are built first. On the laptop a change shows within 30 to 32 ms in 95 of 100 cases.
 
 If a long render distance is too slow, look at the trees first: they are 60% of what a jungle shows and a third of the plains. Merging equal faces that lie side by side, up to 4 × 4, would leave about 77% of a jungle's faces and 66% of the plains'. Caves near the surface are only about a tenth.
 
@@ -118,7 +118,7 @@ Pushing work to a thread does not remove its CPU, memory-bandwidth or power cost
 | Resident render objects after payload splitting | Within demand | 768 |
 | Terrain material families | 4 | 4 |
 | Fully active creatures | 12 | 24 |
-| Fully active dropped-item stacks | 64 | 128 |
+| Heaps of things that lie around in one world | 64 | 1,024 |
 | Visible particles | 128 | 256 |
 | Simultaneous audio voices | 16 | 24 |
 | AI path nodes expanded per frame, shared total | 512 | 1,024 |
@@ -126,6 +126,8 @@ Pushing work to a thread does not remove its CPU, memory-bandwidth or power cost
 | Blocks falling at a time | 200 | 200 |
 
 The first two rows were 250,000 and 250 until trees arrived on 2026-12-22. By then the laptop had shown at longer render distances that it can draw several times as much and still average over 60 fps. The whole-frame limits did not move. They hold on the route of the performance check, which leads through plains, two kinds of forest and a jungle.
+
+Things that lie around cost little: on the cloud machine used for development 256 heaps take 0.23 ms of each frame, for falling, sliding, joining and showing them, and 256 flying pieces hardly add to it. A breaking block takes 0.15 ms for its 64 pieces. Only heaps within 32 m are shown, all of one kind in one draw call. How light it is around a heap is looked up for one heap per frame, because it takes about 0.1 ms. While nothing lies around, none of this takes any time.
 
 CPU-time budgets override cell/count budgets when a cell is more expensive than expected. Deferred work remains represented by bounded dirty-region state, so reaching a cap neither loses updates nor allocates another unbounded queue.
 

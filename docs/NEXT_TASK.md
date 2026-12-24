@@ -19,67 +19,68 @@ Updated 2026-12-23 on branch `playable-world`.
   about 9 MB per square kilometre, so the generator may still change: land that was seen stays
   as it was. **Every such change needs `GENERATOR_VERSION` + 1.** See
   [ARCHITECTURE.md, section 9](../ARCHITECTURE.md#9-persistence-and-recovery).
-- **Travel** on the pause screen takes the player to the nearest place of any biome and to
-  the other two worlds. Pressing Space twice starts flight. Both are there to look at the
-  world and stand in for portals and maps until those exist.
-- **Water and lava run, sand and gravel fall**, by Java Edition's rules. The user asked for
-  this on 2026-12-23. The code is in `core/physics.h`.
-- **There is light:** day and night, dark caves, torches, and everything that shines. It is
-  worked out with the faces of a region and stored nowhere. See
-  [ARCHITECTURE.md, section 7](../ARCHITECTURE.md#7-meshing-rendering-and-lighting). The user
-  has not seen it yet.
-- **Things vanished from view on the laptop.** In the user's video of 2026-12-23 this happened
-  only while a block was outlined: everything drawn after the outline was missing. The
-  outline was made of real lines, and it looks as if Intel's OpenGL driver for the HD 620
-  sometimes stops drawing after those. Since then it is made of thin triangles and drawn last. This could not be reproduced
-  in the cloud, so the user has to say whether it is gone. If not, try the ANGLE renderer,
-  which Godot itself prefers on this chip.
-- **The laptop runs it well.** On 2026-12-22, before saving, it averaged 113 fps in normal
-  play at 12 chunks, and the user found 16 chunks quite smooth too. Two single frames were
-  late, by 16 and 4 ms: one when the route of the check turns by 75° at once, one after an
-  edit in a forest. Probably a mesh costs most when it is first drawn. If a quick turn ever
-  stutters in play, draw every new region once when it arrives.
+- **Travel** on the pause screen takes the player to the nearest place of any biome, to the
+  other two worlds and to any coordinates (`teleport` in `explore.gd`, asked for on
+  2026-12-23). Pressing Space twice starts flight. All of it is there to look at the world and
+  stands in for portals and maps until those exist. **Once there is a survival mode,
+  coordinates must not be part of it,** says the user, and in Java Edition the rest belongs to
+  creative worlds too.
+- **Water and lava run, sand and gravel fall**, by Java Edition's rules. The code is in
+  `core/physics.h`.
+- **There is light:** day and night, dark caves, torches, and everything that shines. See
+  [ARCHITECTURE.md, section 7](../ARCHITECTURE.md#7-meshing-rendering-and-lighting). On
+  2026-12-23 the user called it beautiful.
+- **There is crafting:** 36 slots with stacks, drops that pop out and fly to the player,
+  cracks and flying pieces, tools of five kinds that wear out and decide what a block leaves,
+  the 2 × 2 and 3 × 3 grids with a recipe book, furnaces, chests and buckets. See
+  [ARCHITECTURE.md, section 8](../ARCHITECTURE.md#8-collision-and-simulation). The user asked
+  for it on 2026-12-23 and has not played it yet. What still differs from Java Edition is at
+  the end of [JAVA_CORE_REFERENCE.md](JAVA_CORE_REFERENCE.md#implemented-so-far).
+- **Nothing vanishes from view any more.** Until 2026-12-23 everything drawn after the
+  outline of a block was sometimes missing on the laptop. The outline was made of real lines,
+  and it looks as if Intel's OpenGL driver for the HD 620 now and then stops drawing after
+  those. **Never draw real lines (`PRIMITIVE_LINES`) in the world.** If something like it
+  comes back, try the ANGLE renderer, which Godot itself prefers on this chip.
+- **The laptop runs it well.** At 14 chunks with light it averaged 85 fps in normal play and
+  75 in fast travel on 2026-12-23. 25 of 5,078 frames were late, the slowest took 47.5 ms, and
+  the check asked to be run once more. In play the user noticed no difference and finds that
+  everything runs smoothly. The numbers are in
+  [PERFORMANCE.md](../PERFORMANCE.md#render-distance). If late frames bother anyone in play,
+  draw every new region once when it arrives: a mesh probably costs most when it is first
+  drawn.
 - **Mouse:** the user found that movement is sometimes not registered and now thinks it is
   the touchpad: Windows ignores it for a moment after every key press. The last build also
   patches a matching bug of Godot 4.7.2. Look into it again when the user does.
 
-## Next: crafting and tools
+## Next: survival
 
-The user asked on 2026-12-22 that the animations not be forgotten: cracks that spread over a
-block, particles, and drops that pop out and fly to the player. With them come the 27 further
-slots with stacks of 64, the 2 × 2 and 3 × 3 grids with a recipe book, planks and sticks,
-tools that wear out and decide what a block drops and how fast, and then furnaces and chests.
+This order was sent to the user on 2026-12-22, and they have followed it so far.
 
-- What a chest or furnace holds goes into the same handover as blocks and player, or items
-  can be lost or doubled. It needs a place in the file, and `CairnSave::FORMAT` + 1.
-- Dropped items have to survive leaving the world too, as falling blocks do.
-- Torches are a stopgap until they can be crafted: everybody starts with 64 and coal ore
-  gives four (`yield_count`, `_give_torches`). Take that away then, but leave the player what
-  they have.
-- Later, creatures and beds can ask `CairnWorld.get_light` how light a place is.
-
-## After that
-
-This order was sent to the user on 2026-12-22. They had guessed that structures come first and
-can still move them up.
-
-1. **Survival:** health, hunger, falling, beds, dying and coming back.
-2. **Creatures:** farm animals and the monsters of the night.
+1. **Survival:** health, hunger, falling, drowning and fire, food, beds, dying and coming
+   back. A world is then either survival or creative; the second keeps flight, Travel and
+   everything else that the prototype gives away today. Items that belong to it: apples from
+   oak leaves, sweet berries, glow berries, melon slices, mushroom stew, bread once there is
+   wheat, wool and beds once there are sheep.
+2. **Creatures:** farm animals and the monsters of the night. Ask `CairnWorld.get_light` how
+   light a place is.
 3. **Structures and portals:** villages, mineshafts, strongholds, temples, monuments, Nether
-   fortresses and bastions, End cities and ancient cities. They come after crafting because
-   they are built from crafted blocks and full of chests, and villages need villagers. New
-   structures will appear in land the player has not seen yet.
+   fortresses and bastions, End cities and ancient cities. They come late because they are
+   built from crafted blocks and full of chests, and villages need villagers. New structures
+   will appear in land the player has not seen yet.
 4. **A living world:** weather, farming, fire that spreads, leaves that wither once their trunk
    is gone.
-5. **The finish for 1.0:** sounds, a creative mode, settings and keys.
+5. **The finish for 1.0:** sounds, settings and keys.
+
+A **building set** can come at any time: stairs, slabs, walls, fences, doors, trapdoors,
+ladders and signs. They need shapes that bump and light by halves of a block, and a state for
+each block (`core/touch.h`, `core/light.h`). Logs that lie on their side belong to it.
 
 Small things the generator still lacks: powder snow and springs.
 
 ## Waiting for the user
 
-- Whether anything still vanishes from view.
-- How day, night and caves look on the laptop's screen, and whether it is still fast enough.
-  Its performance check has not been run since light came.
+- How mining, crafting and the bag feel compared with Java Edition, and whether the laptop is
+  as fast as before while things lie around. Nothing of it has been measured there.
 - How the new world looks and feels, and which biomes need work.
 - Whether biomes should be larger. Rivers and mountains have about Java Edition's size, but
   climate zones are less than half as wide, so that the finite world holds all of them and

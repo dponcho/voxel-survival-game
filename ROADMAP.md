@@ -1,6 +1,6 @@
 # Roadmap
 
-Design baseline: 2026-09-05; core Java-style product requirements revised 2026-09-26; M1 decided 2026-12-21. This is a sequence, not a calendar. M0 and M1 are done, worlds are saved (M3), and structures are what M2 still lacks. [docs/NEXT_TASK.md](docs/NEXT_TASK.md) says what comes next.
+Design baseline: 2026-09-05; core Java-style product requirements revised 2026-09-26; M1 decided 2026-12-21. This is a sequence, not a calendar. M0 and M1 are done, worlds are saved (M3), structures are what M2 still lacks, and M4 is under way. [docs/NEXT_TASK.md](docs/NEXT_TASK.md) says what comes next.
 
 ## 1. Delivery rule
 
@@ -19,7 +19,7 @@ The product scope is [GAME_DESIGN.md](GAME_DESIGN.md). Implement the architectur
 | **P1 — Playable Explore prototype** (done) | Open Explore, walk and jump, aim, mine and rebuild in a temporary world | Verified Windows candidate, visible targeting and mining feedback, border edit and collision checks, no item loss on failed placement, clean session reset |
 | **M2 — Deterministic editable world** (under way) | The biomes of Java Edition 1.19, the Nether and the End; caves/deposits, safe spawn, cross-chunk structures; validated edit admission; mesh seams; sunlight/emissive data-to-shader prototype | Windows/Linux golden output matches under reordered/cancelled generation; boundary edits and light removal/reload tests pass; real-world route still fits M1 budgets |
 | **M3 — Durable persistence** (done for what exists) | Atomic terrain/inventory/player transactions; chunk snapshots, replay, recovery, version guards, three rotating backups and save UI | Crash/kill/disk-error tests preserve all committed state and never duplicate items; eviction/reload and old-world fixtures pass; saving does not break frame gates |
-| **M4 — First playable survival slice** | Java-style movement/mining/placement with crack, particle and drop animations, tool tiers/durability, 9+27 inventory, 2×2/3×3 grid crafting, furnace, hunger/food, bed, hostile creature, transactional death drops, save/quit and first-session guidance | A fresh world supports gather → craft → build → survive → save → relaunch; transactions remain correct through death/crafting; ordinary-play benchmark passes |
+| **M4 — First playable survival slice** (under way) | Java-style movement/mining/placement with crack, particle and drop animations, tool tiers/durability, 9+27 inventory, 2×2/3×3 grid crafting, furnace, hunger/food, bed, hostile creature, transactional death drops, save/quit and first-session guidance | A fresh world supports gather → craft → build → survive → save → relaunch; transactions remain correct through death/crafting; ordinary-play benchmark passes |
 | **M5 — Complete systemic survival** | Bounded creature AI/breeding, farming/hydration, cooking, loaded-area furnace/crop ticking, armour/combat/shields, weather, local water/lava and falling blocks, sleep/day/night and finished lighting | All scheduled systems obey budgets; loaded/unloaded state is consistent; no unbounded simulation; night/rain/combat/edit/save combined scenario passes |
 | **M6 — Complete core progression and content** | Crafting table/furnace, three landmark families, at least five creature roles, full scoped building set and wood/stone/metal progression, original assets/audio and open-ended play | Scripted traversal proves core progression and building/food reachability; a full survival playthrough continues freely; Java core behaviour/visual comparisons and asset/recipe/licence checks pass |
 | **M7 — Product hardening** | World manager, Creative-style free-build catalogue/flight, settings/remapping/accessibility, save restore, portable-data mode, diagnostics, polished onboarding | Clean-path/upgrade/input/focus tests pass; 30-minute traversal, 2-hour soak and dense-construction scenarios meet gates; no save loss or sustained memory growth |
@@ -60,7 +60,7 @@ The test terrain was simple, and there was no saving, lighting or wildlife. The 
 | Render distance setting | Done: 4 to 24 chunks, six unless the player changes it |
 | Eight ores, deepslate and other rock at the heights of Java Edition | Done |
 | Structures such as villages, mineshafts and fortresses | Not started |
-| Sunlight and lamps, day and night, dark caves, torches | Done, by Java Edition's rules. Torches come from coal ore until there is crafting |
+| Sunlight and lamps, day and night, dark caves, torches | Done, by Java Edition's rules |
 | Same output when requests are reordered or cancelled | Done. Each block depends only on the seed and its position, and a test builds all three worlds whole and in uneven pieces |
 
 ### M3 so far
@@ -73,8 +73,22 @@ The test terrain was simple, and there was no saving, lighting or wildlife. The 
 | Backups and going back to one | Done: up to three, one for about every day of play |
 | Crashes, busy files, full disks, damaged files, newer versions | Done. Checked by ending the game while it saves, in both Windows players |
 | Time of day, blocks on their way down | Done, in the same transaction |
-| Chests, furnaces, creatures | Come with those features, in the same transaction |
+| Chests, furnaces, things that lie around | Done, in the same transaction |
+| Creatures | Come with them, in the same transaction |
 | Keeping worlds beside the executable | Not started |
+
+### M4 so far
+
+| Part | State |
+| --- | --- |
+| Moving, building and bridging with Java Edition's numbers | Done |
+| Cracks, flying pieces, drops that pop out and fly to the player | Done |
+| 9 + 27 slots, stacks of 64, 16 and one, all clicks and drags | Done |
+| Tools of five kinds and five materials that wear out and decide how fast a block breaks and what it leaves; shears | Done |
+| Crafting in the 2 × 2 and 3 × 3 grids with a recipe book | Done: 103 recipes for everything there is so far |
+| Furnaces, chests, buckets | Done |
+| Health, hunger, food, beds, a creature of the night, dying and what falls out then | Next |
+| Stairs, slabs, doors, fences, ladders (from M6) | Not started. They can come at any time |
 
 ## 5. Per-task completion contract
 
