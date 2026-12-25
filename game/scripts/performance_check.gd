@@ -111,7 +111,7 @@ func _length() -> int:
 func _next_phase() -> void:
 	index += 1
 	ticks = 0
-	tally = {"samples": 0, "missing_samples": 0, "nearest_missing_m": null, "draws": 0, "triangles": 0, "private_mib": -1.0,
+	tally = {"samples": 0, "missing_samples": 0, "nearest_missing_m": null, "draws": 0, "triangles": 0, "creatures": 0, "private_mib": -1.0,
 		"working_mib": -1.0, "graphics_mib": 0.0, "edits": 0, "refused_edits": 0, "detours": 0, "travelled_m": 0.0, "waits": game.blocked_moves}
 	game.speed = PHASES[index].speed
 	game.wish = Vector2.ZERO if PHASES[index].has("glide") else Vector2(0, -1)
@@ -174,6 +174,7 @@ func _sample() -> void:
 	if int(view.missing) > 0:
 		tally.missing_samples += 1
 		tally.nearest_missing_m = float(view.nearest) if tally.nearest_missing_m == null else minf(tally.nearest_missing_m, view.nearest)
+	tally.creatures = maxi(tally.creatures, game.world.blocks.count_creatures())
 	tally.draws = maxi(tally.draws, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
 	tally.triangles = maxi(tally.triangles, int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
 	tally.graphics_mib = maxf(tally.graphics_mib, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / MIB)

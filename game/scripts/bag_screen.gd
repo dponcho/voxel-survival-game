@@ -223,7 +223,7 @@ func _click(place: Place, right: bool) -> void:
 	var there := place.stack
 	if place.part == Part.RESULT:
 		if there.y == 0 or (bag.held.y > 0 and (not Items.alike(there, bag.held) or there.y + bag.held.y > Items.stack_size(there.x))): return
-		bag.held = Vector3i(there.x, bag.held.y + there.y, 0)
+		bag.held = Vector3i(there.x, bag.held.y + there.y, there.z)
 		_use_up_grid()
 		return
 	if bag.held.y == 0:
@@ -363,11 +363,18 @@ func _use_up_grid() -> void:
 func _find_recipe() -> int:
 	return CairnItems.find_recipe(PackedInt32Array(bag.grid.slice(0, grid_side * grid_side).map(func(stack: Vector3i) -> int: return stack.x)))
 
+# Two worn things of a kind make one that has the uses of both, and a few more.
+func _mend() -> Vector3i:
+	var worn := bag.grid.slice(0, grid_side * grid_side).filter(func(stack: Vector3i) -> bool: return stack.y > 0)
+	if worn.size() != 2 or worn[0].x != worn[1].x or Items.uses_of(worn[0].x) == 0: return NOTHING
+	var uses := Items.uses_of(worn[0].x)
+	return Vector3i(worn[0].x, 1, maxi(worn[0].z + worn[1].z - uses - uses * 5 / 100, 0))
+
 func _refresh() -> void:
 	queue_redraw()
 	if grid_side == 0: return
 	var recipe := _find_recipe()
-	result[0] = NOTHING if recipe < 0 else Vector3i(Items.RECIPES[recipe].makes, Items.RECIPES[recipe].count, 0)
+	result[0] = _mend() if recipe < 0 else Vector3i(Items.RECIPES[recipe].makes, Items.RECIPES[recipe].count, 0)
 	var have := {}
 	for list: Array[Vector3i] in [bag.slots.slice(0, Bag.SLOTS), bag.grid]: for stack: Vector3i in list: if stack.y > 0: have[stack.x] = have.get(stack.x, 0) + stack.y
 	listed.clear()

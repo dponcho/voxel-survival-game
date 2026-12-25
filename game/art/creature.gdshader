@@ -42,7 +42,7 @@ void fragment() {
 	if (texel.a < 0.4) discard;
 	// Where the picture is not quite opaque, it shines by itself.
 	vec3 colour = texel.rgb * tint.rgb * (texel.a < 0.9 || white > 1.5 ? vec3(1.0) : light.rgb);
-	colour = mix(colour, vec3(light.r * 0.9, 0.0, 0.0), 0.38 * tint.a);
+	colour = mix(colour, light.rgb * vec3(1.0, 0.12, 0.08), 0.42 * tint.a);
 	if (white < 1.5) colour = mix(colour, vec3(1.0), white);
 	ALBEDO = through_air(colour, length(VERTEX), light.a);
 }

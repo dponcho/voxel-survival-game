@@ -614,6 +614,13 @@ func _crafting_checks() -> void:
 	_on(Part.RESULT, 0, MOUSE_BUTTON_LEFT, true)
 	book.call("diamond pickaxe")
 	_expect(not game.screen.ghost.is_empty() and game.bag.grid.all(func(stack: Vector3i) -> bool: return stack.y == 0) and _slot(Part.RESULT).stack.y == 0, "What cannot be made only shows what it needs")
+	# Two worn axes make one that is as good as both, and a little better.
+	game.bag.grid[0] = Vector3i(_item("Stone axe"), 1, 100)
+	game.bag.grid[8] = Vector3i(_item("Stone axe"), 1, 60)
+	game.screen._refresh()
+	_on(Part.RESULT)
+	_expect(game.bag.held == Vector3i(_item("Stone axe"), 1, 100 + 60 - 131 - 6) and game.bag.grid.all(func(stack: Vector3i) -> bool: return stack.y == 0), "Two worn axes make a better one")
+	game.bag.held = Items.NOTHING
 	_on(Part.HAND, 8)
 	_on(Part.GRID, 4)
 	_key(KEY_ESCAPE, true)
@@ -728,7 +735,9 @@ func _count_all() -> Dictionary:
 # Whether the difference between two counts is nothing, or what a recipe says, any number of times.
 func _is_paid(before: Dictionary, after: Dictionary, recipe: int) -> bool:
 	if before == after: return true
-	if recipe < 0: return false
+	if recipe < 0: # Two worn things have become one.
+		var gone := before.keys().filter(func(item: int) -> bool: return after.get(item, 0) != before[item])
+		return gone.size() == 1 and Items.uses_of(gone[0]) > 0 and after.get(gone[0], 0) == before[gone[0]] - 1 and after.keys().all(func(item: int) -> bool: return before.has(item))
 	var about: Dictionary = Items.RECIPES[recipe]
 	var times: int = (after.get(about.makes, 0) - before.get(about.makes, 0)) / about.count
 	var used := 0
