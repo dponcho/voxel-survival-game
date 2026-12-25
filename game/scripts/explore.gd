@@ -985,6 +985,9 @@ enum { NOTHING, DONE, AGAIN }
 func _use(at: int) -> int:
 	var item := bag.slots[at].x
 	if item == 0: return NOTHING
+	if item == Fight.BOW and bag.find(Fight.ARROW) < 0:
+		place_refusal = "You have no arrows"
+		return NOTHING
 	if place_asked:
 		if fight.use_on(at):
 			placing = false

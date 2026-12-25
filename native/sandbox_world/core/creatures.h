@@ -194,6 +194,8 @@ public:
         int looks = LOOKS_AT_ONCE; // For ways, which are left in this tick. A last search may take more.
     };
 
+    bool has_minds = true; // Without them everybody stays where they are. Only for checks.
+
     Creature &add(Species species, double x, double y, double z, Dice &dice) {
         Creature c;
         c.species = species;
@@ -345,9 +347,9 @@ private:
         if (++c.idle > 0 && from_player < 32 * 32) c.idle = 0;
         c.rests = std::max(c.rests - 1, 0);
         if (c.young > 0) --c.young;
-        if (c.type().hunts) {
+        if (has_minds && c.type().hunts) {
             if (!hunt(s, c, steps, from_player)) return false;
-        } else graze(s, c);
+        } else if (has_minds) graze(s, c);
         walk(c, steps);
         if ((c.felt & (IN_WATER | IN_LAVA)) && c.species != ZOMBIE && c.species != SKELETON && s.dice.roll(10) < 8) steps.jumps = true; // It keeps its head up.
         travel(s, c, steps);

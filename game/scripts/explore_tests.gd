@@ -125,6 +125,11 @@ func _run() -> void:
 		await _harm_checks()
 		await _moving_checks()
 		await _eating_checks()
+		await _creature_checks()
+		await _blow_checks()
+		await _wound_checks()
+		await _bow_checks()
+		await _bed_checks()
 		await _saving_checks()
 	if failures.is_empty(): await _survival_checks()
 	if failures.is_empty(): await _file_checks()
@@ -144,6 +149,7 @@ func _lying(item: int) -> int:
 func _clear_away() -> void:
 	for heap: Array in game.world.blocks.find_drops(game.world.bounds, true): game.world.blocks.take_drop(heap[0], 9999)
 	game.bag.slots.fill(Items.NOTHING)
+	game.bag.worn.fill(Items.NOTHING)
 
 func _edit(cell: Vector3i, block: int) -> CairnWorld.EditResult:
 	if game.world.block_at(cell) == block: return CairnWorld.EDIT_DONE
@@ -712,7 +718,7 @@ func _bucket_checks() -> void:
 
 # How many of everything there is: in the bag, in chests and furnaces and on the ground.
 func _count_all() -> Dictionary:
-	var stacks: Array = game.bag.slots + game.bag.grid + game.bag.rest + [game.bag.held]
+	var stacks: Array = game.bag.slots + game.bag.worn + game.bag.grid + game.bag.rest + [game.bag.held]
 	for store: BagScreen.Store in game.world.stores.values(): stacks.append_array(store.slots)
 	for heap: Array in game.world.blocks.describe_drops(): stacks.append(Vector3i(heap[0], heap[1], heap[2]))
 	var sums := {}
@@ -735,7 +741,7 @@ func _random_checks() -> void:
 	await _back_home()
 	seed(9)
 	game.set_physics_process(false) # No furnace burns and nobody picks anything up meanwhile.
-	var items: Array = ["Oak wood", "Oak planks", "Stick", "Cobblestone", "Coal", "Iron ingot", "Snowball", "Stone pickaxe", "Lava bucket", "Raw iron"].map(_item)
+	var items: Array = ["Oak wood", "Oak planks", "Stick", "Cobblestone", "Coal", "Iron ingot", "Snowball", "Stone pickaxe", "Lava bucket", "Raw iron", "Iron helmet", "Diamond boots", "Shield"].map(_item)
 	var wrong := {}
 	var crafted := 0
 	for round: int in range(96):
@@ -759,7 +765,7 @@ func _random_checks() -> void:
 			spots.append(Vector2(20, 300)) # Outside, which throws things away.
 			var spot: Vector2 = spots.pick_random() if screen.result[0].y == 0 or randf() < 0.7 else _slot(Part.RESULT).box.get_center()
 			var button := MOUSE_BUTTON_LEFT if randf() < 0.6 else MOUSE_BUTTON_RIGHT
-			var what: String = ["click", "click", "shift", "drag", "drag", "number", "throw"].pick_random()
+			var what: String = ["click", "click", "shift", "drag", "drag", "number", "throw", "other hand"].pick_random()
 			match what:
 				"click", "shift": _press_at(spot, button, what == "shift")
 				"drag":
@@ -768,7 +774,7 @@ func _random_checks() -> void:
 					_hold_at(spots.pick_random(), button, false)
 				_:
 					_point_at(spot)
-					_key(KEY_Q if what == "throw" else KEY_1 + randi() % 9 as Key, true)
+					_key(KEY_Q if what == "throw" else KEY_F if what == "other hand" else KEY_1 + randi() % 9 as Key, true)
 			var after := _count_all()
 			crafted += int(before != after)
 			if not _is_paid(before, after, recipe): wrong[what] = [before, after]
@@ -1545,6 +1551,469 @@ func _eating_checks() -> void:
 	_expect(game.player.distance_to(place) < 25 and World.BLOCKS[game.world.block_at(Vector3i(game.player.floor()) + Vector3i.DOWN)].solid, "Chorus fruit takes the player to another place with ground to stand on")
 	game._change_mode()
 	_clear_away()
+
+# ---- Creatures ------------------------------------------------------------
+
+func _species(name: String) -> int:
+	return game.Fight.SPECIES.find_custom(func(kind: Dictionary) -> bool: return kind.name == name)
+
+# Puts a creature somewhere, and the player looks at it. Returns its number.
+func _meet(name: String, at: Vector3, young: bool = false) -> int:
+	var number := game.world.blocks.add_creature(_species(name), at, young)
+	_face(number)
+	return number
+
+func _face(number: int) -> void:
+	var about := game.world.blocks.get_creature(number)
+	if about.is_empty(): return
+	var way: Vector3 = about.position + Vector3.UP * about.high * 0.6 - game.camera.position
+	game.camera.rotation = Vector3(atan2(way.y, Vector2(way.x, way.z).length()), atan2(-way.x, -way.z), 0)
+
+# What is left of its health, or 0 if there is no such creature any more.
+func _left(number: int) -> float:
+	return game.world.blocks.get_creature(number).get("health", 0.0)
+
+func _nobody() -> void:
+	game.world.blocks.leave_creatures()
+	game.world.blocks.take_attacks()
+
+# The left button goes down and up again, at this very moment.
+func _hit() -> void:
+	_mouse(MOUSE_BUTTON_LEFT)
+	_mouse(MOUSE_BUTTON_LEFT, false)
+
+# Waits until the arm has recovered from the last blow.
+func _recover() -> void:
+	await _ticks(2)
+	await _until(func() -> bool: return game.fight.share() >= 1, 5, "the arm recovers")
+
+# Animals: what they are called, what they give, and what is left of them.
+func _creature_checks() -> void:
+	var middle := await _back_home(9)
+	_hurry(4)
+	_nobody()
+	game.world.blocks.minds = false # They stay where they are put.
+	var ahead := Vector3(middle) + Vector3(0.5, 0, -1.7)
+	var sheep := _meet("Sheep", ahead)
+	await _ticks(2)
+	_face(sheep)
+	await _ticks(2)
+	_expect(game.fight.ahead == sheep and game.fight.has_prey() and game.target == null and not game.marker.visible, "A creature before a block is what the player looks at")
+	_expect(game.world.things.creatures.visible and game.world.things.creatures.multimesh.visible_instance_count >= 6, "It is drawn")
+	# Shears take its wool, once.
+	_choose(_item("Shears"))
+	await _ticks(2)
+	_face(sheep)
+	await _click(MOUSE_BUTTON_RIGHT)
+	var wool := _number("White wool") + int(game.world.blocks.get_creature(sheep).colour)
+	await _ticks(6)
+	var got := _lying(wool) + _have(wool)
+	_expect(game.world.blocks.get_creature(sheep).shorn and got >= 1 and got <= 3 and game.bag.slots[0].z == 1 and _left(sheep) == 8, "Shears take one to three pieces of wool and do not hurt (%d)" % got)
+	await _ticks(12)
+	_face(sheep)
+	await _click(MOUSE_BUTTON_RIGHT)
+	await _ticks(6)
+	_expect(_lying(wool) + _have(wool) == got and game.bag.slots[0].z == 1, "There is no more on it")
+	_nobody()
+	# Dye, on one that still has its wool.
+	sheep = _meet("Sheep", ahead)
+	_choose(_item("Blue dye"), 5)
+	await _ticks(2)
+	_face(sheep)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(game.world.blocks.get_creature(sheep).colour == 11 and _have(_item("Blue dye")) == 4, "A sheep can be dyed")
+	_nobody()
+	var cow := _meet("Cow", ahead)
+	_choose(_item("Bucket"), 2)
+	await _ticks(2)
+	_face(cow)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(_have(_item("Milk bucket")) == 1 and _have(_item("Bucket")) == 1, "A bucket takes milk from a cow")
+	# Whoever dies leaves something at once, falls over, and is gone a second later.
+	_clear_away()
+	_choose(_item("Diamond sword"))
+	_nobody()
+	var hen := _meet("Chicken", ahead)
+	await _recover()
+	_face(hen)
+	_hit()
+	_expect(_left(hen) <= 0 and _lying(_item("Raw chicken")) + _have(_item("Raw chicken")) == 1, "One good blow with a diamond sword is too much for a hen, and leaves its meat")
+	await _ticks(2)
+	_expect(not game.world.blocks.get_creature(hen).is_empty() and not game.fight.has_prey(), "It falls over, and nobody can hit it any more")
+	await _until(func() -> bool: return game.world.blocks.get_creature(hen).is_empty(), 5, "the hen is gone")
+	_expect(not game.world.blocks.show_chips(middle).is_empty(), "In a cloud of dust")
+	# Nobody gets walled in.
+	var pig := _meet("Pig", Vector3(middle) + Vector3(0.5, 0, -1.5))
+	_choose(World.STONE, 9)
+	await _look(0, -0.9)
+	var under: Vector3i = middle + Vector3i(0, 0, -2)
+	_expect(not game._who_is_in_the_way(under, World.STONE).is_empty() and game._who_is_in_the_way(middle + Vector3i(3, 0, 3), World.STONE).is_empty() and _left(pig) == 10, "No block fits where an animal stands")
+	# With a mind of their own they walk around, and run away from whoever hits them.
+	game.world.blocks.minds = true
+	var before: Vector3 = game.world.blocks.get_creature(pig).position
+	_choose(_item("Wooden shovel"))
+	await _recover()
+	_face(pig)
+	_hit()
+	_expect(await _until(func() -> bool: return before.distance_to(game.world.blocks.get_creature(pig).position) > 3, 6, "the pig runs"), "Who was hit runs away")
+	_nobody()
+	_clear_away()
+	_hurry(1)
+
+# Blows, by the numbers of Java Edition: they need time to recover, and are harder on the way down.
+func _blow_checks() -> void:
+	var middle := await _back_home(9)
+	_hurry(4)
+	_nobody()
+	game.world.blocks.minds = false
+	var ahead := Vector3(middle) + Vector3(0.5, 0, -1.9)
+	# A cow has ten points. The sword costs six at full strength, and a second blow right after the first nothing.
+	_choose(_item("Iron sword"))
+	var cow := _meet("Cow", ahead)
+	await _recover()
+	_face(cow)
+	_hit()
+	_expect(_left(cow) == 4 and game.bag.slots[0].z == 1 and game.fight.shows and game.fight.rested == 0, "An iron sword costs six points (%.1f left)" % _left(cow))
+	await _ticks(9)
+	_expect(game.hand.lowered > 0.5 and game.fight.share() < 0.35, "The arm sinks and has to recover")
+	_face(cow)
+	_hit()
+	_expect(_left(cow) == 4, "During the moment after a hit only a harder one counts")
+	_nobody()
+	# After five ticks a blow has a third of its strength.
+	var pig := _meet("Pig", ahead)
+	await _recover()
+	_hit_air()
+	await _ticks(15)
+	_face(pig)
+	var share: float = game.fight.share()
+	_hit()
+	_expect(share > 0.3 and share < 0.55 and absf(10 - _left(pig) - 6 * (0.2 + 0.8 * share * share)) < 0.01, "A quick blow is weak (%.2f points)" % (10 - _left(pig)))
+	_nobody()
+	# While falling: half as much again, and sparks.
+	await _recover()
+	_key(KEY_SPACE, true)
+	await _ticks(3)
+	_key(KEY_SPACE, false)
+	await _until(func() -> bool: return game.vertical < -1.5, 3, "the player comes down again")
+	pig = _meet("Pig", ahead)
+	_hit()
+	_expect(absf(_left(pig) - 1) < 0.01 and not game.world.blocks.show_chips(middle).is_empty(), "A critical hit costs nine points (%.1f left)" % _left(pig))
+	_nobody()
+	await _until(func() -> bool: return game.grounded, 3, "the player stands")
+	# With all the others around, who get a point each.
+	var many: Array[int] = []
+	for step: float in [0.0, -1.0, 1.0]: many.append(game.world.blocks.add_creature(_species("Pig"), ahead + Vector3(step, 0, 0)))
+	await _recover()
+	_face(many[0])
+	_hit()
+	_expect(absf(_left(many[0]) - 4) < 0.01 and _left(many[1]) == 9 and _left(many[2]) == 9, "A sword sweeps (%s left)" % [many.map(_left)])
+	_nobody()
+	_choose(_item("Iron axe"))
+	many.clear()
+	for step: float in [0.0, -1.0, 1.0]: many.append(game.world.blocks.add_creature(_species("Pig"), ahead + Vector3(step, 0, 0)))
+	await _recover()
+	_face(many[0])
+	_hit()
+	_expect(_left(many[0]) == 1 and _left(many[1]) == 10 and _left(many[2]) == 10 and game.bag.slots[0].z == 2, "An axe hits one, and hard (%s left)" % [many.map(_left)])
+	_nobody()
+	# Out of a sprint somebody flies much farther.
+	var flown: Array[float] = []
+	_choose(_item("Wooden sword"))
+	for runs: bool in [false, true]:
+		game.player = World.standing_on(middle + Vector3i(0, 0, 7))
+		game.camera.rotation = Vector3.ZERO
+		await _recover()
+		game.scripted = true
+		if runs:
+			game.wish = Vector2.UP
+			game.sprinting = true
+			await _until(func() -> bool: return game.player.z < middle.z + 3.5, 5, "the player gets there")
+		pig = _meet("Pig", game.player + Vector3(0, 0, -3.3 if runs else -2.2))
+		await _ticks(12)
+		_face(pig)
+		game.strike(true)
+		game.strike(false)
+		game.wish = Vector2.ZERO
+		game.sprinting = false
+		_expect((game.fight.resting > 0) == runs, "A blow out of a sprint slows the player down, and no other")
+		var at: Vector3 = game.world.blocks.get_creature(pig).position
+		await _ticks(3 * 10)
+		flown.append(at.distance_to(game.world.blocks.get_creature(pig).position))
+		game.scripted = false
+		_nobody()
+	_expect(flown[0] > 1.2 and flown[1] > flown[0] * 1.6, "A blow out of a sprint throws farther (%.1f and %.1f m)" % flown)
+	# Too far away to hit, but not too far to be in the way.
+	game.player = World.standing_on(middle)
+	await _ticks(10)
+	_choose(_item("Iron pickaxe"))
+	pig = _meet("Pig", Vector3(middle) + Vector3(0.5, 0, -3.6))
+	await _edit(middle + Vector3i(0, 0, -5), World.STONE)
+	await _recover()
+	_face(pig)
+	await _ticks(1)
+	_expect(game.fight.ahead == pig and not game.fight.has_prey(), "Four blocks away nobody can be hit")
+	_mouse(MOUSE_BUTTON_LEFT)
+	_expect(_left(pig) == 10 and game.fight.rested == 0 and game.mined == 0, "The blow goes into the air")
+	_mouse(MOUSE_BUTTON_LEFT, false)
+	await _edit(middle + Vector3i(0, 0, -5), World.AIR)
+	_nobody()
+	game.world.blocks.minds = true
+	_clear_away()
+	_hurry(1)
+
+# A blow at nothing. The arm has to recover all the same.
+func _hit_air() -> void:
+	var before := game.camera.rotation
+	game.camera.rotation = Vector3(1.4, 0, 0)
+	_hit()
+	game.camera.rotation = before
+
+# Being hit: what it costs, armour, a shield, and being thrown back.
+func _wound_checks() -> void:
+	var middle := await _back_home(9)
+	_hurry(4)
+	_nobody()
+	var ground := Vector3(middle) + Vector3(0.5, 0, 0.5)
+	var noon := game.day_seconds
+	game.day_seconds = game.Heavens.next(noon, 22) # The dead burn by day.
+	_heal()
+	# In creative mode a monster does not mind the player.
+	var zombie := _meet("Zombie", ground + Vector3(0, 0, -1.5))
+	await _ticks(3 * 60)
+	_expect(_health() == 20 and not game.world.blocks.get_creature(zombie).angry, "In creative mode no monster minds the player")
+	_nobody()
+	game._change_mode()
+	for level: Array in [[1, 2.5], [2, 3.0], [3, 4.5]]:
+		await _rest(middle)
+		game.set_difficulty(level[0])
+		zombie = _meet("Zombie", ground + Vector3(0, 0, -1.2))
+		await _until(func() -> bool: return _health() < 20, 8, "the zombie strikes")
+		_expect(absf(20 - _health() - level[1]) < 0.01 and game.survival.life.get_harm() == CairnLife.ZOMBIE, "On %s a zombie costs %.1f points (%.1f)" % [game.Hud.DIFFICULTIES[level[0]], level[1], 20 - _health()])
+		if level[0] == 2:
+			await _ticks(3 * 10)
+			_expect(game.player.z > ground.z + 0.8 and absf(game.player.x - ground.x) < 1.5, "It throws the player back (%.1f m)" % (game.player.z - ground.z))
+		_nobody()
+	game.set_difficulty(2)
+	await _ticks(6)
+	# A suit of iron.
+	for piece: int in range(4): game.bag.worn[piece] = Vector3i(_item(["Iron helmet", "Iron chestplate", "Iron leggings", "Iron boots"][piece]), 1, 0)
+	await _rest(middle)
+	_expect(game.survival.life.get_armour() == 15, "A suit of iron is worth 15 points")
+	zombie = _meet("Zombie", ground + Vector3(0, 0, -1.2))
+	await _until(func() -> bool: return _health() < 20, 8, "the zombie strikes again")
+	_nobody()
+	await _ticks(6)
+	_expect(absf(20 - _health() - 3 * (1 - 13.5 / 25)) < 0.01 and game.bag.worn.all(func(stack: Vector3i) -> bool: return stack.z == 1), "It takes more than half off a blow, and wears (%.2f, %s)" % [20 - _health(), game.bag.worn])
+	game.bag.worn[0].z = Items.uses_of(game.bag.worn[0].x) - 1
+	await _rest(middle)
+	game.survival.life.hurt(CairnLife.BLOW, 4)
+	await _ticks(6)
+	_expect(game.bag.worn[0] == Items.NOTHING and game.survival.life.get_armour() == 13 and game.hud.message.contains("broke"), "Worn out, it breaks")
+	game.bag.worn.fill(Items.NOTHING)
+	# The right button puts armour on, and takes it off for another piece.
+	_choose(_item("Golden helmet"), 1, 5)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(game.bag.worn[0] == Vector3i(_item("Golden helmet"), 1, 5) and game.in_hand() == 0, "The right button puts a helmet on")
+	_choose(_item("Diamond helmet"))
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(game.bag.worn[0].x == _item("Diamond helmet") and game.bag.slots[0] == Vector3i(_item("Golden helmet"), 1, 5), "And another one instead")
+	_open_bag()
+	await _ticks(1)
+	_expect(_slot(Part.ARMOUR, 0).stack.x == _item("Diamond helmet") and not game.screen.accepts(_slot(Part.ARMOUR, 1), game.bag.slots[0]) and game.screen.accepts(_slot(Part.ARMOUR, 0), game.bag.slots[0]), "In the bag every piece has its place")
+	_on(Part.ARMOUR, 0, MOUSE_BUTTON_LEFT, true)
+	_on(Part.HAND, 0, MOUSE_BUTTON_LEFT, true)
+	_expect(game.bag.worn[0] == Vector3i(_item("Golden helmet"), 1, 5) and _have(_item("Diamond helmet")) == 1, "Shift takes one off and puts one on")
+	game.close_screen()
+	_clear_away()
+	# A shield in the other hand, with a sword in the first.
+	game.bag.slots[game.Bag.OTHER] = Vector3i(_item("Iron sword"), 1, 0)
+	_choose(_item("Shield"))
+	_key(KEY_F, true)
+	_key(KEY_F, false)
+	_expect(game.in_hand() == _item("Iron sword") and game.bag.slots[game.Bag.OTHER].x == _item("Shield"), "F changes hands")
+	await _rest(middle)
+	_mouse(MOUSE_BUTTON_RIGHT)
+	await _ticks(3)
+	_expect(game.fight.raised >= 0 and not game.fight.is_blocking() and game.survival.pace() < 0.21, "A shield takes a moment, and slows down")
+	await _ticks(18)
+	zombie = _meet("Zombie", ground + Vector3(0, 0, -1.2))
+	await _until(func() -> bool:
+		_face(zombie)
+		return game.bag.slots[game.Bag.OTHER].z > 0, 8, "the zombie hits the shield")
+	_expect(_health() == 20 and game.bag.slots[game.Bag.OTHER].z == 4 and game.fight.is_blocking(), "It keeps the blow off, and wears (%s, %.1f, %.1f)" % [game.bag.slots[game.Bag.OTHER], _health(), game.fight.raised])
+	game.camera.rotation.y += PI
+	await _until(func() -> bool: return _health() < 20, 8, "the zombie strikes from behind")
+	_expect(game.bag.slots[game.Bag.OTHER].z == 4, "But not one from behind")
+	_mouse(MOUSE_BUTTON_RIGHT, false)
+	await _ticks(2)
+	_expect(not game.fight.is_busy(), "Letting go lowers it")
+	_nobody()
+	# A smoulder bursts, and digs a hole. What was in a chest there falls out.
+	await _rest(middle)
+	var chest := middle + Vector3i(1, 0, -2)
+	await _place(chest, World.CHEST)
+	game.world.store_at(chest).slots[0] = Vector3i(_item("Diamond"), 40, 0)
+	game.world.touch(game.world.stores[chest])
+	_meet("Smoulder", ground + Vector3(0, 0, -2.9))
+	await _until(func() -> bool: return _health() < 20 or game.survival.is_dead(), 10, "the smoulder bursts")
+	await _ticks(3)
+	_expect(game.survival.life.get_harm() == CairnLife.BURST and game.world.block_at(chest) == World.AIR and not game.world.stores.has(chest), "A smoulder bursts, and tears open what is near (%.1f points)" % (20 - _health()))
+	_expect(_lying(_item("Diamond")) + _have(_item("Diamond")) == 40, "Nothing that was in the chest is lost")
+	if game.lies_dead: game.come_back()
+	await _playing()
+	game._change_mode()
+	game.day_seconds = noon
+	_nobody()
+	_clear_away()
+	_hurry(1)
+
+# Arrows, snowballs and eggs.
+func _bow_checks() -> void:
+	var middle := await _back_home(12)
+	_hurry(4)
+	_nobody()
+	game.player = World.standing_on(middle + Vector3i(0, 0, 9))
+	_choose(_item("Bow"))
+	await _look(0, 0)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(game.fight.drawn < 0 and game.hud.message == "You have no arrows", "A bow needs arrows")
+	game.bag.slots[20] = Vector3i(_item("Arrow"), 10, 0)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(_have(_item("Arrow")) == 10 and game.bag.slots[0].z == 0, "Too short a draw shoots nothing")
+	# Into the ground: the arrow sticks there, and can be taken back.
+	await _look(0, -0.5)
+	_mouse(MOUSE_BUTTON_RIGHT)
+	await _ticks(45)
+	_expect(game.fight.drawn >= 12 and game.camera.fov < game.VIEW_DEGREES and game.survival.pace() < 0.21, "Drawing it narrows the view and slows down")
+	_mouse(MOUSE_BUTTON_RIGHT, false)
+	await _ticks(60)
+	_expect(_have(_item("Arrow")) == 9 and game.bag.slots[0].z == 1 and game.world.blocks.describe_shots().size() == 1 and game.camera.fov == game.VIEW_DEGREES, "An arrow is on its way")
+	var stuck: Array = game.world.blocks.describe_shots()[0]
+	game.player = Vector3(stuck[1], stuck[2], stuck[3]) / 1000 + Vector3.UP * 0.2
+	await _until(func() -> bool: return _have(_item("Arrow")) == 10, 4, "the arrow is taken back")
+	_expect(game.world.blocks.describe_shots().is_empty(), "There is only one of it")
+	# At somebody ten blocks away, fully drawn.
+	game.player = World.standing_on(middle + Vector3i(0, 0, 9))
+	var noon := game.day_seconds
+	game.day_seconds = game.Heavens.next(noon, 22) # The dead burn by day.
+	await _ticks(10)
+	game.world.blocks.minds = false
+	var zombie := _meet("Zombie", Vector3(middle) + Vector3(0.5, 0, -0.5))
+	_mouse(MOUSE_BUTTON_RIGHT)
+	await _until(func() -> bool: return game.fight.drawn >= 21, 4, "the bow is drawn")
+	for shot: int in range(4):
+		if _left(zombie) < 20: break
+		_mouse(MOUSE_BUTTON_RIGHT)
+		await _until(func() -> bool: return game.fight.drawn >= 21, 4, "the bow is drawn again")
+		_face(zombie)
+		game.camera.rotation.x += 0.02
+		_mouse(MOUSE_BUTTON_RIGHT, false)
+		await _ticks(30)
+	var cost := 20 - _left(zombie)
+	_expect(cost > 5.5 and cost < 11, "An arrow at full speed costs six to ten points (%.1f)" % cost)
+	_nobody()
+	game.world.blocks.minds = true
+	game.day_seconds = noon
+	# Eggs and snowballs.
+	await _look(0, 0.2)
+	for thing: String in ["Snowball", "Egg"]:
+		_choose(_item(thing), 9)
+		await _click(MOUSE_BUTTON_RIGHT)
+		await _ticks(6)
+		_expect(_have(_item(thing)) == 8 and game.world.things.kinds.has(_item(thing)), "%s flies" % thing)
+		await _ticks(200)
+	_expect(game.world.blocks.count_creatures(_species("Chicken")) in [0, 1, 4], "Sometimes an egg holds a chick")
+	_nobody()
+	_clear_away()
+	_hurry(1)
+
+# Beds: two halves, a night's sleep, and a place to come back to.
+func _bed_checks() -> void:
+	var middle := await _back_home(9)
+	_hurry(4)
+	_nobody()
+	var foot := middle + Vector3i(0, 0, -2)
+	var bed := _item("Red bed")
+	_choose(bed)
+	await _look(0, -0.75)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(World.BLOCKS[game.world.block_at(foot)].bed == 2 and World.BLOCKS[game.world.block_at(foot + Vector3i.FORWARD)].bed == 6 and _have(bed) == 0, "A bed takes two blocks, and its head is on the far side")
+	# Without one half the other does not stay, and there is one bed again.
+	for half: int in range(2):
+		await _mine(foot + Vector3i.FORWARD * half, game.world.block_at(foot + Vector3i.FORWARD * half))
+		await _ticks(12)
+		_expect(game.world.block_at(foot) == World.AIR and game.world.block_at(foot + Vector3i.FORWARD) == World.AIR and _lying(bed) + _have(bed) == 1, "Taking one half away takes the whole bed")
+		_clear_away()
+		await _place(foot, bed, Vector3i.DOWN, 3)
+	await _edit(foot + Vector3i(2, 0, -1), World.STONE)
+	_expect(await _place(foot + Vector3i(2, 0, 0), bed, Vector3i.DOWN, 3) == CairnWorld.EDIT_CHANGED and game.world.block_at(foot + Vector3i(2, 0, 0)) == World.AIR, "Half a bed does not fit")
+	await _edit(foot + Vector3i(2, 0, -1), World.AIR)
+	# By day it only becomes the place to come back to. With monsters around nobody sleeps.
+	game._change_mode()
+	_heal()
+	game.day_seconds = game.Heavens.next(game.day_seconds, 10)
+	await _ticks(3)
+	await _look(0, -0.7)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(not game.rest.is_down() and game.rest.home == [foot.x, foot.y, foot.z] and game.hud.message.contains("dark"), "By day nobody sleeps, but the bed is theirs")
+	game.day_seconds = game.Heavens.next(game.day_seconds, 22)
+	await _ticks(3)
+	var spider := game.world.blocks.add_creature(_species("Skeleton"), Vector3(middle) + Vector3(6.5, 0, -2.5))
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(not game.rest.is_down() and game.hud.message.contains("monsters") and spider > 0, "Nobody sleeps beside a monster")
+	_nobody()
+	await _ticks(30)
+	_heal()
+	var day := int(game.day_seconds / game.Heavens.DAY_SECONDS)
+	await _look(0, -0.7)
+	await _click(MOUSE_BUTTON_RIGHT)
+	await _ticks(20)
+	_expect(game.rest.is_down() and game.camera.position.distance_to(Vector3(foot + Vector3i.FORWARD)) < 1.6 and not game.hand.visible, "At night the player lies down")
+	await _until(func() -> bool: return not game.rest.is_down(), 8, "the player wakes up")
+	_expect(int(game.day_seconds / game.Heavens.DAY_SECONDS) == day + 1 and game.Heavens.clock(game.day_seconds).contains(", 6:0") and game.world.blocks.darkness < 8, "And it is the next morning")
+	# Something wakes them.
+	game.day_seconds = game.Heavens.next(game.day_seconds, 22)
+	await _ticks(3)
+	await _click(MOUSE_BUTTON_RIGHT)
+	await _ticks(20)
+	var sleeps: bool = game.rest.is_down()
+	game.survival.life.hurt(CairnLife.BLOW, 1)
+	await _ticks(6)
+	_expect(sleeps and not game.rest.is_down() and game.Heavens.clock(game.day_seconds).contains("22:"), "A hit wakes the player")
+	# Whoever dies comes back beside their bed, for as long as it is there.
+	game.player = World.standing_on(middle + Vector3i(7, 0, 7))
+	game.survival.life.restore({"health": 0})
+	await _until(func() -> bool: return game.lies_dead, 5, "the player dies")
+	game.come_back()
+	await _playing()
+	_expect(game.player.distance_to(Vector3(foot)) < 3.2 and _health() == 20, "The player comes back beside the bed (%.1f)" % game.player.distance_to(Vector3(foot)))
+	await _edit(foot, World.AIR)
+	await _ticks(12)
+	game.survival.life.restore({"health": 0})
+	await _until(func() -> bool: return game.lies_dead, 5, "the player dies once more")
+	game.come_back()
+	await _playing()
+	_expect(game.rest.home.is_empty() and game.player.distance_to(game.world.spawn_point()) < 14 and game.hud.message.contains("bed"), "Without the bed it is the first place again")
+	# In the Nether beds burst.
+	if not await _go(CairnWorld.NETHER): return
+	_heal()
+	var there := Vector3i(game.player.floor())
+	for x: int in range(-3, 4): for z: int in range(-4, 4): for y: int in range(-1, 4): await _edit(there + Vector3i(x, y, z), World.STONE if y < 0 else World.AIR)
+	game.player = World.standing_on(there + Vector3i(0, 0, 2))
+	await _ticks(10)
+	await _place(there, bed, Vector3i.DOWN, 3)
+	await _look(0, -0.7)
+	await _click(MOUSE_BUTTON_RIGHT)
+	await _ticks(6)
+	_expect(game.world.block_at(there) == World.AIR and game.survival.life.get_harm() == CairnLife.BLAST and _health() < 20 and game.world.blocks.count_drops() < 200, "In the Nether a bed bursts (%.1f points)" % (20 - _health()))
+	if game.lies_dead or game.survival.is_dead():
+		await _until(func() -> bool: return game.lies_dead, 5, "the player is dead")
+		game.come_back()
+		await _playing()
+	game._change_mode()
+	_clear_away()
+	_hurry(1)
 
 # A world for survival: no flight, no travel, and whoever dies loses what they carry.
 func _survival_checks() -> void:

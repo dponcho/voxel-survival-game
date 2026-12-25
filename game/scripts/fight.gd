@@ -152,10 +152,8 @@ func use_on(slot: int) -> bool:
 func use(slot: int) -> bool:
 	var item: int = game.bag.slots[slot].x
 	if item == BOW:
-		if game.bag.find(ARROW) < 0: game.place_refusal = "You have no arrows"
-		else:
-			drawn = 0
-			at = slot
+		drawn = 0
+		at = slot
 	elif item == SHIELD:
 		raised = 0
 		at = slot

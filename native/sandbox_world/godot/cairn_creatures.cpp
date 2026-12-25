@@ -19,6 +19,8 @@ void CairnWorld::bind_creatures() {
     ClassDB::bind_method(D_METHOD("get_difficulty"), &CairnWorld::get_difficulty);
     ClassDB::bind_method(D_METHOD("set_populated", "value"), &CairnWorld::set_populated);
     ClassDB::bind_method(D_METHOD("is_populated"), &CairnWorld::is_populated);
+    ClassDB::bind_method(D_METHOD("set_minds", "value"), &CairnWorld::set_minds);
+    ClassDB::bind_method(D_METHOD("has_minds"), &CairnWorld::has_minds);
     ClassDB::bind_static_method("CairnWorld", D_METHOD("list_creatures"), &CairnWorld::list_creatures);
     ClassDB::bind_static_method("CairnWorld", D_METHOD("list_parts"), &CairnWorld::list_parts);
     ClassDB::bind_method(D_METHOD("add_creature", "species", "position", "young"), &CairnWorld::add_creature, DEFVAL(false));
@@ -47,6 +49,7 @@ void CairnWorld::bind_creatures() {
     ADD_PROPERTY(PropertyInfo(Variant::INT, "darkness"), "set_darkness", "get_darkness");
     ADD_PROPERTY(PropertyInfo(Variant::INT, "difficulty"), "set_difficulty", "get_difficulty");
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "populated"), "set_populated", "is_populated");
+    ADD_PROPERTY(PropertyInfo(Variant::BOOL, "minds"), "set_minds", "has_minds");
     BIND_ENUM_CONSTANT(IS_THERE);
     BIND_ENUM_CONSTANT(IS_PREY);
     BIND_ENUM_CONSTANT(SNEAKS);

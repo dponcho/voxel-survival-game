@@ -95,6 +95,8 @@ public:
     int get_difficulty() const { return difficulty; }
     void set_populated(bool value) { populated = value; }
     bool is_populated() const { return populated; }
+    void set_minds(bool value) { creatures.has_minds = value; }
+    bool has_minds() const { return creatures.has_minds; }
     // What there is: name, size and whether it hunts, in the order of its number.
     static Array list_creatures();
     // For the shader: where the unfolded picture of each part begins, its width and 64 times its
