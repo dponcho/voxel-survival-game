@@ -421,7 +421,8 @@ func _catch_up(delta: float) -> void:
 		probe.set_loading(false)
 
 func _sync_pose() -> void:
-	camera.position = rest.pose().origin if rest.is_down() else player + Vector3.UP * eye_m
+	if rest.is_down(): camera.transform = rest.pose()
+	else: camera.position = player + Vector3.UP * eye_m
 	world.viewer.position = player
 	var around := _liquid_at(camera.position)
 	var cell := Vector3i(camera.position.floor())

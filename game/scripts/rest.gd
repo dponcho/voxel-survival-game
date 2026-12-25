@@ -18,6 +18,7 @@ var home: Array = [] # The place of the foot of the player's bed in the overworl
 var seconds := -1.0 # For how long the player has been lying down. Below 0 they are up.
 var bed := Vector3i.ZERO # Its head.
 var way := 0 # Where that points.
+var look := Vector3.ZERO # Where the player looked before.
 
 func _init(of: Node3D) -> void:
 	game = of
@@ -53,6 +54,7 @@ func use(cell: Vector3i, block: int) -> void:
 	elif game.survival.on and world.blocks.is_crowded(AABB(middle - HUNTERS, HUNTERS * 2), true): game.notice(news + "With monsters this close nobody can sleep", 4)
 	else:
 		game.stop()
+		look = game.camera.rotation
 		seconds = 0
 
 func live(delta: float) -> void:
@@ -64,9 +66,12 @@ func live(delta: float) -> void:
 	get_up()
 
 func get_up() -> void:
+	if not is_down(): return
 	seconds = -1
+	game.camera.rotation = look
+	game.camera.position = game.player + Vector3.UP * game.eye_m
 
-# Where the eyes of somebody are who lies there, and where they look.
+# Where the eyes of somebody are who lies there. They look past the foot of the bed.
 func pose() -> Transform3D:
 	var along := Vector3(World.SIDES[way])
 	return Transform3D(Basis.looking_at(-along + Vector3.UP * 0.55), Vector3(bed) + Vector3(0.5, 0, 0.5) + along * 0.1 + EYES)

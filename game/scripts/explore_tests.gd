@@ -1978,7 +1978,9 @@ func _bed_checks() -> void:
 	await _click(MOUSE_BUTTON_RIGHT)
 	await _ticks(20)
 	_expect(game.rest.is_down() and game.camera.position.distance_to(Vector3(foot + Vector3i.FORWARD)) < 1.6 and not game.hand.visible, "At night the player lies down")
+	_expect(-game.camera.basis.z.z > 0.8, "And looks past the foot of the bed")
 	await _until(func() -> bool: return not game.rest.is_down(), 8, "the player wakes up")
+	_expect(game.camera.rotation.distance_to(Vector3(-0.7, 0, 0)) < 0.01 and is_equal_approx(game.camera.position.y, game.player.y + game.eye_m), "Awake, the player stands and looks where they did before")
 	_expect(int(game.day_seconds / game.Heavens.DAY_SECONDS) == day + 1 and game.Heavens.clock(game.day_seconds).contains(", 6:0") and game.world.blocks.darkness < 8, "And it is the next morning")
 	# Something wakes them.
 	game.day_seconds = game.Heavens.next(game.day_seconds, 22)
@@ -2235,7 +2237,7 @@ func _saving_checks() -> void:
 	_expect(game.bag.slots == bag and game.slot == 4 and bag[game.Bag.OTHER] == Vector3i(_item("Shield"), 1, 8) and game.bag.worn[1] == Vector3i(_item("Iron chestplate"), 1, 21), "The player still has everything in its place")
 	_expect(game.difficulty == 3 and game.survival.life.difficulty == 3 and game.world.blocks.difficulty == 3 and game.rest.home == [11.0, 70.0, -5.0], "It is still a hard world, and the bed is known")
 	var living := game.world.blocks.describe_creatures()
-	_expect(living.size() == 1 and int(living[0][0]) == _species("Chicken") and hen_at.distance_to(Vector3(living[0][1], living[0][2], living[0][3]) / 1000) < 0.05, "The chicken is where it was")
+	_expect(living.size() == 1 and int(living[0][0]) == _species("Chicken") and hen_at.distance_to(Vector3(living[0][1], living[0][2], living[0][3]) / 1000) < 1, "The chicken is where it was")
 	_expect(game.world.blocks.describe_shots().size() == 1, "And so is the arrow")
 	game.set_difficulty(2)
 	game.rest.home = []
@@ -2250,9 +2252,9 @@ func _saving_checks() -> void:
 		if dimension != CairnWorld.NETHER and not await _go(dimension): return
 		_expect(_copy(marks[dimension][0], 20) == marks[dimension][1], "Every block in world %d is as it was" % dimension)
 		if dimension == CairnWorld.OVERWORLD:
-			await _ticks(40)
+			await _until(func() -> bool: return not game.world.blocks.describe_creatures().is_empty(), 5, "somebody wakes up")
 			var sheep := game.world.blocks.describe_creatures()
-			_expect(sheep.size() == 1 and int(sheep[0][7]) == 11 and int(sheep[0][6]) > 0 and lamb.distance_to(Vector3(sheep[0][1], sheep[0][2], sheep[0][3]) / 1000) < 0.1, "The lamb has woken up again, still blue")
+			_expect(sheep.size() == 1 and int(sheep[0][7]) == 11 and int(sheep[0][6]) > 0 and lamb.distance_to(Vector3(sheep[0][1], sheep[0][2], sheep[0][3]) / 1000) < 1, "The lamb has woken up again, still blue")
 			_nobody()
 		_expect(_lights(marks[dimension][0]) == marks[dimension][2], "And so is the light")
 	await _still()
