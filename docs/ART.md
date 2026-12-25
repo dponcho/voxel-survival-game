@@ -89,7 +89,7 @@ takes an hour more. So do all of them in **one** commit at the end, and run this
 
 ## What must hold
 
-- Names, order and number of blocks, things and biomes; sizes of sheets; everything the generator builds; scripts of the game.
+- Names, order and number of blocks, things and biomes; everything the generator builds; scripts of the game.
 - **Everything is our own.** Draw from the material itself. Never copy, trace or rebuild a picture from Minecraft or a
   texture pack, and do not look any up. Cairn's animals and monsters keep their own character: the shaggy cow with wide
   horns, the banded pig, the smoulder, which is a cairn with embers inside.
@@ -138,8 +138,8 @@ Seen on 2026-12-25 in twelve biomes; trust your own eyes where they differ.
 
 ## Handing over
 
-Push your branch and open a **draft** pull request against `playable-world` with two or three `--before` pictures of land in
-words: what changed and why. Its checks build a game for Windows in about 30 minutes, or 90 with a changed header.
+Push your branch and open a **draft** pull request against `playable-world` that says in a few lines what changed and why. Its
+checks build a game for Windows in about 30 minutes, or 90 with a changed header.
 Do not merge, tag or touch other branches: that is Daniel's decision. If the sheets collide with another branch, keep
 either side and run `art all`. Send Daniel a short, plain message with a link to the build and the before-and-after pictures
 (`--out FILE.png`). He only downloads and plays; what he says about the look counts more than this page.
