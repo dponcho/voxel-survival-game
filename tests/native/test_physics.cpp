@@ -237,6 +237,47 @@ static void check_falling() {
     for (int y = 10; y < 18; ++y) assert(leaving.at(30, y, 30) == SAND);
 }
 
+// Powder falls like sand and sets where water touches it, beside it or above, but not below.
+static void check_powder() {
+    Room room;
+    room.at(30, 9, 30) = room.at(40, 9, 40) = room.at(50, 9, 50) = STONE;
+    room.put(30, 12, 30, RED_POWDER);
+    room.pass(40);
+    assert(room.at(30, 10, 30) == RED_POWDER);
+    room.at(31, 9, 30) = STONE;
+    room.put(31, 10, 30, WATER_TOP);
+    room.pass(3);
+    assert(room.at(30, 10, 30) == RED_CONCRETE);
+    // Into the water.
+    room.fill(39, 10, 39, 3, 3, 3, GLASS);
+    room.fill(40, 10, 40, 1, 3, 1, WATER);
+    room.put(40, 20, 40, LIME_POWDER);
+    room.pass(80);
+    assert(room.at(40, 10, 40) == LIME_CONCRETE && room.count(LIME_POWDER) == 0);
+    // Beside running water, and on top of still water with something in between.
+    room.put(50, 10, 50, BLUE_POWDER);
+    room.at(50, 11, 50) = BLUE_POWDER;
+    room.put(51, 11, 50, WATER_3);
+    room.pass(2);
+    assert(room.at(50, 11, 50) == BLUE_CONCRETE && room.at(50, 10, 50) == BLUE_POWDER);
+}
+
+// Half a bed does not stay, whichever half it is, and only one of them is worth the bed.
+static void check_beds() {
+    for (int way = 0; way < 4; ++way) for (const bool head : { false, true }) {
+        Room room;
+        const int x = way == 0 ? -1 : way == 1 ? 1 : 0, z = way == 2 ? -1 : way == 3 ? 1 : 0;
+        room.at(30, 10, 30) = uint16_t(PINK_BED_FOOT_WEST + way);
+        room.at(30 + x, 10, 30 + z) = uint16_t(PINK_BED_HEAD_WEST + way);
+        room.physics.notice(room, 30, 10, 30);
+        room.pass(10);
+        assert(room.at(30, 10, 30) != AIR && room.at(30 + x, 10, 30 + z) != AIR && room.physics.loose.empty());
+        room.put(head ? 30 + x : 30, 10, head ? 30 + z : 30, AIR);
+        room.pass(10);
+        assert(room.at(30, 10, 30) == AIR && room.at(30 + x, 10, 30 + z) == AIR && room.physics.loose.size() == 1 && is_bed_head(room.physics.loose[0].block) != head);
+    }
+}
+
 // What lost its hold comes loose, one after the other, and the player gets what it is worth.
 static void check_holds() {
     Room room;
@@ -367,6 +408,8 @@ int main() {
     check_washing();
     check_falling();
     check_holds();
+    check_powder();
+    check_beds();
     check_edges();
     check_surface();
     std::cout << "Blocks fall, run, harden and come loose as they should" << std::endl;

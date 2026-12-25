@@ -595,6 +595,23 @@ FLINT = """
 ....ooddddo.....
 ......oooo......
 ................"""
+POPPED = """
+................
+.....ooo..oo....
+....olwmoolmo...
+...olmmmmmmmoo..
+..ollmkkmmmmwmo.
+..olmkddkmmmmmo.
+.oolmkddkmlmmo..
+.olmmmkkmmmmmoo.
+.ommmlmmmkkmmmdo
+..ommmmmkddkmmdo
+.olmmmmmkddkmdo.
+.olwmmlmmkkmddo.
+..ommmmmmmmddo..
+...oddmmoddoo...
+....oooo.oo.....
+................"""
 PAPER = """
 ................
 ....ooooooooo...
@@ -900,6 +917,7 @@ DRAWINGS.update(MEATS, **{
     "SPIDER_EYE": (EYE, {**tones("3a1408", "f6b23c", "d8791e", "8e3a14", "ffe59a"), "k": "1a0a08", "r": "9c2a24"}),
     "GUNPOWDER": (DUST, {"l": "8b8f93", "m": "5f6468", "d": "35393d"}),
     "FLINT": (FLINT, tones("16181b", "646c74", "454c53", "2c3137", "8f98a0")),
+    "POPPED_FRUIT": (POPPED, {**tones("4f3450", "e6cfe6", "c9a3c9", "9a739b", "fbf0fb"), "k": "6d4a70"}),
     "PAPER": (PAPER, tones("8f8672", "e6dfcc", "d6cdb6", "bfb498", "f8f4e8")),
     "BOOK": (BOOK, {**tones("341a0e", "a5603a", "84472a", "5f301b", "fbf5e4"), "g": "dcb75e", "p": "ddd3ba"}),
     "MILK_BUCKET": (BUCKET, {**IRON, "f": "f9f6ee"}),

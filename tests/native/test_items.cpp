@@ -1,3 +1,4 @@
+#include "../../native/sandbox_world/core/creatures.h"
 #include "../../native/sandbox_world/core/recipes.h"
 #include <cassert>
 #include <iostream>
@@ -15,7 +16,8 @@ static void check_mining() {
             { AIR, STONE, 150 }, { WOODEN_PICKAXE, STONE, 23 }, { STONE_PICKAXE, STONE, 12 }, { IRON_PICKAXE, STONE, 8 }, { DIAMOND_PICKAXE, STONE, 6 }, { GOLDEN_PICKAXE, STONE, 4 },
             { AIR, SOIL, 15 }, { AIR, TURF, 18 }, { DIAMOND_SHOVEL, SOIL, 2 }, { WOODEN_SHOVEL, SAND, 8 }, { AIR, OAK_WOOD, 60 }, { IRON_AXE, OAK_WOOD, 10 }, { AIR, OBSIDIAN, 5000 },
             { DIAMOND_PICKAXE, OBSIDIAN, 188 }, { IRON_PICKAXE, OBSIDIAN, 834 }, { WOODEN_PICKAXE, DIAMOND_ORE, 150 }, { IRON_PICKAXE, DIAMOND_ORE, 15 }, { AIR, BEDROCK, -1 },
-            { AIR, POPPY, 0 }, { AIR, TORCH, 0 }, { SHEARS, OAK_LEAVES, 0 }, { AIR, OAK_LEAVES, 6 }, { STONE_SWORD, BAMBOO, 0 }, { WOODEN_AXE, STONE, 150 }, { AIR, CRAFTING_TABLE, 75 } })
+            { AIR, POPPY, 0 }, { AIR, TORCH, 0 }, { SHEARS, OAK_LEAVES, 0 }, { AIR, OAK_LEAVES, 6 }, { STONE_SWORD, BAMBOO, 0 }, { WOODEN_AXE, STONE, 150 }, { AIR, CRAFTING_TABLE, 75 },
+            { AIR, WHITE_WOOL, 24 }, { SHEARS, RED_WOOL, 5 }, { AIR, BLACK_CARPET, 3 }, { AIR, WHITE_BED_HEAD_EAST, 6 }, { AIR, BOOKSHELF, 45 }, { IRON_PICKAXE, CYAN_CONCRETE, 9 }, { AIR, CYAN_POWDER, 15 } })
         if (ticks_to_mine(c.held, c.block) != c.ticks) {
             std::cerr << BLOCKS[c.block].name << " takes " << ticks_to_mine(c.held, c.block) << " instead of " << c.ticks << std::endl;
             assert(false);
@@ -24,6 +26,13 @@ static void check_mining() {
     assert(!gets_through(AIR, STONE) && !gets_through(WOODEN_PICKAXE, IRON_ORE) && gets_through(STONE_PICKAXE, IRON_ORE) && !gets_through(GOLDEN_PICKAXE, IRON_ORE) && !gets_through(DIAMOND_AXE, STONE) && gets_through(AIR, OAK_WOOD));
     assert(wear_from(IRON_PICKAXE, STONE) == 1 && wear_from(IRON_PICKAXE, SOIL) == 1 && wear_from(IRON_PICKAXE, POPPY) == 0 && wear_from(IRON_SWORD, SOIL) == 2 && wear_from(SHEARS, GRASS) == 1 && wear_from(AIR, STONE) == 0 && wear_from(BUCKET, STONE) == 0);
     assert(uses_of(WOODEN_AXE) == 59 && uses_of(GOLDEN_HOE) == 32 && uses_of(DIAMOND_PICKAXE) == 1561 && uses_of(SHEARS) == 238 && uses_of(STICK) == 0 && uses_of(STONE) == 0);
+    // Armour is worn where it belongs, and lasts as long as in Java Edition.
+    const std::vector<std::vector<int>> lasts = { { 55, 80, 75, 65 }, { 165, 240, 225, 195 }, { 77, 112, 105, 91 }, { 363, 528, 495, 429 } };
+    for (int make = 0; make < 4; ++make) for (int piece = 0; piece < 4; ++piece) {
+        const uint16_t item = uint16_t(LEATHER_CAP + 4 * make + piece);
+        assert(worn_on(item) == piece && uses_of(item) == lasts[size_t(make)][size_t(piece)] && stack_size(item) == 1 && wear_from(item, STONE) == 0);
+    }
+    assert(worn_on(DIAMOND_HOE) == -1 && worn_on(STONE) == -1 && worn_on(A_SHIELD) == -1 && uses_of(A_BOW) == 384 && uses_of(A_SHIELD) == 336 && wear_from(A_BOW, STONE) == 0 && wear_from(A_SHIELD, STONE) == 0);
 }
 
 // Everything that breaks leaves only things that exist, and what Java Edition says.
@@ -62,6 +71,10 @@ static void check_harvest() {
     within(GLOWSTONE, AIR, GLOWSTONE_DUST, 3);
     within(RED_CAP, AIR, RED_MUSHROOM, 1 / 3.0);
     within(DEAD_BUSH, AIR, STICK, 1);
+    // Only one half of a bed leaves the bed, or there would be two.
+    assert(gets(RED_BED_HEAD_NORTH, AIR) == (Found{ { RED_BED_FOOT_WEST, 1 } }) && gets(RED_BED_FOOT_NORTH, AIR).empty() && gets(BOOKSHELF, AIR) == (Found{ { BOOK, 3 } }) && gets(LIME_CARPET, AIR) == (Found{ { LIME_CARPET, 1 } }));
+    const Found stones = gets(GRAVEL, AIR, 20000);
+    assert(stones.size() == 2 && stones.at(FLINT) > 1800 && stones.at(FLINT) < 2200 && stones.at(FLINT) + stones.at(GRAVEL) == 20000);
 }
 
 static int find(std::initializer_list<uint16_t> grid) {
@@ -88,12 +101,21 @@ static void check_recipes() {
     assert(made({ P, _, P, _, P, _, _, _, _ }) == BOWL && RECIPES[find({ P, _, P, _, BIRCH_PLANKS, _, _, _, _ })].count == 4);
     assert(made({ BOWL, RED_MUSHROOM, _, BROWN_MUSHROOM }) == MUSHROOM_STEW && made({ BROWN_MUSHROOM, BOWL, RED_MUSHROOM, _ }) == MUSHROOM_STEW && made({ BOWL, RED_MUSHROOM, _, RED_MUSHROOM }) == AIR);
 
+    // The way round matters for a bow only in height, and not at all for dyes.
+    constexpr uint16_t T = STRING, W = WHITE_WOOL, I = IRON_INGOT;
+    assert(made({ _, S, T, S, _, T, _, S, T }) == A_BOW && made({ T, S, _, T, _, S, T, S, _ }) == A_BOW && made({ S, _, T, _, S, T, S, _, T }) == AIR);
+    assert(made({ P, I, P, P, P, P, _, P, _ }) == A_SHIELD && made({ FLINT, _, _, S, _, _, FEATHER, _, _ }) == ARROW && made({ W, W, W, P, P, WARPED_PLANKS, _, _, _ }) == WHITE_BED_FOOT_WEST && made({ W, W, RED_WOOL, P, P, P, _, _, _ }) == AIR);
+    assert(made({ I, I, I, I, _, I, _, _, _ }) == IRON_HELMET && made({ I, _, I, I, I, I, I, I, I }) == IRON_CHESTPLATE && made({ I, I, I, I, _, I, I, _, I }) == IRON_LEGGINGS && made({ _, _, _, I, _, I, I, _, I }) == IRON_BOOTS);
+    assert(made({ RED_DYE, W, _, _ }) == RED_WOOL && made({ _, W, W, _ }) == AIR && made({ W, W, _, _ }) == WHITE_CARPET && made({ PURPLE_BED_FOOT_WEST, RED_DYE, _, _ }) == AIR);
+    assert(made({ GRAVEL, SAND, GRAVEL, SAND, BLUE_DYE, SAND, GRAVEL, SAND, GRAVEL }) == BLUE_POWDER && made({ GRAVEL, SAND, GRAVEL, SAND, SAND, SAND, GRAVEL, SAND, GRAVEL }) == AIR);
+    assert(made({ OAK_WOOD, OAK_WOOD, OAK_WOOD, OAK_WOOD }) == OAK_BARK && made({ OAK_BARK, _, _, _ }) == OAK_PLANKS && made({ OAK_BARK, OAK_BARK, OAK_BARK, OAK_BARK }) == AIR && made({ OAK_WOOD, BIRCH_WOOD, OAK_WOOD, OAK_WOOD }) == AIR);
+
     // Every recipe is found when it lies in a table, whatever way round, and no other one is.
     std::set<std::string> seen;
     for (int n = 0; n < RECIPE_COUNT; ++n) {
         const Recipe &r = RECIPES[n];
         const Layout l = lay_out(r);
-        assert(is_item(r.makes) && r.count > 0 && r.count <= stack_size(r.makes) && l.across >= 1 && l.across <= 3 && l.down >= 1 && l.down <= 3);
+        assert(is_item(r.makes) && r.count > 0 && r.count <= stack_size(r.makes) && l.across >= 1 && l.across <= (l.any_order ? 9 : 3) && l.down >= 1 && l.down <= (l.any_order ? 1 : 3));
         uint16_t grid[9]{};
         for (int y = 0; y < l.down; ++y) for (int x = 0; x < l.across; ++x) {
             const uint16_t need = l.needs[y * l.across + x];
@@ -113,16 +135,27 @@ static void check_recipes() {
         before = have.size();
         std::vector<uint16_t> tools{ AIR };
         for (const uint16_t item : have) if (tool_of(item) != Tool::NONE) tools.push_back(item);
+        for (const Species kind : { COW, PIG, SHEEP, CHICKEN, ZOMBIE, SKELETON, SPIDER, SMOULDER }) for (int n = 0; n < 60; ++n) {
+            Creature c;
+            c.species = kind;
+            c.colour = natural_colour(dice);
+            c.hit_by_player = 1;
+            loot(c, dice, [&](const Stack &what) { have.insert(what.item); });
+        }
+        have.insert(EGG);
         for (int b = 1; b < OAK_PLANKS; ++b) for (const uint16_t held : tools) for (int n = 0; n < 60; ++n) harvest(uint16_t(b), held, dice, [&](uint16_t item, int) { have.insert(item); });
         const auto has = [&](uint16_t need) { return need == AIR || std::any_of(have.begin(), have.end(), [&](uint16_t item) { return fits(need, item); }); };
         for (const Recipe &r : RECIPES) if (has(r.needs[0]) && has(r.needs[1]) && has(r.needs[2])) have.insert(r.makes);
         for (const uint16_t item : std::vector<uint16_t>(have.begin(), have.end())) if (smelts_into(item) != AIR && have.count(FURNACE_WEST)) have.insert(smelts_into(item));
-        if (have.count(BUCKET)) { have.insert(WATER_BUCKET); have.insert(LAVA_BUCKET); have.insert(POWDER_SNOW_BUCKET); }
+        if (have.count(BUCKET)) { have.insert(WATER_BUCKET); have.insert(LAVA_BUCKET); have.insert(POWDER_SNOW_BUCKET); have.insert(MILK_BUCKET); }
+        for (const uint16_t item : std::vector<uint16_t>(have.begin(), have.end())) if (is_powder(item)) have.insert(set_powder(item));
     }
+    // In Java Edition the colour black comes from the ink of squid, which there are none of yet.
+    const std::set<uint16_t> need_ink{ BLACK_DYE, GREY_DYE, BLACK_POWDER, GREY_POWDER, BLACK_TERRACOTTA };
     for (int item = 1; item < AFTER_THINGS; ++item) {
         const bool craftable = std::any_of(std::begin(RECIPES), std::end(RECIPES), [&](const Recipe &r) { return r.makes == item; });
-        if ((is_thing(uint16_t(item)) || (craftable && item != PACKED_ICE && item != BLUE_ICE)) && !have.count(uint16_t(item))) {
-            std::cerr << "Nobody can get " << (is_thing(uint16_t(item)) ? THINGS[item - FIRST_THING].name : BLOCKS[item].name) << std::endl;
+        if ((is_thing(uint16_t(item)) || (craftable && item != PACKED_ICE && item != BLUE_ICE)) && have.count(uint16_t(item)) == need_ink.count(uint16_t(item))) {
+            std::cerr << (need_ink.count(uint16_t(item)) ? "There is ink now for " : "Nobody can get ") << (is_thing(uint16_t(item)) ? THINGS[item - FIRST_THING].name : BLOCKS[item].name) << std::endl;
             assert(false);
         }
     }

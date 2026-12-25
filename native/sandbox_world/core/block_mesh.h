@@ -111,7 +111,7 @@ constexpr bool any_way_up(uint16_t b) {
         case GRANITE: case DIORITE: case ANDESITE: case TUFF: case COAL_ORE: case COPPER_ORE: case IRON_ORE: case GOLD_ORE: case REDSTONE_ORE:
         case LAPIS_ORE: case DIAMOND_ORE: case EMERALD_ORE: case SCULK: case SOUL_SOIL: case BLACKSTONE: case CRIMSON_CAP: case WARPED_CAP: case FUNGUS_LIGHT:
         case SMOOTH_BASALT: case AMETHYST: case BLUE_ICE: case NETHER_GOLD_ORE: case POWDER_SNOW: return true;
-        default: return is_leaves(b);
+        default: return is_leaves(b) || (b >= MAGENTA_TERRACOTTA && b <= BLACK_CONCRETE);
     }
 }
 constexpr bool any_way_round(uint16_t b) {

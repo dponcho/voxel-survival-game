@@ -129,7 +129,8 @@ constexpr int SHEARS_USES = 238, BOW_USES = 384, SHIELD_USES = 336;
     X(DIAMOND_CHESTPLATE, "Diamond chestplate", 1, CHESTPLATE, OF_DIAMOND) \
     X(DIAMOND_LEGGINGS, "Diamond leggings", 1, LEGGINGS, OF_DIAMOND) \
     X(DIAMOND_BOOTS, "Diamond boots", 1, BOOTS, OF_DIAMOND) \
-    CAIRN_COLOURS(CAIRN_DYE, X)
+    CAIRN_COLOURS(CAIRN_DYE, X) \
+    X(POPPED_FRUIT, "Popped chorus fruit", 64, NONE, OTHERWISE)
 
 enum Thing : uint16_t {
     BEFORE_THINGS = FIRST_THING - 1,

@@ -227,7 +227,7 @@ static void check_hunger() {
 static void check_food() {
     std::map<uint16_t, bool> known;
     for (const Food &f : FOODS) {
-        assert(is_item(f.item) && !known[f.item] && f.hunger > 0 && f.saturation > 0 && (f.leaves == AIR || is_item(f.leaves)));
+        assert(is_item(f.item) && !known[f.item] && (f.item == MILK_BUCKET || (f.hunger > 0 && f.saturation > 0)) && (f.leaves == AIR || is_item(f.leaves)));
         known[f.item] = true;
     }
     Life life = hungry();
@@ -245,6 +245,74 @@ static void check_food() {
     assert(thin.hunger == 6 && is_about(thin.saturation, 6));
     thin.health = 0;
     assert(!thin.wants(CHORUS_FRUIT));
+
+    // Bad meat makes hungry four times out of five, and a spider's eye hurts four times in
+    // five seconds, but nobody dies of it. Milk helps against both.
+    Life ill;
+    ill.hunger = 10;
+    ill.eat(ROTTEN_FLESH, 80);
+    assert(ill.sick == 0 && ill.hunger == 14);
+    ill.eat(ROTTEN_FLESH, 79);
+    ill.saturation = 0;
+    ill.effort = 0;
+    suffer(ill, 0, 600);
+    assert(ill.sick == 0 && ill.hunger == 18 && is_about(ill.effort, 3, 0.02));
+    ill = hungry();
+    ill.eat(SPIDER_EYE, 0);
+    assert(suffer(ill, 0, 200).size() == 4 && is_about(ill.health, 16) && ill.harm == Harm::POISON);
+    ill.health = 1.5f;
+    ill.eat(SPIDER_EYE, 0);
+    suffer(ill, 0, 200);
+    assert(is_about(ill.health, 0.5) && !ill.is_dead());
+    ill.eat(SPIDER_EYE, 0);
+    ill.eat(ROTTEN_FLESH, 0);
+    assert(ill.sick > 0 && ill.poisoned > 0 && ill.wants(MILK_BUCKET));
+    ill.eat(MILK_BUCKET, 0);
+    assert(ill.sick == 0 && ill.poisoned == 0);
+}
+
+// Blows of creatures, armour, and how dangerous a world is.
+static void check_blows() {
+    const auto cost = [](int difficulty, Harm by, float points) {
+        Life life = hungry();
+        life.difficulty = difficulty;
+        life.hurt(by, points);
+        return 20 - life.health;
+    };
+    assert(is_about(cost(EASY, Harm::ZOMBIE, 3), 2.5) && is_about(cost(NORMAL, Harm::ZOMBIE, 3), 3) && is_about(cost(HARD, Harm::ZOMBIE, 3), 4.5) && cost(PEACEFUL, Harm::ZOMBIE, 3) == 0 && is_about(cost(EASY, Harm::SPIDER, 1), 1));
+    assert(is_about(cost(HARD, Harm::CACTUS, 1), 1) && is_about(cost(EASY, Harm::FALL, 5), 5));
+    // A whole suit of iron, 15 points, keeps off a little less than 60 %, and one of diamond
+    // nearly 80 %. The harder the blow, the less it helps.
+    Life life = hungry();
+    life.armour = 15;
+    assert(life.hurt(Harm::ZOMBIE, 5) && is_about(20 - life.health, 5 * (1 - 12.5 / 25)) && life.worn == 1);
+    Life diamond = hungry();
+    diamond.armour = 20;
+    diamond.toughness = 8;
+    assert(diamond.hurt(Harm::BLOW, 10) && is_about(20 - diamond.health, 10 * (1 - (20 - 10 / 4.0) / 25)) && diamond.worn == 2);
+    // It is no use against falls, hunger or water, and does not wear out from them.
+    Life falls = hungry();
+    falls.armour = 20;
+    assert(falls.land(8, STONE) && is_about(falls.health, 15) && falls.worn == 0 && falls.hurt(Harm::DROWNING, 9) && falls.worn == 0);
+    // Leather keeps the cold off.
+    Life warm = hungry();
+    warm.warm = true;
+    assert(suffer(warm, IN_POWDER | SINKS_IN_POWDER, 500).empty() && warm.frost == 0);
+    // Nobody starves to death below Hard. In a peaceful world nobody even gets hungry.
+    for (const auto &[difficulty, left] : std::initializer_list<std::pair<int, double>>{ { EASY, 10 }, { NORMAL, 1 }, { HARD, 0 } }) {
+        Life starving = hungry();
+        starving.difficulty = difficulty;
+        starving.hunger = 0;
+        suffer(starving, 0, 80 * 60);
+        assert(is_about(starving.health, left));
+    }
+    Life calm = hungry();
+    calm.difficulty = PEACEFUL;
+    calm.health = 3;
+    suffer(calm, 0, 400);
+    assert(is_about(calm.health, 20) && calm.hunger == 20);
+    calm.renew();
+    assert(calm.difficulty == PEACEFUL);
 }
 
 int main() {
@@ -256,5 +324,6 @@ int main() {
     check_cold();
     check_hunger();
     check_food();
+    check_blows();
     std::cout << "Everything hurts, feeds and heals as much as it should" << std::endl;
 }

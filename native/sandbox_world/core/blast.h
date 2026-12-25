@@ -17,11 +17,11 @@ constexpr float resistance_of(uint16_t block) {
         case STONE: case COBBLE: case MOSSY_COBBLE: case GRANITE: case DIORITE: case ANDESITE: case POLISHED_GRANITE: case POLISHED_DIORITE: case POLISHED_ANDESITE: case TUFF:
         case DEEPSLATE: case COBBLED_DEEPSLATE: case POLISHED_DEEPSLATE: case DEEPSLATE_BRICKS: case DEEPSLATE_TILES: case STONE_BRICKS: case MOSSY_STONE_BRICKS: case CRACKED_STONE_BRICKS:
         case BLACKSTONE: case POLISHED_BLACKSTONE: case BLACKSTONE_BRICKS: case BRICKS: case NETHER_BRICKS: case SMOOTH_STONE: case SMOOTH_SANDSTONE: case SMOOTH_RED_SANDSTONE: case SMOOTH_QUARTZ:
-        case COAL_BLOCK: case IRON_BLOCK: case GOLD_BLOCK: case DIAMOND_BLOCK: case EMERALD_BLOCK: case REDSTONE_BLOCK: case COPPER_BLOCK: case RAW_IRON_BLOCK: case RAW_COPPER_BLOCK: case RAW_GOLD_BLOCK: return 6;
+        case COAL_BLOCK: case IRON_BLOCK: case GOLD_BLOCK: case DIAMOND_BLOCK: case EMERALD_BLOCK: case REDSTONE_BLOCK: case COPPER_BLOCK: case RAW_IRON_BLOCK: case RAW_COPPER_BLOCK: case RAW_GOLD_BLOCK: case CUT_COPPER: case PURPUR: return 6;
         case BASALT: case POLISHED_BASALT: case SMOOTH_BASALT: case TERRACOTTA: case WHITE_TERRACOTTA: case ORANGE_TERRACOTTA: case YELLOW_TERRACOTTA: case BROWN_TERRACOTTA: case RED_TERRACOTTA: case GREY_TERRACOTTA: return 4.2f;
         case DEEP_COAL_ORE: case DEEP_COPPER_ORE: case DEEP_IRON_ORE: case DEEP_GOLD_ORE: case DEEP_REDSTONE_ORE: case DEEP_LAPIS_ORE: case DEEP_DIAMOND_ORE: case DEEP_EMERALD_ORE: return 3;
         case DRIPSTONE: return 1;
-        default: return is_planks(block) ? 3 : std::max(BLOCKS[block].hardness, 0) / 100.0f;
+        default: return block >= MAGENTA_TERRACOTTA && block <= BLACK_TERRACOTTA ? 4.2f : is_planks(block) ? 3 : std::max(BLOCKS[block].hardness, 0) / 100.0f;
     }
 }
 

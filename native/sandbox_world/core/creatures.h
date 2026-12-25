@@ -102,6 +102,13 @@ struct Creature {
     Pose pose() const { return { x, y, z, body, head, nod, stride, swing }; }
 };
 
+// Most sheep are white. The colours of the others are as rare as in Java Edition.
+inline uint8_t natural_colour(Dice &dice) {
+    constexpr int BLACK = 15, DARK_GREY = 7, PALE_GREY = 8, BROWN = 12, PINK = 6;
+    const int luck = dice.roll(1000);
+    return uint8_t(luck < 50 ? BLACK : luck < 100 ? DARK_GREY : luck < 150 ? PALE_GREY : luck < 180 ? BROWN : luck < 182 ? PINK : 0);
+}
+
 // What a creature leaves when it dies.
 template <class Give>
 void loot(const Creature &c, Dice &dice, Give &&give) {
@@ -198,12 +205,7 @@ public:
         c.yaw = c.body = c.head = float(dice.roll(3600)) / 3600 * TURN;
         c.egg_in = 6000 + dice.roll(6000);
         c.next_way = dice.roll(10);
-        if (species == SHEEP) {
-            // Most are white. The colours of the others are as rare as in Java Edition.
-            const int luck = dice.roll(1000);
-            const int others[5][2] = { { 50, 15 }, { 100, 7 }, { 150, 8 }, { 180, 12 }, { 182, 6 } };
-            for (int n = 4; n >= 0; --n) if (luck < others[n][0]) c.colour = uint8_t(others[n][1]);
-        } else c.colour = uint8_t(dice.roll(4));
+        c.colour = species == SHEEP ? natural_colour(dice) : uint8_t(dice.roll(4));
         c.before = c.pose();
         all.push_back(std::move(c));
         return all.back();

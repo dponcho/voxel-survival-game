@@ -47,6 +47,17 @@ enum class Grade : uint8_t { ANY, WOOD, STONE, IRON, DIAMOND };
 constexpr int COLOURS = 16;
 #define CAIRN_WOOL(X, id, name, picture) X(id##_WOOL, name " wool", CUBE, PLAIN, picture "_wool", picture "_wool", picture "_wool", 80, NONE, ANY)
 #define CAIRN_CARPET(X, id, name, picture) X(id##_CARPET, name " carpet", COVER, PLAIN, picture "_wool", picture "_wool", picture "_wool", 10, NONE, ANY)
+// Colours of clay that is nowhere in the land, in the same order.
+#define CAIRN_POTTERS_COLOURS(FORM, X) \
+    FORM(X, MAGENTA, "Magenta", "magenta") FORM(X, LIGHT_BLUE, "Light blue", "light_blue") FORM(X, LIME, "Lime", "lime") FORM(X, PINK, "Pink", "pink") \
+    FORM(X, LIGHT_GREY, "Light grey", "light_grey") FORM(X, CYAN, "Cyan", "cyan") FORM(X, PURPLE, "Purple", "purple") FORM(X, BLUE, "Blue", "blue") \
+    FORM(X, GREEN, "Green", "green") FORM(X, BLACK, "Black", "black")
+#define CAIRN_TERRACOTTA(X, id, name, picture) X(id##_TERRACOTTA, name " terracotta", CUBE, PLAIN, picture "_terracotta", picture "_terracotta", picture "_terracotta", 125, PICKAXE, WOOD)
+// A powder falls like sand, and sets as soon as water touches it.
+#define CAIRN_POWDER(X, id, name, picture) X(id##_POWDER, name " concrete powder", CUBE, PLAIN, picture "_powder", picture "_powder", picture "_powder", 50, SHOVEL, ANY)
+#define CAIRN_CONCRETE(X, id, name, picture) X(id##_CONCRETE, name " concrete", CUBE, PLAIN, picture "_concrete", picture "_concrete", picture "_concrete", 180, PICKAXE, WOOD)
+// Wood with bark on all its sides.
+#define CAIRN_BARK(X, id, name, picture) X(id##_BARK, name " bark", CUBE, PLAIN, picture, picture, picture, 200, AXE, ANY)
 // The sides stand for the way from its foot to its head.
 #define CAIRN_BED_PART(X, id, name, top, side) \
     X(id##_WEST, name, BED, PLAIN, top, side, "bed_legs", 20, NONE, ANY) X(id##_EAST, name, BED, PLAIN, top, side, "bed_legs", 20, NONE, ANY) \
@@ -344,7 +355,17 @@ constexpr int COLOURS = 16;
     CAIRN_COLOURS(CAIRN_WOOL, X) \
     CAIRN_COLOURS(CAIRN_CARPET, X) \
     CAIRN_COLOURS(CAIRN_BED, X) \
-    X(BOOKSHELF, "Bookshelf", CUBE, PLAIN, "oak_planks", "bookshelf", "oak_planks", 150, AXE, ANY)
+    X(BOOKSHELF, "Bookshelf", CUBE, PLAIN, "oak_planks", "bookshelf", "oak_planks", 150, AXE, ANY) \
+    CAIRN_POTTERS_COLOURS(CAIRN_TERRACOTTA, X) \
+    CAIRN_COLOURS(CAIRN_POWDER, X) \
+    CAIRN_COLOURS(CAIRN_CONCRETE, X) \
+    CAIRN_BARK(X, OAK, "Oak", "oak_bark") CAIRN_BARK(X, BIRCH, "Birch", "birch_bark") CAIRN_BARK(X, SPRUCE, "Spruce", "spruce_bark") \
+    CAIRN_BARK(X, JUNGLE, "Jungle", "jungle_bark") CAIRN_BARK(X, ACACIA, "Acacia", "acacia_bark") CAIRN_BARK(X, DARK_OAK, "Dark oak", "dark_oak_bark") \
+    CAIRN_BARK(X, MANGROVE, "Mangrove", "mangrove_bark") CAIRN_BARK(X, CRIMSON, "Crimson", "crimson_stem_side") CAIRN_BARK(X, WARPED, "Warped", "warped_stem_side") \
+    X(KELP_BLOCK, "Block of dried kelp", CUBE, PLAIN, "kelp_block_top", "kelp_block_side", "kelp_block_top", 50, HOE, ANY) \
+    X(CUT_COPPER, "Cut copper", CUBE, PLAIN, "cut_copper", "cut_copper", "cut_copper", 300, PICKAXE, STONE) \
+    X(PURPUR, "Purpur", CUBE, PLAIN, "purpur", "purpur", "purpur", 150, PICKAXE, WOOD) \
+    X(QUARTZ_PILLAR, "Quartz pillar", CUBE, PLAIN, "quartz_pillar_top", "quartz_pillar_side", "quartz_pillar_top", 80, PICKAXE, WOOD)
 
 // Numbers are for good once a world has been saved: add new blocks at the end.
 enum Block : uint16_t {
@@ -391,7 +412,9 @@ constexpr int amount_in(uint16_t block) {
 }
 constexpr uint16_t flowing(Liquid kind, int amount) { return uint16_t((kind == Liquid::WATER ? WATER_1 : LAVA_1) + amount - 1); } // Eight is what falls.
 // Without anything below them these fall down.
-constexpr bool is_heavy(uint16_t block) { return block == SAND || block == RED_SAND || block == GRAVEL; }
+constexpr bool is_powder(uint16_t block) { return block >= WHITE_POWDER && block <= BLACK_POWDER; }
+constexpr uint16_t set_powder(uint16_t block) { return uint16_t(block - WHITE_POWDER + WHITE_CONCRETE); } // What water makes of it.
+constexpr bool is_heavy(uint16_t block) { return block == SAND || block == RED_SAND || block == GRAVEL || is_powder(block); }
 // The side of its cell that something clings to: 0 for west, then east, north and
 // south. The blocks for the four sides have numbers in this order. Others give -1.
 constexpr int clings_to(uint16_t block) {

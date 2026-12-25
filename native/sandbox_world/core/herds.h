@@ -35,7 +35,7 @@ public:
     struct Kind { Species species; int least, most, weight; };
     static constexpr int NEVER_GROWS = 1 << 30; // The young ones among the dead.
 
-    static int64_t key(int area_x, int area_z) { return int64_t(area_z) << 32 | int64_t(uint32_t(area_x)); }
+    static int64_t key(int area_x, int area_z) { return int64_t(uint64_t(uint32_t(area_z)) << 32 | uint32_t(area_x)); }
 
     // Those that live by day on the turf of a biome.
     static const std::vector<Kind> &animals_of(Biome biome) {

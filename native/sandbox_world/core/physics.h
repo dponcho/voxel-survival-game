@@ -51,6 +51,7 @@ public:
         const Liquid kind = liquid_in(block);
         if (kind == Liquid::LAVA && rock_from(ground, x, y, z, block) != AIR) plan(HARDENS, x, y, z, 0);
         if (kind != Liquid::NONE) plan(kind == Liquid::WATER ? WATER_RUNS : LAVA_RUNS, x, y, z, kind == Liquid::WATER ? WATER_TICKS : lava_ticks);
+        if (is_powder(block) && is_wet(ground, x, y, z)) plan(SETS, x, y, z, 0);
         if (is_heavy(block)) plan(FALLS, x, y, z, FALLS_AFTER);
         else if (!is_held(ground, x, y, z, block)) plan(COMES_LOOSE, x, y, z, 1);
     }
@@ -143,7 +144,7 @@ public:
     size_t planned() const { return plans.size(); }
 
 private:
-    enum What : uint8_t { HARDENS, WATER_RUNS, LAVA_RUNS, FALLS, COMES_LOOSE };
+    enum What : uint8_t { HARDENS, WATER_RUNS, LAVA_RUNS, FALLS, COMES_LOOSE, SETS };
     static constexpr bool is_about_liquids(What what) { return what < FALLS; }
     struct Plan {
         uint64_t when, order;
@@ -205,8 +206,14 @@ private:
                 if (!change(ground, p.x, p.y, p.z, shape_of(block) == Shape::WATER_PLANT ? still_water(ground, p.x, p.y, p.z) : uint16_t(AIR))) return false;
                 give(block, p.x, p.y, p.z);
                 return true;
+            case SETS: return !is_powder(block) || !is_wet(ground, p.x, p.y, p.z) || change(ground, p.x, p.y, p.z, set_powder(block));
         }
         return true;
+    }
+    // Water below does not count, only beside it and above.
+    static bool is_wet(Ground &ground, int x, int y, int z) {
+        const auto is_water_at = [&](int i, int j, int k) { const uint16_t b = ground.get(i, j, k); return b != Ground::UNKNOWN && is_water(b); };
+        return is_water_at(x, y + 1, z) || std::any_of(std::begin(SIDES), std::end(SIDES), [&](const Cell &side) { return is_water_at(x + side.x, y, z + side.z); });
     }
     void give(uint16_t block, int x, int y, int z) { if (item_of(block) != AIR || block == SWEET_BERRIES || block == GLOW_BERRIES) loose.push_back({ block, { x, y, z } }); }
 
@@ -224,7 +231,7 @@ private:
                 f.y = cell;
                 if (below == Ground::UNKNOWN) { f.speed = 0; return true; }
                 const uint16_t here = ground.get(f.x, cell, f.z);
-                if (is_loose(here)) return !change(ground, f.x, cell, f.z, f.block);
+                if (is_loose(here)) return !change(ground, f.x, cell, f.z, is_powder(f.block) && is_water(here) ? set_powder(f.block) : f.block);
                 give(f.block, f.x, cell, f.z); // There is no room, so it breaks.
                 return false;
             }

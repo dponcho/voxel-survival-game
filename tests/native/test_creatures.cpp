@@ -1,4 +1,5 @@
 #include "../../native/sandbox_world/core/blast.h"
+#include "../../native/sandbox_world/core/figures.h"
 #include "../../native/sandbox_world/core/shots.h"
 #include <cassert>
 #include <iostream>
@@ -545,7 +546,56 @@ static void check_crowds() {
     }
 }
 
+// What the shader gets for each of them: boxes of known parts, close to where the creature is.
+static void check_figures() {
+    static_assert(LAYOUT.height > 0 && LAYOUT.height < 256);
+    Figures figures;
+    const Figures::View view{ { 100, 60, -100 }, { 100.5, 61, -105.5 }, { 0, 0, 1 }, 0.5 };
+    size_t boxes = 0;
+    for (int species = 0; species < SPECIES_COUNT; ++species) for (int state = 0; state < 10; ++state) {
+        Creature c;
+        c.species = Species(species);
+        c.number = uint32_t(7 * state + 1);
+        c.x = 100.5;
+        c.y = 60;
+        c.z = -100.5;
+        c.health = 5;
+        c.body = c.yaw = float(state);
+        c.head = c.body + 0.5f;
+        c.stride = float(state) * 1.7f;
+        c.swing = state % 2 ? 1.0f : 0.0f;
+        c.angry = state % 3 == 0;
+        c.draws = state == 2 ? 15 : 0;
+        c.shorn = state == 3;
+        c.young = state == 4 ? 100 : 0;
+        c.hurts = state == 5 ? 5 : 0;
+        c.dying = state == 6 ? 12 : 0;
+        c.burns = state == 7 ? 40 : 0;
+        c.fuse = state == 8 ? 25 : 0;
+        c.colour = uint8_t(state);
+        c.before = c.pose();
+        figures.rows.clear();
+        figures.ticks = state * 13;
+        figures.show(c, view);
+        assert(figures.rows.size() >= 6 * Figures::NUMBERS && figures.rows.size() % Figures::NUMBERS == 0);
+        boxes = std::max(boxes, figures.rows.size() / Figures::NUMBERS);
+        for (size_t row = 0; row < figures.rows.size(); row += Figures::NUMBERS) {
+            const float *n = &figures.rows[row];
+            for (int i = 0; i < Figures::NUMBERS; ++i) assert(std::isfinite(n[i]));
+            assert(std::abs(n[3] - 0.5f) < 2.2f && n[7] > -1.2f && n[7] < 2.6f && std::abs(n[11] + 0.5f) < 2.2f);
+            assert(n[16] >= 0 && n[16] < PART_COUNT && n[16] == std::floor(n[16]) && n[17] >= 0 && n[17] <= 60 && n[18] >= 0 && n[18] <= 60 && n[12] >= 0 && n[12] <= 1);
+        }
+        // Nobody behind the player is drawn, and nobody far away.
+        figures.rows.clear();
+        figures.show(c, { { 100, 60, -100 }, { 100.5, 61, -95.5 }, { 0, 0, 1 }, 0.5 });
+        figures.show(c, { { 100, 60, -100 }, { 100.5, 61, -200 }, { 0, 0, 1 }, 0.5 });
+        assert(figures.rows.empty());
+    }
+    std::cout << "At most " << boxes << " boxes for one creature" << std::endl;
+}
+
 int main() {
+    check_figures();
     check_crowds();
     check_speeds();
     check_blows();

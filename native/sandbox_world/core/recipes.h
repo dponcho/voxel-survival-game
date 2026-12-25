@@ -8,7 +8,10 @@ namespace cairn {
 // are those of Java Edition 1.19 for everything there is in the game so far.
 
 // Where a recipe takes any of several things.
-enum Kind : uint16_t { ANY_PLANKS = 0xF000, ANY_ROCK, ANY_COAL, ANY_MOSS };
+enum Kind : uint16_t { ANY_PLANKS = 0xF000, ANY_ROCK, ANY_COAL, ANY_MOSS, ANY_OAK, ANY_BIRCH, ANY_SPRUCE, ANY_JUNGLE, ANY_ACACIA, ANY_DARK_OAK, ANY_MANGROVE, ANY_CRIMSON, ANY_WARPED };
+// The logs in the order in which blocks with bark on all sides have their numbers. Planks can be made from either.
+inline constexpr uint16_t LOGS[] = { OAK_WOOD, BIRCH_WOOD, SPRUCE_WOOD, JUNGLE_WOOD, ACACIA_WOOD, DARK_OAK_WOOD, MANGROVE_WOOD, CRIMSON_STEM, WARPED_STEM };
+static_assert(ANY_WARPED - ANY_OAK == WARPED_BARK - OAK_BARK && std::size(LOGS) == WARPED_BARK - OAK_BARK + 1);
 constexpr bool is_planks(uint16_t item) { return item >= OAK_PLANKS && item <= WARPED_PLANKS; }
 constexpr bool fits(uint16_t wanted, uint16_t item) {
     switch (wanted) {
@@ -16,7 +19,7 @@ constexpr bool fits(uint16_t wanted, uint16_t item) {
         case ANY_ROCK: return item == COBBLE || item == COBBLED_DEEPSLATE || item == BLACKSTONE;
         case ANY_COAL: return item == COAL || item == CHARCOAL;
         case ANY_MOSS: return item == VINE_WEST || item == MOSS;
-        default: return item == wanted;
+        default: return wanted >= ANY_OAK ? item == LOGS[wanted - ANY_OAK] || item == OAK_BARK + wanted - ANY_OAK : item == wanted;
     }
 }
 
@@ -27,7 +30,7 @@ constexpr const char *name_of(uint16_t wanted) {
         case ANY_ROCK: return "Cobblestone";
         case ANY_COAL: return "Coal or charcoal";
         case ANY_MOSS: return "Vines or moss";
-        default: return is_thing(wanted) ? THINGS[wanted - FIRST_THING].name : BLOCKS[wanted].name;
+        default: return is_thing(wanted) ? THINGS[wanted - FIRST_THING].name : BLOCKS[wanted >= ANY_OAK ? LOGS[wanted - ANY_OAK] : wanted].name;
     }
 }
 
@@ -51,17 +54,22 @@ struct Recipe {
 #define CAIRN_DYED_WOOL(X, id, name, picture) { id##_WOOL, 1, "+AB", { WHITE_WOOL, id##_DYE } },
 #define CAIRN_DYED_BED(X, id, name, picture) { id##_BED_FOOT_WEST, 1, "+AB", { WHITE_BED_FOOT_WEST, id##_DYE } },
 #define CAIRN_DYED_CARPET(X, id, name, picture) { id##_CARPET, 8, "AAA/ABA/AAA", { WHITE_CARPET, id##_DYE } },
+#define CAIRN_DYED_TERRACOTTA(X, id, name, picture) { id##_TERRACOTTA, 8, "AAA/ABA/AAA", { TERRACOTTA, id##_DYE } },
+#define CAIRN_POWDER_RECIPE(X, id, name, picture) { id##_POWDER, 8, "+ABBBBCCCC", { id##_DYE, SAND, GRAVEL } },
+#define CAIRN_BARK_RECIPE(wood, log) { wood##_BARK, 3, "AA/AA", { log } }
 // In the order in which the recipe book shows them.
 inline constexpr Recipe RECIPES[] = {
-    { OAK_PLANKS, 4, "A", { OAK_WOOD } },
-    { BIRCH_PLANKS, 4, "A", { BIRCH_WOOD } },
-    { SPRUCE_PLANKS, 4, "A", { SPRUCE_WOOD } },
-    { JUNGLE_PLANKS, 4, "A", { JUNGLE_WOOD } },
-    { ACACIA_PLANKS, 4, "A", { ACACIA_WOOD } },
-    { DARK_OAK_PLANKS, 4, "A", { DARK_OAK_WOOD } },
-    { MANGROVE_PLANKS, 4, "A", { MANGROVE_WOOD } },
-    { CRIMSON_PLANKS, 4, "A", { CRIMSON_STEM } },
-    { WARPED_PLANKS, 4, "A", { WARPED_STEM } },
+    { OAK_PLANKS, 4, "A", { ANY_OAK } },
+    { BIRCH_PLANKS, 4, "A", { ANY_BIRCH } },
+    { SPRUCE_PLANKS, 4, "A", { ANY_SPRUCE } },
+    { JUNGLE_PLANKS, 4, "A", { ANY_JUNGLE } },
+    { ACACIA_PLANKS, 4, "A", { ANY_ACACIA } },
+    { DARK_OAK_PLANKS, 4, "A", { ANY_DARK_OAK } },
+    { MANGROVE_PLANKS, 4, "A", { ANY_MANGROVE } },
+    { CRIMSON_PLANKS, 4, "A", { ANY_CRIMSON } },
+    { WARPED_PLANKS, 4, "A", { ANY_WARPED } },
+    CAIRN_BARK_RECIPE(OAK, OAK_WOOD), CAIRN_BARK_RECIPE(BIRCH, BIRCH_WOOD), CAIRN_BARK_RECIPE(SPRUCE, SPRUCE_WOOD), CAIRN_BARK_RECIPE(JUNGLE, JUNGLE_WOOD), CAIRN_BARK_RECIPE(ACACIA, ACACIA_WOOD),
+    CAIRN_BARK_RECIPE(DARK_OAK, DARK_OAK_WOOD), CAIRN_BARK_RECIPE(MANGROVE, MANGROVE_WOOD), CAIRN_BARK_RECIPE(CRIMSON, CRIMSON_STEM), CAIRN_BARK_RECIPE(WARPED, WARPED_STEM),
     { STICK, 4, "A/A", { ANY_PLANKS } },
     { STICK, 1, "A/A", { BAMBOO } },
     { CRAFTING_TABLE, 1, "AA/AA", { ANY_PLANKS } },
@@ -108,9 +116,12 @@ inline constexpr Recipe RECIPES[] = {
     { CUT_RED_SANDSTONE, 4, "AA/AA", { RED_SANDSTONE } },
     { QUARTZ_BLOCK, 1, "AA/AA", { QUARTZ } },
     { QUARTZ_BRICKS, 4, "AA/AA", { QUARTZ_BLOCK } },
+    { QUARTZ_PILLAR, 2, "A/A", { QUARTZ_BLOCK } },
+    { PURPUR, 4, "AA/AA", { POPPED_FRUIT } },
+    { CUT_COPPER, 4, "AA/AA", { COPPER_BLOCK } },
+    { DRIPSTONE, 1, "AA/AA", { STALAGMITE_TIP } },
     { GLOWSTONE, 1, "AA/AA", { GLOWSTONE_DUST } },
     { AMETHYST, 1, "AA/AA", { AMETHYST_SHARD } },
-    { DRIPSTONE, 1, "AA/AA", { STALAGMITE_TIP } },
     { CLAY, 1, "AA/AA", { CLAY_BALL } },
     { COARSE_SOIL, 4, "AB/BA", { SOIL, GRAVEL } },
     { MUDDY_ROOTS, 1, "+AB", { MUD, MANGROVE_ROOTS } },
@@ -163,6 +174,8 @@ inline constexpr Recipe RECIPES[] = {
     CAIRN_OTHER_COLOURS(CAIRN_DYED_WOOL, _)
     CAIRN_OTHER_COLOURS(CAIRN_DYED_CARPET, _)
     CAIRN_OTHER_COLOURS(CAIRN_DYED_BED, _)
+    CAIRN_COLOURS(CAIRN_DYED_TERRACOTTA, _)
+    CAIRN_COLOURS(CAIRN_POWDER_RECIPE, _)
     CAIRN_PACKED(COAL_BLOCK, COAL),
     CAIRN_PACKED(IRON_BLOCK, IRON_INGOT),
     CAIRN_PACKED(GOLD_BLOCK, GOLD_INGOT),
@@ -176,6 +189,7 @@ inline constexpr Recipe RECIPES[] = {
     CAIRN_PACKED(RAW_GOLD_BLOCK, RAW_GOLD),
     CAIRN_PACKED(IRON_INGOT, IRON_NUGGET),
     CAIRN_PACKED(GOLD_INGOT, GOLD_NUGGET),
+    CAIRN_PACKED(KELP_BLOCK, DRIED_KELP),
 };
 #undef CAIRN_TOOLS
 #undef CAIRN_PACKED
@@ -185,6 +199,9 @@ inline constexpr Recipe RECIPES[] = {
 #undef CAIRN_DYED_WOOL
 #undef CAIRN_DYED_BED
 #undef CAIRN_DYED_CARPET
+#undef CAIRN_DYED_TERRACOTTA
+#undef CAIRN_POWDER_RECIPE
+#undef CAIRN_BARK_RECIPE
 constexpr int RECIPE_COUNT = int(std::size(RECIPES));
 
 // A recipe spread out over its smallest grid, with zeros for empty places.
@@ -274,6 +291,7 @@ constexpr uint16_t smelts_into(uint16_t item) {
         case CLAY_BALL: return BRICK;
         case NETHER_ROCK: return NETHER_BRICK;
         case KELP: return DRIED_KELP;
+        case CHORUS_FRUIT: return POPPED_FRUIT;
         case RAW_BEEF: return STEAK;
         case RAW_PORK: return COOKED_PORK;
         case RAW_MUTTON: return COOKED_MUTTON;
@@ -281,6 +299,7 @@ constexpr uint16_t smelts_into(uint16_t item) {
         case CACTUS: return GREEN_DYE;
         case SEA_PICKLES: return LIME_DYE;
         case OAK_WOOD: case BIRCH_WOOD: case SPRUCE_WOOD: case JUNGLE_WOOD: case ACACIA_WOOD: case DARK_OAK_WOOD: case MANGROVE_WOOD: return CHARCOAL;
+        case OAK_BARK: case BIRCH_BARK: case SPRUCE_BARK: case JUNGLE_BARK: case ACACIA_BARK: case DARK_OAK_BARK: case MANGROVE_BARK: return CHARCOAL;
         default: return AIR;
     }
 }
@@ -289,9 +308,11 @@ constexpr int burns_for(uint16_t item) {
     if (is_log(item) || is_planks(item)) return item == CRIMSON_STEM || item == WARPED_STEM || item == CRIMSON_PLANKS || item == WARPED_PLANKS ? 0 : 300;
     if (make_of(item).grade == Grade::WOOD && item <= WOODEN_SWORD) return 200;
     if (is_wool(item) || is_carpet(item)) return is_wool(item) ? 100 : 67;
+    if (item >= OAK_BARK && item <= MANGROVE_BARK) return 300;
     switch (item) {
         case LAVA_BUCKET: return 20000;
         case COAL_BLOCK: return 16000;
+        case KELP_BLOCK: return 4000;
         case COAL: case CHARCOAL: return 1600;
         case CRAFTING_TABLE: case CHEST_WEST: case MANGROVE_ROOTS: case BOOKSHELF: case A_BOW: return 300;
         case STICK: case BOWL: case DEAD_BUSH: case AZALEA: case FLOWERING_AZALEA: case PROPAGULE: return 100;

@@ -2562,13 +2562,109 @@ def bookshelf(p):
                 for y in range(top + 6 - high, top + 6):
                     tone = (1.14 if i == 0 else 0.84 if i == wide - 1 and wide > 1 else 1) * (1.08 if y == top + 6 - high else 1)
                     p.put(x + i, y, shade(cover, tone + p.spread(0.03)))
-            if wide > 1:  # A title in gold, or bands of leather.
-                for y in ((top + 8 - high,) if p.random() < 0.5 else (top + 7 - high, top + 4)):
-                    for i in range(wide):
-                        p.put(x + i, y, shade("d9b868", 1 - 0.14 * i))
+            if wide > 1 and p.random() < 0.6:  # A title in gold.
+                y = top + 8 - high
+                for i in range(wide):
+                    p.put(x + i, y, shade("d9b868", 1 - 0.14 * i))
             x += wide
             if p.random() < 0.18:
                 x += 1  # Somebody is reading this one.
+
+
+# Coloured clay, and the powder that water turns to stone
+
+DRAWINGS.update({f"{name}_terracotta": terracotta(colour) for name, colour in {
+    "magenta": "93566c", "light_blue": "726c8a", "lime": "6a7636", "pink": "a14f4f", "light_grey": "a59688", "cyan": "575b5b",
+    "purple": "764657", "blue": "4b3c5b", "green": "4c532b", "black": "251710"}.items()})
+
+
+def powder(base):
+    """Fine grains with a few lumps."""
+    def draw(p):
+        soft, fine = p.noise(4), p.noise(8)
+        p.fill(lambda x, y: shade(mix(base, "ffffff", 0.09), 1 + 0.045 * soft(x, y) + 0.05 * fine(x, y) + p.spread(0.075)))
+        for x, y in p.spots(9):
+            p.tone(x, y, 1.1)
+            p.tone(x, y + 1, 0.9)
+    return draw
+
+
+def concrete(base):
+    """As smooth as anything gets, with hardly a grain."""
+    return lambda p: p.mottle(shades(base, 0.975, 0.99, 1.0, 1.015), 0.25, 0.2, 0.08)
+
+
+DYES = {
+    "white": "d3d7d8", "orange": "df6a12", "magenta": "a8369d", "light_blue": "2f8bc6", "yellow": "eeb01e", "lime": "62a51d",
+    "pink": "d46b90", "grey": "3c4043", "light_grey": "7f8078", "cyan": "1b7886", "purple": "66269c", "blue": "323690",
+    "brown": "633e23", "green": "4a5c26", "red": "8f2724", "black": "101216"}
+for colour_name, base_colour in DYES.items():
+    DRAWINGS[f"{colour_name}_powder"] = powder(base_colour)
+    DRAWINGS[f"{colour_name}_concrete"] = concrete(base_colour)
+
+
+# A few more
+
+@draws
+def kelp_block_top(p):
+    """Dried leaves, folded and tied together with a band."""
+    fold = p.noise(3, 16)
+    p.fill(lambda x, y: (y % 4 + 0.6 * fold(x, y) + p.spread(0.5)) / 4, ["26331b", "2f3f21", "3a4c28", "465a30"])
+    rim(p, 1.12, 0.78)
+    for i in range(SIZE):
+        for x, y in (i, 7), (i, 8), (7, i), (8, i):
+            p.put(x, y, shade("7d8a4c", (1.08 if (x if y in (7, 8) else y) % 3 else 0.88) + p.spread(0.04)))
+
+
+@draws
+def kelp_block_side(p):
+    p.fill(lambda x, y: (x * 0.3 + 1.7 * math.sin(y * 1.9 + x * 0.35) + 2 + p.spread(0.5)) % 4 / 4, ["26331b", "2f3f21", "3a4c28", "465a30"])
+    rim(p, 1.12, 0.78)
+    for y in range(SIZE):
+        for x in (7, 8):
+            p.put(x, y, shade("7d8a4c", (1.08 if y % 3 else 0.88) + p.spread(0.04)))
+
+
+@draws
+def cut_copper(p):
+    """Four plates with a groove around each."""
+    p.mottle(["b9653f", "c26d47", "cb764e", "d28057"], 0.16, 0.2, 0.12)
+    for y in range(SIZE):
+        for x in range(SIZE):
+            if x % 8 == 7 or y % 8 == 7:
+                p.tone(x, y, 0.74)
+            elif x % 8 == 0 or y % 8 == 0:
+                p.tone(x, y, 1.13)
+
+
+@draws
+def purpur(p):
+    """Tiles of baked fruit, with a pale seam."""
+    p.mottle(["a175a1", "a97ca9", "b184b1", "b98db9"], 0.2, 0.25, 0.12)
+    for y in range(SIZE):
+        for x in range(SIZE):
+            if x % 8 == 0 or y % 8 == 0:
+                p.tone(x, y, 1.12)
+            elif x % 8 == 7 or y % 8 == 7:
+                p.tone(x, y, 0.8)
+            elif (x % 8 in (2, 5)) and (y % 8 in (2, 5)):
+                p.tone(x, y, 0.88)
+
+
+@draws
+def quartz_pillar_side(p):
+    """Flutes from top to bottom."""
+    levels = [0.86, 0.95, 1.02, 1.05]
+    p.fill(lambda x, y: shade("ebe6df", levels[x % 4] + p.spread(0.012)))
+    for x in range(SIZE):
+        p.tone(x, 0, 1.03)
+        p.tone(x, 15, 0.93)
+
+
+@draws
+def quartz_pillar_top(p):
+    p.fill(lambda x, y: shade("ebe6df", (0.88 if int(math.hypot(x - 7.5, y - 7.5) + 0.5) in (4, 7) else 1.0) + p.spread(0.012)))
+    rim(p, 1.04, 0.86)
 
 
 # The sheet
