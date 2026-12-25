@@ -15,6 +15,7 @@ constexpr int BATCH = 32; // Columns written for the first time in one go.
 constexpr const char *FORBIDDEN = "Cairn is not allowed to write to this file.";
 constexpr const char *REPAIRED = "A damaged piece of this world was built anew.";
 constexpr const char *STORES = "CREATE TABLE stores (id INTEGER PRIMARY KEY, data BLOB NOT NULL)"; // Since format 3.
+constexpr const char *SURVIVAL = "survival", *CREATIVE = "creative"; // What a world is for, since format 4.
 
 // Puts a statement back to its start when done, which also ends its look at the file.
 class Query {
@@ -120,9 +121,10 @@ String CairnSave::Database::explain() const {
 
 void CairnSave::_bind_methods() {
     ClassDB::bind_static_method("CairnSave", D_METHOD("look", "path"), &CairnSave::look);
-    ClassDB::bind_method(D_METHOD("create", "path", "name", "seed", "game"), &CairnSave::create);
+    ClassDB::bind_method(D_METHOD("create", "path", "name", "seed", "game", "survival"), &CairnSave::create);
     ClassDB::bind_method(D_METHOD("open", "path", "game"), &CairnSave::open);
     ClassDB::bind_method(D_METHOD("get_world_seed"), &CairnSave::get_world_seed);
+    ClassDB::bind_method(D_METHOD("is_survival"), &CairnSave::is_survival);
     ClassDB::bind_method(D_METHOD("get_state"), &CairnSave::get_state);
     ClassDB::bind_method(D_METHOD("write", "player", "stores"), &CairnSave::write, DEFVAL(Dictionary()));
     ClassDB::bind_method(D_METHOD("read_stores", "dimension"), &CairnSave::read_stores);
@@ -157,13 +159,14 @@ Dictionary CairnSave::look(const String &path) {
     else {
         error = file.refuse();
         for (const char *name : { "name", "seed", "created", "played", "game" }) result[name] = file.get_value(name);
+        result["survival"] = file.get_value("mode") == SURVIVAL;
         result["format"] = file.text("PRAGMA user_version").to_int();
     }
     result["error"] = error;
     return result;
 }
 
-String CairnSave::create(const String &path, const String &name, int64_t world_seed, const String &game) {
+String CairnSave::create(const String &path, const String &name, int64_t world_seed, const String &game, bool for_survival) {
     if (writer.open(path, true) != SQLITE_OK) return writer.explain();
     const String version = String::num_int64(cairn::GENERATOR_VERSION);
     // A column takes about 2 KB, and several have to share a page. They lie in the order
@@ -172,7 +175,7 @@ String CairnSave::create(const String &path, const String &name, int64_t world_s
             writer.run("CREATE TABLE columns (id INTEGER NOT NULL UNIQUE, generator INTEGER NOT NULL, edited INTEGER NOT NULL, data BLOB NOT NULL)") == SQLITE_OK &&
             writer.run(STORES) == SQLITE_OK && writer.set_value("name", name) == SQLITE_OK && writer.set_value("seed", String::num_int64(world_seed)) == SQLITE_OK && writer.set_value("created", now()) == SQLITE_OK &&
             writer.set_value("played", now()) == SQLITE_OK && writer.set_value("generators", version) == SQLITE_OK && writer.set_value("game", game) == SQLITE_OK &&
-            writer.set_value("state", "") == SQLITE_OK &&
+            writer.set_value("state", "") == SQLITE_OK && writer.set_value("mode", for_survival ? SURVIVAL : CREATIVE) == SQLITE_OK &&
             writer.run(("PRAGMA application_id = " + itos(CAIRN_FILE)).utf8().get_data()) == SQLITE_OK && writer.run(("PRAGMA user_version = " + itos(FORMAT)).utf8().get_data()) == SQLITE_OK &&
             writer.run("COMMIT") == SQLITE_OK;
     const String error = done ? String() : writer.explain();
@@ -208,6 +211,7 @@ String CairnSave::start(const String &path, const String &game) {
     if (reader.open(path, false) != SQLITE_OK || reader.run("PRAGMA query_only = 1") != SQLITE_OK) return reader.explain();
     format = int(writer.text("PRAGMA user_version").to_int());
     seed = writer.get_value("seed").to_int();
+    survival = writer.get_value("mode") == SURVIVAL;
     state = writer.get_value("state");
     generators = writer.get_value("generators");
     build_name = game;

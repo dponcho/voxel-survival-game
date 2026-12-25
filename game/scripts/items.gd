@@ -22,6 +22,10 @@ static func stack_size(item: int) -> int:
 static func uses_of(item: int) -> int:
 	return 0 if is_block(item) else THINGS[item - FIRST].uses
 
+# How many points of hunger it takes away. Zero for what nobody eats.
+static func food_of(item: int) -> int:
+	return 0 if is_block(item) else THINGS[item - FIRST].food
+
 static func is_tool(item: int) -> bool:
 	return not is_block(item) and THINGS[item - FIRST].is_tool
 
@@ -35,13 +39,14 @@ static func find(name: String) -> int:
 static func alike(a: Vector3i, b: Vector3i) -> bool:
 	return a.x == b.x and a.y > 0 and b.y > 0 and stack_size(a.x) > 1
 
-# A stack as it is written into the file, and read from there. What does not make sense is
-# left out.
+# A stack as it is written into the file, and read from there. Berries were blocks once, and
+# what does not make sense is left out.
 static func pack(stack: Vector3i) -> Variant:
 	return 0 if stack.y == 0 else [stack.x, stack.y] if stack.z == 0 else [stack.x, stack.y, stack.z]
 
 static func unpack(value: Variant) -> Vector3i:
 	if not value is Array or value.size() < 2: return NOTHING
 	var item := int(value[0])
-	var known: bool = item > 0 and (BLOCKS[item].item == item if item < BLOCKS.size() else item >= FIRST and item < FIRST + THINGS.size())
+	if item > 0 and item < BLOCKS.size(): item = BLOCKS[item].item
+	var known := item > 0 and (item < BLOCKS.size() or (item >= FIRST and item < FIRST + THINGS.size()))
 	return Vector3i(item, int(value[1]), int(value[2]) if value.size() > 2 else 0) if known and int(value[1]) > 0 else NOTHING

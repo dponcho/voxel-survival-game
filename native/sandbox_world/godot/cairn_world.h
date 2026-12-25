@@ -2,6 +2,7 @@
 #include "../core/changes.h"
 #include "../core/chips.h"
 #include "../core/drops.h"
+#include "../core/growing.h"
 #include "../core/light.h"
 #include "../core/physics.h"
 #include "../core/world.h"
@@ -70,9 +71,11 @@ public:
     // colours and the light as custom data. "to" is where things fly that were just picked up.
     Dictionary show_drops(Vector3i origin, Vector3 eye, Vector3 to) const;
 
-    // Pieces fly when a block breaks, and one of them from the face that is being mined.
+    // Pieces fly when a block breaks, and one of them from the face that is being mined. Some
+    // crumbs come from the mouth of somebody who is eating and sees from here.
     void burst(Object *terrain, Vector3i position, int block);
     void chip(Object *terrain, Vector3i position, int block, Vector3i face);
+    void crumble(Object *terrain, int item, const Transform3D &eyes);
     PackedFloat32Array show_chips(Vector3i origin) const;
 
     // The cubes of 16 blocks in which liquids are still running, or were when they were last
@@ -88,6 +91,9 @@ public:
     bool has_support(Object *terrain, Vector3i position, int block);
     // How light it is in a loaded cell: sunlight at noon first, then lamplight, from 0 to 15.
     Vector2i get_light(Object *terrain, Vector3i position);
+    // Everything that a body feels whose feet are here, as CairnLife.Feeling. "eyes_m" says how
+    // high the eyes are above them, and "firmly" that it stands on the ground and does not sneak.
+    int feel(Object *terrain, Vector3 position, double eyes_m, bool firmly);
     // Which way the liquid at a place runs. Zero where it stands still.
     Vector3 get_current(Object *terrain, Vector3i position);
     // How steeply one has to look up in each of so many directions, from west through north,
@@ -134,6 +140,8 @@ private:
     // After a change that makes some place lighter or darker.
     void relight(Land &land, Vector3i position, uint16_t block);
     void wake_arrivals(Land &land);
+    // Bushes without berries in a cube that has been loaded begin to wait for new ones.
+    void notice_bushes(Land &land);
     Vector2i light_at(Land &land, Vector3i position);
     cairn::Chips::Look look_at(Land &land, Vector3i position, uint16_t block);
     // What has lost its hold turns into heaps, and one of those that lie somewhere else than
@@ -185,6 +193,9 @@ private:
     std::vector<Arrival> arrivals;
     // Blocks that were about to fall when the world was saved. They wait until they are loaded.
     std::vector<Arrival> restless;
+    // Cubes with bushes in them that were loaded just now. Guarded by arrivals_mutex too.
+    std::vector<Arrival> thickets;
+    cairn::Growing growing;
 };
 VARIANT_ENUM_CAST(CairnWorld::EditResult);
 VARIANT_ENUM_CAST(CairnWorld::Dimension);

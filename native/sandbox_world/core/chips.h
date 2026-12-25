@@ -52,6 +52,17 @@ public:
         }
         fly(block, x + place[0], y + place[1], z + place[2], 0, 0, 0, 0.2, 0.6f, look, dice);
     }
+    // Crumbs of something that is being eaten fly from the mouth, in blocks per tick.
+    void crumb(uint16_t item, double x, double y, double z, double speed_x, double speed_y, double speed_z, const Look &look, Dice &dice) {
+        fly(AIR, x, y, z, 0, 1, 0, 0, 1, look, dice);
+        Chip &c = all.back();
+        c.speed[0] = speed_x;
+        c.speed[1] = speed_y;
+        c.speed[2] = speed_z;
+        c.picture = tiles().count + item - FIRST_THING;
+        c.left = 3 + dice.roll(7); // From the middle of the picture, where there is something.
+        c.top = 3 + dice.roll(7);
+    }
     void tick(Physics::Ground &ground) {
         const auto get = [&ground](int i, int j, int k) { return ground.get(i, j, k); };
         for (Chip &c : all) {

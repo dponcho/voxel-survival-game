@@ -67,7 +67,16 @@ constexpr int SHEARS_USES = 238;
     X(SHEARS, "Shears", 1, SHEARS, OTHERWISE) \
     X(BUCKET, "Bucket", 16, NONE, OTHERWISE) \
     X(WATER_BUCKET, "Water bucket", 1, NONE, OTHERWISE) \
-    X(LAVA_BUCKET, "Lava bucket", 1, NONE, OTHERWISE)
+    X(LAVA_BUCKET, "Lava bucket", 1, NONE, OTHERWISE) \
+    X(APPLE, "Apple", 64, NONE, OTHERWISE) \
+    X(MELON_SLICE, "Melon slice", 64, NONE, OTHERWISE) \
+    X(BERRIES, "Sweet berries", 64, NONE, OTHERWISE) \
+    X(GLOWING_BERRIES, "Glow berries", 64, NONE, OTHERWISE) \
+    X(DRIED_KELP, "Dried kelp", 64, NONE, OTHERWISE) \
+    X(BOWL, "Bowl", 64, NONE, OTHERWISE) \
+    X(MUSHROOM_STEW, "Mushroom stew", 1, NONE, OTHERWISE) \
+    X(CHORUS_FRUIT, "Chorus fruit", 64, NONE, OTHERWISE) \
+    X(POWDER_SNOW_BUCKET, "Powder snow bucket", 1, NONE, OTHERWISE)
 
 enum Thing : uint16_t {
     BEFORE_THINGS = FIRST_THING - 1,
@@ -102,6 +111,20 @@ constexpr bool is_item(uint16_t item) { return is_thing(item) || (item > AIR && 
 constexpr int stack_size(uint16_t item) { return is_thing(item) ? THINGS[item - FIRST_THING].stack : 64; }
 constexpr Tool tool_of(uint16_t item) { return is_thing(item) ? THINGS[item - FIRST_THING].tool : Tool::NONE; }
 constexpr const Make &make_of(uint16_t item) { return MAKES[is_thing(item) ? int(THINGS[item - FIRST_THING].made) : 0]; }
+// What somebody who wants a block takes into their hand for it. Berries stand for what they
+// grow on. Before format 4 of the file the plants themselves were carried.
+constexpr uint16_t carried_as(uint16_t block) {
+    switch (block) {
+        case SWEET_BERRIES: case BERRY_BUSH: return BERRIES;
+        case GLOW_BERRIES: case CAVE_VINES: return GLOWING_BERRIES;
+        default: return is_thing(block) ? block : item_of(block);
+    }
+}
+// The block that one of these becomes when it is put somewhere, or AIR if it stays what it
+// is. Berries become plants that have none yet.
+constexpr uint16_t becomes(uint16_t item) {
+    return item == BERRIES ? uint16_t(BERRY_BUSH) : item == GLOWING_BERRIES ? uint16_t(CAVE_VINES) : is_thing(item) ? uint16_t(AIR) : item;
+}
 // How many blocks a tool lasts. Zero for everything else.
 constexpr int uses_of(uint16_t item) { return tool_of(item) == Tool::SHEARS ? SHEARS_USES : make_of(item).uses; }
 
@@ -151,8 +174,9 @@ void harvest(uint16_t block, uint16_t held, Dice &dice, Give &&give) {
     const bool cut = tool_of(held) == Tool::SHEARS;
     const auto some = [&dice](int least, int most) { return least + dice.roll(most - least + 1); };
     if (is_leaves(block)) {
-        if (cut) give(block, 1);
-        else if (dice.roll(50) == 0) give(uint16_t(STICK), some(1, 2));
+        if (cut) return give(block, 1);
+        if (dice.roll(50) == 0) give(uint16_t(STICK), some(1, 2));
+        if ((block == OAK_LEAVES || block == DARK_OAK_LEAVES) && dice.roll(200) == 0) give(uint16_t(APPLE), 1);
         return;
     }
     switch (block) {
@@ -164,6 +188,10 @@ void harvest(uint16_t block, uint16_t held, Dice &dice, Give &&give) {
         case SNOW: return give(uint16_t(SNOWBALL), 4);
         case SNOW_COVER: if (tool_of(held) == Tool::SHOVEL) give(uint16_t(SNOWBALL), 1); return;
         case GLOWSTONE: return give(uint16_t(GLOWSTONE_DUST), some(2, 4));
+        case MELON: return give(uint16_t(MELON_SLICE), some(3, 7));
+        case SWEET_BERRIES: return give(uint16_t(BERRIES), some(2, 3));
+        case GLOW_BERRIES: return give(uint16_t(GLOWING_BERRIES), 1);
+        case CHORUS_PLANT: if (dice.roll(2) == 0) give(uint16_t(CHORUS_FRUIT), 1); return;
         case COAL_ORE: case DEEP_COAL_ORE: return give(uint16_t(COAL), 1);
         case COPPER_ORE: case DEEP_COPPER_ORE: return give(uint16_t(RAW_COPPER), some(2, 5));
         case IRON_ORE: case DEEP_IRON_ORE: return give(uint16_t(RAW_IRON), 1);

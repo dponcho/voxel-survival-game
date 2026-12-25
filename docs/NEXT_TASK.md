@@ -34,7 +34,7 @@ Updated 2026-12-23 on branch `playable-world`.
   cracks and flying pieces, tools of five kinds that wear out and decide what a block leaves,
   the 2 × 2 and 3 × 3 grids with a recipe book, furnaces, chests and buckets. See
   [ARCHITECTURE.md, section 8](../ARCHITECTURE.md#8-collision-and-simulation). The user asked
-  for it on 2026-12-23 and has not played it yet. What still differs from Java Edition is at
+  for it on 2026-12-23 and played it on 2026-12-24. What still differs from Java Edition is at
   the end of [JAVA_CORE_REFERENCE.md](JAVA_CORE_REFERENCE.md#implemented-so-far).
 - **Nothing vanishes from view any more.** Until 2026-12-23 everything drawn after the
   outline of a block was sometimes missing on the laptop. The outline was made of real lines,
@@ -44,7 +44,10 @@ Updated 2026-12-23 on branch `playable-world`.
 - **The laptop runs it well.** At 14 chunks with light it averaged 85 fps in normal play and
   75 in fast travel on 2026-12-23. 25 of 5,078 frames were late, the slowest took 47.5 ms, and
   the check asked to be run once more. In play the user noticed no difference and finds that
-  everything runs smoothly. The numbers are in
+  everything runs smoothly. With crafting, on 2026-12-24, it was 67 and 60 fps, but in a
+  maximised window with 1.8 times as many points to draw, so nobody knows yet what crafting
+  costs. The user wrote that the average is down to 60 fps and that they cannot tell the
+  difference in play. The numbers are in
   [PERFORMANCE.md](../PERFORMANCE.md#render-distance). If late frames bother anyone in play,
   draw every new region once when it arrives: a mesh probably costs most when it is first
   drawn.

@@ -105,10 +105,13 @@ func restore(saved: Dictionary) -> void:
 # lay under the number keys.
 func restore_counts(counts: Dictionary, keys: Array) -> void:
 	for at: int in range(mini(HAND, keys.size())):
-		var many := int(counts.get(str(int(keys[at])), 0))
-		if many <= 0 or slots.any(func(stack: Vector3i) -> bool: return stack.x == int(keys[at])): continue
-		slots[at] = Vector3i(int(keys[at]), mini(many, 64), 0)
-		counts[str(int(keys[at]))] = many - slots[at].y
+		var block := int(keys[at])
+		var many := int(counts.get(str(block), 0))
+		var item: int = Items.BLOCKS[block].item if block > 0 and block < Items.BLOCKS.size() else 0
+		if many <= 0 or item == 0 or slots.any(func(stack: Vector3i) -> bool: return stack.x == item): continue
+		slots[at] = Vector3i(item, mini(many, 64), 0)
+		counts[str(block)] = many - slots[at].y
 	for block: String in counts:
-		if int(counts[block]) > 0 and int(block) > 0 and int(block) < Items.BLOCKS.size(): rest.append(Vector3i(Items.BLOCKS[int(block)].item, int(counts[block]), 0))
+		var item: int = Items.BLOCKS[int(block)].item if int(block) > 0 and int(block) < Items.BLOCKS.size() else 0
+		if int(counts[block]) > 0 and item != 0: rest.append(Vector3i(item, int(counts[block]), 0))
 	settle()

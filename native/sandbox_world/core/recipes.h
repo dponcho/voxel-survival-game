@@ -60,6 +60,8 @@ inline constexpr Recipe RECIPES[] = {
     { TORCH, 4, "A/B", { ANY_COAL, STICK } },
     { FURNACE_WEST, 1, "AAA/A.A/AAA", { ANY_ROCK } },
     { CHEST_WEST, 1, "AAA/A.A/AAA", { ANY_PLANKS } },
+    { BOWL, 4, "A.A/.A.", { ANY_PLANKS } },
+    { MUSHROOM_STEW, 1, "+ABC", { RED_MUSHROOM, BROWN_MUSHROOM, BOWL } },
     CAIRN_TOOLS(ANY_PLANKS, WOODEN),
     CAIRN_TOOLS(ANY_ROCK, STONE),
     CAIRN_TOOLS(IRON_INGOT, IRON),
@@ -100,6 +102,7 @@ inline constexpr Recipe RECIPES[] = {
     { SNOW, 1, "AA/AA", { SNOWBALL } },
     { SNOW_COVER, 6, "AAA", { SNOW } },
     { MOSS_COVER, 3, "AA", { MOSS } },
+    { MELON, 1, "AAA/AAA/AAA", { MELON_SLICE } },
     { PACKED_ICE, 1, "AAA/AAA/AAA", { ICE } },
     { BLUE_ICE, 1, "AAA/AAA/AAA", { PACKED_ICE } },
     CAIRN_PACKED(COAL_BLOCK, COAL),
@@ -206,6 +209,7 @@ constexpr uint16_t smelts_into(uint16_t item) {
         case CLAY: return TERRACOTTA;
         case CLAY_BALL: return BRICK;
         case NETHER_ROCK: return NETHER_BRICK;
+        case KELP: return DRIED_KELP;
         case OAK_WOOD: case BIRCH_WOOD: case SPRUCE_WOOD: case JUNGLE_WOOD: case ACACIA_WOOD: case DARK_OAK_WOOD: case MANGROVE_WOOD: return CHARCOAL;
         default: return AIR;
     }
@@ -219,7 +223,7 @@ constexpr int burns_for(uint16_t item) {
         case COAL_BLOCK: return 16000;
         case COAL: case CHARCOAL: return 1600;
         case CRAFTING_TABLE: case CHEST_WEST: case MANGROVE_ROOTS: return 300;
-        case STICK: case DEAD_BUSH: case AZALEA: case FLOWERING_AZALEA: case PROPAGULE: return 100;
+        case STICK: case BOWL: case DEAD_BUSH: case AZALEA: case FLOWERING_AZALEA: case PROPAGULE: return 100;
         case BAMBOO: return 50;
         default: return 0;
     }

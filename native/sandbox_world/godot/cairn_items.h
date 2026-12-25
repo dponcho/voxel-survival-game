@@ -10,8 +10,11 @@ class CairnItems : public RefCounted {
 public:
     static constexpr int FIRST_THING = 4096; // As in core/items.h.
 
-    // Everything that is no block, in the order of its number from FIRST_THING on.
+    // Everything that is no block, in the order of its number from FIRST_THING on. What can
+    // be eaten says how much hunger it takes away, how many ticks that takes, and what is left.
     static Array list_things();
+    // The block that one of these becomes when it is put somewhere, or 0 if it stays what it is.
+    static int becomes(int item);
     // How long it takes to break a block with something in the hand, or -1 if it never
     // breaks. "slower" is 1 on firm ground.
     static double seconds_to_mine(int block, int held, int slower);

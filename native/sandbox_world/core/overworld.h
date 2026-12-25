@@ -226,6 +226,7 @@ struct Skin {
     bool steep;
     int64_t patch; // Slow noise, for patches of other ground.
     uint32_t grain; // A random number of this column.
+    int drift;     // How deep the snow is that one sinks into.
 };
 // The block "depth" blocks below the top of such a run, down to plain stone.
 inline Block skin_block(uint32_t seed, const Skin &s, int y, int depth) {
@@ -260,8 +261,8 @@ inline Block skin_block(uint32_t seed, const Skin &s, int y, int depth) {
         case BAMBOO_JUNGLE: return layers(s.patch > part(-0.08) ? PODZOL : TURF, SOIL);
         case SNOWY_PLAINS: case SNOWY_TAIGA: case FROZEN_RIVER: return layers(SNOWY_TURF, SOIL);
         case ICE_SPIKES: return layers(SNOW, SOIL);
-        case GROVE: return s.steep && s.patch > 0 ? STONE : layers(SNOW, s.patch > part(-0.2) ? SNOW : SOIL);
-        case SNOWY_SLOPES: return s.steep ? STONE : depth <= soil ? SNOW : STONE;
+        case GROVE: return s.steep && s.patch > 0 ? STONE : depth < s.drift ? POWDER_SNOW : layers(SNOW, s.patch > part(-0.2) ? SNOW : SOIL);
+        case SNOWY_SLOPES: return s.steep ? STONE : depth < s.drift ? POWDER_SNOW : depth <= soil ? SNOW : STONE;
         case JAGGED_PEAKS: return s.steep ? STONE : depth <= soil ? SNOW : STONE;
         case FROZEN_PEAKS: return s.steep ? (s.patch > 0 ? PACKED_ICE : STONE) : depth <= soil ? (s.patch > part(0.25) ? PACKED_ICE : s.patch < part(-0.4) ? ICE : SNOW) : STONE;
         case STONY_PEAKS: return (y + int(s.patch * 5 >> 16)) % 11 < 2 ? CALCITE : STONE;
@@ -424,11 +425,20 @@ inline void plant_seabed(const ColumnWriter &out, uint32_t seed, Biome b, int x,
     }
 }
 
+// Powder snow lies in long strips on the snowy slopes of mountains and in their groves. It
+// is one block deep at their edges and up to four in the middle.
+inline int drift_depth(uint32_t seed, Biome b, int x, int z) {
+    if (b != GROVE && b != SNOWY_SLOPES) return 0;
+    const int64_t n = noise2(seed ^ 0x316u, x, z, 44) + noise2(seed ^ 0x317u, x, z, 15) / 5;
+    const int64_t inside = std::min(n - part(0.18), part(0.31) - n); // Along a contour of the noise.
+    return inside <= 0 ? 0 : inside < part(0.022) ? 1 : 3 + int(hash_cell(seed ^ 0x318u, x, z) & 1);
+}
 inline Skin skin_of(const Square &s, uint32_t seed, int i, int k, int top) {
     const int x = s.x + i, z = s.z + k, here = s.top_at(i, k);
     int drop = 0;
     for (const int d : { s.top_at(i - 1, k), s.top_at(i + 1, k), s.top_at(i, k - 1), s.top_at(i, k + 1) }) drop = std::max(drop, here - d);
-    return { s.biome_at(i, k), top, top < SEA - 1, drop > 2, noise2(seed ^ 0x311u, x, z, 34) + noise2(seed ^ 0x312u, x, z, 9) / 3, hash_cell(seed ^ 0x313u, x, z) };
+    return { s.biome_at(i, k), top, top < SEA - 1, drop > 2, noise2(seed ^ 0x311u, x, z, 34) + noise2(seed ^ 0x312u, x, z, 9) / 3, hash_cell(seed ^ 0x313u, x, z),
+        s.mouth[k * Square::SIZE + i] ? 0 : drift_depth(seed, s.biome_at(i, k), x, z) };
 }
 inline Block ground_block(const Square &s, uint32_t seed, int i, int k) {
     const int top = s.top_at(i, k);
@@ -893,7 +903,7 @@ inline void fill_column(const BlockBox &box, const Square &s, uint32_t seed, con
         if (!mouth && top >= SEA - 1 && top + 1 >= first && top + 1 <= last && cell[top + 1] == AIR) {
             const Block ground = skin_block(seed, skin_of(s, seed, i, k, top), top, 0), plant = small_plant(seed, b, ground, wx, wz);
             if (plant != AIR) cell[top + 1] = plant;
-            else if (is_snowy(b) && ground != SNOWY_TURF && ground != SNOW && ground != ICE && ground != PACKED_ICE) cell[top + 1] = SNOW_COVER;
+            else if (is_snowy(b) && ground != SNOWY_TURF && ground != SNOW && ground != POWDER_SNOW && ground != ICE && ground != PACKED_ICE) cell[top + 1] = SNOW_COVER;
         } else if (!mouth && top < SEA - 1) {
             const ColumnWriter out{ cell, first, last };
             if (is_swamp(b) && hash_cell(seed ^ 0x405u, wx, wz) % 1000 < 70) out.put(SEA, LILY_PAD);
@@ -986,9 +996,11 @@ inline void build_overworld_box(SquareCache &squares, const BlockBox &box) {
         if (!s.snowy) return;
         measure_canopy(squares, s);
         each_column(s, [&](int i, int k) {
-            // Snow lies on the trees, and it falls into cave mouths.
+            // Snow lies on the trees, and it falls into cave mouths. Where leaves reach into the
+            // ground there is that instead, and nothing lies on powder snow.
             const int at = k * SIZE + i, y = std::max<int>(s.canopy[size_t(at)], s.mouth[at] ? s.top_at(i, k) : WORLD_BOTTOM) + 1;
             if (y <= WORLD_BOTTOM + 1 || y < box.y || y >= end_y || !is_snowy(s.biome_at(i, k))) return;
+            if (y == s.top_at(i, k) + 1 && ground_block(s, seed, i, k) == POWDER_SNOW) return;
             uint16_t &cell = box.at(s.x + i, y, s.z + k);
             if (cell == AIR) cell = SNOW_COVER;
         });
@@ -997,11 +1009,11 @@ inline void build_overworld_box(SquareCache &squares, const BlockBox &box) {
 
 // ---- Finding places -------------------------------------------------------
 
-// Dry, level ground under open sky with nothing growing on it.
+// Dry, firm, level ground under open sky with nothing growing on it.
 inline bool is_clearing(SquareCache &squares, int x, int z) {
     const auto top = [&](int wx, int wz) { const Square &s = squares.around(wx, wz); return s.mouth[(wz - s.z) * Square::SIZE + wx - s.x] ? -10000 : s.top_at(wx - s.x, wz - s.z); };
     const int here = top(x, z);
-    if (here < SEA - 1) return false;
+    if (here < SEA - 1 || drift_depth(squares.seed, squares.around(x, z).biome_at(x & 15, z & 15), x, z) > 0) return false;
     for (int k = -1; k <= 1; ++k) for (int i = -1; i <= 1; ++i) if (top(x + i, z + k) != here) return false;
     bool clear = true;
     features_near(squares, x - 1, z - 1, 3, 3, [&](const Feature &) { clear = false; });
@@ -1018,7 +1030,7 @@ bool search_around(int x, int z, int rings, int step, Visit visit) {
     return false;
 }
 // Where to arrive near a place, if possible in the same biome: in a clearing, or
-// else anywhere under open sky, on dry ground or else on the water.
+// else anywhere under open sky, on dry ground or else on the water, and not in deep snow.
 inline Place landing_near(SquareCache &squares, int x, int z) {
     const auto biome = [&](int wx, int wz) { const Square &s = squares.around(wx, wz); return s.biome_at(wx - s.x, wz - s.z); };
     const auto is_open = [&](int wx, int wz) {
@@ -1031,12 +1043,13 @@ inline Place landing_near(SquareCache &squares, int x, int z) {
         return open;
     };
     const auto is_dry = [&](int wx, int wz) { const Square &s = squares.around(wx, wz); return s.top_at(wx - s.x, wz - s.z) >= SEA - 1; };
+    const auto is_firm = [&](int wx, int wz) { return drift_depth(squares.seed, biome(wx, wz), wx, wz) == 0; };
     const Biome wanted = biome(x, z);
     Place p;
     for (const int rule : { 0, 1, 2, 3 }) {
         p.found = search_around(x, z, 24, 1, [&](int wx, int wz) {
             p.x = wx; p.z = wz;
-            return (rule == 3 || biome(wx, wz) == wanted) && (rule == 0 ? is_clearing(squares, wx, wz) : (rule > 1 || is_dry(wx, wz)) && is_open(wx, wz));
+            return (rule == 3 || biome(wx, wz) == wanted) && (rule == 0 ? is_clearing(squares, wx, wz) : (rule > 1 || is_dry(wx, wz)) && is_firm(wx, wz) && is_open(wx, wz));
         });
         if (p.found) break;
     }

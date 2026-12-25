@@ -8,8 +8,9 @@
 namespace cairn {
 // Things that lie around: what is left of broken blocks, and what the player throws away.
 // By the rules of Java Edition they fall and slide, float on water and drift with it, join
-// others of their kind, burn in lava, and disappear after five minutes. What lies where
-// nothing is loaded waits, and does not get older. Time counts in ticks, 20 in a second.
+// others of their kind, burn in lava, come to an end at a cactus, and disappear after five
+// minutes. What lies where nothing is loaded waits, and does not get older. Time counts in
+// ticks, 20 in a second.
 class Drops {
 public:
     using Ground = Physics::Ground;
@@ -82,6 +83,17 @@ public:
     std::vector<Drop> all;
 
 private:
+    // Whether it lies on a cactus or has got into its cell, which is a little wider than the cactus.
+    template <class Get>
+    static bool at_cactus(const Get &get, const Drop &d) {
+        const Box b = box_around(d), spines = box_of(CACTUS);
+        for (int z = int(std::floor(b.from[2])); z <= int(std::floor(b.to[2])); ++z) for (int x = int(std::floor(b.from[0])); x <= int(std::floor(b.to[0])); ++x)
+            for (int y = int(std::floor(b.from[1] - 0.02)); y <= int(std::floor(b.to[1])); ++y) {
+                if (get(x, y, z) != CACTUS) continue;
+                if (b.from[1] < y + 1 || (b.to[0] > x + spines.from[0] && b.from[0] < x + spines.to[0] && b.to[2] > z + spines.from[2] && b.from[2] < z + spines.to[2])) return true;
+            }
+        return false;
+    }
     // False once it is gone.
     static bool live(Ground &ground, Drop &d, int bottom) {
         const int x = int(std::floor(d.x)), y = int(std::floor(d.y)), z = int(std::floor(d.z));
@@ -97,7 +109,8 @@ private:
         const Liquid liquid = liquid_in(here);
         double deep = liquid == Liquid::NONE ? 0 : y + height_in(get, x, y, z, liquid) - d.y;
         if (const int head = int(std::floor(d.y + WIDE)); deep > 0 && head > y && liquid_in(ground.get(x, head, z)) == liquid) deep = head + height_in(get, x, head, z, liquid) - d.y;
-        if (liquid == Liquid::LAVA || here == FIRE || here == SOUL_FIRE) { if (++d.heat > 10) return false; }
+        const bool burns = liquid == Liquid::LAVA || here == FIRE || here == SOUL_FIRE;
+        if (burns || at_cactus(get, d)) { if (++d.heat > (burns ? 10 : 5)) return false; }
         else d.heat = 0;
         if (deep > 0) {
             float way_x, way_z;

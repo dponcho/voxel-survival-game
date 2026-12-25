@@ -18,7 +18,7 @@ constexpr int BRIGHTEST = 15;
 constexpr int dims(uint16_t block) {
     if (is_leaves(block)) return 1;
     switch (block) {
-        case ICE: return 1;
+        case ICE: case POWDER_SNOW: return 1;
         default: return liquid_in(block) != Liquid::NONE ? 1 : is_cube(block) ? BRIGHTEST : 0;
     }
 }

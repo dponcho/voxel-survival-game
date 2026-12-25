@@ -544,11 +544,12 @@ func _bag_checks() -> void:
 	var before := game.bag
 	game.bag = game.Bag.new()
 	var counts := {str(World.STONE): 200, str(World.TORCH): 64}
-	for block: int in range(20, 55): counts[str(block)] = 70
+	var kinds := range(20, 55).filter(func(block: int) -> bool: return World.BLOCKS[block].item == block)
+	for block: int in kinds: counts[str(block)] = 70
 	game.bag.restore_counts(counts, [World.TORCH, World.STONE, 0, 0, 0, 0, 0, 0, 0])
 	_expect(game.bag.slots[0] == Vector3i(World.TORCH, 64, 0) and game.bag.slots[1] == Vector3i(World.STONE, 64, 0) and _have(World.STONE) == 200, "Older bags are sorted into stacks")
 	var things: int = game.bag.slots.reduce(func(sum: int, stack: Vector3i) -> int: return sum + stack.y, 0) + game.bag.count_rest()
-	_expect(things == 264 + 35 * 70 and not game.bag.rest.is_empty(), "What has no room waits, and nothing is lost")
+	_expect(things == 264 + kinds.size() * 70 and not game.bag.rest.is_empty(), "What has no room waits, and nothing is lost")
 	var waiting := game.bag.rest[0].x
 	var had := _have(waiting)
 	game.bag.use(5, 64)

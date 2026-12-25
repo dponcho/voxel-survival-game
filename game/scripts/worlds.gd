@@ -31,22 +31,23 @@ static func seed_from(text: String) -> int:
 	if text.is_empty(): return randi()
 	return int(text) & 0xFFFFFFFF if text.is_valid_int() else text.hash()
 
-# Gives the folder of a new world, or an empty text and the reason in "problem".
-static func create(name: String, world_seed: int, problem: Array[String] = []) -> String:
+# Gives the folder of a new world, or an empty text and the reason in "problem". Whether the
+# player has to survive in it is for good.
+static func create(name: String, world_seed: int, problem: Array[String] = [], survival: bool = false) -> String:
 	name = name.strip_edges()
 	if name.is_empty(): name = NEW_NAME
 	var folder := home.path_join(free_name(name))
 	# Windows keeps a few names for itself.
 	if DirAccess.make_dir_recursive_absolute(folder) != OK: folder = home.path_join(free_name(NEW_NAME))
-	return folder if make(folder, name, world_seed, problem) != null else ""
+	return folder if make(folder, name, world_seed, problem, survival) != null else ""
 
 # Makes a world in this folder and leaves it open.
-static func make(folder: String, name: String, world_seed: int, problem: Array[String] = []) -> CairnSave:
+static func make(folder: String, name: String, world_seed: int, problem: Array[String] = [], survival: bool = false) -> CairnSave:
 	var error := "The folder for the world cannot be created."
 	if FileAccess.file_exists(folder.path_join(FILE)): error = "There is a world in this folder already."
 	elif DirAccess.make_dir_recursive_absolute(folder) == OK:
 		var save := CairnSave.new()
-		error = save.create(_real(folder.path_join(FILE)), name, world_seed, build)
+		error = save.create(_real(folder.path_join(FILE)), name, world_seed, build, survival)
 		if error.is_empty(): return save
 		erase(folder)
 	problem.append(error)

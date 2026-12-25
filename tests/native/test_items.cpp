@@ -43,12 +43,20 @@ static void check_harvest() {
     assert(gets(TURF, AIR) == (Found{ { SOIL, 1 } }) && gets(CLAY, AIR) == (Found{ { CLAY_BALL, 4 } }) && gets(TORCH_EAST, AIR) == (Found{ { TORCH, 1 } }));
     assert(gets(GRASS, AIR, 100).empty() && gets(GRASS, SHEARS) == (Found{ { GRASS, 1 } }) && gets(ICE, DIAMOND_PICKAXE).empty() && gets(WATER, AIR).empty() && gets(FIRE, AIR).empty());
     assert(gets(BURNING_FURNACE_NORTH, STONE_PICKAXE) == (Found{ { FURNACE_WEST, 1 } }) && gets(CHEST_RIGHT_EAST, AIR) == (Found{ { CHEST_WEST, 1 } }) && gets(FURNACE_WEST, AIR).empty());
+    assert(gets(GLOW_BERRIES, AIR) == (Found{ { GLOWING_BERRIES, 1 } }) && gets(CAVE_VINES, AIR).empty() && gets(BERRY_BUSH, AIR).empty() && gets(POWDER_SNOW, STONE_SHOVEL).empty());
     assert(gets(VINE_NORTH, SHEARS) == (Found{ { VINE_WEST, 1 } }) && gets(SNOW_COVER, AIR).empty() && gets(SNOW_COVER, STONE_SHOVEL) == (Found{ { SNOWBALL, 1 } }));
-    const auto within = [&](uint16_t block, uint16_t held, uint16_t item, double each) {
+    const auto within = [&](uint16_t block, uint16_t held, uint16_t item, double each, size_t kinds = 1) {
         const Found found = gets(block, held, 20000);
-        assert(found.size() == 1 && std::abs(found.at(item) / 20000.0 - each) < each * 0.1);
+        assert(found.size() == kinds && std::abs(found.at(item) / 20000.0 - each) < each * 0.1);
     };
-    within(OAK_LEAVES, AIR, STICK, 0.03);
+    within(OAK_LEAVES, AIR, STICK, 0.03, 2);
+    within(BIRCH_LEAVES, AIR, STICK, 0.03);
+    int apples = 0;
+    for (int n = 0; n < 200000; ++n) harvest(n & 1 ? OAK_LEAVES : DARK_OAK_LEAVES, AIR, dice, [&](uint16_t item, int count) { apples += item == APPLE ? count : 0; });
+    assert(apples > 900 && apples < 1100);
+    within(MELON, AIR, MELON_SLICE, 5);
+    within(SWEET_BERRIES, AIR, BERRIES, 2.5);
+    within(CHORUS_PLANT, AIR, CHORUS_FRUIT, 0.5);
     within(COPPER_ORE, STONE_PICKAXE, RAW_COPPER, 3.5);
     within(LAPIS_ORE, STONE_PICKAXE, LAPIS, 6.5);
     within(GLOWSTONE, AIR, GLOWSTONE_DUST, 3);
@@ -77,6 +85,8 @@ static void check_recipes() {
     assert(made({ _, IRON_INGOT, IRON_INGOT, _ }) == SHEARS && made({ IRON_INGOT, _, _, IRON_INGOT }) == SHEARS);
     assert(made({ C, _, _, _, _, _, _, _, VINE_WEST }) == MOSSY_COBBLE && made({ MOSS, C, _, _ }) == MOSSY_COBBLE && made({ MOSS, C, C, _ }) == AIR);
     assert(made({ C, QUARTZ, QUARTZ, C }) == DIORITE && made({ QUARTZ, C, C, QUARTZ }) == DIORITE);
+    assert(made({ P, _, P, _, P, _, _, _, _ }) == BOWL && RECIPES[find({ P, _, P, _, BIRCH_PLANKS, _, _, _, _ })].count == 4);
+    assert(made({ BOWL, RED_MUSHROOM, _, BROWN_MUSHROOM }) == MUSHROOM_STEW && made({ BROWN_MUSHROOM, BOWL, RED_MUSHROOM, _ }) == MUSHROOM_STEW && made({ BOWL, RED_MUSHROOM, _, RED_MUSHROOM }) == AIR);
 
     // Every recipe is found when it lies in a table, whatever way round, and no other one is.
     std::set<std::string> seen;
@@ -107,7 +117,7 @@ static void check_recipes() {
         const auto has = [&](uint16_t need) { return need == AIR || std::any_of(have.begin(), have.end(), [&](uint16_t item) { return fits(need, item); }); };
         for (const Recipe &r : RECIPES) if (has(r.needs[0]) && has(r.needs[1]) && has(r.needs[2])) have.insert(r.makes);
         for (const uint16_t item : std::vector<uint16_t>(have.begin(), have.end())) if (smelts_into(item) != AIR && have.count(FURNACE_WEST)) have.insert(smelts_into(item));
-        if (have.count(BUCKET)) { have.insert(WATER_BUCKET); have.insert(LAVA_BUCKET); }
+        if (have.count(BUCKET)) { have.insert(WATER_BUCKET); have.insert(LAVA_BUCKET); have.insert(POWDER_SNOW_BUCKET); }
     }
     for (int item = 1; item < AFTER_THINGS; ++item) {
         const bool craftable = std::any_of(std::begin(RECIPES), std::end(RECIPES), [&](const Recipe &r) { return r.makes == item; });
@@ -141,12 +151,18 @@ static void check_recipes() {
 static void check_furnace() {
     assert(smelts_into(RAW_IRON) == IRON_INGOT && smelts_into(SAND) == GLASS && smelts_into(OAK_WOOD) == CHARCOAL && smelts_into(CRIMSON_STEM) == AIR && smelts_into(STICK) == AIR);
     assert(burns_for(COAL) == 1600 && burns_for(OAK_PLANKS) == 300 && burns_for(WARPED_PLANKS) == 0 && burns_for(WOODEN_HOE) == 200 && burns_for(STONE_HOE) == 0 && burns_for(GOLDEN_HOE) == 0 &&
-            burns_for(STICK) == 100 && burns_for(LAVA_BUCKET) == 20000 && burns_for(STONE) == 0 && burns_for(AIR) == 0);
+            burns_for(STICK) == 100 && burns_for(BOWL) == 100 && smelts_into(KELP) == DRIED_KELP && burns_for(LAVA_BUCKET) == 20000 && burns_for(STONE) == 0 && burns_for(AIR) == 0);
     for (int item = 0; item < AFTER_THINGS; ++item) if (smelts_into(uint16_t(item)) != AIR) assert(is_item(uint16_t(item)) && is_item(smelts_into(uint16_t(item))));
 }
 
 int main() {
-    for (int b = 0; b < BLOCK_COUNT; ++b) assert(item_of(item_of(uint16_t(b))) == item_of(uint16_t(b)));
+    for (int b = 0; b < BLOCK_COUNT; ++b) {
+        const uint16_t item = carried_as(uint16_t(b));
+        assert(item_of(item_of(uint16_t(b))) == item_of(uint16_t(b)) && carried_as(item) == item && (item == AIR || is_item(item)));
+        // What is taken up somewhere can be put down again, as the same kind of thing.
+        assert(item == AIR || (is_thing(becomes(item)) == false && carried_as(becomes(item)) == item));
+    }
+    assert(becomes(APPLE) == AIR && becomes(BERRIES) == BERRY_BUSH && becomes(GLOWING_BERRIES) == CAVE_VINES && becomes(STONE) == STONE);
     assert(is_item(STONE) && !is_item(AIR) && !is_item(WATER) && !is_item(TORCH_WEST) && is_item(STICK) && !is_item(uint16_t(AFTER_THINGS)) && !is_item(FIRST_THING - 1));
     check_mining();
     check_harvest();

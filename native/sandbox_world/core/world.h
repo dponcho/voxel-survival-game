@@ -8,7 +8,7 @@ namespace cairn {
 // Saved worlds remember which version of the generator made each piece of them. Any
 // change to what it builds, which changes REFERENCE_FINGERPRINT too, needs a new number
 // here. Land that was seen before then stays as it was.
-constexpr int GENERATOR_VERSION = 4;
+constexpr int GENERATOR_VERSION = 5;
 
 enum Dimension { OVERWORLD, NETHER, THE_END, DIMENSIONS };
 struct Extent { int bottom, top; };
@@ -88,11 +88,11 @@ public:
     Place landing(int x, int z) {
         return dimension == OVERWORLD ? landing_near(squares, x, z) : dimension == NETHER ? nether_spawn(seed, x, z) : end_spawn(seed);
     }
-    // The first free block above the ground or the water of one column of natural land. Trees
-    // do not count, and in the Nether it is the lowest floor above the lava.
+    // The first free block above the ground, the water or the snow of one column of natural land.
+    // Trees do not count, and in the Nether it is the lowest floor above the lava.
     Place ground(int x, int z) {
         const Column c(*this, x, z);
-        const auto carries = [&](int y) { const uint16_t b = c.at(y); return (is_solid(b) && !is_leaves(b) && !is_log(b)) || liquid_in(b) != Liquid::NONE; };
+        const auto carries = [&](int y) { const uint16_t b = c.at(y); return (is_solid(b) && !is_leaves(b) && !is_log(b)) || liquid_in(b) != Liquid::NONE || b == POWDER_SNOW; };
         if (dimension == NETHER) {
             for (int y = NETHER_LAVA; y < c.top - 2; ++y) if (is_solid(c.at(y)) && !carries(y + 1) && !carries(y + 2)) return { x, y + 1, z, true };
         } else for (int y = c.top - 1; y >= c.bottom; --y) if (carries(y)) return { x, y + 1, z, true };
@@ -153,5 +153,5 @@ inline uint64_t world_fingerprint() {
     }
     return hash;
 }
-constexpr uint64_t REFERENCE_FINGERPRINT = 0xa1da180607affce0u;
+constexpr uint64_t REFERENCE_FINGERPRINT = 0xe6b65400076d3d56u;
 } // namespace cairn

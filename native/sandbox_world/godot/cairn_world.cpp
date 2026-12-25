@@ -2,6 +2,7 @@
 #include "cairn_mesher.h"
 #include "engine_hooks.h"
 #include "region_blocks.h"
+#include "../core/survival.h"
 #include "modules/voxel/storage/voxel_data.h"
 #include "modules/voxel/terrain/fixed_lod/voxel_terrain.h"
 #include "servers/rendering/rendering_server.h"
@@ -51,6 +52,7 @@ void CairnWorld::_bind_methods() {
     ClassDB::bind_method(D_METHOD("show_drops", "origin", "eye", "to"), &CairnWorld::show_drops);
     ClassDB::bind_method(D_METHOD("burst", "terrain", "position", "block"), &CairnWorld::burst);
     ClassDB::bind_method(D_METHOD("chip", "terrain", "position", "block", "face"), &CairnWorld::chip);
+    ClassDB::bind_method(D_METHOD("crumble", "terrain", "item", "eyes"), &CairnWorld::crumble);
     ClassDB::bind_method(D_METHOD("show_chips", "origin"), &CairnWorld::show_chips);
     ClassDB::bind_method(D_METHOD("get_falling"), &CairnWorld::get_falling);
     ClassDB::bind_method(D_METHOD("describe_motion"), &CairnWorld::describe_motion);
@@ -61,6 +63,7 @@ void CairnWorld::_bind_methods() {
     ClassDB::bind_method(D_METHOD("count_motion"), &CairnWorld::count_motion);
     ClassDB::bind_method(D_METHOD("has_support", "terrain", "position", "block"), &CairnWorld::has_support);
     ClassDB::bind_method(D_METHOD("get_light", "terrain", "position"), &CairnWorld::get_light);
+    ClassDB::bind_method(D_METHOD("feel", "terrain", "position", "eyes_m", "firmly"), &CairnWorld::feel);
     ClassDB::bind_method(D_METHOD("get_current", "terrain", "position"), &CairnWorld::get_current);
     ClassDB::bind_method(D_METHOD("find_spawn"), &CairnWorld::find_spawn);
     ClassDB::bind_method(D_METHOD("find_landing", "near_position"), &CairnWorld::find_landing);
@@ -131,7 +134,7 @@ Array CairnWorld::list_blocks() {
         d["loose"] = cairn::is_loose(uint16_t(b));
         d["hangs"] = cairn::hangs(uint16_t(b));
         d["clings_to"] = cairn::clings_to(uint16_t(b));
-        d["item"] = cairn::item_of(uint16_t(b)); // The number under which it is carried.
+        d["item"] = cairn::carried_as(uint16_t(b)); // The number under which it is carried.
         d["front"] = cairn::front_of(uint16_t(b));
         d["source"] = type.shape == cairn::Shape::LIQUID && cairn::is_source(uint16_t(b)); // A bucket can take it up.
         const cairn::Box room = cairn::box_of(uint16_t(b));
@@ -288,6 +291,7 @@ CairnWorld::EditResult CairnWorld::write(Land &land, Vector3i position, uint16_t
     cairn::by_hand = false;
     if (by_player) cairn::edit_visibility.end(cairn::now_usec());
     if (cairn::changes_light(before, block)) relight(land, position, block);
+    if (block == cairn::BERRY_BUSH) growing.add(position.x, position.y, position.z, dice);
     return EDIT_DONE;
 }
 
@@ -365,10 +369,12 @@ void CairnWorld::pass_time(Object *object, double seconds) {
     ERR_FAIL_NULL(terrain);
     Land land(*this, *terrain);
     wake_arrivals(land);
+    notice_bushes(land);
     for (clock = MIN(clock + seconds * TICKS_A_SECOND, MOST_TICKS); clock >= 1; clock -= 1) {
         physics->tick(land);
         drops.tick(land, land.bounds.position.y);
         chips.tick(land);
+        growing.tick(land, [&](int x, int y, int z) { const Vector2i light = light_at(land, Vector3i(x, y, z)); return MAX(light.x, light.y); });
         for (Flight &f : flights) ++f.ticks;
         flights.erase(std::remove_if(flights.begin(), flights.end(), [](const Flight &f) { return f.ticks >= FLIGHT_TICKS; }), flights.end());
     }
@@ -435,6 +441,22 @@ void CairnWorld::wake_arrivals(Land &land) {
         else restless.push_back(a);
     }
 }
+void CairnWorld::notice_bushes(Land &land) {
+    Arrival a;
+    {
+        std::lock_guard<std::mutex> lock(arrivals_mutex);
+        if (thickets.empty()) return;
+        a = thickets.front();
+        thickets.erase(thickets.begin());
+    }
+    if (land.has(zylann::math::floordiv(a.place, cairn::CUBE), 0)) {
+        for (int z = 0; z < cairn::CUBE; ++z) for (int x = 0; x < cairn::CUBE; ++x) for (int y = 0; y < cairn::CUBE; ++y)
+            if (const Vector3i at = a.place + Vector3i(x, y, z); land.get(at.x, at.y, at.z) == cairn::BERRY_BUSH) growing.add(at.x, at.y, at.z, dice);
+    } else if (cairn::now_usec() - a.usec < 10000000) {
+        std::lock_guard<std::mutex> lock(arrivals_mutex);
+        thickets.push_back(a); // It is still on its way.
+    }
+}
 void CairnWorld::settle(Object *object) {
     VoxelTerrain *terrain = to_terrain(object, this);
     ERR_FAIL_NULL(terrain);
@@ -491,8 +513,10 @@ Array CairnWorld::describe_drops() const {
 void CairnWorld::resume_drops(const Array &heaps) {
     for (const Variant &each : heaps) {
         const Array h = each;
-        ERR_CONTINUE(h.size() != 11 || !cairn::is_item(uint16_t(int(h[0]))) || int(h[1]) <= 0);
-        cairn::Drops::Drop &d = drops.add({ uint16_t(int(h[0])), int(h[1]), int(h[2]) }, double(h[3]) / 1000, double(h[4]) / 1000, double(h[5]) / 1000, double(h[6]) / 1000, double(h[7]) / 1000, double(h[8]) / 1000, int(h[10]));
+        ERR_CONTINUE(h.size() != 11);
+        const uint16_t item = cairn::carried_as(uint16_t(int(h[0])));
+        ERR_CONTINUE(!cairn::is_item(item) || int(h[1]) <= 0);
+        cairn::Drops::Drop &d = drops.add({ item, int(h[1]), int(h[2]) }, double(h[3]) / 1000, double(h[4]) / 1000, double(h[5]) / 1000, double(h[6]) / 1000, double(h[7]) / 1000, double(h[8]) / 1000, int(h[10]));
         d.age = int(h[9]);
         d.light_age = LIGHT_LASTS;
     }
@@ -564,6 +588,23 @@ void CairnWorld::chip(Object *object, Vector3i position, int block, Vector3i sid
     int face = 0;
     for (int f = 0; f < 6; ++f) if (const int *out = cairn::detail::FACES[f].out; Vector3i(out[0], out[1], out[2]) == side) face = f;
     chips.chip(uint16_t(block), position.x, position.y, position.z, face, look_at(land, position + side, uint16_t(block)), dice);
+}
+void CairnWorld::crumble(Object *object, int item, const Transform3D &eyes) {
+    VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_COND(terrain == nullptr || !cairn::is_thing(uint16_t(item)));
+    Land land(*this, *terrain);
+    const Vector3i at = Vector3i(eyes.origin.floor());
+    const Vector2i light = light_at(land, at);
+    cairn::Chips::Look look;
+    look.sun = uint8_t(light.x);
+    look.lamp = uint8_t(light.y);
+    const auto about = [this](double middle, double reach) { return middle + reach * (dice.roll(2001) - 1000) / 1000.0; };
+    // As in Java Edition they come from below the eyes and fly ahead and up.
+    for (int n = 0; n < 5; ++n) {
+        const Vector3 from = eyes.xform(Vector3(real_t(about(0, 0.15)), real_t(about(-0.6, 0.3)), -0.6f));
+        const Vector3 way = eyes.basis.xform(Vector3(real_t(about(0, 0.05)), real_t(about(0.15, 0.05)), 0));
+        chips.crumb(uint16_t(item), from.x, from.y, from.z, way.x, way.y + 0.05, way.z, look, dice);
+    }
 }
 PackedFloat32Array CairnWorld::show_chips(Vector3i origin) const {
     PackedFloat32Array numbers;
@@ -649,6 +690,14 @@ Vector2i CairnWorld::light_at(Land &land, Vector3i position) {
         }
     }
     return Vector2i(sun, lamp);
+}
+int CairnWorld::feel(Object *object, Vector3 position, double eyes_m, bool firmly) {
+    VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_NULL_V(terrain, 0);
+    Land land(*this, *terrain);
+    const auto get = [&land](int x, int y, int z) { const uint16_t b = land.get(x, y, z); return b == Land::UNKNOWN ? uint16_t(cairn::AIR) : b; };
+    const int void_from = land.bounds.position.y - cairn::VOID_BEGINS;
+    return cairn::feel(get, position.x, position.y, position.z, eyes_m, firmly) | (position.y < void_from ? int(cairn::IN_THE_VOID) : 0);
 }
 Vector3 CairnWorld::get_current(Object *object, Vector3i position) {
     VoxelTerrain *terrain = to_terrain(object, this);
@@ -744,7 +793,8 @@ CairnWorld::Result CairnWorld::generate_block(VoxelQueryData input) {
         std::lock_guard<std::mutex> lock(changes->mutex);
         changes->for_box(origin.x, origin.y, origin.z, size.x, size.y, size.z, [&](int x, int y, int z, uint16_t block) { changed.push_back({ x - origin.x, y - origin.y, z - origin.z, block }); });
     }
-    if (!read_saved(origin, size, blocks.data())) {
+    const bool known_land = read_saved(origin, size, blocks.data());
+    if (!known_land) {
         std::lock_guard<std::mutex> lock(worker_mutex);
         worker_world->build({ origin.x, origin.y, origin.z, size.x, size.y, size.z, blocks.data() });
     }
@@ -762,6 +812,11 @@ CairnWorld::Result CairnWorld::generate_block(VoxelQueryData input) {
         arrivals.push_back({ origin, cairn::now_usec() });
     }
     for (const cairn::BlockChange &c : changed) blocks[size_t(c.y) + size_t(size.y) * (size_t(c.x) + size_t(size.x) * size_t(c.z))] = c.block;
+    // The generator makes no bushes without berries. Somebody has picked them or planted these.
+    if ((known_land || !changed.empty()) && std::find(blocks.begin(), blocks.end(), uint16_t(cairn::BERRY_BUSH)) != blocks.end()) {
+        std::lock_guard<std::mutex> lock(arrivals_mutex);
+        thickets.push_back({ origin, cairn::now_usec() });
+    }
     if (std::all_of(blocks.begin(), blocks.end(), [&](uint16_t b) { return b == blocks[0]; })) buffer.clear_channel(BLOCK_CHANNEL, blocks[0]);
     else buffer.set_channel_from_bytes(BLOCK_CHANNEL, zylann::Span<const uint16_t>(blocks.data(), blocks.size()).reinterpret_cast_to<const uint8_t>());
     return Result();

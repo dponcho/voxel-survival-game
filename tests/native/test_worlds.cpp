@@ -130,7 +130,7 @@ static void check_biomes(uint32_t seed) {
         const Place to = world.landing(p.x, p.z);
         assert(to.found && std::abs(to.x - p.x) <= 24 && std::abs(to.z - p.z) <= 24);
         const Sample s(world, to.x, to.y - 1, to.z, 1, 3, 1);
-        assert(!is_solid(s.at(to.x, to.y, to.z)) && !is_solid(s.at(to.x, to.y + 1, to.z)) && s.at(to.x, to.y - 1, to.z) != AIR);
+        assert(!is_solid(s.at(to.x, to.y, to.z)) && !is_solid(s.at(to.x, to.y + 1, to.z)) && s.at(to.x, to.y - 1, to.z) != AIR && s.at(to.x, to.y - 1, to.z) != POWDER_SNOW);
         farthest = std::max(farthest, std::hypot(double(to.x), double(to.z)));
         if (seed == 738) most = std::max(most, most_faces(world, floor_div(p.x, REGION) * REGION, floor_div(p.z, REGION) * REGION));
         if (seed == 738) check_sense(seed, p.x - 24, p.z - 24);
@@ -168,7 +168,8 @@ static void check_details(uint32_t seed) {
     World world(OVERWORLD, seed, 32);
     struct Detail { Biome biome; std::vector<Block> blocks; };
     for (const Detail &detail : { Detail{ FLOWER_FOREST, { CORNFLOWER, LILY_OF_THE_VALLEY } }, Detail{ TAIGA, { SWEET_BERRIES } }, Detail{ WARM_OCEAN, { SEA_PICKLES } },
-                 Detail{ DEEP_FROZEN_OCEAN, { BLUE_ICE, PACKED_ICE } }, Detail{ MEADOW, { BEE_NEST } }, Detail{ MANGROVE_SWAMP, { PROPAGULE } }, Detail{ JUNGLE, { COCOA_WEST, COCOA_SOUTH } } }) {
+                 Detail{ DEEP_FROZEN_OCEAN, { BLUE_ICE, PACKED_ICE } }, Detail{ MEADOW, { BEE_NEST } }, Detail{ MANGROVE_SWAMP, { PROPAGULE } }, Detail{ JUNGLE, { COCOA_WEST, COCOA_SOUTH } },
+                 Detail{ GROVE, { POWDER_SNOW } }, Detail{ SNOWY_SLOPES, { POWDER_SNOW } } }) {
         std::set<uint16_t> seen;
         for (const auto &from : { std::pair<int, int>{ 0, 0 }, { 3000, -3000 }, { -3000, 2000 } }) {
             const Place p = world.arrive_in(detail.biome, from.first, from.second);

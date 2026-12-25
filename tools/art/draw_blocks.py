@@ -270,6 +270,17 @@ def turf_side(p):
 
 
 @draws
+def powder_snow(p):
+    """Loose flakes with small shadows between them, a little bluer than firm snow."""
+    p.mottle(["e9f1f9", "f1f6fb", "f7fafd", "fcfdff"], 0.10, 0.22, 0.16)
+    for x, y in p.places(13):
+        x, y = int(x), int(y)
+        p.put(x, y, "cfdeed")
+        p.put(x + 1, y + (1 if p.random() < 0.5 else 0), "d9e5f1")
+        p.put(x, y - 1, "ffffff")
+
+
+@draws
 def snowy_turf_side(p):
     drift = p.noise(4)
     fringe(p, lambda x, y, tip: step(0.75 + 0.3 * drift(x, y) - 0.6 * tip, SNOW),
@@ -1975,6 +1986,7 @@ DRAWINGS.update(
     cornflower=coloured(MAPS["cornflower"], B="5b78e8", b="3d55c4", k="2b2f7e", d="4d7d36"),
     lily_of_the_valley=coloured(MAPS["lily_of_the_valley"], W="fbfcf6", w="dbe5dc", d="b4c4b4"),
     sweet_berries=coloured(MAPS["sweet_berries"], R="e0403a", r="a3231f", t="64472c"),
+    berry_bush=coloured(MAPS["sweet_berries"], R="6aa046", r="3b652b", t="64472c"),
     propagule=coloured(MAPS["propagule"], G="9ccb5a", g="6f9f3f", b="9a6a34", d="6d4722", t="5f452b"),
     poppy=coloured(MAPS["poppy"], R="e2352c", r="bd2420", d="8c1a1b", k="2b1a1c"),
     blue_orchid=coloured(MAPS["blue_orchid"], B="46b4e8", b="8bd9f6", w="fdf4cf", d="2b86c5"),

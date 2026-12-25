@@ -1,0 +1,74 @@
+#pragma once
+#include "../core/survival.h"
+#include "core/object/ref_counted.h"
+#include "core/variant/dictionary.h"
+#include "core/variant/type_info.h"
+
+// The player's health, hunger, breath and whatever else survival is about, for the game's
+// scripts. The rules are in core/survival.h. Time counts in ticks, 20 in a second.
+class CairnLife : public RefCounted {
+    GDCLASS(CairnLife, RefCounted);
+
+public:
+    // What the body touches, as CairnWorld.feel() reports it. Several can be true at once.
+    enum Feeling {
+        IN_WATER = cairn::IN_WATER,
+        UNDER_WATER = cairn::UNDER_WATER,
+        IN_LAVA = cairn::IN_LAVA,
+        IN_FIRE = cairn::IN_FIRE,
+        IN_SOUL_FIRE = cairn::IN_SOUL_FIRE,
+        ON_MAGMA = cairn::ON_MAGMA,
+        AT_CACTUS = cairn::AT_CACTUS,
+        IN_BUSH = cairn::IN_BUSH,
+        IN_POWDER = cairn::IN_POWDER,
+        SINKS_IN_POWDER = cairn::SINKS_IN_POWDER,
+        CLIMBS = cairn::CLIMBS,
+        SMOTHERED = cairn::SMOTHERED,
+        IN_THE_VOID = cairn::IN_THE_VOID,
+    };
+    // What hurt last.
+    enum Harm { UNHURT, FALL, SPIKE, DROWNING, LAVA, BURNING, FLAMES, MAGMA, CACTUS, THORNS, SMOTHERING, STARVING, FREEZING, THE_VOID };
+    static constexpr int FULL = cairn::Life::FULL, BREATH = cairn::Life::BREATH, FROZEN = cairn::Life::FROZEN;
+
+    // One tick passes for somebody who feels this, and who moves sideways or not.
+    void tick(int felt, bool moves) { life.tick(felt, moves); }
+    // The player lands on a block after falling so far. Returns whether it hurt.
+    bool land(double fallen, int onto) { return life.land(fallen, uint16_t(onto)); }
+    // Effort makes hungry: so many metres of sprinting on the ground and of swimming, a jump
+    // from standing or while sprinting, and a block that has been mined.
+    void sprint(double metres) { life.exert(float(metres) * cairn::Life::SPRINT_A_METRE); }
+    void swim(double metres) { life.exert(float(metres) * cairn::Life::SWIM_A_METRE); }
+    void jump(bool sprinting) { life.exert(sprinting ? cairn::Life::SPRINT_JUMP : cairn::Life::JUMP); }
+    void mine() { life.exert(cairn::Life::MINE); }
+    // Whether the player can eat one of these right now, and what it does.
+    bool wants(int item) const { return life.wants(uint16_t(item)); }
+    void eat(int item) { life.eat(uint16_t(item)); }
+    // As on the first day, and safe for a moment.
+    void renew() { life.renew(); }
+    // Puts out the flames, for somebody whom nothing hurts any more.
+    void put_out() { life.burns = -cairn::Life::CATCHES_FIRE; }
+
+    double get_health() const { return life.health; }
+    int get_hunger() const { return life.hunger; }
+    double get_saturation() const { return life.saturation; }
+    int get_air() const { return life.air; }
+    int get_frost() const { return life.frost; }
+    bool is_burning() const { return life.is_burning(); }
+    bool is_dead() const { return life.is_dead(); }
+    bool can_sprint() const { return life.can_sprint(); }
+    int get_harm() const { return int(life.harm); }
+    // How often anything has hurt so far.
+    int get_hits() const { return life.hits; }
+
+    // For the file, and for tests.
+    Dictionary describe() const;
+    void restore(const Dictionary &saved);
+
+protected:
+    static void _bind_methods();
+
+private:
+    cairn::Life life;
+};
+VARIANT_ENUM_CAST(CairnLife::Feeling);
+VARIANT_ENUM_CAST(CairnLife::Harm);

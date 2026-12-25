@@ -1,5 +1,6 @@
 #include "cairn_items.h"
 #include "../core/recipes.h"
+#include "../core/survival.h"
 #include "core/object/class_db.h"
 #include <algorithm>
 #include <vector>
@@ -8,6 +9,7 @@ static_assert(CairnItems::FIRST_THING == cairn::FIRST_THING);
 
 void CairnItems::_bind_methods() {
     ClassDB::bind_static_method("CairnItems", D_METHOD("list_things"), &CairnItems::list_things);
+    ClassDB::bind_static_method("CairnItems", D_METHOD("becomes", "item"), &CairnItems::becomes);
     ClassDB::bind_static_method("CairnItems", D_METHOD("seconds_to_mine", "block", "held", "slower"), &CairnItems::seconds_to_mine);
     ClassDB::bind_static_method("CairnItems", D_METHOD("wear_from", "block", "held"), &CairnItems::wear_from);
     ClassDB::bind_static_method("CairnItems", D_METHOD("list_recipes"), &CairnItems::list_recipes);
@@ -27,10 +29,15 @@ Array CairnItems::list_things() {
         d["stack"] = cairn::stack_size(item);
         d["uses"] = cairn::uses_of(item);
         d["is_tool"] = cairn::tool_of(item) != cairn::Tool::NONE;
+        const cairn::Food *food = cairn::food_in(item);
+        d["food"] = food != nullptr ? food->hunger : 0;
+        d["eaten_in"] = food != nullptr ? food->ticks : 0;
+        d["leaves"] = food != nullptr ? int(food->leaves) : 0;
         result.push_back(d);
     }
     return result;
 }
+int CairnItems::becomes(int item) { return cairn::becomes(uint16_t(item)); }
 double CairnItems::seconds_to_mine(int block, int held, int slower) {
     ERR_FAIL_INDEX_V(block, int(cairn::BLOCK_COUNT), -1);
     const int ticks = cairn::ticks_to_mine(uint16_t(held), uint16_t(block), MAX(slower, 1));

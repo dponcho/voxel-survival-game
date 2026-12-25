@@ -2,6 +2,7 @@
 #include "../../native/sandbox_world/core/drops.h"
 #include <cassert>
 #include <iostream>
+#include <tuple>
 
 using namespace cairn;
 
@@ -72,7 +73,7 @@ static void check_landing() {
 static void check_walls() {
     Room room;
     Dice dice{ 99 };
-    for (int n = 0; n < 2500; ++n) room.at(1 + dice.roll(30), 10 + dice.roll(20), 1 + dice.roll(30)) = dice.roll(4) ? STONE : dice.roll(2) ? CACTUS : SCULK_SENSOR;
+    for (int n = 0; n < 2500; ++n) room.at(1 + dice.roll(30), 10 + dice.roll(20), 1 + dice.roll(30)) = dice.roll(4) ? STONE : dice.roll(2) ? CHORUS_FLOWER : SCULK_SENSOR;
     int flown = 0;
     for (int n = 0; n < 3000; ++n) {
         const auto somewhere = [&](double from, double to) { return from + (to - from) * dice.roll(100000) / 100000.0; };
@@ -107,6 +108,17 @@ static void check_liquids() {
     room.put(25.5, 10.5, 25.5);
     room.pass(60);
     assert(room.drops.all.empty());
+}
+
+// A cactus destroys what falls onto it and what gets pushed against it, but nothing beside it.
+static void check_cactus() {
+    for (const auto &[x, speed, stays] : std::initializer_list<std::tuple<double, double, bool>>{ { 10.5, 0.0, false }, { 11.4, 0.0, true }, { 11.4, -0.2, false }, { 9.9, 0.0, false } }) {
+        Room room;
+        room.at(10, 10, 10) = CACTUS;
+        room.drops.add({ STICK, 1, 0 }, x, x == 10.5 ? 13 : 10, 10.5, speed, 0, 0, 0);
+        room.pass(60);
+        assert(room.drops.all.size() == size_t(stays));
+    }
 }
 
 static void check_heaps() {
@@ -191,6 +203,16 @@ static void check_chips() {
     }
 }
 
+// What is eaten falls to pieces of its own picture, which come after those of all blocks.
+static void check_crumbs() {
+    Room room;
+    Chips chips;
+    chips.crumb(APPLE, 10.5, 12, 10.5, 0, 0.1, 0.05, {}, room.dice);
+    assert(chips.all.size() == 1 && chips.all[0].picture == tiles().count + APPLE - FIRST_THING && chips.all[0].left + 4 <= 16);
+    chips.tick(room);
+    assert(is_about(chips.all[0].y, 12.06) && is_about(chips.all[0].z, 10.55));
+}
+
 int main() {
     // Halves of a chest find each other, and nothing takes up room outside of its cell.
     for (int front = 0; front < 4; ++front) {
@@ -201,9 +223,11 @@ int main() {
     check_landing();
     check_walls();
     check_liquids();
+    check_cactus();
     check_heaps();
     check_time();
     check_building();
     check_chips();
+    check_crumbs();
     std::cout << "Dropped things and chips move as they should" << std::endl;
 }

@@ -73,14 +73,17 @@ static void check_format() {
     const auto spell = [](const char *const *codes, int from, int to, Bytes &names) {
         for (int n = from; n < to; ++n) for (const char *c = codes[n]; ; ++c) { names.push_back(uint8_t(*c)); if (*c == 0) break; }
     };
-    Bytes names, added, crafted; // The blocks and places of save format 1, the blocks that came with format 2, and the blocks and things of format 3.
+    // The blocks and places of save format 1, the blocks that came with format 2, and the blocks and things of formats 3 and 4.
+    Bytes names, added, crafted, eaten;
     spell(CODES, 0, 191, names);
     spell(PLACES, 0, 62, names);
     spell(CODES, 191, 213, added);
     spell(CODES, 213, 280, crafted);
     spell(THING_CODES, 0, 51, crafted);
-    std::cout << std::hex << "Format 0x" << checksum(packed) << ", names 0x" << checksum(names) << ", added 0x" << checksum(added) << ", crafted 0x" << checksum(crafted) << std::dec << std::endl;
-    assert(checksum(packed) == 0x691045b2cba2c5e4u && checksum(names) == 0xff7444ce4ec78d16u && checksum(added) == 0x6daa4dca8838c974u && checksum(crafted) == 0x859826d511d02da6u);
+    spell(CODES, 280, 282, eaten);
+    spell(THING_CODES, 51, 60, eaten);
+    std::cout << std::hex << "Format 0x" << checksum(packed) << ", names 0x" << checksum(names) << ", added 0x" << checksum(added) << ", crafted 0x" << checksum(crafted) << ", eaten 0x" << checksum(eaten) << std::dec << std::endl;
+    assert(checksum(packed) == 0x691045b2cba2c5e4u && checksum(names) == 0xff7444ce4ec78d16u && checksum(added) == 0x6daa4dca8838c974u && checksum(crafted) == 0x859826d511d02da6u && checksum(eaten) == 0xe012d1b7713beebdu);
 }
 
 // Whole columns of all three worlds, as they are and with changes.

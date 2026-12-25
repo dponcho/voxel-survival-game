@@ -27,8 +27,9 @@ public:
     // Of the file. Every later version has to read the earlier ones. Since 2 there may be
     // running liquids, torches and cobblestone, and the text about the player knows the
     // time of day and what is falling. Since 3 there are things to craft and stacks to carry,
-    // and a table for what is in chests and furnaces.
-    static constexpr int FORMAT = 3;
+    // and a table for what is in chests and furnaces. Since 4 a world is for survival or not,
+    // and the player has health and hunger. Earlier worlds are not for survival.
+    static constexpr int FORMAT = 4;
 
     // One column as the file has it.
     struct Record {
@@ -40,13 +41,15 @@ public:
 
     ~CairnSave();
 
-    // What the list of worlds shows: name, seed, when it was made and last played, the
-    // format of the file, or an "error" for the player to read.
+    // What the list of worlds shows: name, seed, when it was made and last played, whether it
+    // is for survival, the format of the file, or an "error" for the player to read.
     static Dictionary look(const String &path);
     // Both give an empty text, or say what is wrong. "game" names this build.
-    String create(const String &path, const String &name, int64_t seed, const String &game);
+    String create(const String &path, const String &name, int64_t seed, const String &game, bool survival);
     String open(const String &path, const String &game);
     int64_t get_world_seed() const { return seed; }
+    // Whether the player has to survive here. That is for good.
+    bool is_survival() const { return survival; }
     // The text about the player from the last handover, empty in a new world.
     String get_state() const { return state; }
 
@@ -129,6 +132,7 @@ private:
     Slot &slot_of(int64_t id) { return slots[size_t(cairn::hash_cell(uint32_t(id >> 40), int(id & 0xFFFFF), int(id >> 20 & 0xFFFFF)) % SLOTS)]; }
 
     int64_t seed = 0;
+    bool survival = false;
     String state, generators, build_name, lock_path;
     bool has_older = false; // Another version of the generator made some of this world.
     int format = FORMAT;    // Of the file as it is. The first thing written brings it up to date.

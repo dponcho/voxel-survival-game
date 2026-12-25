@@ -24,6 +24,7 @@ enum class Shape : uint8_t {
     POD,        // A small solid box that hangs on a side.
     TORCH,      // A stick on the ground or, leaning, on a side. Walked through.
     CHEST,      // A solid box, a little smaller than its cell, or half of a wider one.
+    POWDER,     // Looks like a cube, but whoever steps on it sinks in.
 };
 // What colours a block besides its picture. The colour follows the biome.
 enum class Tint : uint8_t { PLAIN, GRASS, LEAVES, WATER };
@@ -317,7 +318,9 @@ enum class Grade : uint8_t { ANY, WOOD, STONE, IRON, DIAMOND };
     X(SMOOTH_SANDSTONE, "Smooth sandstone", CUBE, PLAIN, "sandstone_top", "sandstone_top", "sandstone_top", 200, PICKAXE, WOOD) \
     X(SMOOTH_RED_SANDSTONE, "Smooth red sandstone", CUBE, PLAIN, "red_sandstone_top", "red_sandstone_top", "red_sandstone_top", 200, PICKAXE, WOOD) \
     X(SMOOTH_STONE, "Smooth stone", CUBE, PLAIN, "smooth_stone", "smooth_stone", "smooth_stone", 200, PICKAXE, WOOD) \
-    X(SMOOTH_QUARTZ, "Smooth quartz", CUBE, PLAIN, "quartz_top", "quartz_top", "quartz_top", 200, PICKAXE, WOOD)
+    X(SMOOTH_QUARTZ, "Smooth quartz", CUBE, PLAIN, "quartz_top", "quartz_top", "quartz_top", 200, PICKAXE, WOOD) \
+    X(BERRY_BUSH, "Sweet berry bush", PLANT, PLAIN, "berry_bush", "berry_bush", "berry_bush", 0, NONE, ANY) \
+    X(POWDER_SNOW, "Powder snow", POWDER, PLAIN, "powder_snow", "powder_snow", "powder_snow", 25, NONE, ANY)
 
 // Numbers are for good once a world has been saved: add new blocks at the end.
 enum Block : uint16_t {
@@ -413,15 +416,14 @@ constexpr bool is_log(uint16_t block) {
 // What a block turns into when it is put under another one instead of on the ground. Zero is nothing.
 constexpr uint16_t hangs_as(uint16_t block) { return block == STALAGMITE_TIP ? STALACTITE_TIP : block == CRYSTALS ? HANGING_CRYSTALS : 0; }
 // The number under which a block is carried, the same for all its forms. Zero for what
-// nobody can carry.
+// nobody can carry as a block. What grows berries is carried as those (see items.h).
 constexpr uint16_t item_of(uint16_t block) {
     if (is_furnace(block)) return FURNACE_WEST;
     if (is_chest(block)) return CHEST_WEST;
     if (is_source(block) || amount_in(block) > 0) return shape_of(block) == Shape::WATER_PLANT ? block : uint16_t(AIR);
     switch (block) {
-        case FIRE: case SOUL_FIRE: return AIR;
+        case FIRE: case SOUL_FIRE: case POWDER_SNOW: case SWEET_BERRIES: case BERRY_BUSH: case GLOW_BERRIES: case CAVE_VINES: return AIR;
         case BAMBOO_TOP: return BAMBOO;
-        case CAVE_VINES: return GLOW_BERRIES;
         case HANGING_CRYSTALS: return CRYSTALS;
         case VINE_EAST: case VINE_NORTH: case VINE_SOUTH: return VINE_WEST;
         case LICHEN_WEST: case LICHEN_EAST: case LICHEN_NORTH: case LICHEN_SOUTH: case LICHEN_ABOVE: return LICHEN;

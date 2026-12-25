@@ -219,7 +219,7 @@ def qualify():
     script = '''extends Node
 func _ready() -> void:
     var errors: Array[String] = []
-    for name_value: String in ["VoxelTerrain", "VoxelMesherBlocky", "VoxelBoxMover", "SandboxWorld", "CairnWorld", "CairnSave", "CairnMesher", "CairnProbe"]:
+    for name_value: String in ["VoxelTerrain", "VoxelMesherBlocky", "VoxelBoxMover", "SandboxWorld", "CairnWorld", "CairnSave", "CairnMesher", "CairnProbe", "CairnLife"]:
         if not ClassDB.can_instantiate(name_value): errors.append(name_value)
     if not errors.is_empty():
         push_error(str(errors))

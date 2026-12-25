@@ -202,7 +202,7 @@ private:
         }
         return true;
     }
-    void give(uint16_t block, int x, int y, int z) { if (item_of(block) != AIR) loose.push_back({ block, { x, y, z } }); }
+    void give(uint16_t block, int x, int y, int z) { if (item_of(block) != AIR || block == SWEET_BERRIES || block == GLOW_BERRIES) loose.push_back({ block, { x, y, z } }); }
 
     // ---- Falling ----------------------------------------------------------
 
@@ -214,7 +214,7 @@ private:
         int cell = int(std::floor(f.y));
         while (y < cell) {
             const uint16_t below = ground.get(f.x, cell - 1, f.z);
-            if (below == Ground::UNKNOWN || is_solid(below)) {
+            if (below == Ground::UNKNOWN || is_solid(below) || below == POWDER_SNOW) {
                 f.y = cell;
                 if (below == Ground::UNKNOWN) { f.speed = 0; return true; }
                 const uint16_t here = ground.get(f.x, cell, f.z);
