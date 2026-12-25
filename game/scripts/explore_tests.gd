@@ -219,7 +219,7 @@ func _mining_checks() -> void:
 	_expect(game.marker.visible and game.marker.position == Vector3(first), "The outline marks the targeted block")
 	var around := _copy(first, 3)
 	await _click(MOUSE_BUTTON_RIGHT)
-	_expect(_copy(first, 3) == around and game.hud.message.is_empty(), "An empty hand places nothing")
+	_expect(_copy(first, 3) == around and game.hud.message.is_empty(), "An empty hand places nothing (%s)" % game.hud.message)
 	_mouse(MOUSE_BUTTON_LEFT)
 	await _ticks(20)
 	_expect(game.mined > 0.2 and game.mined < 0.6 and game.cracks.visible and game.cracks.position == Vector3(first) and not game.world.blocks.show_chips(first).is_empty(), "While the player mines, cracks spread and pieces fly")
@@ -295,6 +295,9 @@ func _bridging_checks() -> void:
 	var edge := game.player.x - slab.x - 1
 	_expect(game.grounded and edge > 0.2 and edge < 0.31, "Sneaking stops at the very edge (%.2f m past it)" % edge)
 	_expect(is_equal_approx(game.eye_m, game.SNEAK_EYE_M), "Sneaking lowers the view")
+	game.fight.pushed = Vector2(8, 0)
+	await _ticks(20)
+	_expect(game.grounded and absf(game.player.x - slab.x - 1 - edge) < 0.1, "Nobody can push the player over it")
 	_mouse(MOUSE_BUTTON_RIGHT)
 	await _ticks(210)
 	_mouse(MOUSE_BUTTON_RIGHT, false)
@@ -2235,7 +2238,7 @@ func _saving_checks() -> void:
 	if not await _playing(): return
 	_expect(game.world.blocks.dimension == CairnWorld.NETHER and game.player.distance_to(place) < 0.1 and game.camera.rotation.is_equal_approx(Vector3(-0.3, 2.1, 0)), "The player is where they left")
 	_expect(game.bag.slots == bag and game.slot == 4 and bag[game.Bag.OTHER] == Vector3i(_item("Shield"), 1, 8) and game.bag.worn[1] == Vector3i(_item("Iron chestplate"), 1, 21), "The player still has everything in its place")
-	_expect(game.difficulty == 3 and game.survival.life.difficulty == 3 and game.world.blocks.difficulty == 3 and game.rest.home == [11.0, 70.0, -5.0], "It is still a hard world, and the bed is known")
+	_expect(game.difficulty == 3 and game.survival.life.difficulty == 3 and game.world.blocks.difficulty == 3 and game.rest.home == [11, 70, -5], "It is still a hard world, and the bed is known")
 	var living := game.world.blocks.describe_creatures()
 	_expect(living.size() == 1 and int(living[0][0]) == _species("Chicken") and hen_at.distance_to(Vector3(living[0][1], living[0][2], living[0][3]) / 1000) < 1, "The chicken is where it was")
 	_expect(game.world.blocks.describe_shots().size() == 1, "And so is the arrow")

@@ -541,7 +541,7 @@ func _return_to(saved: Dictionary) -> void:
 	survival.restore(saved.get("survival", {}))
 	death = saved.get("death", death)
 	coming_back = saved.get("coming_back", false)
-	rest.home = saved.get("home", [])
+	rest.home = saved.get("home", []).map(func(number: float) -> int: return int(number)) # A file does not know whole numbers.
 	set_difficulty(int(saved.get("difficulty", difficulty)))
 	player = Vector3(saved.position[0], saved.position[1], saved.position[2])
 	camera.rotation = Vector3(saved.view[0], saved.view[1], 0)
@@ -807,6 +807,7 @@ func _move(delta: float) -> void:
 	runs = sprinting and not sneaking and survival.can_run()
 	var step := Vector3(wish.x, 0, wish.y).normalized().rotated(Vector3.UP, camera.rotation.y) * speed * survival.pace() * fight.will() * delta
 	if runs: step *= SPRINT_SPEED / WALK_SPEED
+	var push := Vector3(fight.pushed.x, 0, fight.pushed.y) * delta
 	if flying:
 		step *= FLY_SPEED / (SPRINT_SPEED if runs else WALK_SPEED)
 		vertical = FLY_CLIMB_SPEED * (float(jumping) - float(sneaking))
@@ -824,13 +825,16 @@ func _move(delta: float) -> void:
 		step *= hold.x
 		if sneaking:
 			step *= SNEAK_SHARE
-			if grounded and not jumping: step = _stay_on_ledge(step)
+			# Nobody can push them over an edge either, only throw them.
+			if grounded and not jumping and vertical <= 0:
+				step = _stay_on_ledge(step + push)
+				push = Vector3.ZERO
 		if jumping and grounded:
 			vertical = hold.z
 			if survival.on: survival.life.jump(runs)
 		vertical = maxf(vertical - GRAVITY * delta, -hold.y)
 	step.y = vertical * delta
-	step += Vector3(fight.pushed.x, 0, fight.pushed.y) * delta
+	step += push
 	if not flying: step += _drift() * delta
 	var body := AABB(player + BODY.position, BODY.size)
 	if not world.is_loaded(body.merge(AABB(body.position + step, BODY.size)).grow(0.1)):
