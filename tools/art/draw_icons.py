@@ -5,16 +5,14 @@ First come all blocks, then what is no block.
 Reads the lists in native/sandbox_world/core and the pictures in game/art/blocks.png and
 game/art/items.png. Run it again after changing any of them. Needs Pillow.
 """
-import re
-from pathlib import Path
-
 from PIL import Image
 
-ROOT = Path(__file__).resolve().parents[2]
+import lists
+
+ROOT = lists.ROOT
 TILE, ICON, ACROSS = 16, 32, 16
 TINTS = {"PLAIN": (255, 255, 255), "GRASS": (143, 187, 88), "LEAVES": (88, 156, 56), "WATER": (63, 116, 212)}
 FLAT = ("PLANT", "WATER_PLANT", "TALL_PLANT", "VINE", "HANGING", "SPIKE", "PAD", "TORCH")
-LINE = re.compile(r'X\((\w+), "[^"]*", (\w+), (\w+), "(\w*)", "(\w*)", "(\w*)", -?\d+, \w+, \w+\)')
 
 
 def tinted(tile, tint, cutout):
@@ -69,10 +67,37 @@ def posts(side, leaves):
     return icon
 
 
+def bed(head, foot, side, legs):
+    """A whole bed, with its head at the upper left."""
+    icon = Image.new("RGBA", (ICON, ICON))
+    wide, deep, tall, from_left, from_top, high, leg = 10.0, 5.0, 12.0, 11.0, 5.5, 9 / 16, 3 / 16
+    for px in range(ICON):
+        for py in range(ICON):
+            x, y = (px + 0.5 - from_left) / wide, (py + 0.5 - from_top) / deep
+            along, across = (y + x) / 2, (y - x) / 2
+            if 0 <= along < 2 and 0 <= across < 1:
+                colour, shade = (head if along < 1 else foot).getpixel((int(across * TILE), int(along % 1 * TILE))), 1.0
+            else:
+                if -1 <= x < 1:  # The long side: along it x goes from -1 to 1.
+                    at, edge, shade = x + 1, 2 + x, 0.82
+                elif 1 <= x < 2:  # The foot of the bed.
+                    at, edge, shade = x - 1, 4 - x, 0.64
+                else:
+                    continue
+                low = high - (py + 0.5 - from_top - edge * deep) / tall  # How far above the ground.
+                if not 0 <= low < high:
+                    continue
+                end = at < leg or at >= (2 if x < 1 else 1) - leg
+                if low < leg and not end:
+                    continue
+                colour = (legs if low < leg else side).getpixel((int(at % 1 * TILE), int((1 - low) * TILE) % TILE))
+            icon.putpixel((px, py), (*[round(c * shade) for c in colour[:3]], 255))
+    return icon
+
+
 def main():
-    source = (ROOT / "native/sandbox_world/core/blocks.h").read_text(encoding="utf-8")
     sheet = Image.open(ROOT / "game/art/blocks.png").convert("RGBA")
-    blocks = LINE.findall(source)
+    blocks = [(row[0], *row[2:]) for row in lists.blocks()]
     numbers = {}
     for block in blocks:
         for name in block[3:]:
@@ -85,7 +110,7 @@ def main():
         return tinted(sheet.crop((*box, box[0] + TILE, box[1] + TILE)), tint, cutout)
 
     things = Image.open(ROOT / "game/art/items.png").convert("RGBA")
-    count = len(re.findall(r'^\s*X\(\w+, "[^"]*", \d+, \w+, \w+\)', (ROOT / "native/sandbox_world/core/items.h").read_text(encoding="utf-8"), re.M))
+    count = len(lists.things())
     result = Image.new("RGBA", (ACROSS * ICON, -(-(len(blocks) + count) // ACROSS) * ICON))
     for number, (name, shape, tint, top, side, bottom) in enumerate(blocks):
         if shape == "NONE":
@@ -98,6 +123,8 @@ def main():
             icon.paste(tile(side, tint, True), (8, 16))
         elif flat:
             icon = first.resize((ICON, ICON), Image.NEAREST)
+        elif shape == "BED":
+            icon = bed(*(tile(picture, tint, False) for picture in (top.replace("_foot", "_head"), top.replace("_head", "_foot"), side, bottom)))
         elif shape == "STALK":
             icon = posts(tile(side, tint, False), tile(bottom, tint, True))
         else:

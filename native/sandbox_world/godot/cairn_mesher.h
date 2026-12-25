@@ -24,6 +24,8 @@ public:
     // Something to carry, one block wide around its middle, for "thing.gdshader". Many blocks
     // look like themselves. Everything else is cut out of its picture, as thick as a pixel.
     static Ref<ArrayMesh> make_item(int item, const Ref<Image> &picture);
+    // The same for a picture that belongs to no item. "tint" is a number of cairn::Tint.
+    static Ref<ArrayMesh> make_flat(int number, const Ref<Image> &picture, int tint);
     // The number of the picture an item is cut out of, or -1 if it looks like a block.
     static int get_item_picture(int item);
 
@@ -36,7 +38,7 @@ protected:
 
 private:
     static Ref<zylann::voxel::VoxelBlockyLibraryBase> touch_shapes();
-    static Ref<ArrayMesh> make_mesh(int block, Vector2i light, Vector3i cell, const cairn::Surroundings &place, Vector3 offset);
+    static Ref<ArrayMesh> make_mesh(int block, Vector2i light, Vector3i cell, const cairn::Surroundings &place, Vector3 offset, int beside = 0, float size = 1);
 
     Ref<Material> materials[cairn::MATERIALS];
 };

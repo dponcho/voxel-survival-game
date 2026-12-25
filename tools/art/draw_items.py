@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draws the pictures of everything that is no block into game/art/items.png, the ten stages
-of cracks that spread over a block into game/art/cracks.png, and the player's arm into
-game/art/arm.png.
+of cracks that spread over a block into game/art/cracks.png, the player's arm into
+game/art/arm.png, and a bow that somebody draws into game/art/bow.png.
 
 The items and their order come from native/sandbox_world/core/items.h. To add one, name it
 there and draw it here: a map of letters, and a colour for each letter.
@@ -9,15 +9,14 @@ there and draw it here: a map of letters, and a colour for each letter.
 All of it is original work. Run it with: python3 tools/art/draw_items.py
 """
 import math
-from pathlib import Path
 import random
-import re
 import sys
 
 from PIL import Image
 
-ROOT = Path(__file__).resolve().parents[2]
-ITEMS = ROOT / "native/sandbox_world/core/items.h"
+import lists
+
+ROOT = lists.ROOT
 SIZE, PER_ROW, STAGES = 16, 16, 10
 
 # In all maps "o" is the rim, "l", "m" and "d" are light, middle and dark, "w" is a glint,
@@ -477,6 +476,368 @@ CHORUS_FRUIT = """
 ................
 ................"""
 
+HIDE = """
+................
+................
+...oo......oo...
+..ollo.ooo.olo..
+..olmloolmoomo..
+...ommmmmmmmmo..
+...olmmmmmmmdo..
+....ommmkmmdo...
+....olmmmmmdo...
+...olmkmmmmmdo..
+..olmmmmddmmmdo.
+..ommmddoommddo.
+...oodoo..ooddo.
+....oo......oo..
+................
+................"""
+FEATHER = """
+................
+............ooo.
+..........oollo.
+.........ollwmo.
+........ollwmdo.
+.......ollwmmdo.
+......ollwmmdo..
+.....ollwmmddo..
+.....olwmmddo...
+....olwmmddo....
+....owmmdoo.....
+...ohmdoo.......
+...hooo.........
+..h.............
+.h..............
+................"""
+EGG = """
+................
+................
+......oooo......
+.....olllmo.....
+....olwllmmo....
+....olwlkmmo....
+...olwlllmmdo...
+...olkllmmmdo...
+...ollllmmkdo...
+...olllmmmddo...
+...ommmkmmddo...
+....ommmmddo....
+.....odddoo.....
+......oooo......
+................
+................"""
+STRING = """
+................
+................
+.......mm.......
+.....ll..mm.....
+....l..ll..m....
+...l..l..m..d...
+...l.l....m.d...
+...l.l....m.d...
+...m..l..d..d...
+....m..mm..d....
+.....mm..dd.....
+.......mmd......
+.........dm.....
+..........lm....
+...........lm...
+............m..."""
+BONE = """
+................
+...........oo...
+..........ollo..
+..........olwloo
+.........oolwllo
+........olwwwmo.
+.......olwwmoo..
+......olwwmo....
+.....olwwmo.....
+....olwwmo......
+..oolwwmo.......
+.olwwwmo........
+.olllwo.........
+..oollmo........
+....omo.........
+.....o.........."""
+EYE = """
+................
+................
+.....oooooo.....
+...ooddmmmdoo...
+..oddmllllmmdo..
+..odmllwwllmdo..
+.oddmlwkkwlmddo.
+.oddllkkkkllddo.
+.oddllkkkkllddo.
+.oddmlwkkllmddo.
+..odmllllllmdo..
+..oddmmllmmddo..
+...ooddddddoo...
+.....orooro.....
+......r..r......
+.....r....r....."""
+FLINT = """
+................
+................
+.......ooo......
+......olmmo.....
+.....olwmmdo....
+....olwmmmdo....
+....olmmmmddo...
+...olwmmmdmdo...
+...ollmmdmmddo..
+...olmmmmdmmdo..
+..olmmmdmmmddo..
+..ommmmmdmmdo...
+...odmmmmddo....
+....ooddddo.....
+......oooo......
+................"""
+PAPER = """
+................
+....ooooooooo...
+...olwwwwwwwmo..
+...olwwwwwwwmo..
+...olllllllwmo..
+...olwwwwwwwmo..
+...ollllllllmo..
+...olwwwwwwwmo..
+...olllllwwwmo..
+...olwwwwwwwmo..
+...ollllllwwmo..
+...olwwwwwwmmo..
+...olwwwwwwddo..
+...ommmmmmdoo...
+....ooooooo.....
+................"""
+BOOK = """
+................
+................
+...oooooooooo...
+..olllllllllmo..
+.olmmmmmmmmmmdo.
+.olmmmgggmmmmdo.
+.olmmgmmmgmmmdo.
+.olmmmgggmmmmdo.
+.olmmmmmmmmmmdo.
+.olmmmmmmmmmmdo.
+.olmmmmmmmmmmdo.
+.oddddddddddddo.
+.owpwpwpwpwpwpo.
+.oppppppppppppo.
+..oooooooooooo..
+................"""
+CUT = """
+................
+................
+....oooooo......
+..oofffffffoo...
+.offmmmmmmmffo..
+.ofmmlmmmlmmmfo.
+ofmmllmfmmlmmmo.
+ofmlmmffmmmmmdo.
+ofmmmmfmmlmmmdo.
+ofmmlmmmmllmmdo.
+.ofmmmmmmmlmdo..
+.offmmdmmmmddo..
+..ooffddddddo...
+....oooooooo....
+................
+................"""
+CHOP = """
+................
+................
+......oooooo....
+....oolllllmoo..
+...ollmmmmmmmfo.
+..olmmmmmlmmmfo.
+..olmmlmmmmmmfo.
+..ommmmmmmmmdfo.
+..ommmmlmmmdffo.
+...ommmmmmdffo..
+....ommmmdffo...
+..ooommmdfoo....
+.owwoddffo......
+.owwwooooo......
+..oww...........
+...oo..........."""
+LEG = """
+................
+.........oooo...
+.......oollmmo..
+......ollmmmmfo.
+.....ollmmlmmfo.
+.....olmmmmmmfo.
+.....olmmmmmdfo.
+.....ommmmmdffo.
+......ommmddfo..
+......oommdfo...
+.....owwooo.....
+....owwo........
+..oowwo.........
+.owwwo..........
+.owwo...........
+..oo............"""
+BIRD = """
+................
+................
+................
+.....ooooooo....
+...oolllllmmoo..
+..ollwllllmmmdo.
+..olwllllmmmmdo.
+.ollllllmmmmmdo.
+.olllllmmmmmddo.
+.ommmmmmmmmoodo.
+..ommmmmmdolmdo.
+...oddddddolmoo.
+....ooooooommo..
+..........owwo..
+...........oo...
+................"""
+ROTTEN = """
+................
+....oo..........
+...olmoo..oo....
+...ommmmoolmo...
+..olmmgmmmmmo...
+..ommgggmmlmmo..
+...ommgmmmmmmdo.
+..olmmmmkmmgmdo.
+.olmmlmkkmgggdo.
+.ommmmmmmmmgmdo.
+.odmgmmlmmmmddo.
+..odgmmmmmddoo..
+...odmmddoo.o...
+....ooood.......
+.....o..o.......
+................"""
+ARROW = """
+................
+...........oooo.
+..........olmmo.
+..........ommmo.
+.........Hhomoo.
+........Hh..o...
+.......Hh.......
+......Hh........
+.....Hh.........
+..f.Hh..........
+.ffHh...........
+.fgHfff.........
+.gHgff..........
+.hgg............
+................
+................"""
+# Boards in an iron rim, with a cairn on them.
+SHIELD = """
+................
+..oooooooooooo..
+.olllllllllllmo.
+.olHhHHhHHhHhmo.
+.olHhHHwwHhHhmo.
+.olHhHwwwsHHhmo.
+.olHhHHsgHhHhmo.
+.olHhwwwwwsHhmo.
+.olHhHsssgHHhmo.
+.olHwwwwwwwshmo.
+.olHgsssssgghmo.
+..olHhHHhHHhmo..
+..omHhHHhHHhmo..
+...ommHhhHmmo...
+....oommmmoo....
+......oooo......"""
+ARMOUR = {
+    "HELMET": """
+................
+.......oo.......
+......olmo......
+....oowlmdoo....
+...olwllmmddo...
+..olwlllmmmddo..
+..olllllmmmddo..
+..orrrrrrrrrro..
+..olmmodmommdo..
+..olmo.dm.omdo..
+..olmo.dm.omdo..
+..ommo.oo.omdo..
+..oddo....oddo..
+...ooo....ooo...
+................
+................""",
+    "CHESTPLATE": """
+................
+.oooo......oooo.
+olllmo....ollmdo
+olwllmooooolmmdo
+ollllmmllmmmmmdo
+oollllmllmmmmddo
+.oolllllmmmmddo.
+..ollwllmmmmdo..
+..olllllmmmmdo..
+..ollllmmmmddo..
+..orrrrrrrrrro..
+..olmmmmmmmddo..
+..ollllmmmmddo..
+..ommmmmmddddo..
+...oooooooooo...
+................""",
+    "LEGGINGS": """
+................
+..oooooooooooo..
+..olllllmmmmdo..
+..orrrrrrrrrro..
+..ollwlmmmmmdo..
+..olwllmdmmmdo..
+..olllmoommmdo..
+..olllmo.ommdo..
+..ollmo..ommdo..
+..ollmo..ommdo..
+..orrro..orrro..
+..ollmo..ommdo..
+..ollmo..ommdo..
+..odddo..odddo..
+..ooooo..ooooo..
+................""",
+    "BOOTS": """
+................
+................
+................
+................
+..oooo...oooo...
+..olmo...olmo...
+..olmo...olmo...
+..orro...orro...
+..olmo...olmo...
+..olmmo..olmmo..
+.ollmmdooollmdo.
+.olwmmmdoolwmmdo
+.ommmmmdoommmmdo
+.oddddddoodddddo
+..oooooo..ooooo.
+................""",
+}
+# A heap of colour in a dish of clay.
+DYE = """
+................
+................
+................
+................
+.......ll.......
+......lllm......
+.....llwlmm.....
+....lllllmmd....
+...llwlllmmmd...
+..olllllmmmddo..
+.occcccccccccco.
+.oCcccccccccDDo.
+..oCccccccccDo..
+...ooCccccDoo...
+.....oooooo.....
+................"""
+
 
 def tones(o, l, m, d, w=None):
     return {"o": o, "l": l, "m": m, "d": d, "w": w or l}
@@ -519,9 +880,112 @@ DRAWINGS = {
     "MUSHROOM_STEW": (STEW, {**tones("3f2a14", "a5783f", "83592c", "62411f"), "s": "c99d74", "r": "c8372f", "w": "f3e9df", "b": "8d6646"}),
     "CHORUS_FRUIT": (CHORUS_FRUIT, {**tones("3a2440", "b592bd", "8f6a98", "694a72", "e4cfe8"), "k": "533859"}),
 }
+MEATS = {  # Each raw and cooked. "f" is fat, and "w" is bone.
+    "RAW_BEEF": (CUT, {**tones("5a1416", "d9565a", "b8323a", "8f2029"), "f": "f0d2c6"}),
+    "STEAK": (CUT, {**tones("2a130a", "a5653a", "7f4524", "5a2e16"), "f": "c08c58"}),
+    "RAW_PORK": (CHOP, {**tones("7a3840", "f7b9b4", "ea9a9a", "cf7a80", "f6ead8"), "f": "fbe0d8"}),
+    "COOKED_PORK": (CHOP, {**tones("4a2a12", "dca468", "bd8145", "93602c", "ecdcbd"), "f": "e6c08a"}),
+    "RAW_MUTTON": (LEG, {**tones("6a1a24", "e0686a", "c44a50", "9c3040", "f6ead8"), "f": "f3d6cc"}),
+    "COOKED_MUTTON": (LEG, {**tones("331a0c", "b0713e", "8c5229", "653817", "ecdcbd"), "f": "c99a62"}),
+    "RAW_CHICKEN": (BIRD, {**tones("8f5a4c", "f8d4c0", "eebda6", "d79c86", "fff1e6")}),
+    "COOKED_CHICKEN": (BIRD, {**tones("5a300f", "eaac58", "cf8736", "a56322", "fbe0a8")}),
+}
+DRAWINGS.update(MEATS, **{
+    "LEATHER": (HIDE, {**tones("3f2413", "b87a48", "9a5f34", "774723"), "k": "a96c3e"}),
+    "FEATHER": (FEATHER, {**tones("6d6a66", "f3f1ec", "dcd8d0", "b9b4ab", "ffffff"), "h": "a8875a"}),
+    "EGG": (EGG, {**tones("7a5a3e", "f4dfc6", "e6caaa", "cba988", "fff4e4"), "k": "c79c74"}),
+    "STRING": (STRING, {"l": "f4f1ea", "m": "d6d2c8", "d": "aaa598"}),
+    "A_BONE": (BONE, tones("6f6a58", "e9e4d0", "cbc5ac", "aaa48b", "f8f5e8")),
+    "BONE_MEAL": (DUST, {"l": "fbfaf4", "m": "e4e1d5", "d": "b6b2a4"}),
+    "SPIDER_EYE": (EYE, {**tones("3a1408", "f6b23c", "d8791e", "8e3a14", "ffe59a"), "k": "1a0a08", "r": "9c2a24"}),
+    "GUNPOWDER": (DUST, {"l": "8b8f93", "m": "5f6468", "d": "35393d"}),
+    "FLINT": (FLINT, tones("16181b", "646c74", "454c53", "2c3137", "8f98a0")),
+    "PAPER": (PAPER, tones("8f8672", "e6dfcc", "d6cdb6", "bfb498", "f8f4e8")),
+    "BOOK": (BOOK, {**tones("341a0e", "a5603a", "84472a", "5f301b", "fbf5e4"), "g": "dcb75e", "p": "ddd3ba"}),
+    "MILK_BUCKET": (BUCKET, {**IRON, "f": "f9f6ee"}),
+    "ROTTEN_FLESH": (ROTTEN, {**tones("33180f", "a5694a", "854a35", "5e3024"), "g": "6d7a3c", "k": "d8c8a4"}),
+    "ARROW": (ARROW, {**WOOD, "o": "3f464b", "l": "d7dde0", "m": "a4adb3", "f": "e9e4d8", "g": "a8332c"}),
+    "A_SHIELD": (SHIELD, {"o": "3c4246", "l": "d8dddf", "m": "a4acb0", "H": "8a5f35", "h": "6b4724", "w": "d3cfc2", "s": "a39e90", "g": "7b7668"}),
+})
+ARMOUR_MAKES = {"IRON": MAKES["IRON"], "GOLDEN": MAKES["GOLDEN"], "DIAMOND": MAKES["DIAMOND"], "LEATHER": {"o": "3f2413", "l": "b87a48", "m": "92592f", "d": "6d3f1f"}}
+LEATHER_NAMES = {"HELMET": "CAP", "CHESTPLATE": "TUNIC", "LEGGINGS": "TROUSERS", "BOOTS": "BOOTS"}
+for make, colours in ARMOUR_MAKES.items():
+    for piece, rows in ARMOUR.items():
+        band = {"IRON": "8c959a", "GOLDEN": "b07f1f", "DIAMOND": "237a80", "LEATHER": "d9b066"}[make]
+        glint = {"IRON": "ffffff", "GOLDEN": "fffbe0", "DIAMOND": "effffe", "LEATHER": "cf9560"}[make]
+        DRAWINGS[f"{make}_{LEATHER_NAMES[piece] if make == 'LEATHER' else piece}"] = (rows, {**colours, "w": glint, "r": band})
+DYES = {
+    "WHITE": "f1eee6", "ORANGE": "e57f2a", "MAGENTA": "b84cb0", "LIGHT_BLUE": "62b1dc", "YELLOW": "efc53a", "LIME": "7dbf30", "PINK": "ea9bb0", "GREY": "5f666b",
+    "LIGHT_GREY": "a5a59e", "CYAN": "208f97", "PURPLE": "7a3dab", "BLUE": "3c48a6", "BROWN": "7b5131", "GREEN": "5b7b25", "RED": "a8322c", "BLACK": "2b2b31"}
+
+
+def lit(colour, factor):
+    return bytes(max(0, min(255, round(part * factor + (14 if factor > 1 else 0)))) for part in bytes.fromhex(colour)).hex()
+
+
+for name, colour in DYES.items():
+    DRAWINGS[f"{name}_DYE"] = (DYE, {"o": "5a3524", "c": "b8795a", "C": "d39a78", "D": "8f573d", "l": lit(colour, 1.12), "m": lit(colour, 0.92), "d": lit(colour, 0.72), "w": lit(colour, 1.35)})
 for make, colours in MAKES.items():
     for tool, rows in TOOLS.items():
         DRAWINGS[f"{make}_{tool}"] = (rows, {**WOOD, **colours, "w": colours["l"]})
+
+
+BOW_STAGES = 3
+
+
+def bow(pull, arrow):
+    """The string runs from the upper right to the lower left, and the bow bends around it.
+    "pull" goes from 0 to 1."""
+    pixels = {}
+    give = 1.7 * pull
+    tips = [(14.2, 1.8 + give), (1.8 + give, 14.2)]
+    grip = (3.6 + 0.5 * pull, 3.6 + 0.5 * pull)
+    middle = (8 + 4.6 * pull, 8 + 4.6 * pull)
+
+    def along(a, b, c, t):  # Through c in the middle.
+        k = tuple(2 * n - (m + o) / 2 for m, n, o in zip(a, c, b))
+        return tuple((1 - t) ** 2 * m + 2 * t * (1 - t) * n + t * t * o for m, n, o in zip(a, k, b))
+
+    def line(a, b, colours):
+        steps = int(max(abs(b[0] - a[0]), abs(b[1] - a[1])) + 0.5)
+        for n in range(steps + 1):
+            t = n / max(1, steps)
+            at = (math.floor(a[0] + (b[0] - a[0]) * t), math.floor(a[1] + (b[1] - a[1]) * t))
+            pixels[at] = colours[n % len(colours)]
+
+    for tip in tips:
+        line(tip, middle, ["d9d4c6", "bdb7a6"])
+    curve = [along(tips[0], tips[1], grip, n / 200) for n in range(201)]
+    for x in range(SIZE):
+        for y in range(SIZE):
+            off, n = min((math.hypot(x + 0.5 - a, y + 0.5 - b), n) for n, (a, b) in enumerate(curve))
+            wide = 1.35 - 0.55 * abs(n - 100) / 100
+            if off < wide:
+                a, b = curve[n]
+                outside = (x + 0.5 - a) + (y + 0.5 - b) < -0.25
+                held = abs(n - 100) < 14
+                horn = n < 14 or n > 186
+                pixels[x, y] = ("6a3a2a" if outside else "8c4f39") if held else ("e3dcc6" if outside else "bfb598") if horn else ("5a3b1c" if off > wide - 0.42 and not outside else "a5743c" if outside else "7f5528")
+    if arrow:
+        end = (middle[0] - 0.3, middle[1] - 0.3)
+        head = (grip[0] - 2.4 + 1.6 * pull, grip[1] - 2.4 + 1.6 * pull)
+        line(end, head, ["8f6737", "734f2a"])
+        x, y = math.floor(head[0]), math.floor(head[1])
+        for at, colour in ((0, 0), "d7dde0"), ((1, 0), "a4adb3"), ((0, 1), "a4adb3"), ((1, 1), "7d858b"):
+            pixels[x + at[0], y + at[1]] = colour
+        x, y = math.floor(end[0]), math.floor(end[1])
+        for at, colour in ((0, -1), "e9e4d8"), ((-1, 0), "e9e4d8"), ((-1, -2), "a8332c"), ((-2, -1), "a8332c"):
+            pixels[x + at[0], y + at[1]] = colour
+    return {at: colour for at, colour in pixels.items() if 0 <= at[0] < SIZE and 0 <= at[1] < SIZE}
+
+
+def drawn_bow():
+    """How far it is drawn, in three pictures."""
+    sheet = Image.new("RGBA", (SIZE * BOW_STAGES, SIZE))
+    for stage in range(BOW_STAGES):
+        for (x, y), colour in bow((0.35, 0.7, 1)[stage], True).items():
+            sheet.putpixel((stage * SIZE + x, y), (*bytes.fromhex(colour), 255))
+    sheet.save(ROOT / "game/art/bow.png")
 
 
 def cracks():
@@ -589,12 +1053,16 @@ def arm():
 
 
 def main():
-    names = re.findall(r'^\s*X\((\w+), "[^"]*", \d+, \w+, \w+\)', ITEMS.read_text(encoding="utf-8"), re.M)
-    missing = [name for name in names if name not in DRAWINGS]
+    names = [row[0] for row in lists.things()]
+    missing = [name for name in names if name not in DRAWINGS and name != "A_BOW"]
     if missing or not names:
         sys.exit(f"tools/art/draw_items.py has no drawing for: {', '.join(missing) or 'anything'}")
     sheet = Image.new("RGBA", (PER_ROW * SIZE, -(-len(names) // PER_ROW) * SIZE))
     for number, name in enumerate(names):
+        if name == "A_BOW":
+            for (x, y), colour in bow(0, False).items():
+                sheet.putpixel((number % PER_ROW * SIZE + x, number // PER_ROW * SIZE + y), (*bytes.fromhex(colour), 255))
+            continue
         rows, colours = DRAWINGS[name]
         rows = rows.split()
         if len(rows) != SIZE or any(len(row) != SIZE for row in rows):
@@ -604,6 +1072,7 @@ def main():
                 if letter != ".":
                     sheet.putpixel((number % PER_ROW * SIZE + x, number // PER_ROW * SIZE + y), (*bytes.fromhex(colours[letter]), 255))
     sheet.save(ROOT / "game/art/items.png")
+    drawn_bow()
     cracks()
     arm()
     print(f"{len(names)} things")

@@ -9,15 +9,14 @@ All of it is original work, drawn from what the materials look like.
 Run it with: python3 tools/art/draw_blocks.py
 """
 import math
-from pathlib import Path
 import random
-import re
 import sys
 
 from PIL import Image
 
-ROOT = Path(__file__).resolve().parents[2]
-BLOCKS = ROOT / "native/sandbox_world/core/blocks.h"
+import lists
+
+ROOT = lists.ROOT
 SHEET = ROOT / "game/art/blocks.png"
 SIZE = 16
 PER_ROW = 16
@@ -2454,16 +2453,130 @@ def smooth_stone(p):
     rim(p, 1.08, 0.82)
 
 
+# Wool, and what is made of it
+
+WOOLS = {
+    "white": "f1eee6", "orange": "e57f2a", "magenta": "b84cb0", "light_blue": "62b1dc", "yellow": "efc53a", "lime": "7dbf30",
+    "pink": "ea9bb0", "grey": "565c61", "light_grey": "a5a59e", "cyan": "208f97", "purple": "7a3dab", "blue": "3c48a6",
+    "brown": "7b5131", "green": "5b7b25", "red": "a8322c", "black": "2b2b31"}
+STITCH = ["#+.+", "-#+#", "#-#.", ".#-#"]  # One loop of the yarn, in the shape of a V.
+STITCH_TONES = {"#": 1.03, "+": 1.09, "-": 0.95, ".": 0.86}
+
+
+def knitted(name, base):
+    def draw(p):
+        soft, fine = p.noise(4), p.noise(8)
+        p.fill(lambda x, y: shade(base, STITCH_TONES[STITCH[y % 4][x % 4]] * (1 + 0.035 * soft(x, y) + 0.03 * fine(x, y) + p.spread(0.025))))
+    draw.__name__ = name
+    return draw
+
+
+def quilt(p, x, y, base):
+    """A blanket sewn to its lining in squares that stand on their points."""
+    seam = (x + y) % 8 == 7 or (x - y) % 8 == 0
+    lit = 0.05 * (((x + y) % 8 < 4) + ((x - y) % 8 > 4) - 1)
+    return shade(base, (0.84 if seam else 1.02) + (0 if seam else lit) + p.spread(0.02))
+
+
+def bed_foot(base):
+    def draw(p):
+        p.fill(lambda x, y: quilt(p, x, y, base))
+        for y in range(SIZE):
+            for x, tone in (0, 0.84), (15, 0.84), (1, 1.06), (14, 1.06):
+                p.tone(x, y, tone)
+        for x in range(SIZE):
+            p.tone(x, 15, 0.82)
+            p.tone(x, 14, 1.05)
+    return draw
+
+
+def bed_head(base):
+    """The upper edge is the end of the bed: a pillow, and the blanket turned down below it."""
+    def draw(p):
+        linen = ["d8d2c4", "e4dfd3", "eeeae0", "f6f3ec"]
+        p.fill(lambda x, y: step(0.45 + p.spread(0.12), linen))
+        for y in range(1, 9):  # The pillow, with a dent where the head was.
+            for x in range(1, 15):
+                off = math.hypot((x - 7.5) / 5, (y - 4.6) / 2.6)
+                level = 0.9 if y < 3 else 0.72
+                level -= 0.42 * max(0, 1 - off) if off < 1 else 0
+                p.put(x, y, step(level + p.spread(0.08), linen))
+        for x in range(1, 15):
+            p.put(x, 9, shade("b9b1a0", 1 + p.spread(0.03)))
+        for x in (0, 15):
+            for y in range(SIZE):
+                p.put(x, y, shade("c4bcab", 1 + p.spread(0.03)))
+        for x in range(1, 15):
+            p.put(x, 0, shade("cfc8b8", 1 + p.spread(0.03)))
+        for y in range(10, SIZE):
+            for x in range(SIZE):
+                fold = y < 13
+                colour = mix(base, "ffffff", 0.34) if fold else quilt(p, x, y, base)
+                p.put(x, y, shade(colour, (1.05 if y == 10 else 0.8 if y == 13 else 1) * (0.86 if x in (0, 15) else 1) + p.spread(0.02)))
+    return draw
+
+
+def bed_side(base):
+    """What shows of it lies between the seventh row and the thirteenth."""
+    def draw(p):
+        onto(p, "spruce_planks")
+        for x in range(SIZE):
+            for y in range(0, 10):
+                p.put(x, y, shade(base, (1.05 if y <= 7 else 0.95 if y == 8 else 0.8) * (0.93 if x % 4 == 3 else 1) + p.spread(0.025)))
+            p.tone(x, 10, 1.16)
+            p.tone(x, 12, 0.74)
+    return draw
+
+
+for colour_name, base_colour in WOOLS.items():
+    DRAWINGS[f"{colour_name}_wool"] = knitted(f"{colour_name}_wool", base_colour)
+    DRAWINGS[f"{colour_name}_bed_foot"] = bed_foot(base_colour)
+    DRAWINGS[f"{colour_name}_bed_head"] = bed_head(base_colour)
+    DRAWINGS[f"{colour_name}_bed_side"] = bed_side(base_colour)
+
+
+@draws
+def bed_legs(p):
+    onto(p, "spruce_planks")
+    for x in range(SIZE):
+        for y in range(SIZE):
+            p.tone(x, y, 0.86)
+
+
+@draws
+def bookshelf(p):
+    """Two boards with books, no two of the same size beside each other."""
+    onto(p, "oak_planks")
+    covers = ["8c3b2e", "3d5f7d", "5d6f36", "b08a3c", "6a4a78", "7d5a3c", "2f6a62", "9a5a2c", "4a4f6b", "a3473f"]
+    for top in (1, 9):
+        for x in range(1, 15):
+            for y in range(top, top + 6):
+                p.put(x, y, shade("38281a", 1 + p.spread(0.06)))
+        x, before = 1, None
+        while x < 15:
+            wide, high = p.pick((1, 2, 2, 2, 3)), p.pick((4, 5, 5, 6))
+            cover = p.pick([c for c in covers if c != before])
+            before = cover
+            wide = min(wide, 15 - x)
+            for i in range(wide):
+                for y in range(top + 6 - high, top + 6):
+                    tone = (1.14 if i == 0 else 0.84 if i == wide - 1 and wide > 1 else 1) * (1.08 if y == top + 6 - high else 1)
+                    p.put(x + i, y, shade(cover, tone + p.spread(0.03)))
+            if wide > 1:  # A title in gold, or bands of leather.
+                for y in ((top + 8 - high,) if p.random() < 0.5 else (top + 7 - high, top + 4)):
+                    for i in range(wide):
+                        p.put(x + i, y, shade("d9b868", 1 - 0.14 * i))
+            x += wide
+            if p.random() < 0.18:
+                x += 1  # Somebody is reading this one.
+
+
 # The sheet
 
 def table():
     """Every picture's name, with the shape and the tint of the first block that uses it."""
     pictures = {}
-    for line in re.findall(r"^\s*X\(.*", BLOCKS.read_text(encoding="utf-8"), re.M):
-        row = re.match(r'\s*X\(\w+, "[^"]*", (\w+), (\w+), "(\w*)", "(\w*)", "(\w*)", -?\d+, \w+, \w+\)', line)
-        if not row:  # Skipping it would shift the numbers of all later pictures.
-            sys.exit(f"tools/art/draw_blocks.py cannot read this line of blocks.h: {line.strip()}")
-        shape, tint, *names = row.groups()
+    for _, _, shape, tint, *names in lists.blocks():
         for name in filter(None, names):
             pictures.setdefault(name, (shape, tint))
     return pictures
@@ -2498,7 +2611,7 @@ def finish(name, shape, tint):
 def main():
     pictures = table()
     if not pictures:
-        sys.exit(f"No blocks found in {BLOCKS}. Has the form of its table changed?")
+        sys.exit("No blocks found in blocks.h. Has the form of its table changed?")
     missing = [name for name in pictures if name not in DRAWINGS]
     if missing:
         sys.exit(f"tools/art/draw_blocks.py has no drawing for: {', '.join(missing)}")

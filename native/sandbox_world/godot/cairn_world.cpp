@@ -590,7 +590,7 @@ PackedFloat32Array CairnWorld::show_chips(Vector3i origin) const {
     for (const cairn::Chips::Chip &c : chips.all) {
         const float x = float(Math::lerp(c.before[0], c.x, part) - origin.x), y = float(Math::lerp(c.before[1], c.y, part) - origin.y), z = float(Math::lerp(c.before[2], c.z, part) - origin.z);
         const cairn::Chips::Shown shown = cairn::Chips::shown(c);
-        const float row[20] = { c.size, 0, 0, x, 0, c.size, 0, y, 0, 0, c.size, z, c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, 1,
+        const float row[20] = { c.size, 0, 0, x, 0, c.size, 0, y, 0, 0, c.size, z, c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, c.speck == cairn::Chips::PIECE ? 0.7f : 1.0f, // Pieces of blocks are a little darker than these.
             float(shown.picture), float(shown.left + 16 * shown.top + 256 * shown.zoom), float(c.sun * 4), float(c.lamp * 4) };
         out = std::copy(std::begin(row), std::end(row), out);
     }

@@ -9,20 +9,27 @@ const ACROSS := 16 # Pictures in one row of either file.
 const STAGES := 10 # Of cracks.
 const FILM := 128 # The size of one picture of a film, in pixels.
 const FILM_ACROSS := 8
+const SPECKS := 10 # Pictures of sparks, smoke and the like (see core/chips.h).
+const BOWS := 3 # Pictures of a bow that somebody draws.
 const SHADERS: Array[String] = ["solid", "cutout", "water", "lava"]
 
 var materials: Array[Material] = [] # Of the land, in the order CairnMesher asks for them.
 var thing := make_material("thing") # For what lies around or is in the hand,
 var chip := make_material("chip") # and for the pieces that fly off a block.
+var creature := make_material("creature") # For all parts of all creatures.
 var cracks := make_material("cracks") # Over the block that is being mined.
 var skin := make_material("arm") # On the player's bare arm.
 var icons: ImageTexture # One per item, for the screen.
-var layers: Array[Image] = [] # The pictures of the blocks, and then of what is no block.
+var layers: Array[Image] = [] # The pictures of the blocks, then of what is no block, then the specks, and at last the bows.
 var meshes := {} # What items look like, by their numbers, as soon as one was needed.
+var bows: Array[Mesh] = [] # How far a bow is drawn.
 
 func _init() -> void:
 	_read_layers("blocks", CairnWorld.list_tiles().size())
 	_read_layers("items", Items.THINGS.size())
+	_read_layers("specks", SPECKS)
+	_read_layers("bow", BOWS)
+	for stage: int in range(BOWS): bows.append(CairnMesher.make_flat(layers.size() - BOWS + stage, layers[layers.size() - BOWS + stage]))
 	var pictures := Texture2DArray.new()
 	pictures.create_from_images(layers)
 	for name: String in SHADERS:
@@ -38,6 +45,9 @@ func _init() -> void:
 	cracks.set_shader_parameter("cracks", spreading)
 	icons = ImageTexture.create_from_image(read_picture("icons"))
 	skin.set_shader_parameter("picture", ImageTexture.create_from_image(read_picture("arm")))
+	creature.set_shader_parameter("pictures", ImageTexture.create_from_image(read_picture("creatures")))
+	var parts := CairnWorld.list_parts()
+	creature.set_shader_parameter("parts", ImageTexture.create_from_image(Image.create_from_data(parts.size() / 4, 1, false, Image.FORMAT_RGBAF, parts.to_byte_array())))
 
 func _read_layers(name: String, count: int) -> void:
 	var sheet := read_picture(name)
@@ -68,7 +78,7 @@ static func arm() -> ArrayMesh:
 # What full sunlight looks like now, what there is where no light gets at all, and how far
 # the player has brightened up dark places, from 0 to 1.
 func set_light(daylight: Vector3, twilight: Vector3, brightness: float) -> void:
-	for material: ShaderMaterial in materials + [thing, chip, skin]:
+	for material: ShaderMaterial in materials + [thing, chip, skin, creature]:
 		material.set_shader_parameter("daylight", daylight)
 		material.set_shader_parameter("twilight", twilight)
 		material.set_shader_parameter("brightness", brightness)
@@ -77,7 +87,7 @@ func set_light(daylight: Vector3, twilight: Vector3, brightness: float) -> void:
 # it hides everything. "gloom" says how dark it is around the eyes, "cave_m" the same
 # distances for places where no daylight gets.
 func set_air(colour: Color, air_m: Vector2, gloom: float, cave_air: Color, cave_m: Vector2) -> void:
-	for material: ShaderMaterial in materials + [thing, chip, skin]:
+	for material: ShaderMaterial in materials + [thing, chip, skin, creature]:
 		material.set_shader_parameter("air", colour)
 		material.set_shader_parameter("air_m", air_m)
 		material.set_shader_parameter("gloom", gloom)

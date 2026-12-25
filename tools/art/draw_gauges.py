@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Draws what the screen shows about the player: hearts, loaves and bubbles into
-game/art/gauges.png, the flames before the eyes of somebody who burns into
-game/art/flames.png, and the ice at the edge of the view into game/art/frost.png.
+"""Draws what the screen shows about the player: hearts, loaves, bubbles and plates of armour
+into game/art/gauges.png, the flames before the eyes of somebody who burns into
+game/art/flames.png, the ice at the edge of the view into game/art/frost.png, and the player
+with all the armour there is, as they stand in their bag, into game/art/figure.png.
 
 All of it is original work. Run it with: python3 tools/art/draw_gauges.py
 """
@@ -63,6 +64,18 @@ o....w....o
 ...o...o...
 .o.......o.
 .....o....."""
+PLATE = """
+.oo.....oo.
+olmo...omdo
+ollmooommdo
+olwlmmmmmdo
+.ollmmmmdo.
+..ollmmdo..
+..ollmmdo..
+..olmmddo..
+..olmmmdo..
+..odddddo..
+...ooooo..."""
 SOCKET = {"o": "1a0d10", "l": "3a2429", "m": "332025", "d": "2b1a1f", "w": "3a2429"}
 # In the order in which explore_hud.gd counts them.
 GAUGES = [
@@ -75,6 +88,11 @@ GAUGES = [
     (LOAF, {"o": "4c2a0e", "l": "dc9d52", "m": "c98441", "d": "a0642b", "w": "fbdfa6"}),
     (BUBBLE, {"o": "1d4a7d", "l": "8fd0f4", "m": "5fa9de", "d": "4a8fca", "w": "f3fcff"}),
     (BURST, {"o": "8fd0f4", "l": "c9ebfb", "w": "f3fcff"}),
+    (PLATE, {"o": "12171b", "l": "2a3339", "m": "252d33", "d": "1f262b", "w": "2a3339"}),
+    (PLATE, {"o": "23292e", "l": "e4eaed", "m": "bcc6cc", "d": "8b969d", "w": "ffffff"}),
+    (LOAF, {"o": "141a08", "l": "2c3514", "m": "283011", "d": "20270d", "w": "2c3514"}),  # Of somebody who is sick,
+    (LOAF, {"o": "333f10", "l": "a8b551", "m": "8f9c3f", "d": "69752a", "w": "d8e08c"}),
+    (HEART, {"o": "23300c", "l": "b4c94e", "m": "8aa32f", "d": "61761f", "w": "ecf5b0"}),  # and of somebody who is poisoned.
 ]
 
 
@@ -168,8 +186,102 @@ def frost():
     sheet.save(ROOT / "game/art/frost.png")
 
 
+# The player from the front, with a rim of two pixels around them for what they wear. The
+# parts are 4 pixels wide, and 8 for the head and the body.
+FIGURE = (20, 36)
+SKIN, HAIR, SLEEVE, CUFF, TROUSERS, SHOES, CAP, SCARF = "c68e63", "7a3f24", "2f676e", "d9b066", "7c7566", "5f3f24", "b9552f", "a63c33"
+ARMOUR = {"LEATHER": ("87502a", "a9683a", "d9b066"), "IRON": ("b4bdc2", "dfe5e7", "8c959a"), "GOLDEN": ("dba62d", "f9dc64", "a8781c"), "DIAMOND": ("46b7b7", "8fe6e2", "237a80")}
+
+
+def tint(colour, factor):
+    return tuple(max(0, min(255, round(part * factor))) for part in bytes.fromhex(colour))
+
+
+def figure():
+    """First the player, and then each piece for them to wear: of leather, iron, gold and
+    diamond, four each from the head to the feet."""
+    wide, high = FIGURE
+    sheet = Image.new("RGBA", (wide * 17, high))
+    dice = random.Random("figure 5")
+
+    def fill(cell, left, top, across, down, colour, grain=0.05):
+        for x in range(across):
+            for y in range(down):
+                light = 1.08 if x == 0 else 0.84 if x == across - 1 else 1
+                sheet.putpixel((cell * wide + 2 + left + x, 2 + top + y), (*tint(colour, light * (1 + dice.uniform(-grain, grain))), 255))
+
+    def dot(cell, x, y, colour):
+        sheet.putpixel((cell * wide + 2 + x, 2 + y), (*bytes.fromhex(colour), 255))
+
+    # Somebody who is on the way: a woollen cap, a scarf and a satchel.
+    fill(0, 4, 0, 8, 8, SKIN)
+    fill(0, 4, 0, 8, 2, CAP, 0.1)
+    fill(0, 4, 2, 8, 1, "e6bd6a", 0.08)
+    dot(0, 7, -1, "e6bd6a")
+    dot(0, 8, -1, "c99a48")
+    for x, y in (4, 3), (4, 4), (4, 5), (11, 3), (11, 4), (11, 5):
+        dot(0, x, y, HAIR)
+    for x in (5, 6, 9, 10):
+        dot(0, x, 3, "8a5a3c")
+    for x in (6, 9):
+        dot(0, x, 4, "2a3b2c")
+    dot(0, 7, 5, "ad7750")
+    for x in (7, 8):
+        dot(0, x, 6, "a0604a")
+    fill(0, 4, 8, 8, 12, SLEEVE)
+    for x in range(8):
+        for y in (0, 1):
+            dot(0, 4 + x, 10 + x + y, "7a5230" if y == 0 else "5a3a20")
+    fill(0, 4, 18, 8, 1, "5a3a20")
+    dot(0, 7, 18, CUFF)
+    fill(0, 4, 8, 8, 2, SCARF, 0.09)
+    fill(0, 9, 10, 2, 4, SCARF, 0.09)
+    for left in (0, 12):  # The arms.
+        fill(0, left, 8, 4, 6, SLEEVE)
+        fill(0, left, 14, 4, 1, CUFF)
+        fill(0, left, 15, 4, 5, SKIN)
+    for left in (4, 8):
+        fill(0, left, 20, 4, 7, TROUSERS)
+        fill(0, left, 26, 4, 6, SHOES)
+        fill(0, left, 26, 4, 1, "8a6238")
+    for number, (dark, light, band) in enumerate(ARMOUR.values()):
+        cell = 1 + 4 * number
+        # A helmet with a ridge and a guard for the nose.
+        fill(cell, 3, -1, 10, 4, dark)
+        fill(cell, 4, -2, 8, 1, light)
+        fill(cell, 3, 3, 10, 1, band)
+        fill(cell, 3, 4, 2, 4, dark)
+        fill(cell, 11, 4, 2, 4, dark)
+        fill(cell, 7, 4, 2, 2, band)
+        for y in range(-2, 3):
+            dot(cell, 7, y, light)
+        # Over the shoulders and down to the belt.
+        fill(cell + 1, 3, 8, 10, 10, dark)
+        for x in (6, 7, 8, 9):
+            sheet.putpixel(((cell + 1) * wide + 2 + x, 2 + 8), (0, 0, 0, 0))
+        for left in (-1, 12):
+            fill(cell + 1, left, 7, 5, 6, dark)
+            fill(cell + 1, left, 12, 5, 1, band)
+            fill(cell + 1, left + 1, 8, 2, 1, light)
+        fill(cell + 1, 3, 17, 10, 1, band)
+        for y in range(10, 16):
+            dot(cell + 1, 5, y, light)
+        fill(cell + 2, 4, 18, 8, 2, band)
+        for left in (4, 8):
+            fill(cell + 2, left, 20, 4, 8, dark)
+            for y in range(21, 27):
+                dot(cell + 2, left + 1, y, light)
+            fill(cell + 2, left, 24, 4, 1, band)
+            fill(cell + 3, left - (left == 4), 26, 5, 6, dark)
+            fill(cell + 3, left - (left == 4), 26, 5, 1, band)
+            for x in (0, 1):
+                dot(cell + 3, left + x, 29, light)
+    sheet.save(ROOT / "game/art/figure.png")
+
+
 if __name__ == "__main__":
     gauges()
     flames()
     frost()
-    print(f"{len(GAUGES)} gauges, {FLAMES[2]} pictures of flames and one of ice")
+    figure()
+    print(f"{len(GAUGES)} gauges, {FLAMES[2]} pictures of flames, one of ice and one of the player")

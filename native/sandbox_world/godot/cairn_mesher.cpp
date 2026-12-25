@@ -19,6 +19,7 @@ void CairnMesher::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_materials"), &CairnMesher::get_materials);
     ClassDB::bind_static_method("CairnMesher", D_METHOD("make_block", "block", "light", "cell"), &CairnMesher::make_block, DEFVAL(Vector3i()));
     ClassDB::bind_static_method("CairnMesher", D_METHOD("make_item", "item", "picture"), &CairnMesher::make_item);
+    ClassDB::bind_static_method("CairnMesher", D_METHOD("make_flat", "number", "picture", "tint"), &CairnMesher::make_flat, DEFVAL(0));
     ClassDB::bind_static_method("CairnMesher", D_METHOD("get_item_picture", "item"), &CairnMesher::get_item_picture);
     ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "materials"), "set_materials", "get_materials");
     BIND_ENUM_CONSTANT(TOUCH_WALK);
@@ -134,10 +135,11 @@ Ref<ArrayMesh> to_mesh(Upload &upload) {
 }
 } // namespace
 
-Ref<ArrayMesh> CairnMesher::make_mesh(int block, Vector2i light, Vector3i cell, const cairn::Surroundings &around, Vector3 offset) {
+Ref<ArrayMesh> CairnMesher::make_mesh(int block, Vector2i light, Vector3i cell, const cairn::Surroundings &around, Vector3 offset, int beside, float size) {
     const Vector3i origin = zylann::math::floordiv(cell, cairn::REGION) * cairn::REGION, at = cell - origin;
     std::vector<uint16_t> blocks(cairn::REGION_CELLS, cairn::AIR);
     blocks[size_t(cairn::detail::step_to(at.x + 1, at.y + 1, at.z + 1))] = uint16_t(block);
+    if (beside != cairn::AIR) blocks[size_t(cairn::detail::step_to(at.x, at.y + 1, at.z + 1))] = uint16_t(beside);
     const std::vector<uint8_t> glow(cairn::REGION_CELLS, uint8_t(CLAMP(light.x, 0, 15) << 4 | CLAMP(light.y, 0, 15)));
     cairn::Surroundings place = around;
     place.height = origin.y;
@@ -146,9 +148,9 @@ Ref<ArrayMesh> CairnMesher::make_mesh(int block, Vector2i light, Vector3i cell, 
         FaceCorner moved[4];
         for (int i = 0; i < 4; ++i) {
             moved[i] = corners[i];
-            moved[i].x += float(offset.x - at.x);
-            moved[i].y += float(offset.y - at.y);
-            moved[i].z += float(offset.z - at.z);
+            moved[i].x = size * float(moved[i].x + offset.x - at.x);
+            moved[i].y = size * float(moved[i].y + offset.y - at.y);
+            moved[i].z = size * float(moved[i].z + offset.z - at.z);
         }
         upload.add(moved);
     });
@@ -163,26 +165,32 @@ int CairnMesher::get_item_picture(int item) {
     if (cairn::is_thing(uint16_t(item))) return cairn::tiles().count + item - cairn::FIRST_THING;
     ERR_FAIL_INDEX_V(item, int(cairn::BLOCK_COUNT), -1);
     switch (cairn::shape_of(uint16_t(item))) {
-        case Shape::CUBE: case Shape::CACTUS: case Shape::LATTICE: case Shape::SLAB: case Shape::BRANCH: case Shape::POD: case Shape::CHEST: case Shape::POWDER: return -1;
+        case Shape::CUBE: case Shape::CACTUS: case Shape::LATTICE: case Shape::SLAB: case Shape::BRANCH: case Shape::POD: case Shape::CHEST: case Shape::POWDER: case Shape::BED: return -1;
         case Shape::COVER: if (cairn::BLOCKS[item].side[0] != 0) return -1; break;
         default: break;
     }
     return cairn::tiles().top[item];
 }
+// As on a plain. The icons on the screen have the same colours (see tools/art/draw_icons.py).
+static constexpr uint8_t TINTS[4][3] = { { 255, 255, 255 }, { 143, 187, 88 }, { 88, 156, 56 }, { 63, 116, 212 } };
 Ref<ArrayMesh> CairnMesher::make_item(int item, const Ref<Image> &picture) {
-    // As on a plain. The icons on the screen have the same colours (see tools/art/draw_icons.py).
-    static constexpr uint8_t TINTS[4][3] = { { 255, 255, 255 }, { 143, 187, 88 }, { 88, 156, 56 }, { 63, 116, 212 } };
     const bool is_block = !cairn::is_thing(uint16_t(item));
     const int number = get_item_picture(item);
     if (number < 0) {
         cairn::Surroundings plain;
         for (int kind = 0; kind < 3; ++kind) for (auto &colour : plain.colours[kind]) for (int part = 0; part < 3; ++part) colour[part] = TINTS[kind + 1][part];
+        // Both halves of a bed, which is then as wide as a block is.
+        if (cairn::is_bed(uint16_t(item))) return make_mesh(item, Vector2i(), Vector3i(1, 0, 0), plain, Vector3(0, -0.4, -0.5), cairn::other_bed_half(uint16_t(item)), 0.6f);
         return make_mesh(item, Vector2i(), Vector3i(), plain, Vector3(-0.5, -0.5, -0.5));
     }
+    return make_flat(number, picture, is_block ? int(cairn::BLOCKS[item].tint) : 0);
+}
+// A picture that is one pixel thick, with its number among all of them.
+Ref<ArrayMesh> CairnMesher::make_flat(int number, const Ref<Image> &picture, int kind) {
     constexpr int SIZE = 16;
     ERR_FAIL_COND_V(picture.is_null() || picture->get_width() != SIZE || picture->get_height() != SIZE, Ref<ArrayMesh>());
     const auto is_there = [&](int x, int y) { return x >= 0 && y >= 0 && x < SIZE && y < SIZE && picture->get_pixel(x, y).a > 0.5f; };
-    const uint8_t *tint = TINTS[is_block ? int(cairn::BLOCKS[item].tint) : 0];
+    const uint8_t *tint = TINTS[CLAMP(kind, 0, 3)];
     Upload upload;
     // A face with its corners clockwise from the top left. X and Y are pixels of the picture.
     const auto add = [&](const float (&at)[4][3], const float (&uv)[4][2], uint8_t shade) {
