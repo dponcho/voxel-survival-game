@@ -40,7 +40,8 @@ Updated 2026-12-25 on branch `playable-world`.
   shields, armour, the other hand, four difficulties, and beds to skip the night and come back
   to. The code is in `core/creatures.h` and the files named beside it in
   [ARCHITECTURE.md, section 8](../ARCHITECTURE.md#8-collision-and-simulation), `fight.gd` and
-  `rest.gd`. The user has not played it yet, and what it costs on the laptop is not known.
+  `rest.gd`. The user played it on 2026-12-25 and finds it pretty solid. What it costs on the
+  laptop is not known.
 - **The user wants almost all recipes of Java Edition in the end** and asked for a list of
   those that are missing: [MISSING_RECIPES.md](MISSING_RECIPES.md), sorted by what they wait
   for. `tools/missing_recipes.py` makes it from the data of Java Edition 1.19 and also checks
@@ -73,8 +74,13 @@ Updated 2026-12-25 on branch `playable-world`.
   play, draw every new region once when it arrives: a mesh probably costs most when it is first
   drawn.
 - **Mouse:** the user found that movement is sometimes not registered and now thinks it is
-  the touchpad: Windows ignores it for a moment after every key press. The last build also
-  patches a matching bug of Godot 4.7.2. Look into it again when the user does.
+  the touchpad: Windows ignores it for a moment after every key press. An earlier build
+  also patches a matching bug of Godot 4.7.2. On 2026-12-25 they wrote that left clicks do not
+  always respond while they move. Two things explain that: Windows holds back touchpads while
+  keys are down (its setting "Touchpad sensitivity: Most sensitive" ends that), and a click that
+  was over within one tick broke no grass, which then kept hiding the creature behind it. The
+  second is fixed. Every blow at a creature under the crosshair and within 3 blocks landed in a
+  test with a moving player.
 
 ## Next
 
@@ -107,8 +113,11 @@ slow computer.
 
 ## Waiting for the user
 
-- How fighting feels compared with Java Edition, whether the nights are fair on Normal, and
-  how the creatures look and move.
+- Whether left clicks respond now while moving, with the touchpad set to "Most sensitive".
+- Whether ores should be exactly those of Java Edition. Today iron lies from Y -40 to 100 with
+  most at 16; there it also lies down to -64 and, most of all, in mountains around 232. Coal
+  above 190, gold in badlands and the height of emeralds differ as well (`core/ores.h`).
+- Whether the nights are fair on Normal, and how the creatures look and move.
 - One more performance check at 14 chunks in a window of the usual size. It would tell what
   creatures cost.
 - Sounds next, or structures?

@@ -1605,6 +1605,20 @@ func _creature_checks() -> void:
 	_nobody()
 	game.world.blocks.minds = false # They stay where they are put.
 	var ahead := Vector3(middle) + Vector3(0.5, 0, -1.7)
+	# Grass is in the way of a blow, but only once, even if every click is over within one frame.
+	var tuft := middle + Vector3i.FORWARD
+	await _edit(tuft, _number("Grass"))
+	await _settled()
+	var hidden := _meet("Pig", ahead)
+	var low := ahead + Vector3.UP * 0.25 - game.camera.position
+	game.camera.rotation = Vector3(atan2(low.y, Vector2(low.x, low.z).length()), atan2(-low.x, -low.z), 0)
+	await _ticks(2)
+	_expect(game.fight.ahead == 0 and game.target_block == _number("Grass"), "Grass hides a creature")
+	for blow: int in range(2):
+		for down: bool in [true, false]: _mouse(MOUSE_BUTTON_LEFT, down)
+		_expect(await _until(func() -> bool: return game.world.block_at(tuft) == World.AIR, 5, "a tap breaks grass") and (_left(hidden) < 10) == (blow == 1), "Tap %d hits the %s" % [blow + 1, ["grass", "pig"][blow]])
+		await _ticks(12)
+	_nobody()
 	var sheep := _meet("Sheep", ahead)
 	await _ticks(2)
 	_face(sheep)

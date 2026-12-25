@@ -146,6 +146,7 @@ var sprinting := false
 var flying := false
 var space_pressed_at := -DOUBLE_TAP_MS
 var mining := false
+var mine_asked := false # A click could not be answered yet, because the worker was reading that spot.
 var placing := false
 
 var in_water := false
@@ -614,13 +615,18 @@ func _input(event: InputEvent) -> void:
 				if event.pressed: _choose_slot((slot + SLOTS - 1) % SLOTS)
 
 # The button for blows and for mining goes down or up. Nobody strikes while they draw a bow,
-# hold up a shield or eat.
+# hold up a shield or eat. What breaks at once does so right away: a tap on a touchpad can be
+# over before the next tick.
 func strike(down: bool) -> void:
+	var asked := mine_asked and not down
 	_stop_mining()
+	mine_asked = asked
 	if down and (fight.is_busy() or survival.meal != 0): return
 	mining = down
 	placing = placing and not mining
-	if mining: fight.swing()
+	if not mining: return
+	fight.swing()
+	_mine(0)
 
 # The number of what is in the player's hand, or 0.
 func in_hand() -> int:
@@ -902,6 +908,7 @@ func aim() -> VoxelRaycastResult:
 
 func _stop_mining() -> void:
 	mining = false
+	mine_asked = false
 	mined = 0
 	pause_seconds = 0
 	cracks.hide()
@@ -911,7 +918,9 @@ func _stop_mining() -> void:
 # five times as long each.
 func _mine(delta: float) -> void:
 	pause_seconds = maxf(pause_seconds - delta, 0)
-	if not mining or target == null or target_block == 0 or pause_seconds > 0:
+	var again := mine_asked and target != null and mining_cell == target.position
+	mine_asked = false
+	if not (mining or again) or target == null or target_block == 0 or pause_seconds > 0:
 		mined = 0
 		cracks.hide()
 		return
@@ -932,7 +941,9 @@ func _mine(delta: float) -> void:
 	_show_cracks()
 	if mined < 1: return
 	var result := world.mine(mining_cell, target_block, mining_with)
-	if result == CairnWorld.EDIT_BUSY: return # The worker is reading this spot. Try again next tick.
+	if result == CairnWorld.EDIT_BUSY: # The worker is reading this spot. Try again next tick.
+		mine_asked = true
+		return
 	mined = 0
 	cracks.hide()
 	pause_seconds = NEXT_BLOCK_SECONDS if seconds > 0 else CHIP_SECONDS
