@@ -17,9 +17,9 @@ planks, wool or dye will do where no kind is named.
 - [Copper that ages](#copper-that-ages-26): 26
 - [Farming, food and bees](#farming-food-and-bees-25): 25
 - [Getting around](#getting-around-26): 26
-- [Things from the Nether, the End and the sea](#things-from-the-nether-the-end-and-the-sea-14): 14
+- [Things from the Nether, the End and the sea](#things-from-the-nether-the-end-and-the-sea-16): 16
 - [Redstone, after 1.0](#redstone-after-10-48): 48
-- [Enchanting and brewing, after 1.0](#enchanting-and-brewing-after-10-5): 5
+- [Enchanting and brewing, after 1.0](#enchanting-and-brewing-after-10-3): 3
 - [Other ways to something that is there already](#other-ways-to-something-that-is-there-already-24): 24
 
 ## Shapes of blocks: 119
@@ -203,7 +203,7 @@ In Java Edition copper turns green over time, and wax from honeycombs stops that
 
 ## Farming, food and bees: 25
 
-They wait for fields and seeds, breeding, fishing, rabbits and bees. Daniel decided on 2026-12-24 that farming can wait, because there is enough to eat.
+They wait for fields and seeds, breeding, fishing, rabbits and bees. That can take its time: on 2026-12-24 the user found that there is enough to eat.
 
 | What | Gives | Needs | Grid |
 |---|---|---|---|
@@ -256,7 +256,7 @@ Boats, carts and things that show the way.
 | Writable book | 1 | 1 book, 1 ink sac, 1 feather | any order |
 | Music disc 5 | 1 | 9 disc fragment 5 | `AAA/AAA/AAA` |
 
-## Things from the Nether, the End and the sea: 14
+## Things from the Nether, the End and the sea: 16
 
 They wait for creatures and places that do not exist yet: blazes, endermen, slimes, fortresses and monuments.
 
@@ -270,6 +270,8 @@ They wait for creatures and places that do not exist yet: blazes, endermen, slim
 | Netherite ingot | 1 | 4 netherite scrap, 4 gold ingots | any order |
 |  | 9 | 1 netherite block | any order |
 | Netherite block | 1 | 9 netherite ingots | `AAA/AAA/AAA` |
+| Blaze powder | 2 | 1 blaze rod | any order |
+| Magma cream | 1 | 1 blaze powder, 1 slime ball | any order |
 | Ender eye | 1 | 1 ender pearl, 1 blaze powder | any order |
 | End crystal | 1 | 7 glass, 1 ender eye, 1 ghast tear | `AAA/ABA/ACA` |
 | Slime block | 1 | 9 slime balls | `AAA/AAA/AAA` |
@@ -315,7 +317,7 @@ Everything that switches, moves or measures. The design leaves automation for la
 | Iron door | 3 | 6 iron ingots | `AA/AA/AA` |
 | Iron trapdoor | 1 | 4 iron ingots | `AA/AA` |
 
-## Enchanting and brewing, after 1.0: 5
+## Enchanting and brewing, after 1.0: 3
 
 The design leaves these for later than version 1.0 as well.
 
@@ -325,8 +327,6 @@ The design leaves these for later than version 1.0 as well.
 | Brewing stand | 1 | 1 blaze rod, 3 cobblestone | `.A./BBB` |
 |  | 1 | 1 blaze rod, 3 blackstone | `.A./BBB` |
 |  | 1 | 1 blaze rod, 3 cobbled deepslate | `.A./BBB` |
-| Blaze powder | 2 | 1 blaze rod | any order |
-| Magma cream | 1 | 1 blaze powder, 1 slime ball | any order |
 | Fermented spider eye | 1 | 1 spider eye, 1 brown mushroom, 1 sugar | any order |
 
 ## Other ways to something that is there already: 24
