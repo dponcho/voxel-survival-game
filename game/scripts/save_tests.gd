@@ -2,9 +2,10 @@ extends Node
 
 # Moves stones between the world, the ground, the bag and two chests, and saves all the
 # time, until tools/ci/save_check.py ends the game by force in the middle of it. Now and then
-# the player dies, everything falls out, and they come back. Every start counts the stones
-# first. None may be lost or doubled, and nothing that was reported as saved may be missing.
-# A pickaxe that wears with every move counts the moves, and is saved with them.
+# the player dies, everything falls out, and they come back. A flock of sheep falls asleep and
+# wakes up again, and a breastplate is put on and off. Every start counts all of it first.
+# Nothing may be lost or doubled, and nothing that was reported as saved may be missing. A
+# pickaxe that wears with every move counts the moves, and is saved with them.
 const Explore = preload("res://scripts/explore.gd")
 const World = preload("res://scripts/explore_world.gd")
 const Worlds = preload("res://scripts/worlds.gd")
@@ -17,12 +18,16 @@ const HEIGHT := 60 # Above the player, where nothing grows. The player never mov
 const EXHIBIT := Vector3i(0, 10, 0) # From the corner of the stones.
 const CHESTS: Array[Vector3i] = [Vector3i(-2, 1, -2), Vector3i(ACROSS + 1, 1, ACROSS + 1)] # The same.
 const COUNTER_SLOT := 35
+const FLOCK := Vector3i(ACROSS / 2, 10, 2) # Where the first sheep stands, also from the corner.
+const SHEEP := 12
+const COLOUR := 9 # No sheep has this one by nature.
 const DAY := 4
 const LIFE := {"health": 13, "hunger": 11, "saturation": 0} # With so little hunger points nothing changes by itself.
 var game: Explore
 var corner: Vector3i
 var cobble := Items.find("Cobblestone")
 var pickaxe := Items.find("Diamond pickaxe")
+var plate := Items.find("Diamond chestplate")
 
 func _ready() -> void:
 	_run.call_deferred()
@@ -34,6 +39,7 @@ func _say(what: String, value: Variant) -> void:
 func _run() -> void:
 	var title := get_parent()
 	var worlds := Worlds.list()
+	Explore.populated = false # Nobody else comes, to be counted or to hurt the player.
 	title.play(worlds[0].folder if not worlds.is_empty() else Worlds.create("Save check", World.SEED, [], true))
 	game = title.session
 	if not is_instance_valid(game):
@@ -41,12 +47,18 @@ func _run() -> void:
 		get_tree().quit(1)
 		return
 	game.scripted = true
+	game.world.blocks.minds = false # The sheep stay where they are.
 	while game.hud.loading: await get_tree().process_frame
 	corner = Vector3i(game.player.floor()) + Vector3i(-ACROSS / 2, HEIGHT, -ACROSS / 2)
 	var finishing := "--finish" in OS.get_cmdline_user_args()
 	if not finishing and game.world.block_at(corner + EXHIBIT) != World.WOOD:
 		await _build(corner + EXHIBIT)
 		for chest: Vector3i in CHESTS: await _put(corner + chest, World.CHEST)
+		for number: int in range(SHEEP):
+			var under := corner + FLOCK + Vector3i(number % 6 * 2, 0, number / 6 * 2)
+			await _put(under, World.STONE)
+			game.world.blocks.use_on(game.world.terrain, game.world.blocks.add_creature(2, Vector3(under) + Vector3(0.5, 1, 0.5)), Items.find("White dye") + COLOUR)
+		game.bag.worn[1] = Vector3i(plate, 1, 0)
 		game.bag.slots[COUNTER_SLOT] = Vector3i(pickaxe, 1, 0)
 		game.bag.add(Vector3i(cobble, STONES, 0))
 		game.survival.life.restore(LIFE)
@@ -55,6 +67,7 @@ func _run() -> void:
 		"life": [int(game.survival.life.get_health()), game.survival.life.get_hunger()],
 		"land": _sum_up(), "message": game.hud.message, "exhibit": _sum_up_exhibit(corner + EXHIBIT), "chest": _describe_chest(corner + EXHIBIT),
 		"day": int(game.day_seconds / game.Heavens.DAY_SECONDS), "torches": game.bag.count(World.TORCH),
+		"sheep": game.world.blocks.count_all(2, COLOUR), "plates": game.bag.count(plate) + _count_lying(plate),
 		"missing": game.probe.missing_terrain(game.world.terrain, game.camera).missing})
 	if finishing:
 		title.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
@@ -68,6 +81,8 @@ func _run() -> void:
 		elif randi() % 8 == 0:
 			game.come_back()
 			game.survival.life.restore(LIFE)
+		if randi() % 40 == 0: game.world.blocks.leave_creatures() # They wake up again one after the other.
+		if randi() % 20 == 0 and not game.lies_dead: _change_clothes()
 		# This only succeeds once everything handed over before is in the file.
 		if game._hand_over():
 			_say("SAVED", handed)
@@ -82,6 +97,17 @@ func _count_moves() -> int:
 	for stack: Vector3i in game.bag.slots: if stack.x == pickaxe: return stack.z
 	for heap: Array in game.world.blocks.describe_drops(): if int(heap[0]) == pickaxe: return int(heap[2])
 	return -1
+
+func _count_lying(item: int) -> int:
+	return game.world.blocks.describe_drops().reduce(func(sum: int, heap: Array) -> int: return sum + (int(heap[1]) if int(heap[0]) == item else 0), 0)
+
+# The breastplate goes on or off, if the player has it.
+func _change_clothes() -> void:
+	var at := game.bag.slots.find_custom(func(stack: Vector3i) -> bool: return stack.x == plate) if game.bag.worn[1].y == 0 else game.bag.slots.find(Items.NOTHING)
+	if at < 0: return
+	var there := game.bag.slots[at]
+	game.bag.slots[at] = game.bag.worn[1]
+	game.bag.worn[1] = there
 
 # Every stone there is, wherever it is at the moment.
 func _count_stones() -> int:
@@ -150,9 +176,12 @@ func _build(at: Vector3i) -> void:
 	await _put(post, _number("Cobblestone"))
 	for side: int in range(4): await _put(post - World.SIDES[side], World.TORCH + 1 + side)
 	await _put(at + Vector3i(13, 1, 7), World.TORCH)
-	for index: int in range(Items.BLOCKS.size() - _number("Oak planks")): await _put(at + Vector3i(1 + index % 16, 3, index / 16), _number("Oak planks") + index)
+	# Every block that is only there because somebody made it, as long as it hangs in the air by itself.
+	var made := range(_number("Oak planks"), Items.BLOCKS.size()).filter(func(block: int) -> bool: return Items.BLOCKS[block].full and not Items.BLOCKS[block].name.ends_with("powder"))
+	for index: int in range(made.size()): await _put(at + Vector3i(1 + index % 16, 3, index / 16), made[index])
+	for part: Array in [[0, "Red bed", 2], [-1, "Red bed", 6], [2, "Blue carpet", 0], [4, "Lime concrete powder", 0]]: await _put(at + Vector3i(15, 1, 2 + part[0]), _number(part[1]) + part[2])
 	await _put(at + Vector3i(8, 1, 7), World.CHEST)
-	game.world.store_at(at + Vector3i(8, 1, 7)).slots.assign(range(Store.CHEST_SLOTS).map(func(n: int) -> Vector3i: return Vector3i(Items.FIRST + n * 2 % Items.THINGS.size(), 1, n % 7) if n % 4 != 3 else Items.NOTHING))
+	game.world.store_at(at + Vector3i(8, 1, 7)).slots.assign(range(Store.CHEST_SLOTS).map(func(n: int) -> Vector3i: return Vector3i(Items.FIRST + n * 5 % Items.THINGS.size(), 1, n % 7) if n % 4 != 3 else Items.NOTHING))
 	game.world.touch(game.world.stores[at + Vector3i(8, 1, 7)])
 	await _put(at + Vector3i(10, 1, 7), World.FURNACE)
 	game.world.store_at(at + Vector3i(10, 1, 7)).slots.assign([Vector3i(Items.find("Raw iron"), 12, 0), Items.NOTHING, Vector3i(Items.find("Iron ingot"), 3, 0)])

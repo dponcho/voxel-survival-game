@@ -63,6 +63,7 @@ public:
         if (!s.player.is_there) return;
         leave(s, creatures);
         wake(s, creatures);
+        if (!is_open) return;
         settle(s, creatures, land);
         const size_t most = s.difficulty == PEACEFUL ? 0 : land.dimension == OVERWORLD ? MOST_HUNTERS : land.dimension == NETHER ? MOST_IN_THE_NETHER : 0;
         if (coming.empty() && creatures.count(true) < most) for (int n = 0; n < TRIES && coming.empty(); ++n) look_for_places(s, land, true);
@@ -78,6 +79,7 @@ public:
         creatures.all.clear();
     }
 
+    bool is_open = true; // Otherwise nobody new comes, and there are only those who were here before.
     std::unordered_map<int64_t, Area> areas;
     std::vector<int64_t> changed; // Areas that differ from what the file has.
     void note(int64_t area) { if (std::find(changed.begin(), changed.end(), area) == changed.end()) changed.push_back(area); }

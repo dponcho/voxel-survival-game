@@ -105,6 +105,10 @@ public:
     // A new one, by its number in that list. Returns the number that tells it from the others.
     int64_t add_creature(int species, Vector3 position, bool young);
     int64_t count_creatures(int species) const; // -1 for all of them.
+    // How many of a kind and a colour there are, also of those that sleep. For checks, as is
+    // the way to have nobody and nothing around at all.
+    int64_t count_all(int species, int colour) const;
+    void clear_creatures();
     // The first one on a line, and how far along it is, from 0 to 1. Empty if there is none.
     PackedFloat64Array find_creature(Vector3 from, Vector3 way) const;
     Dictionary get_creature(int64_t number) const;

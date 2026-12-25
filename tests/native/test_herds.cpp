@@ -136,6 +136,11 @@ static void check_animals() {
     }
     std::cout << herd.size() << " animals on the plains, " << back << " of them met again" << std::endl;
     assert(back > 0 && !land.herds.changed.empty());
+    // Where nobody new comes, the old ones still wake up.
+    land.herds.is_open = false;
+    land.herds.put_to_sleep(land.creatures);
+    land.pass(60);
+    assert(land.count(false) == back);
     // Somebody who goes through a gate leaves nobody behind who lives on.
     land.herds.put_to_sleep(land.creatures);
     assert(land.creatures.all.empty());

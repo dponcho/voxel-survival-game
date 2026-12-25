@@ -25,6 +25,8 @@ void CairnWorld::bind_creatures() {
     ClassDB::bind_static_method("CairnWorld", D_METHOD("list_parts"), &CairnWorld::list_parts);
     ClassDB::bind_method(D_METHOD("add_creature", "species", "position", "young"), &CairnWorld::add_creature, DEFVAL(false));
     ClassDB::bind_method(D_METHOD("count_creatures", "species"), &CairnWorld::count_creatures, DEFVAL(-1));
+    ClassDB::bind_method(D_METHOD("count_all", "species", "colour"), &CairnWorld::count_all);
+    ClassDB::bind_method(D_METHOD("clear_creatures"), &CairnWorld::clear_creatures);
     ClassDB::bind_method(D_METHOD("find_creature", "from", "way"), &CairnWorld::find_creature);
     ClassDB::bind_method(D_METHOD("get_creature", "number"), &CairnWorld::get_creature);
     ClassDB::bind_method(D_METHOD("strike", "terrain", "number", "item", "recovered", "how", "yaw"), &CairnWorld::strike);
@@ -115,19 +117,18 @@ cairn::Creatures::Stage CairnWorld::stage_for(Land &land) {
 
 void CairnWorld::live(Land &land) {
     Creatures::Stage stage = stage_for(land);
-    if (populated) {
-        if (!has_start) {
-            has_start = true;
-            if (dimension == OVERWORLD) start = main_world->spawn();
-        }
-        const auto top = [this](int x, int z) {
-            std::lock_guard<std::mutex> lock(sky_mutex);
-            const int16_t *open_from = skylines == nullptr ? nullptr : skylines->column(x, z);
-            return open_from == nullptr ? int(cairn::NO_SKY) : int(*open_from);
-        };
-        const auto light = [this, &land](int x, int y, int z) { const Vector2i l = light_at(land, Vector3i(x, y, z)); return std::array<int, 2>{ l.x, l.y }; };
-        herds.tick(stage, creatures, { cairn::Dimension(dimension), world_seed, [this](int x, int y, int z) { return main_world->biome(x, y, z); }, top, light, start });
+    if (!has_start && populated) {
+        has_start = true;
+        if (dimension == OVERWORLD) start = main_world->spawn();
     }
+    const auto top = [this](int x, int z) {
+        std::lock_guard<std::mutex> lock(sky_mutex);
+        const int16_t *open_from = skylines == nullptr ? nullptr : skylines->column(x, z);
+        return open_from == nullptr ? int(cairn::NO_SKY) : int(*open_from);
+    };
+    const auto light = [this, &land](int x, int y, int z) { const Vector2i l = light_at(land, Vector3i(x, y, z)); return std::array<int, 2>{ l.x, l.y }; };
+    herds.is_open = populated;
+    herds.tick(stage, creatures, { cairn::Dimension(dimension), world_seed, [this](int x, int y, int z) { return main_world->biome(x, y, z); }, top, light, start });
     figures.ticks += 1;
     creatures.tick(stage);
     shots.tick(stage, creatures);
@@ -205,6 +206,18 @@ int64_t CairnWorld::add_creature(int species, Vector3 position, bool young) {
 }
 int64_t CairnWorld::count_creatures(int species) const {
     return std::count_if(creatures.all.begin(), creatures.all.end(), [species](const Creature &c) { return species < 0 || c.species == species; });
+}
+int64_t CairnWorld::count_all(int species, int colour) const {
+    const auto is_one = [&](const Creature &c) { return c.species == species && c.colour == colour && c.dying == 0; };
+    int64_t count = std::count_if(creatures.all.begin(), creatures.all.end(), is_one);
+    for (const auto &[id, area] : herds.areas) count += std::count_if(area.asleep.begin(), area.asleep.end(), is_one);
+    return count;
+}
+void CairnWorld::clear_creatures() {
+    creatures.all.clear();
+    shots.all.clear();
+    attacks.clear();
+    for (auto &[id, area] : herds.areas) if (!area.asleep.empty()) { area.asleep.clear(); herds.note(id); }
 }
 PackedFloat64Array CairnWorld::find_creature(Vector3 from, Vector3 way) const {
     const double at[3] = { from.x, from.y, from.z }, along[3] = { way.x, way.y, way.z };

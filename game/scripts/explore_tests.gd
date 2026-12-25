@@ -1574,8 +1574,7 @@ func _left(number: int) -> float:
 	return game.world.blocks.get_creature(number).get("health", 0.0)
 
 func _nobody() -> void:
-	game.world.blocks.leave_creatures()
-	game.world.blocks.take_attacks()
+	game.world.blocks.clear_creatures()
 
 # The left button goes down and up again, at this very moment.
 func _hit() -> void:
@@ -2124,16 +2123,48 @@ func _survival_checks() -> void:
 	_expect(game.world.blocks.count_drops() == 0, "Nothing is left of it")
 	game.come_back()
 	await _playing()
+	await _night_checks()
 	await _leave()
 	Worlds.erase(folder)
+
+# Everybody comes by themselves: herds by day, and monsters at night.
+func _night_checks() -> void:
+	_nobody()
+	game.day_seconds = game.Heavens.next(game.day_seconds, 9)
+	game.world.blocks.populated = true
+	_heal()
+	_hurry(4)
+	var animals := func() -> int: return range(4).reduce(func(sum: int, kind: int) -> int: return sum + game.world.blocks.count_creatures(kind), 0)
+	var hunters := func() -> int: return game.world.blocks.count_creatures(-1) - animals.call()
+	await _ticks(60 * 12)
+	print("By day there are %d animals and %d monsters around" % [animals.call(), hunters.call()])
+	_expect(animals.call() >= 4 and hunters.call() <= 20, "There are animals on the plains (%d)" % animals.call())
+	game.day_seconds = game.Heavens.next(game.day_seconds, 22)
+	var met := await _until(func() -> bool:
+		_heal()
+		return game.world.blocks.describe_creatures().any(func(row: Array) -> bool: return int(row[0]) >= 4 and row[2] / 1000.0 > game.player.y - 8 and Vector2(row[1] / 1000.0 - game.player.x, row[3] / 1000.0 - game.player.z).length() < 60), 90, "monsters come at night")
+	_expect(met, "At night monsters come out")
+	game._pause(true)
+	_press("Difficulty: Normal")
+	_press("Difficulty: Hard")
+	_expect(game.difficulty == 0, "The menu changes how dangerous it is")
+	_press("Resume")
+	await _ticks(10)
+	_expect(hunters.call() == 0, "In a peaceful world there are none")
+	game.set_difficulty(2)
+	game.world.blocks.populated = false
+	_nobody()
+	_hurry(1)
 
 # Leaves the game in the Nether and comes back to the same place, with the same bag and
 # the same blocks in all three worlds.
 func _saving_checks() -> void:
 	var marks := {}
+	var lamb := Vector3.ZERO
 	for dimension: int in [CairnWorld.THE_END, CairnWorld.OVERWORLD, CairnWorld.NETHER]:
 		if not await _go(dimension): return
 		var middle := Vector3i(game.player.floor())
+		if dimension == CairnWorld.OVERWORLD: lamb = Vector3(middle) + Vector3(0.5, 0, 2.5)
 		for step: int in range(12): await _edit(middle + Vector3i(step - 6, 4, 6 - step), 1 + step)
 		if dimension == CairnWorld.OVERWORLD:
 			# High above there is a trough. Water in it has just begun to run when the player leaves.
@@ -2143,6 +2174,10 @@ func _saving_checks() -> void:
 		await _still()
 		marks[dimension] = [middle, _copy(middle, 20), _lights(middle)]
 		if dimension == CairnWorld.OVERWORLD:
+			# A blue lamb stays behind, and falls asleep when the player leaves.
+			_nobody()
+			game.world.blocks.minds = false
+			game.world.blocks.use_on(game.world.terrain, game.world.blocks.add_creature(_species("Sheep"), lamb, true), _item("Blue dye"))
 			await _edit(middle + Vector3i(0, 27, 0), World.WATER_TOP)
 			_expect(game.world.block_at(middle + Vector3i(7, 27, 0)) == World.AIR and game.world.blocks.get_running().size() >= 3, "Where water runs is known")
 	await _until(func() -> bool: return game.grounded, 10, "the player lands")
@@ -2164,6 +2199,18 @@ func _saving_checks() -> void:
 	var why: Array[String] = []
 	_expect(Worlds.open(folder, why) == null and why[0].contains("already open"), "A world can only be open once")
 	_choose(World.WOOD, 7)
+	# A chicken stands beside the player, an arrow is stuck in the ground, and it is a hard world.
+	_nobody()
+	game.world.blocks.minds = false
+	var hen := game.world.blocks.add_creature(_species("Chicken"), game.player + Vector3(1.2, 0.1, 0))
+	game.world.blocks.shoot(_item("Arrow"), game.player + Vector3(-1, 1.5, 0), Vector3.DOWN, Vector3.ZERO, 1, false)
+	game.set_difficulty(3)
+	game.rest.home = [11, 70, -5]
+	game.bag.worn[1] = Vector3i(_item("Iron chestplate"), 1, 21)
+	game.bag.slots[game.Bag.OTHER] = Vector3i(_item("Shield"), 1, 8)
+	await _ticks(20)
+	var hen_at: Vector3 = game.world.blocks.get_creature(hen).position
+	_expect(game.world.blocks.describe_shots().size() == 1, "An arrow is stuck in the ground")
 	game.bag.slots[20] = Vector3i(_item("Iron pickaxe"), 1, 77)
 	game.slot = 4
 	game.camera.rotation = Vector3(-0.3, 2.1, 0)
@@ -2176,7 +2223,15 @@ func _saving_checks() -> void:
 	_press(NAME)
 	if not await _playing(): return
 	_expect(game.world.blocks.dimension == CairnWorld.NETHER and game.player.distance_to(place) < 0.1 and game.camera.rotation.is_equal_approx(Vector3(-0.3, 2.1, 0)), "The player is where they left")
-	_expect(game.bag.slots == bag and game.slot == 4, "The player still has everything in its place")
+	_expect(game.bag.slots == bag and game.slot == 4 and bag[game.Bag.OTHER] == Vector3i(_item("Shield"), 1, 8) and game.bag.worn[1] == Vector3i(_item("Iron chestplate"), 1, 21), "The player still has everything in its place")
+	_expect(game.difficulty == 3 and game.survival.life.difficulty == 3 and game.world.blocks.difficulty == 3 and game.rest.home == [11.0, 70.0, -5.0], "It is still a hard world, and the bed is known")
+	var living := game.world.blocks.describe_creatures()
+	_expect(living.size() == 1 and int(living[0][0]) == _species("Chicken") and hen_at.distance_to(Vector3(living[0][1], living[0][2], living[0][3]) / 1000) < 0.05, "The chicken is where it was")
+	_expect(game.world.blocks.describe_shots().size() == 1, "And so is the arrow")
+	game.set_difficulty(2)
+	game.rest.home = []
+	game.bag.worn.fill(Items.NOTHING)
+	game.bag.slots[game.Bag.OTHER] = Items.NOTHING
 	var again: BagScreen.Store = game.world.stores.get(chest + Vector3i.UP * 2)
 	_expect(game.world.stores.has(chest) and game.world.stores[chest].slots[26] == Vector3i(_item("Diamond"), 11, 0), "The chest still holds what was in it")
 	_expect(again != null and again.slots[1].y == 7 and again.burns < fire.burns + 1 and again.burns > fire.burns - 80, "The furnace goes on where it was")
@@ -2185,6 +2240,11 @@ func _saving_checks() -> void:
 	for dimension: int in [CairnWorld.NETHER, CairnWorld.THE_END, CairnWorld.OVERWORLD]:
 		if dimension != CairnWorld.NETHER and not await _go(dimension): return
 		_expect(_copy(marks[dimension][0], 20) == marks[dimension][1], "Every block in world %d is as it was" % dimension)
+		if dimension == CairnWorld.OVERWORLD:
+			await _ticks(40)
+			var sheep := game.world.blocks.describe_creatures()
+			_expect(sheep.size() == 1 and int(sheep[0][7]) == 11 and int(sheep[0][6]) > 0 and lamb.distance_to(Vector3(sheep[0][1], sheep[0][2], sheep[0][3]) / 1000) < 0.1, "The lamb has woken up again, still blue")
+			_nobody()
 		_expect(_lights(marks[dimension][0]) == marks[dimension][2], "And so is the light")
 	await _still()
 	_expect(roundi(World.BLOCKS[game.world.block_at(marks[CairnWorld.OVERWORLD][0] + Vector3i(7, 27, 0))].level * 9) == 1, "Water that was running when the player left has gone on")
