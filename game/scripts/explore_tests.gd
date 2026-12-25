@@ -337,6 +337,8 @@ func _tree_checks() -> void:
 	for x: int in range(1, 4):
 		for y: int in range(0, 3): await _edit(trunk + Vector3i(x, y, 0), 0)
 		await _edit(trunk + Vector3i(x, -1, 0), World.TURF)
+	# With walls on the other sides the log can only fall towards the player.
+	for beside: Vector3i in [Vector3i.LEFT, Vector3i.FORWARD, Vector3i.BACK]: for y: int in range(3): await _edit(trunk + beside + Vector3i.UP * y, World.STONE)
 	await _stand_on(trunk + Vector3i(2, -1, 0))
 	await _until(func() -> bool: return game.grounded, 5, "the player lands beside the tree")
 	await _look(PI / 2, 0)
