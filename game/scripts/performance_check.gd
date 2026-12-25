@@ -249,8 +249,12 @@ func _report() -> void:
 			if r[part[0]] > phase[part[0]]: reasons.append("%s used %d MB of %s; the limit is %d MB." % [label, roundi(r[part[0]]), part[1], phase[part[0]]])
 		_note(notes, label, phase, r)
 	var peak := -1.0
-	for r: Dictionary in results: peak = maxf(peak, r.private_mib)
+	var crowd := 0
+	for r: Dictionary in results:
+		peak = maxf(peak, r.private_mib)
+		crowd = maxi(crowd, r.creatures)
 	if peak > 0: lines.append("Memory: %d MB at most." % roundi(peak))
+	lines.append("Creatures: %d around at most." % crowd)
 	if settle_seconds < 0: reasons.append("Terrain or saving was still waiting %d seconds after stopping." % int(SETTLE_SECONDS))
 	if not trouble.is_empty(): reasons.append("The world could not be saved. " + trouble)
 	if int(results[-1].work.faults) > 0: reasons.append("The terrain engine reported %d faults." % results[-1].work.faults)

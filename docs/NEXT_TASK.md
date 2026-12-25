@@ -1,6 +1,6 @@
 # Next task
 
-Updated 2026-12-24 on branch `playable-world`.
+Updated 2026-12-25 on branch `playable-world`.
 
 ## Where things stand
 
@@ -30,7 +30,21 @@ Updated 2026-12-24 on branch `playable-world`.
   of food, and dying with everything falling out. The code is in `core/survival.h` and
   `survival.gd`; see [ARCHITECTURE.md, section 8](../ARCHITECTURE.md#8-collision-and-simulation).
   The table at the end of [JAVA_CORE_REFERENCE.md](JAVA_CORE_REFERENCE.md#implemented-so-far)
-  says what every danger costs. Difficulty is always Normal: nobody starves to death.
+  says what every danger costs. On 2026-12-24 the user wrote that there is enough to eat, so
+  farming does not have to come early.
+- **There are creatures, and one fights as in Java Edition.** The user asked for animals,
+  monsters and armour on 2026-12-24, and for blows that feel as much like Java Edition as
+  possible, "with critical hits and all of that". Cows, pigs, sheep and hens come with new
+  land; zombies, skeletons, spiders and Cairn's own smoulder come out of the dark. An arm has to
+  recover after every blow, and there are critical hits, sweeps, blows out of a sprint, bows,
+  shields, armour, the other hand, four difficulties, and beds to skip the night and come back
+  to. The code is in `core/creatures.h` and the files named beside it in
+  [ARCHITECTURE.md, section 8](../ARCHITECTURE.md#8-collision-and-simulation), `fight.gd` and
+  `rest.gd`. The user has not played it yet, and what it costs on the laptop is not known.
+- **The user wants almost all recipes of Java Edition in the end** and asked for a list of
+  those that are missing: [MISSING_RECIPES.md](MISSING_RECIPES.md), sorted by what they wait
+  for. `tools/missing_recipes.py` makes it from the data of Java Edition 1.19 and also checks
+  that Cairn has every recipe it has all the parts for. Run it again after adding recipes.
 - **Water and lava run, sand and gravel fall**, by Java Edition's rules. The code is in
   `core/physics.h`.
 - **There is light:** day and night, dark caves, torches, and everything that shines. See
@@ -38,7 +52,7 @@ Updated 2026-12-24 on branch `playable-world`.
   2026-12-23 the user called it beautiful.
 - **There is crafting:** 36 slots with stacks, drops that pop out and fly to the player,
   cracks and flying pieces, tools of five kinds that wear out and decide what a block leaves,
-  the 2 × 2 and 3 × 3 grids with a recipe book, furnaces, chests and buckets. See
+  the 2 × 2 and 3 × 3 grids with a recipe book and 286 recipes, furnaces, chests and buckets. See
   [ARCHITECTURE.md, section 8](../ARCHITECTURE.md#8-collision-and-simulation). The user asked
   for it on 2026-12-23 and played it on 2026-12-24. What still differs from Java Edition is at
   the end of [JAVA_CORE_REFERENCE.md](JAVA_CORE_REFERENCE.md#implemented-so-far).
@@ -47,52 +61,54 @@ Updated 2026-12-24 on branch `playable-world`.
   and it looks as if Intel's OpenGL driver for the HD 620 now and then stops drawing after
   those. **Never draw real lines (`PRIMITIVE_LINES`) in the world.** If something like it
   comes back, try the ANGLE renderer, which Godot itself prefers on this chip.
-- **The laptop runs it well.** At 14 chunks with light it averaged 85 fps in normal play and
-  75 in fast travel on 2026-12-23. 25 of 5,078 frames were late, the slowest took 47.5 ms, and
-  the check asked to be run once more. In play the user noticed no difference and finds that
-  everything runs smoothly. With crafting, on 2026-12-24, it was 67 and 60 fps, but in a
-  maximised window with 1.8 times as many points to draw, so nobody knows yet what crafting
-  costs. The user wrote that the average is down to 60 fps and that they cannot tell the
-  difference in play. The numbers are in
-  [PERFORMANCE.md](../PERFORMANCE.md#render-distance). If late frames bother anyone in play,
-  draw every new region once when it arrives: a mesh probably costs most when it is first
+- **The laptop runs it well.** At 14 chunks it averaged 85 fps in normal play and 75 in fast
+  travel with light on 2026-12-23, and 83 and 74 with crafting and survival a day later. 17 of
+  4,954 frames were late, the slowest took 49 ms, and the check asked to be run once more. A run
+  in between with 67 and 60 fps was in a maximised window with 1.8 times as many points to draw.
+  In play the user noticed no difference and finds that everything runs smoothly. The numbers
+  are in [PERFORMANCE.md](../PERFORMANCE.md#render-distance). If late frames bother anyone in
+  play, draw every new region once when it arrives: a mesh probably costs most when it is first
   drawn.
 - **Mouse:** the user found that movement is sometimes not registered and now thinks it is
   the touchpad: Windows ignores it for a moment after every key press. The last build also
   patches a matching bug of Godot 4.7.2. Look into it again when the user does.
 
-## Next: creatures
+## Next
 
-This order was sent to the user on 2026-12-22, and they have followed it so far.
+This order was sent to the user on 2026-12-22, and they have followed it so far. Creatures were
+the last step they asked for.
 
-1. **Creatures:** farm animals and the monsters of the night. Ask `CairnWorld.get_light` how
-   light a place is. With sheep come wool and **beds**: a place to come back to and a way
-   through the night. The user was told that beds wait for the sheep. Meat is the food that is
-   missing most. With monsters come fighting, armour and the choice of a difficulty, for
-   which `core/survival.h` has one place each (`hurt`, `STARVES_TO`).
-2. **Structures and portals:** villages, mineshafts, strongholds, temples, monuments, Nether
+1. **Structures and portals:** villages, mineshafts, strongholds, temples, monuments, Nether
    fortresses and bastions, End cities and ancient cities. They come late because they are
    built from crafted blocks and full of chests, and villages need villagers. New structures
-   will appear in land the player has not seen yet.
-3. **A living world:** weather, farming, fire that spreads, leaves that wither once their trunk
-   is gone. If there turns out to be too little to eat, simple farming can come first.
-4. **The finish for 1.0:** sounds, settings and keys. Creative still needs a page with all
+   will appear in land the player has not seen yet. With fortresses come blazes, with them the
+   way to the End.
+2. **A living world:** weather, farming with feeding and breeding, fire that spreads, leaves
+   that wither once their trunk is gone.
+3. **The finish for 1.0:** sounds, settings and keys. Creative still needs a page with all
    blocks, blocks that do not run out, and instant mining.
 
-A **building set** can come at any time: stairs, slabs, walls, fences, doors, trapdoors,
-ladders and signs. They need shapes that bump and light by halves of a block, and a state for
-each block (`core/touch.h`, `core/light.h`). Logs that lie on their side belong to it.
+**Sounds** could come first instead. Since there are monsters one misses them most: nobody hears
+what comes from behind, and a smoulder only warns by swelling and glowing.
 
-Small things that are missing: springs, ladders, flint and steel, hay, and vines in caves that
-bear new berries. A setting for the sharpness of the 3D picture (`scaling_3d_scale`) would help
-whoever plays maximised on a slow computer.
+A **building set** can come at any time: stairs, slabs, walls, fences, doors, trapdoors,
+ladders and signs. 175 of the 432 missing recipes wait for it. They need shapes that bump and
+light by halves of a block, and a state for each block (`core/touch.h`, `core/light.h`). Logs
+that lie on their side belong to it.
+
+Small things that are missing: springs, flint and steel, hay, and vines in caves that bear new
+berries. Squid, for ink and with it black and grey dye. Monsters that wear or hold something,
+endermen, slimes and what lives in the Nether. Leather boots that walk on powder snow. A setting
+for the sharpness of the 3D picture (`scaling_3d_scale`) would help whoever plays maximised on a
+slow computer.
 
 ## Waiting for the user
 
-- How survival feels: whether there is enough to eat, whether the dangers are fair, and
-  whether the way back after dying works out. Nothing of it has been played on the laptop.
-- One more performance check at 14 chunks without maximising the window. It would tell what
-  crafting and survival cost. `report.txt` now names the window.
+- How fighting feels compared with Java Edition, whether the nights are fair on Normal, and
+  how the creatures look and move.
+- One more performance check at 14 chunks in a window of the usual size. It would tell what
+  creatures cost.
+- Sounds next, or structures?
 - How mining, crafting and the bag feel compared with Java Edition.
 - How the new world looks and feels, and which biomes need work.
 - Whether biomes should be larger. Rivers and mountains have about Java Edition's size, but

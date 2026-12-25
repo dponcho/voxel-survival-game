@@ -71,7 +71,9 @@ The most of eight views in one place, measured in a Linux build of the world of 
 
 That is two to four times what the bare hills cost before. On 2026-12-22 the laptop averaged 113 fps in normal play and 95 in fast travel at 12 chunks, with up to 1.06 million triangles in view, 777 MB of memory and no missing terrain. The bare hills had reached 76 fps at 24 chunks with 1.27 million. On 2026-12-23, with light, it averaged 85 fps in normal play and 75 in fast travel at 14 chunks, with 1.2 to 1.28 million triangles in 1,420 to 1,520 draw calls, 937 MB of memory and no missing terrain. In normal play the 99th percentile was 15.9 ms, and 25 of 5,078 frames were late, the slowest with 47.5 ms, so the check asked to be run once more. None was late in fast travel. Two things pay for part of the difference: no light is worked out per pixel any more, and a corner takes 24 bytes instead of 28. The Nether is drawn to 160 m at most, where its fog ends.
 
-On 2026-12-24, with crafting, the laptop averaged 66.8 fps in normal play (15.0 ms) and 60.2 in fast travel (16.6 ms) at 14 chunks. 673 of 4,009 frames were late in normal play, and memory was at 965 MB. That run cannot be compared with the ones before it, because the window was maximised to 1920 × 974. The land was then drawn with about 1731 × 974 points instead of 1280 × 720, which is 1.8 times as many, while draw calls and triangles differed by about one percent. So part of the loss comes from the window, and how much crafting costs is not known. In the warm-up, where nothing is mined, a frame took 1.5 ms longer than the day before, and in the two measured parts 3.2 and 3.3 ms. One more run at 14 chunks in a window of the usual size would settle it. The limits in this document are meant for 1280 × 720. Since prototype 10 `report.txt` names the window and says so if it is larger.
+On 2026-12-24, with crafting and survival (prototype 10), the laptop averaged 82.6 fps in normal play and 73.6 in fast travel at 14 chunks, with 1.21 and 1.28 million triangles in 1,428 and 1,527 draw calls, 934 MB of memory and no missing terrain. In normal play the 99th percentile was 15.7 ms, and 17 of 4,954 frames were late, one of them with 49.2 ms and the others with less than 20, so the check asked to be run once more. None was late in fast travel. So crafting and survival together cost two to three percent. Earlier that day a run with crafting had shown only 66.8 and 60.2 fps, but its window was maximised to 1920 × 974, which is 1.8 times as many points to draw. The limits in this document are meant for 1280 × 720. Since prototype 10 `report.txt` names the window and says so if it is larger.
+
+What creatures cost there has not been measured yet.
 
 Regions deeper than the ground around them hold nothing but caves. From the surface nobody sees farther than 52 m into one, and in the dark black air ends the view after 96 m. So they are drawn only within 124 m, measured to their middle. A region the player has dug into is always drawn.
 
@@ -119,11 +121,12 @@ Pushing work to a thread does not remove its CPU, memory-bandwidth or power cost
 | Resident render regions | Within demand | 512 |
 | Resident render objects after payload splitting | Within demand | 768 |
 | Terrain material families | 4 | 4 |
-| Fully active creatures | 12 | 24 |
+| Creatures awake in one world | 40 | 256 |
 | Heaps of things that lie around in one world | 64 | 1,024 |
 | Visible particles | 128 | 256 |
 | Simultaneous audio voices | 16 | 24 |
-| AI path nodes expanded per frame, shared total | 512 | 1,024 |
+| Cells looked at for ways, per tick of 1/20 s | 300 | 600 |
+| Arrows, eggs and snowballs in one world | 16 | 128 |
 | Blocks that run, fall or come loose, per frame | 128 | 128 |
 | Blocks falling at a time | 200 | 200 |
 
@@ -131,9 +134,11 @@ The first two rows were 250,000 and 250 until trees arrived on 2026-12-22. By th
 
 Things that lie around cost little: on the cloud machine used for development 256 heaps take 0.23 ms of each frame, for falling, sliding, joining and showing them, and 256 flying pieces hardly add to it. A breaking block takes 0.15 ms for its 64 pieces. Only heaps within 32 m are shown, all of one kind in one draw call. How light it is around a heap is looked up for one heap per frame, because it takes about 0.1 ms. While nothing lies around, none of this takes any time.
 
+Creatures cost about as little. On the same machine a tick with 40 of them, which comes in every third frame, takes 0.13 ms, and showing them 0.12 ms in every frame, all in one draw call. With 100 it is 0.29 and 0.22 ms. In a night on the plains, with everybody after the player, a tick took 0.17 ms in the middle, 0.34 at the 95th percentile and 2.2 at worst, when several looked for long ways at once. A burst takes 0.4 to 0.8 ms, and the regions around it are then built anew like after any other change.
+
 CPU-time budgets override cell/count budgets when a cell is more expensive than expected. Deferred work remains represented by bounded dirty-region state, so reaching a cap neither loses updates nor allocates another unbounded queue.
 
-Use 48 m for full creature simulation and a 64 m wake/persistence transition band initially. New spawning cannot exceed the active cap. Inert stateful blocks update on demand; they are not individual frame callbacks. Limit a mining/placement command to its validated area, and coalesce edit bursts before remeshing.
+Creatures are awake within 72 m, and more than 88 m away animals sleep and monsters are gone. At most 20 monsters are awake at a time. On the plains at the start 16 animals were within that circle. Inert stateful blocks update on demand; they are not individual frame callbacks. Limit a mining/placement command to its validated area, and coalesce edit bursts before remeshing.
 
 Initial construction guard: at most **16,384 exposed cube faces per 32³ render region**, plus equivalent measured cost for custom models. Track the aggregate view envelope as well; a local cap alone does not ensure the total triangle/draw budget. Maintain conservative region summaries and check every maximum-radius observation window affected by an edit, not only the player's current view. Start with 280,000 terrain triangles per such window, reserving the remaining normal allowance for actors and other geometry; generated terrain must satisfy the same envelope. Admission predicts affected border regions and draw-resource counts. Refuse an edit that exceeds the supported construction envelope rather than accepting it and omitting geometry. Dense permitted construction must still pass the normal frame gate; heavy allowances cover transient streaming work. If this starting cap is too high, reduce it before certification or improve the mesher; do not silently reinterpret existing worlds.
 

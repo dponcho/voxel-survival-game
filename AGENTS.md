@@ -44,7 +44,7 @@ Do not create a new repository, publish source, change repository visibility or 
 
 - Use versioned seed/coordinate-based generation with explicit integer arithmetic and RNG semantics. Test negative coordinates and Windows/Linux output equality.
 - Preserve stable content IDs. Never update a golden hash simply to conceal an accidental world change.
-- People play worlds that they want to keep. Any change of what the generator builds needs `GENERATOR_VERSION` + 1 in the same commit as the new `REFERENCE_FINGERPRINT`. Numbers of blocks and biomes, the bytes of a saved column and the tables of the file never change their meaning: add at the end, raise `CairnSave::FORMAT` for anything an older game could not read or would throw away, and keep reading every earlier format. ARCHITECTURE.md, section 9, says how saving works.
+- People play worlds that they want to keep. Any change of what the generator builds needs `GENERATOR_VERSION` + 1 in the same commit as the new `REFERENCE_FINGERPRINT`. Numbers of blocks, things, creatures and biomes, the bytes of a saved column and the tables of the file never change their meaning: add at the end, raise `CairnSave::FORMAT` for anything an older game could not read or would throw away, and keep reading every earlier format. ARCHITECTURE.md, section 9, says how saving works.
 - An accepted edit, inventory change and related progression/state mutation belong to one transaction. Render meshes are disposable derived data.
 - No direct player-state JSON write alongside independently committed terrain saves as a substitute for atomic consistency.
 - Never discard unjournalled dirty data, overwrite a newer revision with a worker result, or migrate a save without a recoverable original.

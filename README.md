@@ -20,21 +20,37 @@ and travel to any place, and a button on the pause screen lets you try survival 
 | Climb vines | Walk against them or hold Space; Shift holds on |
 | Fly, and stop flying (creative) | Space twice; then Space rises and Shift sinks |
 | Mine, block after block | Left mouse button, held down |
-| Place, block after block; open a crafting table, a furnace or a chest; use a bucket; eat; pick berries | Right mouse button, held down |
+| Hit a creature | Left mouse button, once for every blow |
+| Place, block after block; open a crafting table, a furnace or a chest; use a bucket; eat; pick berries; draw a bow; raise a shield; shear a sheep; sleep in a bed | Right mouse button, held down |
 | Lean out over an edge without falling, to build there | Shift, held down |
 | Choose what is in your hand | 1 to 9 or the mouse wheel. The middle button takes what you look at, if you have it |
-| Open the bag and craft by hand | E |
+| Swap what is in your two hands | F |
+| Open the bag, put on armour and craft by hand | E |
 | Throw one away, or the whole stack | Q, or Ctrl with Q |
-| Change the render distance or the brightness, or leave. In creative also travel to a biome, another world or any coordinates, skip to an hour of the day, and try survival | Esc |
+| Change the difficulty, the render distance or the brightness, or leave. In creative also travel to a biome, another world or any coordinates, skip to an hour of the day, and try survival | Esc |
 
 **Staying alive** works as in Java Edition. You have ten hearts, and ten loaves for how well fed
 you are. Falls of more than three blocks, stalagmites, deep water, lava, fire, magma, cacti,
 the thorns of berry bushes, powder snow in the mountains and being buried in sand all hurt.
 Sprinting, jumping and healing make hungry. While you are well fed the hearts come back, and
-without any food left they go down to half of one. Oak leaves sometimes drop an apple, berry
-bushes grow in the taigas, melons in the jungles, and a red and a brown mushroom with a bowl
-make a stew. When you **die**, everything you carry stays where it happened for five minutes in
-which you are near, and you come back where the world began.
+without any food left they go down to half of one. Meat feeds best, above all cooked. Oak
+leaves sometimes drop an apple, berry bushes grow in the taigas, melons in the jungles, and a
+red and a brown mushroom with a bowl make a stew. When you **die**, everything you carry stays
+where it happened for five minutes in which you are near, and you come back beside your bed, or
+where the world began.
+
+**Animals** live on green land: cows, pigs, sheep and chickens. They leave meat to cook in a
+furnace, leather, wool, feathers and eggs. **Monsters** come out of the dark, so they are in
+every cave, and at night everywhere: zombies, skeletons with bows, spiders that climb walls,
+and smoulders, heaps of stones with embers inside that come close and burst. The pause screen
+sets how dangerous they are, from Peaceful, without any, to Hard. A **bed** from three wool and
+three planks takes you through the night.
+
+**Fighting** works as in Java Edition since 1.9. After every blow your arm has to recover. The
+bar under the crosshair shows it, and a blow before it is full is weak. Hit on the way down
+from a jump and it is a critical hit, half as much again. Hit out of a sprint to push harder. A
+sword hits everybody around while you stand on the ground. A shield keeps off what comes from
+the front, and armour takes off a part of the rest.
 
 **Crafting** works as in Java Edition. Wood makes planks, planks make sticks and a crafting
 table, and from there it goes on to tools, a furnace and chests. The recipe book beside the
