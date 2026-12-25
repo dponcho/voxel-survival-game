@@ -7,13 +7,25 @@ namespace cairn {
 // world has been saved: add new things at the end.
 constexpr uint16_t FIRST_THING = 4096;
 
-// What tools are made of: how hard a block they get something out of, how many times faster
-// than a bare hand they are, and how many blocks they last, all as in Java Edition.
-enum class Made : uint8_t { OTHERWISE, OF_WOOD, OF_STONE, OF_IRON, OF_GOLD, OF_DIAMOND };
-struct Make { Grade grade; int speed, uses; };
-inline constexpr Make MAKES[] = { { Grade::ANY, 1, 0 }, { Grade::WOOD, 2, 59 }, { Grade::STONE, 4, 131 }, { Grade::IRON, 6, 250 }, { Grade::WOOD, 12, 32 }, { Grade::DIAMOND, 8, 1561 } };
-constexpr int SHEARS_USES = 238;
+// What tools and armour are made of, all as in Java Edition: how hard a block a tool gets
+// something out of, how many times faster than a bare hand it is, how many blocks it lasts, and
+// how many points harder its blows are. For armour, what it lasts compared to other kinds, how
+// many of the 20 points a helmet, a chestplate, leggings and boots give, and how little hard
+// blows get through each of them.
+enum class Made : uint8_t { OTHERWISE, OF_WOOD, OF_STONE, OF_IRON, OF_GOLD, OF_DIAMOND, OF_LEATHER };
+struct Make { Grade grade; int speed, uses, harder; int lasts; int covers[4]; int toughness; };
+inline constexpr Make MAKES[] = {
+    { Grade::ANY, 1, 0, 0, 0, {}, 0 },
+    { Grade::WOOD, 2, 59, 0, 0, {}, 0 },
+    { Grade::STONE, 4, 131, 1, 0, {}, 0 },
+    { Grade::IRON, 6, 250, 2, 15, { 2, 6, 5, 2 }, 0 },
+    { Grade::WOOD, 12, 32, 0, 7, { 2, 5, 3, 1 }, 0 },
+    { Grade::DIAMOND, 8, 1561, 3, 33, { 3, 8, 6, 3 }, 2 },
+    { Grade::ANY, 1, 0, 0, 5, { 1, 3, 2, 1 }, 0 },
+};
+constexpr int SHEARS_USES = 238, BOW_USES = 384, SHIELD_USES = 336;
 
+#define CAIRN_DYE(X, id, name, picture) X(id##_DYE, name " dye", 64, NONE, OTHERWISE)
 // Name in code, which is also the name of its picture in tools/art/draw_items.py, name in
 // the game, how many make a stack, and for tools their kind and what they are made of.
 #define CAIRN_THINGS(X) \
@@ -76,7 +88,48 @@ constexpr int SHEARS_USES = 238;
     X(BOWL, "Bowl", 64, NONE, OTHERWISE) \
     X(MUSHROOM_STEW, "Mushroom stew", 1, NONE, OTHERWISE) \
     X(CHORUS_FRUIT, "Chorus fruit", 64, NONE, OTHERWISE) \
-    X(POWDER_SNOW_BUCKET, "Powder snow bucket", 1, NONE, OTHERWISE)
+    X(POWDER_SNOW_BUCKET, "Powder snow bucket", 1, NONE, OTHERWISE) \
+    X(LEATHER, "Leather", 64, NONE, OTHERWISE) \
+    X(FEATHER, "Feather", 64, NONE, OTHERWISE) \
+    X(EGG, "Egg", 16, NONE, OTHERWISE) \
+    X(STRING, "String", 64, NONE, OTHERWISE) \
+    X(A_BONE, "Bone", 64, NONE, OTHERWISE) \
+    X(BONE_MEAL, "Bone meal", 64, NONE, OTHERWISE) \
+    X(SPIDER_EYE, "Spider eye", 64, NONE, OTHERWISE) \
+    X(GUNPOWDER, "Gunpowder", 64, NONE, OTHERWISE) \
+    X(FLINT, "Flint", 64, NONE, OTHERWISE) \
+    X(PAPER, "Paper", 64, NONE, OTHERWISE) \
+    X(BOOK, "Book", 64, NONE, OTHERWISE) \
+    X(MILK_BUCKET, "Milk bucket", 1, NONE, OTHERWISE) \
+    X(RAW_BEEF, "Raw beef", 64, NONE, OTHERWISE) \
+    X(STEAK, "Steak", 64, NONE, OTHERWISE) \
+    X(RAW_PORK, "Raw pork chop", 64, NONE, OTHERWISE) \
+    X(COOKED_PORK, "Cooked pork chop", 64, NONE, OTHERWISE) \
+    X(RAW_MUTTON, "Raw mutton", 64, NONE, OTHERWISE) \
+    X(COOKED_MUTTON, "Cooked mutton", 64, NONE, OTHERWISE) \
+    X(RAW_CHICKEN, "Raw chicken", 64, NONE, OTHERWISE) \
+    X(COOKED_CHICKEN, "Cooked chicken", 64, NONE, OTHERWISE) \
+    X(ROTTEN_FLESH, "Rotten flesh", 64, NONE, OTHERWISE) \
+    X(ARROW, "Arrow", 64, NONE, OTHERWISE) \
+    X(A_BOW, "Bow", 1, BOW, OTHERWISE) \
+    X(A_SHIELD, "Shield", 1, SHIELD, OTHERWISE) \
+    X(LEATHER_CAP, "Leather cap", 1, HELMET, OF_LEATHER) \
+    X(LEATHER_TUNIC, "Leather tunic", 1, CHESTPLATE, OF_LEATHER) \
+    X(LEATHER_TROUSERS, "Leather trousers", 1, LEGGINGS, OF_LEATHER) \
+    X(LEATHER_BOOTS, "Leather boots", 1, BOOTS, OF_LEATHER) \
+    X(IRON_HELMET, "Iron helmet", 1, HELMET, OF_IRON) \
+    X(IRON_CHESTPLATE, "Iron chestplate", 1, CHESTPLATE, OF_IRON) \
+    X(IRON_LEGGINGS, "Iron leggings", 1, LEGGINGS, OF_IRON) \
+    X(IRON_BOOTS, "Iron boots", 1, BOOTS, OF_IRON) \
+    X(GOLDEN_HELMET, "Golden helmet", 1, HELMET, OF_GOLD) \
+    X(GOLDEN_CHESTPLATE, "Golden chestplate", 1, CHESTPLATE, OF_GOLD) \
+    X(GOLDEN_LEGGINGS, "Golden leggings", 1, LEGGINGS, OF_GOLD) \
+    X(GOLDEN_BOOTS, "Golden boots", 1, BOOTS, OF_GOLD) \
+    X(DIAMOND_HELMET, "Diamond helmet", 1, HELMET, OF_DIAMOND) \
+    X(DIAMOND_CHESTPLATE, "Diamond chestplate", 1, CHESTPLATE, OF_DIAMOND) \
+    X(DIAMOND_LEGGINGS, "Diamond leggings", 1, LEGGINGS, OF_DIAMOND) \
+    X(DIAMOND_BOOTS, "Diamond boots", 1, BOOTS, OF_DIAMOND) \
+    CAIRN_COLOURS(CAIRN_DYE, X)
 
 enum Thing : uint16_t {
     BEFORE_THINGS = FIRST_THING - 1,
@@ -125,8 +178,20 @@ constexpr uint16_t carried_as(uint16_t block) {
 constexpr uint16_t becomes(uint16_t item) {
     return item == BERRIES ? uint16_t(BERRY_BUSH) : item == GLOWING_BERRIES ? uint16_t(CAVE_VINES) : is_thing(item) ? uint16_t(AIR) : item;
 }
-// How many blocks a tool lasts. Zero for everything else.
-constexpr int uses_of(uint16_t item) { return tool_of(item) == Tool::SHEARS ? SHEARS_USES : make_of(item).uses; }
+// Where armour is worn: 0 on the head, then on the body, the legs and the feet. -1 for the rest.
+constexpr int worn_on(uint16_t item) { return tool_of(item) >= Tool::HELMET ? int(tool_of(item)) - int(Tool::HELMET) : -1; }
+// How many blocks a tool lasts, or how many blows a piece of armour. Zero for what does not wear out.
+constexpr int uses_of(uint16_t item) {
+    constexpr int WORN[4] = { 11, 16, 15, 13 };
+    switch (tool_of(item)) {
+        case Tool::NONE: return 0;
+        case Tool::SHEARS: return SHEARS_USES;
+        case Tool::BOW: return BOW_USES;
+        case Tool::SHIELD: return SHIELD_USES;
+        case Tool::HELMET: case Tool::CHESTPLATE: case Tool::LEGGINGS: case Tool::BOOTS: return WORN[worn_on(item)] * make_of(item).lasts;
+        default: return make_of(item).uses;
+    }
+}
 
 // ---- Mining ---------------------------------------------------------------
 
@@ -140,7 +205,7 @@ constexpr int speed_on(uint16_t held, uint16_t block) {
     const Shape s = shape_of(block);
     switch (tool_of(held)) {
         case Tool::NONE: return 10;
-        case Tool::SHEARS: return is_leaves(block) ? 150 : trails(block) || item_of(block) == LICHEN ? 20 : 10;
+        case Tool::SHEARS: return is_leaves(block) ? 150 : is_wool(block) ? 50 : trails(block) || item_of(block) == LICHEN ? 20 : 10;
         case Tool::SWORD:
             if (s == Shape::STALK) return 100000;
             return is_leaves(block) || s == Shape::PLANT || s == Shape::VINE || s == Shape::POD || block == PUMPKIN || block == MELON || block == CHORUS_PLANT ? 15 : 10;
@@ -157,7 +222,7 @@ constexpr int ticks_to_mine(uint16_t held, uint16_t block, int slower = 1) {
 }
 // How much breaking a block wears out a tool.
 constexpr int wear_from(uint16_t held, uint16_t block) {
-    if (uses_of(held) == 0 || (BLOCKS[block].hardness == 0 && tool_of(held) != Tool::SHEARS)) return 0;
+    if (uses_of(held) == 0 || tool_of(held) >= Tool::BOW || (BLOCKS[block].hardness == 0 && tool_of(held) != Tool::SHEARS)) return 0;
     return tool_of(held) == Tool::SWORD ? 2 : 1;
 }
 
@@ -185,6 +250,8 @@ void harvest(uint16_t block, uint16_t held, Dice &dice, Give &&give) {
         case TURF: case SNOWY_TURF: case PODZOL: case MYCELIUM: return give(uint16_t(SOIL), 1);
         case CRIMSON_TURF: case WARPED_TURF: return give(uint16_t(NETHER_ROCK), 1);
         case CLAY: return give(uint16_t(CLAY_BALL), 4);
+        case GRAVEL: return give(uint16_t(dice.roll(10) == 0 ? uint16_t(FLINT) : block), 1);
+        case BOOKSHELF: return give(uint16_t(BOOK), 3);
         case SNOW: return give(uint16_t(SNOWBALL), 4);
         case SNOW_COVER: if (tool_of(held) == Tool::SHOVEL) give(uint16_t(SNOWBALL), 1); return;
         case GLOWSTONE: return give(uint16_t(GLOWSTONE_DUST), some(2, 4));
@@ -222,7 +289,8 @@ void harvest(uint16_t block, uint16_t held, Dice &dice, Give &&give) {
         case ICE: case PACKED_ICE: case BLUE_ICE: case GLASS: case MUSHROOM_STEM: case BEE_NEST: case SCULK: case SCULK_VEIN: case SCULK_SENSOR: case SCULK_SHRIEKER: case SCULK_CATALYST:
         case BLUE_CORAL: case PINK_CORAL: case PURPLE_CORAL: case RED_CORAL: case YELLOW_CORAL: case BLUE_FAN: case PINK_FAN: case PURPLE_FAN: case RED_FAN: case YELLOW_FAN:
             return;
-        default: if (item_of(block) != AIR) give(item_of(block), 1);
+        // Only one half of a bed leaves one.
+        default: if (item_of(block) != AIR && (!is_bed(block) || is_bed_head(block))) give(item_of(block), 1);
     }
 }
 } // namespace cairn

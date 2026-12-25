@@ -32,6 +32,7 @@ constexpr Box box_of(uint16_t block) {
             return hangs(block) ? narrow(0, 1 - THIN, 1) : narrow(0, 0, high);
         }
         case Shape::SLAB: return narrow(0, 0, 0.5);
+        case Shape::BED: return narrow(0, 0, 9 * THIN);
         case Shape::CACTUS: return narrow(THIN, 0, 1);
         case Shape::STALK: return narrow(0.3, 0, 1);
         case Shape::SPIKE: return narrow(0.25, 0, 1);

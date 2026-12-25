@@ -8,8 +8,14 @@
 namespace cairn {
 // The little pieces that fly off a block while it is mined, and when it breaks. They are
 // only for the eye, fall and come to rest as in Java Edition, and last two seconds at most.
+// Sparks, smoke and the like are of the same kind, but nothing stops them in the air.
 class Chips {
 public:
+    // What there is besides pieces of a block, each with four pictures one after the other in
+    // art/specks.png: the first three share one picture of 16 x 16 pixels, a row for each, then
+    // comes smoke with one, and the others have four of their own.
+    enum Speck : uint8_t { PIECE, SPARK, HEART, EMBER, SMOKE, ARC, FIREBALL };
+    static constexpr int SPECK_PICTURES = 10, FRAMES = 4;
     struct Chip {
         double x, y, z, speed[3], before[3];
         int age, lasts;
@@ -18,6 +24,8 @@ public:
         int left, top;       // and which piece: 4 x 4 pixels from here on.
         uint8_t r, g, b;
         uint8_t sun, lamp;
+        Speck speck;
+        float falls, drags;  // For a speck: how fast it gets faster downwards, and what it keeps of its speed.
     };
     struct Look { uint8_t r = 255, g = 255, b = 255, sun = 15, lamp = 0; };
     static constexpr size_t MOST = 256; // The oldest make room for new ones.
@@ -63,6 +71,49 @@ public:
         c.left = 3 + dice.roll(7); // From the middle of the picture, where there is something.
         c.top = 3 + dice.roll(7);
     }
+    // ---- Specks -------------------------------------------------------------
+
+    void speck(Speck kind, double x, double y, double z, double speed_x, double speed_y, double speed_z, float size, int lasts, float falls, float drags, uint8_t sun = 15, uint8_t lamp = 15) {
+        if (all.size() >= MOST) all.erase(all.begin());
+        all.push_back({ x, y, z, { speed_x, speed_y, speed_z }, { x, y, z }, 0, lasts, size, 0, 0, 0, 255, 255, 255, sun, lamp, kind, falls, drags });
+    }
+    // The picture that a chip shows now, its corner there, and 0 for 4 x 4 pixels of it, 1 for 8 x 8 and 2 for all of it.
+    struct Shown { int picture, left, top, zoom; };
+    static Shown shown(const Chip &c) {
+        if (c.speck == PIECE) return { c.picture, c.left, c.top, 0 };
+        const int first = tiles().count + THING_COUNT, frame = std::min(c.age * FRAMES / std::max(c.lasts, 1), FRAMES - 1);
+        if (c.speck <= EMBER) return { first, 4 * frame, 4 * (c.speck - SPARK), 0 };
+        if (c.speck == SMOKE) return { first + 1, 8 * (frame & 1), 8 * (frame >> 1), 1 };
+        return { first + (c.speck == ARC ? 2 : 6) + frame, 0, 0, 2 };
+    }
+    // A critical hit. Everything here says where the middle of it is.
+    void sparks(double x, double y, double z, double wide, double high, int count, Dice &dice) {
+        const auto about = [&dice](double reach) { return reach * (dice.roll(2001) - 1000) / 1000.0; };
+        for (int n = 0; n < count; ++n) {
+            const double a = about(1), b = about(1), c = about(1);
+            speck(SPARK, x + a * wide / 2, y + b * high / 4, z + c * wide / 2, a * 0.35, b * 0.3 + 0.12, c * 0.35, 0.09f, 7 + dice.roll(6), 0.02f, 0.8f);
+        }
+    }
+    // What a hard blow costs, a heart for each two points.
+    void hearts(double x, double y, double z, int count, Dice &dice) {
+        const auto about = [&dice](double reach) { return reach * (dice.roll(2001) - 1000) / 1000.0; };
+        for (int n = 0; n < count; ++n) speck(HEART, x + about(0.2), y, z + about(0.2), about(0.12), 0.12 + about(0.05), about(0.12), 0.08f, 12 + dice.roll(8), 0.02f, 0.85f);
+    }
+    void smoke(double x, double y, double z, double wide, double high, int count, uint8_t sun, uint8_t lamp, Dice &dice) {
+        const auto about = [&dice](double reach) { return reach * (dice.roll(2001) - 1000) / 1000.0; };
+        for (int n = 0; n < count; ++n) speck(SMOKE, x + about(wide / 2), y + about(high / 2), z + about(wide / 2), about(0.03), 0.02 + about(0.02), about(0.03), 0.2f, 12 + dice.roll(10), -0.002f, 0.95f, sun, lamp);
+    }
+    // An arc in front of somebody who strikes several at once.
+    void arc(double x, double y, double z) { speck(ARC, x, y, z, 0, 0, 0, 0.9f, 5, 0, 0); }
+    // Something bursts.
+    void blast(double x, double y, double z, double power, uint8_t sun, uint8_t lamp, Dice &dice) {
+        const auto about = [&dice](double reach) { return reach * (dice.roll(2001) - 1000) / 1000.0; };
+        const double reach = power * 0.6;
+        for (int n = 0; n < 18; ++n) speck(FIREBALL, x + about(reach), y + about(reach), z + about(reach), about(0.05), about(0.05), about(0.05), float(0.7 + 0.2 * about(1)), 7 + dice.roll(8), 0, 0.9f);
+        for (int n = 0; n < 24; ++n) { const double a = about(1), b = about(1), c = about(1); speck(EMBER, x + a, y + b, z + c, a * 0.4, b * 0.4 + 0.2, c * 0.4, 0.07f, 14 + dice.roll(14), 0.03f, 0.93f); }
+        smoke(x, y, z, 2 * reach, 2 * reach, 16, sun, lamp, dice);
+    }
+
     void tick(Physics::Ground &ground) {
         const auto get = [&ground](int i, int j, int k) { return ground.get(i, j, k); };
         for (Chip &c : all) {
@@ -70,6 +121,14 @@ public:
             c.before[1] = c.y;
             c.before[2] = c.z;
             if (++c.age > c.lasts) continue;
+            if (c.speck != PIECE) {
+                c.x += c.speed[0];
+                c.y += c.speed[1];
+                c.z += c.speed[2];
+                c.speed[1] -= c.falls;
+                for (double &speed : c.speed) speed *= c.drags;
+                continue;
+            }
             c.speed[1] -= 0.04;
             double way[3] = { c.speed[0], c.speed[1], c.speed[2] };
             constexpr double HALF = 0.05;

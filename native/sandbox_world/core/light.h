@@ -116,4 +116,44 @@ private:
     std::vector<uint8_t> clear, sun, lamps; // What each cell takes away, and both kinds of light in it.
     std::vector<int32_t> queues[BRIGHTEST + 1];
 };
+
+// The light in a single cell. It is looked for from there outwards, and a way ends where it has
+// cost more than any light is worth.
+class LightFinder {
+public:
+    // Sunlight at noon and lamplight. "get(x, y, z)" gives the blocks, and what is not loaded
+    // lets nothing through. "is_open(x, y, z)" says whether nothing is above a cell.
+    template <class Get, class Open>
+    std::array<int, 2> find(const Get &get, const Open &is_open, int x, int y, int z) {
+        cost.assign(size_t(SIDE) * SIDE * SIDE, 255);
+        for (std::vector<int32_t> &cells : found) cells.clear();
+        int sun = 0, lamp = 0;
+        constexpr int32_t MIDDLE = REACH + SIDE * (REACH + SIDE * REACH), WAYS[6] = { -1, 1, -SIDE, SIDE, -SIDE * SIDE, SIDE * SIDE };
+        found[0].push_back(MIDDLE);
+        cost[size_t(MIDDLE)] = 0;
+        for (int lost = 0; lost < REACH && (REACH - lost > sun || REACH - lost > lamp); ++lost) for (size_t i = 0; i < found[lost].size(); ++i) {
+            const int32_t cell = found[lost][i];
+            if (cost[size_t(cell)] != lost) continue; // There is a shorter way.
+            const int up = cell % SIDE - REACH + y, at_x = cell / SIDE % SIDE - REACH + x, at_z = cell / (SIDE * SIDE) - REACH + z;
+            const uint16_t block = get(at_x, up, at_z);
+            if (block >= BLOCK_COUNT) continue;
+            lamp = std::max(lamp, shines(block) - lost);
+            if (REACH - lost > sun && is_open(at_x, up, at_z)) sun = REACH - lost;
+            const int next = lost + std::max(dims(block), 1);
+            if (next > REACH) continue;
+            for (const int32_t way : WAYS) {
+                uint8_t &beside = cost[size_t(cell + way)];
+                if (beside <= next) continue;
+                beside = uint8_t(next);
+                found[next].push_back(cell + way);
+            }
+        }
+        return { sun, lamp };
+    }
+
+private:
+    static constexpr int REACH = BRIGHTEST, SIDE = 2 * REACH + 1;
+    std::vector<uint8_t> cost;
+    std::vector<int32_t> found[REACH + 1]; // By what light loses on its way here from there.
+};
 } // namespace cairn

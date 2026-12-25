@@ -1,5 +1,5 @@
 #pragma once
-#include "items.h"
+#include "combat.h"
 #include "liquids.h"
 #include "touch.h"
 #include <algorithm>
@@ -44,11 +44,12 @@ constexpr bool smothers(uint16_t block) { return is_cube(block) && !is_leaves(bl
 // the eyes are. "firmly" means that it stands on the ground without sneaking: only then
 // magma burns its feet. "get(x, y, z)" gives the blocks. What is not loaded has to be air.
 template <class Get>
-int feel(const Get &get, double x, double y, double z, double eyes, bool firmly) {
-    constexpr double HAIR = 0.001, HALF = BODY_WIDE / 2;
+int feel(const Get &get, double x, double y, double z, double eyes, bool firmly, double wide = BODY_WIDE, double high = BODY_HIGH) {
+    constexpr double HAIR = 0.001;
+    const double HALF = wide / 2, HEAD = wide * 0.8 / 2;
     const auto cell = [](double at) { return int(std::floor(at)); };
     int found = 0;
-    const int low_y = cell(y + HAIR), high_y = cell(y + BODY_HIGH - HAIR);
+    const int low_y = cell(y + HAIR), high_y = cell(y + high - HAIR);
     for (int k = cell(z - HALF + HAIR); k <= cell(z + HALF - HAIR); ++k) for (int i = cell(x - HALF + HAIR); i <= cell(x + HALF - HAIR); ++i) {
         for (int j = low_y; j <= high_y; ++j) {
             const uint16_t block = get(i, j, k);
@@ -76,13 +77,14 @@ int feel(const Get &get, double x, double y, double z, double eyes, bool firmly)
     // The eyes count as being in the water a little before it closes over them.
     const double breath = y + eyes - 1 / 9.0;
     if (const int j = cell(breath); is_water(get(cell(x), j, cell(z))) && j + double(height_in(get, cell(x), j, cell(z), Liquid::WATER)) > breath) found |= UNDER_WATER;
-    constexpr double HEAD = BODY_WIDE * 0.8 / 2;
     for (const double k : { z - HEAD, z + HEAD }) for (const double i : { x - HEAD, x + HEAD }) if (smothers(get(cell(i), cell(y + eyes), cell(k)))) found |= SMOTHERED;
     return found;
 }
 
 // ---- Food -----------------------------------------------------------------
 
+// What some of it does to whoever eats it.
+enum class Upset : uint8_t { NONE, SICK, POISONED };
 struct Food {
     uint16_t item;
     int hunger;
@@ -90,6 +92,8 @@ struct Food {
     int ticks;       // How long it takes to eat.
     bool always;     // Also for somebody who is not hungry at all.
     uint16_t leaves; // What is left in the hand.
+    Upset upset = Upset::NONE;
+    int chance = 0;  // Of that, in percent.
 };
 inline constexpr Food FOODS[] = {
     { APPLE, 4, 2.4f, 32, false, AIR },
@@ -99,6 +103,17 @@ inline constexpr Food FOODS[] = {
     { DRIED_KELP, 1, 0.6f, 16, false, AIR },
     { MUSHROOM_STEW, 6, 7.2f, 32, false, BOWL },
     { CHORUS_FRUIT, 4, 2.4f, 32, true, AIR },
+    { RAW_BEEF, 3, 1.8f, 32, false, AIR },
+    { STEAK, 8, 12.8f, 32, false, AIR },
+    { RAW_PORK, 3, 1.8f, 32, false, AIR },
+    { COOKED_PORK, 8, 12.8f, 32, false, AIR },
+    { RAW_MUTTON, 2, 1.2f, 32, false, AIR },
+    { COOKED_MUTTON, 6, 9.6f, 32, false, AIR },
+    { RAW_CHICKEN, 2, 1.2f, 32, false, AIR, Upset::SICK, 30 },
+    { COOKED_CHICKEN, 6, 7.2f, 32, false, AIR },
+    { ROTTEN_FLESH, 4, 0.8f, 32, false, AIR, Upset::SICK, 80 },
+    { SPIDER_EYE, 2, 3.2f, 32, false, AIR, Upset::POISONED, 100 },
+    { MILK_BUCKET, 0, 0, 32, true, BUCKET }, // It takes away what upsets the stomach.
 };
 // Null if nobody can eat it.
 constexpr const Food *food_in(uint16_t item) {
@@ -109,7 +124,18 @@ constexpr const Food *food_in(uint16_t item) {
 // ---- Health and hunger ----------------------------------------------------
 
 // What can hurt. The numbers are saved with a dead player: add new ones at the end.
-enum class Harm : uint8_t { UNHURT, FALL, SPIKE, DROWNING, LAVA, BURNING, FLAMES, MAGMA, CACTUS, THORNS, SMOTHERING, STARVING, FREEZING, THE_VOID };
+enum class Harm : uint8_t { UNHURT, FALL, SPIKE, DROWNING, LAVA, BURNING, FLAMES, MAGMA, CACTUS, THORNS, SMOTHERING, STARVING, FREEZING, THE_VOID,
+    ZOMBIE, SPIDER, ARROW, BURST, BLAST, POISON, BLOW };
+// Whether armour helps against it.
+constexpr bool armour_helps(Harm by) {
+    switch (by) {
+        case Harm::LAVA: case Harm::FLAMES: case Harm::MAGMA: case Harm::CACTUS: case Harm::THORNS:
+        case Harm::ZOMBIE: case Harm::SPIDER: case Harm::ARROW: case Harm::BURST: case Harm::BLAST: case Harm::BLOW: return true;
+        default: return false;
+    }
+}
+// Whether a creature did it. Those hit harder or softer, as the player chooses.
+constexpr bool is_attack(Harm by) { return by >= Harm::ZOMBIE && by <= Harm::BLAST; }
 
 class Life {
 public:
@@ -124,8 +150,8 @@ public:
     static constexpr int SPARED = 60;            // Nothing hurts somebody who has just come back.
     static constexpr int RUNS_FROM = 7;          // With less hunger points nobody can sprint.
     static constexpr int HEALS_FROM = 18;
-    static constexpr float STARVES_TO = 1;       // On Normal nobody starves to death. The setting comes with the monsters.
-    static constexpr float SPRINT_A_METRE = 0.1f, SWIM_A_METRE = 0.01f, JUMP = 0.05f, SPRINT_JUMP = 0.2f, MINE = 0.005f, HIT = 0.1f, HEAL = 6; // What it costs.
+    static constexpr int UPSET_LASTS = 600, POISON_LASTS = 100, POISON_BEATS = 25; // For so long, and hurting this often.
+    static constexpr float SPRINT_A_METRE = 0.1f, SWIM_A_METRE = 0.01f, JUMP = 0.05f, SPRINT_JUMP = 0.2f, MINE = 0.005f, HIT = 0.1f, HEAL = 6, SICK = 0.005f; // What it costs.
     static constexpr float MOST_EFFORT = 40, EFFORT_A_POINT = 4;
 
     float health = FULL;
@@ -142,6 +168,13 @@ public:
     int age = 0;                // Freezing hurts at every fortieth tick.
     Harm harm = Harm::UNHURT;  // What hurt last,
     int hits = 0;               // and how often anything has, to notice the next time.
+    int sick = 0;               // For so many more ticks, which makes hungry,
+    int poisoned = 0;           // and for so many more, which hurts.
+    // What others decide: how dangerous this world is, and what the player wears.
+    int difficulty = NORMAL;
+    float armour = 0, toughness = 0;
+    bool warm = false;          // Something of leather keeps the cold off.
+    int worn = 0;               // What hits have worn out every piece of armour since somebody took notice.
 
     bool is_dead() const { return health <= 0; }
     bool is_burning() const { return burns > 0; }
@@ -149,6 +182,7 @@ public:
 
     // Returns whether it did hurt.
     bool hurt(Harm by, float points) {
+        if (is_attack(by)) points = at_difficulty(points, difficulty);
         if (is_dead() || points <= 0 || (spared > 0 && by != Harm::THE_VOID)) return false;
         float more = points;
         if (pause > PAUSE) {
@@ -156,11 +190,15 @@ public:
             more = points - last_hit;
         } else pause = 2 * PAUSE;
         last_hit = points;
+        if (armour_helps(by)) {
+            // Only what armour would help against is tiring.
+            exert(HIT);
+            worn += armour_wear(more);
+            more = through_armour(more, armour, toughness);
+        }
         health = std::max(0.0f, health - more);
         harm = by;
         ++hits;
-        // Only what armour would help against is tiring.
-        if (by == Harm::LAVA || by == Harm::FLAMES || by == Harm::MAGMA || by == Harm::CACTUS || by == Harm::THORNS) exert(HIT);
         return true;
     }
     void exert(float how_much) { effort = std::min(effort + how_much, MOST_EFFORT); }
@@ -177,11 +215,16 @@ public:
         const Food *food = food_in(item);
         return food != nullptr && !is_dead() && (food->always || hunger < FULL);
     }
-    void eat(uint16_t item) {
+    // "luck" is a number from 0 to 99 that decides whether it agrees with them.
+    void eat(uint16_t item, int luck = 99) {
         const Food *food = food_in(item);
         if (food == nullptr) return;
         hunger = std::min(hunger + food->hunger, FULL);
         saturation = std::min(saturation + food->saturation, float(hunger));
+        if (item == MILK_BUCKET) sick = poisoned = 0;
+        if (luck >= food->chance) return;
+        if (food->upset == Upset::SICK) sick = UPSET_LASTS;
+        if (food->upset == Upset::POISONED) poisoned = POISON_LASTS;
     }
 
     // One tick passes. "felt" is what feel() says, and "moves" whether the body moves
@@ -218,16 +261,23 @@ public:
         if (feels(AT_CACTUS)) hurt(Harm::CACTUS, 1);
         if (feels(ON_MAGMA)) hurt(Harm::MAGMA, 1);
         if (feels(IN_BUSH) && moves) hurt(Harm::THORNS, 1);
-        frost = feels(IN_POWDER) ? std::min(frost + 1, FROZEN) : std::max(frost - 2, 0);
+        frost = feels(IN_POWDER) && !warm ? std::min(frost + 1, FROZEN) : std::max(frost - 2, 0);
         if (frost == FROZEN && age % 40 == 0) hurt(Harm::FREEZING, 1);
+        if (poisoned > 0 && poisoned-- % POISON_BEATS == 0 && health > 1) hurt(Harm::POISON, 1);
+        if (sick > 0) { --sick; exert(SICK); }
+        if (difficulty == PEACEFUL && !is_dead()) {
+            if (age % 20 == 0) heal(1);
+            if (age % 10 == 0) hunger = std::min(hunger + 1, FULL);
+        }
         digest();
     }
 
     // Everything is as on the first day, and for a moment nothing can hurt.
     void renew() {
-        const int counted = hits;
+        const int counted = hits, chosen = difficulty;
         *this = Life();
         hits = counted;
+        difficulty = chosen;
         spared = SPARED;
     }
 
@@ -238,7 +288,7 @@ private:
         if (effort > EFFORT_A_POINT) {
             effort -= EFFORT_A_POINT;
             if (saturation > 0) saturation = std::max(saturation - 1, 0.0f);
-            else hunger = std::max(hunger - 1, 0);
+            else if (difficulty != PEACEFUL) hunger = std::max(hunger - 1, 0);
         }
         const bool hurts = health < FULL;
         if (hurts && hunger >= FULL && saturation > 0) {
@@ -253,7 +303,8 @@ private:
             exert(HEAL);
         } else if (hunger <= 0) {
             if (++waited < 80) return;
-            if (health > STARVES_TO) hurt(Harm::STARVING, 1);
+            // Only on Hard can that be the end.
+            if (health > (difficulty == HARD ? 0 : difficulty == NORMAL ? 1 : 10)) hurt(Harm::STARVING, 1);
         }
         waited = 0;
     }

@@ -1,0 +1,795 @@
+#pragma once
+#include "chips.h"
+#include "drops.h"
+#include "paths.h"
+#include "rays.h"
+#include "recipes.h"
+#include "survival.h"
+#include <array>
+#include <functional>
+
+namespace cairn {
+// Everything that lives in the world besides the player. How creatures move, what they do, what
+// hurts them and what they leave follows Java Edition 1.19, as far as there is a creature with
+// the same part there. What they look like is our own (see figures.h). Time counts in ticks, 20
+// in a second. Creatures where nothing is loaded wait.
+
+// The numbers are saved: add new ones at the end.
+enum Species : uint8_t { COW, PIG, SHEEP, CHICKEN, ZOMBIE, SKELETON, SPIDER, SMOULDER, SPECIES_COUNT };
+struct SpeciesType {
+    const char *name;
+    bool hunts;                    // It is after the player.
+    float health, armour, points;  // The last is what its own blows cost.
+    double wide, high, eyes;
+    double speed;                  // How hard it pushes itself forward, as Java Edition counts it.
+    double flees;                  // So many times faster when it has been hurt.
+    double sees;                   // How far, in blocks.
+};
+inline constexpr SpeciesType SPECIES[SPECIES_COUNT] = {
+    { "Cow", false, 10, 0, 0, 0.9, 1.4, 1.3, 0.2, 2, 0 },
+    { "Pig", false, 10, 0, 0, 0.9, 0.9, 0.765, 0.25, 1.25, 0 },
+    { "Sheep", false, 8, 0, 0, 0.9, 1.3, 1.235, 0.23, 1.25, 0 },
+    { "Chicken", false, 4, 0, 0, 0.4, 0.7, 0.644, 0.25, 1.4, 0 },
+    { "Zombie", true, 20, 2, 3, 0.6, 1.95, 1.74, 0.23, 1, 35 },
+    { "Skeleton", true, 20, 0, 2, 0.6, 1.99, 1.74, 0.25, 1, 16 },
+    { "Spider", true, 16, 0, 2, 1.4, 0.9, 0.65, 0.3, 1, 16 },
+    { "Smoulder", true, 20, 0, 0, 0.6, 1.7, 1.445, 0.25, 1, 16 },
+};
+constexpr double GRAVITY = 0.08; // Blocks per tick and tick.
+constexpr float TURN = 6.2831853f;
+
+struct Creature {
+    static constexpr int DIES_FOR = 20, GROWS_FOR = 24000, FUSE = 30, HURTS_FOR = 10, STRIKES_FOR = 6;
+
+    Species species = COW;
+    uint32_t number = 0;         // Tells it from the others. Nobody has 0.
+    double x = 0, y = 0, z = 0;  // The middle between its feet.
+    double speed[3]{};           // In blocks per tick.
+    float yaw = 0;               // Where it is heading: 0 is north, and it grows to the left.
+    float health = 0;
+    int young = 0;               // So many ticks until it is grown.
+    uint8_t colour = 0;          // Of its wool, as in CAIRN_COLOURS, or which of a few coats it has.
+    bool shorn = false;
+    int burns = 0, air = Life::BREATH;
+    int egg_in = 0;
+    double fallen = 0;
+
+    // What happens to it right now.
+    bool grounded = false, blocked = false; // Something stands in its way.
+    int felt = 0;                // Some of Feeling.
+    int pause = 0;               // As in Life.
+    float last_hit = 0;
+    int hurts = 0;               // For so many ticks it shows.
+    int hit_by_player = 0;       // For so long they get what it leaves.
+    int dying = 0;               // Since when, or 0.
+    uint8_t sun = 15, lamp = 0;  // How light it is there.
+    int light_age = 1 << 20;
+
+    // What it has in mind.
+    std::vector<Paths::Cell> way;
+    size_t next = 0;             // The cell on its way that it is heading for.
+    float pace = 1;
+    int tries = 0;               // Ticks on this way,
+    double tried_from[3]{};      // and where it was some of them ago.
+    int idle = 0;                // Since the player was near.
+    int scared = 0;
+    int gazes = 0;               // It looks somewhere for so long.
+    bool at_player = false;
+    float gaze = 0;
+    int rests = 0;               // Until it can jump again.
+    int eats = 0;                // Grass.
+    bool angry = false;          // It is after the player.
+    int unseen = 0;              // For so long it has not seen them.
+    double headed_for[3]{};      // Where they were when it looked for a way.
+    int next_way = 0, next_blow = 0, strikes = 0;
+    int draws = 0, next_shot = 0, seen = 0, circles = -1; // A skeleton with its bow.
+    bool to_the_left = false, backwards = false;
+    int fuse = 0;                // Of a smoulder.
+    bool swells = false;
+
+    // For the picture, now and a tick ago.
+    struct Pose { double x, y, z; float body, head, nod, stride, swing; };
+    float body = 0, head = 0, nod = 0; // Which way they point, and how far up it looks.
+    float stride = 0, swing = 0;       // How far its legs have got, and how much they move.
+    Pose before{};
+
+    const SpeciesType &type() const { return SPECIES[species]; }
+    double size() const { return young > 0 ? 0.5 : 1; }
+    double wide() const { return type().wide * size(); }
+    double high() const { return type().high * size(); }
+    double eyes() const { return type().eyes * size(); }
+    Box box() const { const double half = wide() / 2; return { { x - half, y, z - half }, { x + half, y + high(), z + half } }; }
+    Pose pose() const { return { x, y, z, body, head, nod, stride, swing }; }
+};
+
+// What a creature leaves when it dies.
+template <class Give>
+void loot(const Creature &c, Dice &dice, Give &&give) {
+    if (c.young > 0) return;
+    const auto some = [&](uint16_t item, int least, int most) { if (const int count = least + dice.roll(most - least + 1); count > 0) give(Stack{ item, count, 0 }); };
+    const auto meat = [&](uint16_t raw, int least, int most) { some(c.burns > 0 ? smelts_into(raw) : raw, least, most); };
+    switch (c.species) {
+        case COW: some(LEATHER, 0, 2); meat(RAW_BEEF, 1, 3); break;
+        case PIG: meat(RAW_PORK, 1, 3); break;
+        case SHEEP: if (!c.shorn) some(uint16_t(WHITE_WOOL + c.colour), 1, 1); meat(RAW_MUTTON, 1, 2); break;
+        case CHICKEN: some(FEATHER, 0, 2); meat(RAW_CHICKEN, 1, 1); break;
+        case ZOMBIE:
+            some(ROTTEN_FLESH, 0, 2);
+            if (c.hit_by_player > 0 && dice.roll(120) == 0) some(IRON_INGOT, 1, 1);
+            break;
+        case SKELETON:
+            some(ARROW, 0, 2);
+            some(A_BONE, 0, 2);
+            if (c.hit_by_player > 0 && dice.roll(200) < 17) give(Stack{ A_BOW, 1, 1 + dice.roll(BOW_USES - 1) });
+            break;
+        case SPIDER:
+            some(STRING, 0, 2);
+            if (c.hit_by_player > 0) some(SPIDER_EYE, -1, 1);
+            break;
+        case SMOULDER: some(GUNPOWDER, 0, 2); break;
+        default: break;
+    }
+}
+
+// The player, as far as creatures notice.
+struct Player {
+    double x = 0, y = 0, z = 0;
+    double eyes = 1.62, high = BODY_HIGH;
+    bool is_there = false;  // Alive, and in this world.
+    bool is_prey = false;   // Creatures can hurt them.
+    bool sneaks = false;
+    bool blocks = false;    // They hold up a shield
+    float yaw = 0;          // and look that way.
+    // Whether the shield is in the way of something that comes from there.
+    bool shields(const double (&from)[3]) const { return blocks && (x - from[0]) * -std::sin(yaw) + (z - from[2]) * -std::cos(yaw) < 0; }
+    Box box() const { return { { x - BODY_WIDE / 2, y, z - BODY_WIDE / 2 }, { x + BODY_WIDE / 2, y + high, z + BODY_WIDE / 2 } }; }
+};
+// Something hits the player. What comes of it depends on what they do and wear.
+struct Attack {
+    Harm by;
+    float points;
+    double from[3];         // Where it comes from.
+    double push[3];         // How it throws them, in blocks per tick.
+    bool blocked = false;   // Their shield was in the way.
+};
+// Something bursts and tears a hole into the land.
+struct Burst { double x, y, z; float power; Harm by; };
+
+inline bool overlap(const Box &a, const Box &b) {
+    for (int axis = 0; axis < 3; ++axis) if (a.to[axis] <= b.from[axis] || a.from[axis] >= b.to[axis]) return false;
+    return true;
+}
+inline float towards(double x, double z) { return float(std::atan2(-x, -z)); } // The yaw that leads there.
+inline float turned(float by) { return std::remainder(by, TURN); }
+// From one angle to another, but no farther than this.
+inline float turn_to(float from, float to, float most) { return from + std::clamp(turned(to - from), -most, most); }
+
+class Creatures {
+public:
+    static constexpr size_t MOST = 256;
+    static constexpr int LOOKS_AT_ONCE = 300, LOOKS_FOR_PLAYER = 300, LOOKS_FOR_WALK = 120; // Cells that a search for a way may look at.
+    using Ground = Physics::Ground;
+
+    // Where they live, and what they can bring about there.
+    struct Stage {
+        Ground &ground;
+        Player &player;
+        Drops &drops;
+        Chips &chips;
+        Dice &dice;
+        int bottom;          // The height of the lowest block.
+        int darkness = 0;    // From 0 by day to 11 at night. So much weaker is sunlight.
+        int difficulty = NORMAL;
+        std::function<bool(int, int, int)> sees_sky;
+        std::function<void(const Creature &, const double (&way)[3])> shoot;
+        std::vector<Attack> &attacks;
+        std::vector<Burst> &bursts;
+        int looks = LOOKS_AT_ONCE; // For ways, which are left in this tick. A last search may take more.
+    };
+
+    Creature &add(Species species, double x, double y, double z, Dice &dice) {
+        Creature c;
+        c.species = species;
+        c.number = ++counted;
+        c.x = x;
+        c.y = y;
+        c.z = z;
+        c.health = SPECIES[species].health;
+        c.yaw = c.body = c.head = float(dice.roll(3600)) / 3600 * TURN;
+        c.egg_in = 6000 + dice.roll(6000);
+        c.next_way = dice.roll(10);
+        if (species == SHEEP) {
+            // Most are white. The colours of the others are as rare as in Java Edition.
+            const int luck = dice.roll(1000);
+            const int others[5][2] = { { 50, 15 }, { 100, 7 }, { 150, 8 }, { 180, 12 }, { 182, 6 } };
+            for (int n = 4; n >= 0; --n) if (luck < others[n][0]) c.colour = uint8_t(others[n][1]);
+        } else c.colour = uint8_t(dice.roll(4));
+        c.before = c.pose();
+        all.push_back(std::move(c));
+        return all.back();
+    }
+    // Somebody comes back who has been here before.
+    Creature &join(Creature &&c) {
+        c.number = ++counted;
+        c.before = c.pose();
+        c.idle = 0;
+        c.light_age = 1 << 20;
+        all.push_back(std::move(c));
+        return all.back();
+    }
+    Creature *find(uint32_t number) {
+        const auto found = std::find_if(all.begin(), all.end(), [number](const Creature &c) { return c.number == number; });
+        return found == all.end() ? nullptr : &*found;
+    }
+    size_t count(bool hunters) const { return size_t(std::count_if(all.begin(), all.end(), [hunters](const Creature &c) { return c.type().hunts == hunters && c.dying == 0; })); }
+
+    void tick(Stage &s) {
+        s.looks = LOOKS_AT_ONCE;
+        // The one that has waited longest looks for its way first.
+        first = all.empty() ? 0 : (first + 1) % all.size();
+        gone.assign(all.size(), 0);
+        for (size_t n = 0; n < all.size(); ++n) { const size_t at = (first + n) % all.size(); gone[at] = live(s, all[at]) ? 0 : 1; }
+        for (size_t at = all.size(); at-- > 0;) if (gone[at]) { all[at] = std::move(all.back()); all.pop_back(); }
+        crowd(s);
+    }
+
+    // ---- What hurts them ----------------------------------------------------
+
+    // Somebody at "from" did it, or nobody. Returns whether it hurt.
+    bool hurt(Stage &s, Creature &c, Harm by, float points, const double *from = nullptr, bool by_player = false) {
+        if (c.dying > 0) return false;
+        float more = points;
+        const bool anew = c.pause <= Life::PAUSE;
+        if (anew) {
+            c.pause = 2 * Life::PAUSE;
+            c.hurts = Creature::HURTS_FOR;
+        } else {
+            if (points <= c.last_hit) return false;
+            more = points - c.last_hit;
+        }
+        c.last_hit = points;
+        if (armour_helps(by)) more = through_armour(more, c.type().armour, 0);
+        c.health -= more;
+        if (by_player) c.hit_by_player = 100;
+        if (from != nullptr) {
+            c.scared = 100;
+            if (by_player && c.type().hunts && s.player.is_prey) { c.angry = true; c.unseen = -240; }
+            if (anew) shove(c, SHOVE, c.x - from[0], c.z - from[2]);
+        }
+        if (c.health <= 0) die(s, c);
+        return true;
+    }
+    static void shove(Creature &c, double strength, double x, double z) {
+        const double length = std::sqrt(x * x + z * z);
+        if (length < 1e-4) return;
+        c.speed[0] = c.speed[0] / 2 + x / length * strength;
+        c.speed[2] = c.speed[2] / 2 + z / length * strength;
+        if (c.grounded) c.speed[1] = std::min(0.4, c.speed[1] / 2 + strength);
+    }
+
+    // What came of a blow of the player.
+    enum Outcome : int { MISSED = 0, HURT = 1, KILLED = 2, WAS_STRONG = 4, WAS_CRITICAL = 8, HAS_SWEPT = 16, HAS_SHOVED = 32 };
+    // The player strikes one of them. "yaw" is where they look.
+    int strike(Stage &s, uint32_t number, const Swing &swing, float yaw) {
+        Creature *c = find(number);
+        if (c == nullptr || c->dying > 0) return MISSED;
+        const Blow blow = blow_of(swing);
+        const double from[3] = { s.player.x, s.player.y, s.player.z }, ahead[2] = { -std::sin(yaw), -std::cos(yaw) };
+        const float before = c->health;
+        if (!hurt(s, *c, Harm::BLOW, blow.points, from, true)) return MISSED;
+        int outcome = HURT | (blow.strong ? WAS_STRONG : 0) | (blow.critical ? WAS_CRITICAL : 0) | (blow.shoves ? HAS_SHOVED : 0);
+        if (blow.shoves) shove(*c, SPRINT_SHOVE, ahead[0], ahead[1]);
+        if (blow.critical) sparks(s, *c, 14);
+        if (const int hearts = int((before - std::max(c->health, 0.0f)) / 2); hearts > 0) s.chips.hearts(c->x, c->y + c->high() * 0.6, c->z, std::min(hearts, 10), s.dice);
+        if (c->dying > 0) outcome |= KILLED;
+        if (blow.sweeps) {
+            outcome |= HAS_SWEPT;
+            Box around = c->box();
+            for (int a = 0; a < 3; ++a) { around.from[a] -= a == 1 ? 0.25 : 1; around.to[a] += a == 1 ? 0.25 : 1; }
+            for (Creature &other : all) {
+                if (&other == c || other.dying > 0 || !overlap(around, other.box())) continue;
+                const double x = other.x - from[0], y = other.y - from[1], z = other.z - from[2];
+                if (x * x + y * y + z * z >= BLOW_REACH * BLOW_REACH) continue;
+                shove(other, SHOVE, ahead[0], ahead[1]);
+                hurt(s, other, Harm::BLOW, 1, from, true);
+            }
+        }
+        return outcome;
+    }
+
+    std::vector<Creature> all;
+
+private:
+    // What it does with its legs in this tick: where they push it, and how hard.
+    struct Steps { double ahead = 0, aside = 0, speed = 0; bool jumps = false; };
+    static double speed_of(const Creature &c) { return c.type().speed * (c.young > 0 && c.type().hunts ? 1.5 : 1); }
+
+    static uint16_t block_at(Stage &s, double x, double y, double z) { return s.ground.get(int(std::floor(x)), int(std::floor(y)), int(std::floor(z))); }
+    static Paths::Cell cell_of(const Creature &c) {
+        const double shift = c.wide() > 1 ? c.wide() / 2 : 0; // The corner of what a wide one takes up.
+        return { int(std::floor(c.x - shift + (shift > 0 ? 0.2 : 0))), int(std::floor(c.y + 0.1)), int(std::floor(c.z - shift + (shift > 0 ? 0.2 : 0))) };
+    }
+    static Paths::Walker walker_of(const Creature &c) { return { c.wide() > 1 ? 2 : 1, int(std::ceil(c.high())), 3 }; }
+    static double light_on(const Stage &s, const Creature &c) { return std::max(int(c.sun) - s.darkness, int(c.lamp)); }
+    static double away(const Creature &c, const Player &p) {
+        const double x = p.x - c.x, y = p.y - c.y, z = p.z - c.z;
+        return x * x + y * y + z * z;
+    }
+
+    // False once it is gone.
+    bool live(Stage &s, Creature &c) {
+        c.before = c.pose();
+        if (block_at(s, c.x, c.y + 0.01, c.z) == Ground::UNKNOWN) return true;
+        if (c.y < s.bottom - VOID_BEGINS) return false;
+        c.pause = std::max(c.pause - 1, 0);
+        c.hurts = std::max(c.hurts - 1, 0);
+        c.hit_by_player = std::max(c.hit_by_player - 1, 0);
+        c.scared = std::max(c.scared - 1, 0);
+        c.strikes = std::max(c.strikes - 1, 0);
+        Steps steps;
+        if (c.dying > 0) {
+            if (++c.dying > Creature::DIES_FOR) {
+                s.chips.smoke(c.x, c.y + c.high() / 2, c.z, c.wide(), c.high(), 12, c.sun, c.lamp, s.dice);
+                return false;
+            }
+            travel(s, c, steps);
+            return true;
+        }
+        const auto get = [&s](int i, int j, int k) { const uint16_t b = s.ground.get(i, j, k); return b == Ground::UNKNOWN ? uint16_t(AIR) : b; };
+        c.felt = feel(get, c.x, c.y, c.z, c.eyes(), c.grounded, c.wide(), c.high());
+        suffer(s, c);
+        if (c.dying > 0) return true;
+        const double from_player = s.player.is_there ? away(c, s.player) : 1e9;
+        if (++c.idle > 0 && from_player < 32 * 32) c.idle = 0;
+        c.rests = std::max(c.rests - 1, 0);
+        if (c.young > 0) --c.young;
+        if (c.type().hunts) {
+            if (!hunt(s, c, steps, from_player)) return false;
+        } else graze(s, c);
+        walk(c, steps);
+        if ((c.felt & (IN_WATER | IN_LAVA)) && c.species != ZOMBIE && c.species != SKELETON && s.dice.roll(10) < 8) steps.jumps = true; // It keeps its head up.
+        travel(s, c, steps);
+        look(s, c, from_player);
+        return true;
+    }
+
+    // What the place where it is does to it.
+    void suffer(Stage &s, Creature &c) {
+        const auto feels = [&c](int what) { return (c.felt & what) != 0; };
+        const bool is_undead = c.species == ZOMBIE || c.species == SKELETON;
+        if (feels(SMOTHERED)) hurt(s, c, Harm::SMOTHERING, 1);
+        if (feels(UNDER_WATER) && !is_undead) {
+            if (--c.air <= -Life::GASPS) { c.air = 0; hurt(s, c, Harm::DROWNING, 2); }
+        } else c.air = std::min(std::max(c.air, 0) + 4, Life::BREATH);
+        if (is_undead && s.darkness < 4 && c.burns == 0 && !feels(IN_WATER | IN_POWDER)) {
+            const double level = light_on(s, c) / 15, bright = level / (4 - 3 * level);
+            if (bright > 0.5 && s.dice.roll(30000) < (bright - 0.4) * 2000 && s.sees_sky(int(std::floor(c.x)), int(std::floor(c.y + c.eyes())), int(std::floor(c.z)))) c.burns = Life::FIRE_LASTS;
+        }
+        if (feels(IN_LAVA)) { c.burns = Life::LAVA_LASTS; hurt(s, c, Harm::LAVA, 4); }
+        if (feels(IN_FIRE | IN_SOUL_FIRE)) { c.burns = std::max(c.burns, Life::FIRE_LASTS); hurt(s, c, Harm::FLAMES, feels(IN_SOUL_FIRE) ? 2.0f : 1.0f); }
+        if (feels(IN_WATER | IN_POWDER)) c.burns = 0;
+        if (c.burns > 0) {
+            if (c.burns % 20 == 0 && !feels(IN_LAVA)) hurt(s, c, Harm::BURNING, 1);
+            --c.burns;
+        }
+        if (feels(AT_CACTUS)) hurt(s, c, Harm::CACTUS, 1);
+        if (feels(ON_MAGMA)) hurt(s, c, Harm::MAGMA, 1);
+        if (feels(IN_BUSH) && std::abs(c.x - c.before.x) + std::abs(c.speed[0]) + std::abs(c.speed[2]) > 0.003) hurt(s, c, Harm::THORNS, 1);
+        if (feels(ON_MAGMA | AT_CACTUS | IN_FIRE | IN_SOUL_FIRE | IN_LAVA) && !c.type().hunts) c.scared = std::max(c.scared, 20);
+    }
+    void die(Stage &s, Creature &c) {
+        c.health = 0;
+        c.dying = 1;
+        c.way.clear();
+        c.fuse = c.draws = 0;
+        c.swells = false;
+        const auto about = [&s](double middle, double reach) { return middle + reach * (s.dice.roll(2001) - 1000) / 1000.0; };
+        loot(c, s.dice, [&](const Stack &what) { s.drops.add(what, c.x, c.y + 0.25, c.z, about(0, 0.1), 0.2, about(0, 0.1), Drops::POPS); });
+    }
+    static void sparks(Stage &s, const Creature &c, int count) { s.chips.sparks(c.x, c.y + c.high() * 0.6, c.z, c.wide(), c.high(), count, s.dice); }
+
+    // ---- What they have in mind -----------------------------------------------
+
+    // Looks for a way there. False if there is none, or if too many others do the same.
+    bool go(Stage &s, Creature &c, const Paths::Cell &to, int within, float pace, int looks) {
+        if (s.looks <= 0) return false;
+        int looked = 0;
+        const bool arrives = paths.find(s.ground, walker_of(c), cell_of(c), to, within, looks, c.way, looked);
+        s.looks -= looked;
+        c.next = 0;
+        c.pace = pace;
+        c.tries = 0;
+        for (int a = 0; a < 3; ++a) c.tried_from[a] = a == 0 ? c.x : a == 1 ? c.y : c.z;
+        return arrives || !c.way.empty();
+    }
+    // Some place around it that it likes. Animals prefer turf, and hunters the dark.
+    bool wander(Stage &s, Creature &c, int wide, int high, float pace, bool to_shade = false) {
+        if (s.looks <= 0) return false;
+        const Paths::Cell here = cell_of(c);
+        const Paths::Walker who = walker_of(c);
+        Paths::Cell best = here;
+        double most = -1e9;
+        for (int attempt = 0; attempt < 10; ++attempt) {
+            Paths::Cell to{ here.x + s.dice.roll(2 * wide + 1) - wide, here.y + s.dice.roll(2 * high + 1) - high, here.z + s.dice.roll(2 * wide + 1) - wide };
+            for (int up = 0; up < high && !Paths::fits(s.ground, who, to.x, to.y, to.z); ++up) ++to.y;
+            for (int down = 0; down < 2 * high && Paths::fits(s.ground, who, to.x, to.y - 1, to.z); ++down) --to.y;
+            if (!Paths::fits(s.ground, who, to.x, to.y, to.z) || !Paths::rests(s.ground, who, to.x, to.y, to.z)) continue;
+            const uint16_t below = s.ground.get(to.x, to.y - 1, to.z);
+            const bool sunny = s.sees_sky(to.x, to.y + who.high, to.z);
+            if (to_shade && sunny) continue;
+            double worth = c.type().hunts ? (sunny ? s.darkness - 11 : 0) : below == TURF ? 10 : sunny ? 0 : -5;
+            if (is_water(s.ground.get(to.x, to.y, to.z))) worth -= 20;
+            if (worth > most) { most = worth; best = to; }
+        }
+        return most > -1e8 && go(s, c, best, 0, pace, LOOKS_FOR_WALK);
+    }
+
+    void graze(Stage &s, Creature &c) {
+        const bool goes = !c.way.empty();
+        if (c.species == CHICKEN && c.young == 0 && --c.egg_in <= 0) {
+            c.egg_in = 6000 + s.dice.roll(6000);
+            s.drops.add({ EGG, 1, 0 }, c.x, c.y + 0.25, c.z, 0, 0.2, 0, Drops::POPS);
+        }
+        if (c.scared > 0 || c.burns > 0) {
+            c.eats = 0;
+            if (!goes) wander(s, c, 5, 4, float(c.type().flees));
+            return;
+        }
+        if (c.eats > 0) {
+            if (--c.eats == 4) eat(s, c);
+            return;
+        }
+        if (c.species == SHEEP && !goes && c.grounded && s.dice.roll(c.young > 0 ? 50 : 1000) == 0 && feeds(s, c)) { c.eats = 40; return; }
+        if (c.young > 0 && !goes && s.dice.roll(10) == 0) {
+            // It stays near somebody grown of its kind.
+            const Creature *parent = nullptr;
+            double least = 16 * 16;
+            for (const Creature &other : all) {
+                if (other.species != c.species || other.young > 0 || other.dying > 0) continue;
+                const double x = other.x - c.x, z = other.z - c.z, there = x * x + z * z;
+                if (there < least) { least = there; parent = &other; }
+            }
+            if (parent != nullptr && least > 9 && go(s, c, cell_of(*parent), 2, 1.1f, LOOKS_FOR_WALK)) return;
+        }
+        if (!goes && c.idle < 100 && s.dice.roll(120) == 0) wander(s, c, 10, 7, 1);
+    }
+    // Whether there is something for a sheep to eat, and what becomes of it.
+    static bool feeds(Stage &s, const Creature &c) { return block_at(s, c.x, c.y + 0.1, c.z) == GRASS || block_at(s, c.x, c.y - 0.5, c.z) == TURF; }
+    static void eat(Stage &s, Creature &c) {
+        if (!feeds(s, c)) return;
+        const int x = int(std::floor(c.x)), z = int(std::floor(c.z));
+        const bool grass = block_at(s, c.x, c.y + 0.1, c.z) == GRASS;
+        const int y = int(std::floor(grass ? c.y + 0.1 : c.y - 0.5));
+        if (!s.ground.set(x, y, z, grass ? uint16_t(AIR) : uint16_t(SOIL))) { ++c.eats; return; } // It takes another bite in the next tick.
+        c.shorn = false;
+        if (c.young > 0) c.young = std::max(c.young - 1200, 1);
+    }
+
+    static bool sees(Stage &s, const Creature &c, const Player &p) {
+        const double from[3] = { c.x, c.y + c.eyes(), c.z }, way[3] = { p.x - c.x, p.y + p.eyes - from[1], p.z - c.z };
+        return !first_solid([&s](int i, int j, int k) { return s.ground.get(i, j, k); }, from, way).happens();
+    }
+    void calm(Creature &c) {
+        c.angry = false;
+        c.unseen = c.draws = 0;
+        c.circles = -1;
+        c.way.clear();
+    }
+    // False once it is gone.
+    bool hunt(Stage &s, Creature &c, Steps &steps, double from_player) {
+        const Player &p = s.player;
+        const double sees_for = c.type().sees * (p.sneaks ? 0.8 : 1);
+        const bool may = p.is_there && p.is_prey && s.difficulty != PEACEFUL;
+        const bool in_reach = may && from_player < (c.angry ? c.type().sees : sees_for) * (c.angry ? c.type().sees : sees_for);
+        const bool visible = in_reach && (c.angry || s.dice.roll(10) == 0) && sees(s, c, p);
+        // Spiders leave everybody alone as long as it is bright.
+        if (!c.angry && visible && (c.species != SPIDER || light_on(s, c) < 12)) { c.angry = true; c.unseen = 0; c.next_way = 0; c.next_blow = 0; }
+        else if (c.angry) {
+            c.unseen = visible ? std::min(c.unseen, 0) : c.unseen + 1;
+            if (!may || (!in_reach && c.unseen >= 0) || c.unseen > 60 || (c.species == SPIDER && c.scared == 0 && light_on(s, c) >= 12 && s.dice.roll(100) == 0)) calm(c);
+        }
+        if (c.species == SMOULDER) {
+            c.swells = c.angry && visible && from_player < (c.swells ? 49 : 9);
+            c.fuse = std::max(c.fuse + (c.swells ? 1 : -1), 0);
+            if (c.fuse >= Creature::FUSE) {
+                s.bursts.push_back({ c.x, c.y, c.z, 3, Harm::BURST });
+                return false;
+            }
+            if (c.swells) { c.way.clear(); return true; }
+        }
+        if (!c.angry) {
+            if (c.way.empty() && c.species == SKELETON && c.burns > 0 && s.darkness < 4) { wander(s, c, 10, 3, 1, true); return true; }
+            if (c.way.empty() && c.idle < 100 && s.dice.roll(120) == 0) wander(s, c, 10, 7, c.species == SPIDER ? 0.8f : 1);
+            return true;
+        }
+        if (c.species == SKELETON) aim(s, c, steps, visible, from_player);
+        else chase(s, c, steps, visible, from_player);
+        return true;
+    }
+    // Runs after the player and hits them.
+    void chase(Stage &s, Creature &c, Steps &steps, bool visible, double from_player) {
+        const Player &p = s.player;
+        follow_player(s, c, visible, from_player);
+        if (c.species == SPIDER && c.way.empty() && from_player > 1) {
+            // Where there is no way on it goes straight ahead, up a wall if there is one.
+            c.yaw = turn_to(c.yaw, towards(p.x - c.x, p.z - c.z), 1.5707963f);
+            steps.ahead = steps.speed = speed_of(c);
+        }
+        if (c.species == SPIDER && c.grounded && from_player > 4 && from_player < 16 && s.dice.roll(5) == 0) {
+            const double x = p.x - c.x, z = p.z - c.z, length = std::max(std::sqrt(x * x + z * z), 1e-3);
+            c.speed[0] = x / length * 0.4 + c.speed[0] * 0.2;
+            c.speed[1] = 0.4;
+            c.speed[2] = z / length * 0.4 + c.speed[2] * 0.2;
+        }
+        if (c.next_blow > 0) --c.next_blow;
+        const double reach = c.species == SPIDER ? 4 + BODY_WIDE : 4 * c.wide() * c.wide() + BODY_WIDE;
+        if (c.type().points <= 0 || !visible || from_player > reach || c.next_blow > 0) return;
+        c.next_blow = 20;
+        c.strikes = Creature::STRIKES_FOR;
+        const double from[3] = { c.x, c.y, c.z }, x = p.x - c.x, z = p.z - c.z, length = std::max(std::sqrt(x * x + z * z), 1e-3);
+        const bool blocked = p.shields(from);
+        s.attacks.push_back({ c.species == SPIDER ? Harm::SPIDER : Harm::ZOMBIE, c.type().points, { c.x, c.y, c.z }, { x / length * SHOVE, SHOVE, z / length * SHOVE }, blocked });
+        if (blocked) shove(c, SPRINT_SHOVE, -x, -z);
+    }
+    void follow_player(Stage &s, Creature &c, bool visible, double from_player) {
+        const Player &p = s.player;
+        if (c.next_way > 0) --c.next_way;
+        const double x = p.x - c.headed_for[0], y = p.y - c.headed_for[1], z = p.z - c.headed_for[2];
+        if (c.next_way > 0 || !visible || s.looks <= 0 || (!c.way.empty() && x * x + y * y + z * z < 1 && s.dice.roll(20) != 0)) return;
+        c.headed_for[0] = p.x;
+        c.headed_for[1] = p.y;
+        c.headed_for[2] = p.z;
+        c.next_way = 4 + s.dice.roll(7) + (from_player > 1024 ? 10 : from_player > 256 ? 5 : 0);
+        // Whoever jumps comes down again.
+        Paths::Cell to{ int(std::floor(p.x)), int(std::floor(p.y + 0.1)), int(std::floor(p.z)) };
+        for (int down = 0; down < 4 && Paths::is_free(s.ground.get(to.x, to.y - 1, to.z)); ++down) --to.y;
+        if (!go(s, c, to, 0, 1, LOOKS_FOR_PLAYER)) c.next_way += 15;
+        // The last bit leads right to them.
+        if (from_player < 4 && c.way.empty()) c.way.push_back(to);
+    }
+    // Keeps its distance, circles around the player and shoots at them.
+    void aim(Stage &s, Creature &c, Steps &steps, bool visible, double from_player) {
+        constexpr double REACH = 15 * 15;
+        if (visible != (c.seen > 0)) c.seen = 0;
+        c.seen += visible ? 1 : -1;
+        if (from_player <= REACH && c.seen >= 20) {
+            c.way.clear();
+            ++c.circles;
+        } else {
+            follow_player(s, c, visible, from_player);
+            c.circles = -1;
+        }
+        if (c.circles >= 20) {
+            if (s.dice.roll(10) < 3) c.to_the_left = !c.to_the_left;
+            if (s.dice.roll(10) < 3) c.backwards = !c.backwards;
+            c.circles = 0;
+        }
+        if (c.circles >= 0) {
+            if (from_player > REACH * 0.75) c.backwards = false;
+            else if (from_player < REACH * 0.25) c.backwards = true;
+            c.yaw = turn_to(c.yaw, towards(s.player.x - c.x, s.player.z - c.z), 0.52f);
+            steps.ahead = c.backwards ? -0.5 : 0.5;
+            steps.aside = c.to_the_left ? -0.5 : 0.5;
+            steps.speed = 0.25 * speed_of(c);
+            // It does not walk backwards over an edge or into anything.
+            const double sine = std::sin(c.yaw), cosine = std::cos(c.yaw), x = -sine * steps.ahead + cosine * steps.aside, z = -cosine * steps.ahead - sine * steps.aside;
+            const Paths::Cell there{ int(std::floor(c.x + x)), int(std::floor(c.y + 0.1)), int(std::floor(c.z + z)) };
+            if (!Paths::fits(s.ground, walker_of(c), there.x, there.y, there.z) || !Paths::rests(s.ground, walker_of(c), there.x, there.y, there.z)) { steps.ahead = 1; steps.aside = 0; }
+        }
+        if (c.draws > 0) {
+            if (!visible && c.seen < -60) c.draws = 0;
+            else if (visible && ++c.draws > DRAWN) {
+                c.draws = 0;
+                c.next_shot = s.difficulty == HARD ? 20 : 40;
+                // Aimed a little too high, because arrows fall.
+                const double from_y = c.y + c.eyes() - 0.1, x = s.player.x - c.x, y = s.player.y + s.player.high / 3 - from_y, z = s.player.z - c.z;
+                s.shoot(c, { x, y + std::sqrt(x * x + z * z) * 0.2, z });
+            }
+        } else if (--c.next_shot <= 0 && c.seen >= -60) c.draws = 1;
+    }
+
+    // Along its way, from cell to cell.
+    static void walk(Creature &c, Steps &steps) {
+        const double wide = c.wide(), close = wide > 0.75 ? wide / 2 : 0.75 - wide / 2, middle = wide > 1 ? 1 : 0.5;
+        while (c.next < c.way.size()) {
+            const Paths::Cell &to = c.way[c.next];
+            if (std::abs(to.x + middle - c.x) < close && std::abs(to.z + middle - c.z) < close && std::abs(to.y - c.y) < 1) ++c.next;
+            else break;
+        }
+        if (c.next >= c.way.size()) { c.way.clear(); return; }
+        const Paths::Cell &to = c.way[c.next];
+        const double x = to.x + middle - c.x, y = to.y - c.y, z = to.z + middle - c.z;
+        c.yaw = turn_to(c.yaw, towards(x, z), 1.5707963f);
+        steps.ahead = steps.speed = speed_of(c) * c.pace;
+        if (y > 0.6 && x * x + z * z < std::max(1.0, wide)) steps.jumps = true;
+        if (++c.tries % 100 != 0) return;
+        // Whoever does not get on gives up.
+        const double a = c.x - c.tried_from[0], b = c.y - c.tried_from[1], d = c.z - c.tried_from[2];
+        if (a * a + b * b + d * d < 2.25) { c.way.clear(); steps = Steps(); return; }
+        c.tried_from[0] = c.x;
+        c.tried_from[1] = c.y;
+        c.tried_from[2] = c.z;
+    }
+
+    // ---- Moving -----------------------------------------------------------------
+
+    static double grip_of(uint16_t below) { return below == ICE || below == PACKED_ICE ? 0.98 : below == BLUE_ICE ? 0.989 : 0.6; }
+    static void push(Creature &c, double ahead, double aside, double strength) {
+        const double length = std::sqrt(ahead * ahead + aside * aside);
+        if (length < 1e-4) return;
+        const double share = strength / std::max(length, 1.0), sine = std::sin(c.yaw), cosine = std::cos(c.yaw);
+        c.speed[0] += (-sine * ahead + cosine * aside) * share;
+        c.speed[2] += (-cosine * ahead - sine * aside) * share;
+    }
+    void travel(Stage &s, Creature &c, const Steps &steps) {
+        const auto get = [&s](int i, int j, int k) { const uint16_t b = s.ground.get(i, j, k); return b == Ground::UNKNOWN ? uint16_t(BEDROCK) : b; };
+        const bool wet = (c.felt & IN_WATER) != 0, molten = (c.felt & IN_LAVA) != 0 && !wet, climbs = c.species == SPIDER && c.blocked;
+        const double was = c.y;
+        if (wet || molten) {
+            // How far it stands in there, and where that runs.
+            const int x = int(std::floor(c.x)), y = int(std::floor(c.y + 0.01)), z = int(std::floor(c.z));
+            const Liquid kind = wet ? Liquid::WATER : Liquid::LAVA;
+            double deep = std::max(0.0, y + double(height_in(get, x, y, z, kind)) - c.y);
+            if (liquid_in(get(x, y + 1, z)) == kind) deep = y + 1 + double(height_in(get, x, y + 1, z, kind)) - c.y;
+            float way_x, way_z;
+            current(get, x, y, z, way_x, way_z);
+            c.speed[0] += way_x * (wet ? 0.014 : 0.0024);
+            c.speed[2] += way_z * (wet ? 0.014 : 0.0024);
+            c.fallen = wet ? 0 : c.fallen * 0.5;
+            const double over = c.eyes() < 0.4 ? 0 : 0.4;
+            if (steps.jumps) {
+                if (!c.grounded || deep > over) c.speed[1] += 0.04;
+                else jump(c);
+            }
+            push(c, steps.ahead * 0.98, steps.aside * 0.98, 0.02);
+            move(s, c, get);
+            const double drag = wet ? 0.8 : 0.5;
+            c.speed[0] *= drag;
+            c.speed[1] = (c.blocked && climbs ? 0.2 : c.speed[1]) * (wet ? 0.8 : 0.5) - (wet ? GRAVITY / 16 : GRAVITY / 4);
+            c.speed[2] *= drag;
+            // At a bank it climbs out.
+            if (c.blocked) {
+                Box ahead = c.box();
+                const double way[3] = { c.speed[0], c.speed[1] + 0.6 - c.y + was, c.speed[2] };
+                for (int a = 0; a < 3; ++a) { ahead.from[a] += way[a]; ahead.to[a] += way[a]; }
+                if (is_clear(get, ahead)) c.speed[1] = 0.3;
+            }
+        } else {
+            if (steps.jumps) { if (c.grounded && c.rests == 0) jump(c); }
+            const double grip = c.grounded ? grip_of(get(int(std::floor(c.x)), int(std::floor(c.y - 0.5)), int(std::floor(c.z)))) : 1;
+            push(c, steps.ahead * 0.98, steps.aside * 0.98, c.grounded ? steps.speed * 0.216 / (grip * grip * grip) : 0.02);
+            if (climbs) for (int a = 0; a < 3; ++a) c.speed[a] = a == 1 ? std::max(c.speed[a], -0.15) : std::clamp(c.speed[a], -0.15, 0.15);
+            const double hold = grip * 0.91;
+            const bool stuck = (c.felt & (IN_BUSH | SINKS_IN_POWDER)) != 0;
+            if (stuck) { c.speed[0] *= 0.8; c.speed[1] *= 0.75; c.speed[2] *= 0.8; }
+            move(s, c, get);
+            if (stuck) for (int a = 0; a < 3; ++a) c.speed[a] = 0;
+            if (c.species == SPIDER && c.blocked) c.speed[1] = 0.2;
+            c.speed[0] *= hold;
+            c.speed[1] = (c.speed[1] - GRAVITY) * 0.98;
+            c.speed[2] *= hold;
+            if (c.species == CHICKEN && !c.grounded && c.speed[1] < 0) c.speed[1] *= 0.6;
+        }
+        const double x = c.x - c.before.x, z = c.z - c.before.z;
+        c.swing += (float(std::min(std::sqrt(x * x + z * z) * 4, 1.0)) - c.swing) * 0.4f;
+        c.stride += c.swing;
+    }
+    static void jump(Creature &c) {
+        c.speed[1] = 0.42;
+        c.rests = 10;
+    }
+    template <class Get>
+    static bool is_clear(const Get &get, const Box &body) {
+        for (int z = int(std::floor(body.from[2])); z <= int(std::floor(body.to[2])); ++z) for (int x = int(std::floor(body.from[0])); x <= int(std::floor(body.to[0])); ++x)
+            for (int y = int(std::floor(body.from[1])); y <= int(std::floor(body.to[1])); ++y) if (const uint16_t b = get(x, y, z); is_solid(b) || liquid_in(b) != Liquid::NONE) return false;
+        return true;
+    }
+    template <class Get>
+    void move(Stage &s, Creature &c, const Get &get) {
+        double way[3] = { c.speed[0], c.speed[1], c.speed[2] };
+        const Box body = c.box();
+        slide(get, body, way);
+        const auto stops = [&](int a) { return std::abs(way[a] - c.speed[a]) > 1e-9; };
+        // Up onto something low, such as a slab.
+        if ((stops(0) || stops(2)) && (c.grounded || (stops(1) && c.speed[1] < 0))) {
+            double up[3] = { 0, 0.6, 0 }, on[3] = { c.speed[0], 0, c.speed[2] };
+            slide(get, body, up);
+            Box higher = body;
+            higher.from[1] += up[1];
+            higher.to[1] += up[1];
+            slide(get, higher, on);
+            if (on[0] * on[0] + on[2] * on[2] > way[0] * way[0] + way[2] * way[2] + 1e-9) {
+                for (int a = 0; a < 3; a += 2) { higher.from[a] += on[a]; higher.to[a] += on[a]; }
+                double down[3] = { 0, -up[1] + std::min(c.speed[1], 0.0), 0 };
+                slide(get, higher, down);
+                way[0] = on[0];
+                way[1] = up[1] + down[1];
+                way[2] = on[2];
+            }
+        }
+        c.x += way[0];
+        c.y += way[1];
+        c.z += way[2];
+        c.blocked = stops(0) || stops(2);
+        c.grounded = c.speed[1] < 0 && way[1] > c.speed[1] + 1e-9;
+        if (stops(0)) c.speed[0] = 0;
+        if (stops(2)) c.speed[2] = 0;
+        if (std::abs(way[1] - c.speed[1]) > 1e-9) c.speed[1] = 0;
+        if (way[1] < 0) c.fallen -= way[1];
+        if (!c.grounded) return;
+        if (c.fallen > 3 && c.species != CHICKEN) {
+            const uint16_t onto = block_at(s, c.x, c.y - 0.2, c.z);
+            hurt(s, c, onto == STALAGMITE_TIP ? Harm::SPIKE : Harm::FALL, float(Life::cost_of_fall(c.fallen, onto)));
+        }
+        c.fallen = 0;
+    }
+
+    // Whoever stands in the same place pushes the other away.
+    void crowd(Stage &s) {
+        const auto shares = [](double &x, double &z) {
+            const double most = std::max(std::abs(x), std::abs(z));
+            if (most < 0.01) return false;
+            const double root = std::sqrt(most), weight = std::min(1 / root, 1.0) * 0.05 / root;
+            x *= weight;
+            z *= weight;
+            return true;
+        };
+        for (size_t i = 0; i < all.size(); ++i) {
+            Creature &a = all[i];
+            if (a.dying > 0) continue;
+            const Box box = a.box();
+            for (size_t j = i + 1; j < all.size(); ++j) {
+                Creature &b = all[j];
+                if (std::abs(a.x - b.x) > 1.5 || std::abs(a.z - b.z) > 1.5 || b.dying > 0 || !overlap(box, b.box())) continue;
+                double x = b.x - a.x, z = b.z - a.z;
+                if (!shares(x, z)) continue;
+                a.speed[0] -= 2 * x;
+                a.speed[2] -= 2 * z;
+                b.speed[0] += 2 * x;
+                b.speed[2] += 2 * z;
+            }
+            if (!s.player.is_there || !overlap(box, s.player.box())) continue;
+            double x = s.player.x - a.x, z = s.player.z - a.z;
+            if (!shares(x, z)) continue;
+            a.speed[0] -= 2 * x;
+            a.speed[2] -= 2 * z;
+            if (s.player.is_prey) s.attacks.push_back({ Harm::UNHURT, 0, { a.x, a.y, a.z }, { 2 * x, 0, 2 * z }, false });
+        }
+    }
+
+    // Where it looks, and which way its body follows.
+    void look(Stage &s, Creature &c, double from_player) {
+        const Player &p = s.player;
+        if (c.angry) { c.at_player = true; c.gazes = 1; }
+        else if (c.gazes > 0) { if (--c.gazes == 0) c.at_player = false; }
+        else if (c.eats == 0 && c.idle < 100) {
+            const double notices = c.type().hunts ? 64 : 36;
+            if (from_player < notices && s.dice.roll(50) == 0) { c.at_player = true; c.gazes = 40 + s.dice.roll(40); }
+            else if (c.way.empty() && s.dice.roll(50) == 0) { c.at_player = false; c.gaze = c.body + float(s.dice.roll(200) - 100) / 100 * 1.4f; c.gazes = 20 + s.dice.roll(20); }
+        }
+        float to = c.body, up = 0;
+        if (c.gazes > 0 && c.at_player && p.is_there) {
+            const double x = p.x - c.x, y = p.y + p.eyes - c.y - c.eyes(), z = p.z - c.z;
+            to = towards(x, z);
+            up = float(std::atan2(y, std::sqrt(x * x + z * z)));
+        } else if (c.gazes > 0 && !c.at_player) to = c.gaze;
+        const float quick = c.angry ? 0.52f : 0.175f;
+        c.head = turn_to(c.head, to, quick);
+        c.nod = std::clamp(c.nod + std::clamp(up - c.nod, -quick, quick), -1.0f, 1.0f);
+        const double x = c.x - c.before.x, z = c.z - c.before.z;
+        if (x * x + z * z > 2.5e-5 || !c.way.empty() || c.circles >= 0) c.body += turned(c.yaw - c.body) * 0.3f;
+        else {
+            // The body follows a head that has turned far.
+            const float off = turned(c.head - c.body);
+            if (std::abs(off) > 0.87f) c.body += off > 0 ? 0.12f : -0.12f;
+            c.yaw = c.body;
+        }
+        c.head = c.body + std::clamp(turned(c.head - c.body), -1.31f, 1.31f);
+    }
+
+    Paths paths;
+    std::vector<char> gone;
+    size_t first = 0;
+    uint32_t counted = 0;
+};
+} // namespace cairn

@@ -118,6 +118,12 @@ public:
             if (carries(SIDES[side].x, 0, SIDES[side].z)) return true;
             return trails(block) && (carries(0, 1, 0) || trails(ground.get(x, y + 1, z))); // Vines also hang down from a block or from each other.
         }
+        if (is_bed(block)) { // One half needs the other.
+            const Cell &side = SIDES[bed_way(block)];
+            const int way = is_bed_head(block) ? -1 : 1;
+            const uint16_t other = ground.get(x + way * side.x, y, z + way * side.z);
+            return other == Ground::UNKNOWN || other == other_bed_half(block);
+        }
         if (hangs(block)) return carries(0, 1, 0) || hangs(ground.get(x, y + 1, z));
         if (!needs_ground(block)) return true;
         const uint16_t below = ground.get(x, y - 1, z);

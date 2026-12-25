@@ -43,6 +43,14 @@ struct Recipe {
     { name##_PICKAXE, 1, "AAA/.B./.B.", { of, STICK } }, { name##_AXE, 1, "AA/AB/.B", { of, STICK } }, { name##_SHOVEL, 1, "A/B/B", { of, STICK } }, \
     { name##_HOE, 1, "AA/.B/.B", { of, STICK } }, { name##_SWORD, 1, "A/A/B", { of, STICK } }
 #define CAIRN_PACKED(whole, part) { whole, 1, "AAA/AAA/AAA", { part } }, { part, 9, "A", { whole } }
+#define CAIRN_ARMOUR(of, head, body, legs, feet) \
+    { head, 1, "AAA/A.A", { of } }, { body, 1, "A.A/AAA/AAA", { of } }, { legs, 1, "AAA/A.A/A.A", { of } }, { feet, 1, "A.A/A.A", { of } }
+// Everything of one colour, and how to dye what is white.
+#define CAIRN_BED_RECIPE(X, id, name, picture) { id##_BED_FOOT_WEST, 1, "AAA/BBB", { id##_WOOL, ANY_PLANKS } },
+#define CAIRN_CARPET_RECIPE(X, id, name, picture) { id##_CARPET, 3, "AA", { id##_WOOL } },
+#define CAIRN_DYED_WOOL(X, id, name, picture) { id##_WOOL, 1, "+AB", { WHITE_WOOL, id##_DYE } },
+#define CAIRN_DYED_BED(X, id, name, picture) { id##_BED_FOOT_WEST, 1, "+AB", { WHITE_BED_FOOT_WEST, id##_DYE } },
+#define CAIRN_DYED_CARPET(X, id, name, picture) { id##_CARPET, 8, "AAA/ABA/AAA", { WHITE_CARPET, id##_DYE } },
 // In the order in which the recipe book shows them.
 inline constexpr Recipe RECIPES[] = {
     { OAK_PLANKS, 4, "A", { OAK_WOOD } },
@@ -69,6 +77,13 @@ inline constexpr Recipe RECIPES[] = {
     CAIRN_TOOLS(DIAMOND, DIAMOND),
     { SHEARS, 1, ".A/A.", { IRON_INGOT } },
     { BUCKET, 1, "A.A/.A.", { IRON_INGOT } },
+    { A_BOW, 1, ".AB/A.B/.AB", { STICK, STRING } },
+    { ARROW, 4, "A/B/C", { FLINT, STICK, FEATHER } },
+    { A_SHIELD, 1, "ABA/AAA/.A.", { ANY_PLANKS, IRON_INGOT } },
+    CAIRN_ARMOUR(LEATHER, LEATHER_CAP, LEATHER_TUNIC, LEATHER_TROUSERS, LEATHER_BOOTS),
+    CAIRN_ARMOUR(IRON_INGOT, IRON_HELMET, IRON_CHESTPLATE, IRON_LEGGINGS, IRON_BOOTS),
+    CAIRN_ARMOUR(GOLD_INGOT, GOLDEN_HELMET, GOLDEN_CHESTPLATE, GOLDEN_LEGGINGS, GOLDEN_BOOTS),
+    CAIRN_ARMOUR(DIAMOND, DIAMOND_HELMET, DIAMOND_CHESTPLATE, DIAMOND_LEGGINGS, DIAMOND_BOOTS),
     { STONE_BRICKS, 4, "AA/AA", { STONE } },
     { MOSSY_STONE_BRICKS, 1, "+AB", { STONE_BRICKS, ANY_MOSS } },
     { MOSSY_COBBLE, 1, "+AB", { COBBLE, ANY_MOSS } },
@@ -105,6 +120,49 @@ inline constexpr Recipe RECIPES[] = {
     { MELON, 1, "AAA/AAA/AAA", { MELON_SLICE } },
     { PACKED_ICE, 1, "AAA/AAA/AAA", { ICE } },
     { BLUE_ICE, 1, "AAA/AAA/AAA", { PACKED_ICE } },
+    { PAPER, 3, "AAA", { SUGAR_CANE } },
+    { BOOK, 1, "+AAAB", { PAPER, LEATHER } },
+    { BOOKSHELF, 1, "AAA/BBB/AAA", { ANY_PLANKS, BOOK } },
+    { WHITE_WOOL, 1, "AA/AA", { STRING } },
+    CAIRN_COLOURS(CAIRN_BED_RECIPE, _)
+    CAIRN_COLOURS(CAIRN_CARPET_RECIPE, _)
+    { BONE_MEAL, 3, "A", { A_BONE } },
+    { BONE_MEAL, 9, "A", { BONE } },
+    { BONE, 1, "AAA/AAA/AAA", { BONE_MEAL } },
+    { WHITE_DYE, 1, "A", { BONE_MEAL } },
+    { WHITE_DYE, 1, "A", { LILY_OF_THE_VALLEY } },
+    { LIGHT_GREY_DYE, 1, "A", { BLUET } },
+    { LIGHT_GREY_DYE, 1, "A", { DAISY } },
+    { LIGHT_GREY_DYE, 1, "A", { WHITE_TULIP } },
+    { LIGHT_GREY_DYE, 2, "+AB", { GREY_DYE, WHITE_DYE } },
+    { LIGHT_GREY_DYE, 3, "+ABB", { BLACK_DYE, WHITE_DYE } },
+    { GREY_DYE, 2, "+AB", { BLACK_DYE, WHITE_DYE } },
+    { BROWN_DYE, 1, "A", { COCOA_WEST } },
+    { RED_DYE, 1, "A", { POPPY } },
+    { RED_DYE, 1, "A", { RED_TULIP } },
+    { RED_DYE, 2, "A", { ROSE_BUSH } },
+    { ORANGE_DYE, 1, "A", { ORANGE_TULIP } },
+    { ORANGE_DYE, 2, "+AB", { RED_DYE, YELLOW_DYE } },
+    { YELLOW_DYE, 1, "A", { DANDELION } },
+    { YELLOW_DYE, 2, "A", { SUNFLOWER } },
+    { LIME_DYE, 2, "+AB", { GREEN_DYE, WHITE_DYE } },
+    { CYAN_DYE, 2, "+AB", { BLUE_DYE, GREEN_DYE } },
+    { LIGHT_BLUE_DYE, 1, "A", { BLUE_ORCHID } },
+    { LIGHT_BLUE_DYE, 2, "+AB", { BLUE_DYE, WHITE_DYE } },
+    { BLUE_DYE, 1, "A", { LAPIS } },
+    { BLUE_DYE, 1, "A", { CORNFLOWER } },
+    { PURPLE_DYE, 2, "+AB", { BLUE_DYE, RED_DYE } },
+    { MAGENTA_DYE, 1, "A", { ALLIUM } },
+    { MAGENTA_DYE, 2, "A", { LILAC } },
+    { MAGENTA_DYE, 2, "+AB", { PURPLE_DYE, PINK_DYE } },
+    { MAGENTA_DYE, 3, "+ABC", { BLUE_DYE, RED_DYE, PINK_DYE } },
+    { MAGENTA_DYE, 4, "+ABBC", { BLUE_DYE, RED_DYE, WHITE_DYE } },
+    { PINK_DYE, 1, "A", { PINK_TULIP } },
+    { PINK_DYE, 2, "A", { PEONY } },
+    { PINK_DYE, 2, "+AB", { RED_DYE, WHITE_DYE } },
+    CAIRN_OTHER_COLOURS(CAIRN_DYED_WOOL, _)
+    CAIRN_OTHER_COLOURS(CAIRN_DYED_CARPET, _)
+    CAIRN_OTHER_COLOURS(CAIRN_DYED_BED, _)
     CAIRN_PACKED(COAL_BLOCK, COAL),
     CAIRN_PACKED(IRON_BLOCK, IRON_INGOT),
     CAIRN_PACKED(GOLD_BLOCK, GOLD_INGOT),
@@ -121,6 +179,12 @@ inline constexpr Recipe RECIPES[] = {
 };
 #undef CAIRN_TOOLS
 #undef CAIRN_PACKED
+#undef CAIRN_ARMOUR
+#undef CAIRN_BED_RECIPE
+#undef CAIRN_CARPET_RECIPE
+#undef CAIRN_DYED_WOOL
+#undef CAIRN_DYED_BED
+#undef CAIRN_DYED_CARPET
 constexpr int RECIPE_COUNT = int(std::size(RECIPES));
 
 // A recipe spread out over its smallest grid, with zeros for empty places.
@@ -210,6 +274,12 @@ constexpr uint16_t smelts_into(uint16_t item) {
         case CLAY_BALL: return BRICK;
         case NETHER_ROCK: return NETHER_BRICK;
         case KELP: return DRIED_KELP;
+        case RAW_BEEF: return STEAK;
+        case RAW_PORK: return COOKED_PORK;
+        case RAW_MUTTON: return COOKED_MUTTON;
+        case RAW_CHICKEN: return COOKED_CHICKEN;
+        case CACTUS: return GREEN_DYE;
+        case SEA_PICKLES: return LIME_DYE;
         case OAK_WOOD: case BIRCH_WOOD: case SPRUCE_WOOD: case JUNGLE_WOOD: case ACACIA_WOOD: case DARK_OAK_WOOD: case MANGROVE_WOOD: return CHARCOAL;
         default: return AIR;
     }
@@ -218,11 +288,12 @@ constexpr uint16_t smelts_into(uint16_t item) {
 constexpr int burns_for(uint16_t item) {
     if (is_log(item) || is_planks(item)) return item == CRIMSON_STEM || item == WARPED_STEM || item == CRIMSON_PLANKS || item == WARPED_PLANKS ? 0 : 300;
     if (make_of(item).grade == Grade::WOOD && item <= WOODEN_SWORD) return 200;
+    if (is_wool(item) || is_carpet(item)) return is_wool(item) ? 100 : 67;
     switch (item) {
         case LAVA_BUCKET: return 20000;
         case COAL_BLOCK: return 16000;
         case COAL: case CHARCOAL: return 1600;
-        case CRAFTING_TABLE: case CHEST_WEST: case MANGROVE_ROOTS: return 300;
+        case CRAFTING_TABLE: case CHEST_WEST: case MANGROVE_ROOTS: case BOOKSHELF: case A_BOW: return 300;
         case STICK: case BOWL: case DEAD_BUSH: case AZALEA: case FLOWERING_AZALEA: case PROPAGULE: return 100;
         case BAMBOO: return 50;
         default: return 0;

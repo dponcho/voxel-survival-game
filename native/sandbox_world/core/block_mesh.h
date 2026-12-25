@@ -118,7 +118,7 @@ constexpr bool any_way_round(uint16_t b) {
     return any_way_up(b) || b == TURF || b == PODZOL || b == MYCELIUM || b == SNOWY_TURF || b == CRIMSON_TURF || b == WARPED_TURF || b == DEEPSLATE ||
             b == SCULK_CATALYST || b == ANCIENT_DEBRIS || is_lava(b);
 }
-constexpr bool is_thin_cover(uint16_t b) { return b == SNOW_COVER || b == MOSS_COVER; }
+constexpr bool is_thin_cover(uint16_t b) { return b == SNOW_COVER || b == MOSS_COVER || is_carpet(b); }
 // A branch grows together with these.
 constexpr bool joins_branch(uint16_t beside, int face) { return beside == CHORUS_PLANT || beside == CHORUS_FLOWER || (face == 1 && is_cube(beside)); }
 } // namespace detail
@@ -354,6 +354,48 @@ void mesh_region(const uint16_t *blocks, const uint8_t *light, const Surrounding
         latch.to[forward] = front & 1 ? 1 : PIXEL;
         add_part(latch, true);
     };
+    // Half of a bed: a mattress in its frame, and the two legs at its end. The upper edge of the
+    // picture for the top points to the head of the bed.
+    const auto add_bed = [&](int x, int y, int z, uint16_t b) {
+        constexpr double PIXEL = 1 / 16.0, LEG = 3 * PIXEL;
+        const int way = bed_way(b), end = is_bed_head(b) ? way : way ^ 1, to_right = side_to_the_right(way ^ 1);
+        const Glow glow = glow_in(step_to(x, y, z));
+        const auto towards = [](const double (&at)[3], int side) { const double a = at[side < 2 ? 0 : 2]; return side & 1 ? a : 1 - a; };
+        const auto add_part = [&](const Box &box, bool leg) {
+            for (int face = 0; face < 6; ++face) {
+                const FaceShape &f = FACES[face];
+                if (leg ? face == 0 || (face == 1 && is_cube(blocks[step_to(x, y - 1, z)])) : face == FACE_ON[end ^ 1]) continue;
+                FaceCorner corners[4];
+                for (int i = 0; i < 4; ++i) {
+                    const int *p = f.corners[i];
+                    const double at[3] = { p[0] ? box.to[0] : box.from[0], p[1] ? box.to[1] : box.from[1], p[2] ? box.to[2] : box.from[2] };
+                    const double along = f.out[0] != 0 ? at[2] : at[0];
+                    FaceCorner &c = corners[i];
+                    c.x = float(x - 1 + at[0]);
+                    c.y = float(y - 1 + at[1]);
+                    c.z = float(z - 1 + at[2]);
+                    if (face < 2) picture(c, float(towards(at, to_right)), float(1 - towards(at, way)), leg || face == 1 ? tile.bottom[b] : tile.top[b]);
+                    else picture(c, float(along), float(1 - at[1]), leg ? tile.bottom[b] : tile.side[b]);
+                    colour(c, Tint::PLAIN, x - 1, z - 1);
+                    c.shade = shade_of(face);
+                    put_glow(c, glow);
+                }
+                add(SOLID, corners);
+            }
+        };
+        Box frame = box_of(b);
+        frame.from[1] = LEG;
+        add_part(frame, false);
+        for (const int across : { 0, 1 }) {
+            Box leg{ { 0, 0, 0 }, { 0, LEG, 0 } };
+            const int forward = way < 2 ? 0 : 2, sideways = 2 - forward;
+            leg.from[forward] = end & 1 ? 1 - LEG : 0;
+            leg.from[sideways] = across ? 1 - LEG : 0;
+            leg.to[forward] = leg.from[forward] + LEG;
+            leg.to[sideways] = leg.from[sideways] + LEG;
+            add_part(leg, true);
+        }
+    };
     const auto get = [&](int x, int y, int z) { return blocks[step_to(x, y, z)]; };
     // Water that can be seen from above, and that lies level with everything around it.
     const auto is_open = [&](int at) { return is_water(blocks[at]) && is_source(blocks[at]) && face_shows(WATER, blocks[at + 1], 0); };
@@ -505,6 +547,7 @@ void mesh_region(const uint16_t *blocks, const uint8_t *light, const Surrounding
                     break;
                 }
                 case Shape::CHEST: add_chest(x, y, z, b); break;
+                case Shape::BED: add_bed(x, y, z, b); break;
                 case Shape::LATTICE:
                     // Roots do not keep water out, so its surface goes on between them.
                     if (b == MANGROVE_ROOTS && (is_open(at + step_to(1, 0, 0)) || is_open(at - step_to(1, 0, 0)) || is_open(at + step_to(0, 0, 1)) || is_open(at - step_to(0, 0, 1))))

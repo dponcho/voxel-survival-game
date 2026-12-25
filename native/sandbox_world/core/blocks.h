@@ -25,14 +25,34 @@ enum class Shape : uint8_t {
     TORCH,      // A stick on the ground or, leaning, on a side. Walked through.
     CHEST,      // A solid box, a little smaller than its cell, or half of a wider one.
     POWDER,     // Looks like a cube, but whoever steps on it sinks in.
+    BED,        // Half of a bed: a solid box on short legs, a little higher than half its cell.
 };
 // What colours a block besides its picture. The colour follows the biome.
 enum class Tint : uint8_t { PLAIN, GRASS, LEAVES, WATER };
 
 // What a block is best taken apart with, and what that has to be made of at least for the
-// player to get anything out of it. Bare hands do for ANY.
-enum class Tool : uint8_t { NONE, PICKAXE, AXE, SHOVEL, HOE, SWORD, SHEARS };
+// player to get anything out of it. Bare hands do for ANY. The last ones are for no block: they
+// say what else wears out with use.
+enum class Tool : uint8_t { NONE, PICKAXE, AXE, SHOVEL, HOE, SWORD, SHEARS, BOW, SHIELD, HELMET, CHESTPLATE, LEGGINGS, BOOTS };
 enum class Grade : uint8_t { ANY, WOOD, STONE, IRON, DIAMOND };
+
+// The sixteen colours that wool can have, in the order of their numbers: name in code, name in
+// the game and in the names of pictures.
+#define CAIRN_COLOURS(FORM, X) FORM(X, WHITE, "White", "white") CAIRN_OTHER_COLOURS(FORM, X)
+#define CAIRN_OTHER_COLOURS(FORM, X) \
+    FORM(X, ORANGE, "Orange", "orange") FORM(X, MAGENTA, "Magenta", "magenta") FORM(X, LIGHT_BLUE, "Light blue", "light_blue") \
+    FORM(X, YELLOW, "Yellow", "yellow") FORM(X, LIME, "Lime", "lime") FORM(X, PINK, "Pink", "pink") FORM(X, GREY, "Grey", "grey") \
+    FORM(X, LIGHT_GREY, "Light grey", "light_grey") FORM(X, CYAN, "Cyan", "cyan") FORM(X, PURPLE, "Purple", "purple") FORM(X, BLUE, "Blue", "blue") \
+    FORM(X, BROWN, "Brown", "brown") FORM(X, GREEN, "Green", "green") FORM(X, RED, "Red", "red") FORM(X, BLACK, "Black", "black")
+constexpr int COLOURS = 16;
+#define CAIRN_WOOL(X, id, name, picture) X(id##_WOOL, name " wool", CUBE, PLAIN, picture "_wool", picture "_wool", picture "_wool", 80, NONE, ANY)
+#define CAIRN_CARPET(X, id, name, picture) X(id##_CARPET, name " carpet", COVER, PLAIN, picture "_wool", picture "_wool", picture "_wool", 10, NONE, ANY)
+// The sides stand for the way from its foot to its head.
+#define CAIRN_BED_PART(X, id, name, top, side) \
+    X(id##_WEST, name, BED, PLAIN, top, side, "bed_legs", 20, NONE, ANY) X(id##_EAST, name, BED, PLAIN, top, side, "bed_legs", 20, NONE, ANY) \
+    X(id##_NORTH, name, BED, PLAIN, top, side, "bed_legs", 20, NONE, ANY) X(id##_SOUTH, name, BED, PLAIN, top, side, "bed_legs", 20, NONE, ANY)
+#define CAIRN_BED(X, id, name, picture) \
+    CAIRN_BED_PART(X, id##_BED_FOOT, name " bed", picture "_bed_foot", picture "_bed_side") CAIRN_BED_PART(X, id##_BED_HEAD, name " bed", picture "_bed_head", picture "_bed_side")
 
 // Every block, in order of its number: name in code, name in the game, shape, tint,
 // pictures in art/blocks.png for the top, the sides and the bottom (or for the front, if it
@@ -320,7 +340,11 @@ enum class Grade : uint8_t { ANY, WOOD, STONE, IRON, DIAMOND };
     X(SMOOTH_STONE, "Smooth stone", CUBE, PLAIN, "smooth_stone", "smooth_stone", "smooth_stone", 200, PICKAXE, WOOD) \
     X(SMOOTH_QUARTZ, "Smooth quartz", CUBE, PLAIN, "quartz_top", "quartz_top", "quartz_top", 200, PICKAXE, WOOD) \
     X(BERRY_BUSH, "Sweet berry bush", PLANT, PLAIN, "berry_bush", "berry_bush", "berry_bush", 0, NONE, ANY) \
-    X(POWDER_SNOW, "Powder snow", POWDER, PLAIN, "powder_snow", "powder_snow", "powder_snow", 25, NONE, ANY)
+    X(POWDER_SNOW, "Powder snow", POWDER, PLAIN, "powder_snow", "powder_snow", "powder_snow", 25, NONE, ANY) \
+    CAIRN_COLOURS(CAIRN_WOOL, X) \
+    CAIRN_COLOURS(CAIRN_CARPET, X) \
+    CAIRN_COLOURS(CAIRN_BED, X) \
+    X(BOOKSHELF, "Bookshelf", CUBE, PLAIN, "oak_planks", "bookshelf", "oak_planks", 150, AXE, ANY)
 
 // Numbers are for good once a world has been saved: add new blocks at the end.
 enum Block : uint16_t {
@@ -348,7 +372,7 @@ constexpr Shape shape_of(uint16_t block) { return block < BLOCK_COUNT ? BLOCKS[b
 constexpr bool is_cube(uint16_t block) { return shape_of(block) == Shape::CUBE; }
 constexpr bool is_solid(uint16_t block) {
     switch (shape_of(block)) {
-        case Shape::CUBE: case Shape::CACTUS: case Shape::LATTICE: case Shape::SLAB: case Shape::STALK: case Shape::SPIKE: case Shape::BRANCH: case Shape::POD: case Shape::CHEST: return true;
+        case Shape::CUBE: case Shape::CACTUS: case Shape::LATTICE: case Shape::SLAB: case Shape::STALK: case Shape::SPIKE: case Shape::BRANCH: case Shape::POD: case Shape::CHEST: case Shape::BED: return true;
         default: return false;
     }
 }
@@ -379,6 +403,14 @@ constexpr int front_of(uint16_t block) { return block >= FURNACE_WEST && block <
 constexpr bool is_burning(uint16_t block) { return block >= BURNING_FURNACE_WEST && block <= BURNING_FURNACE_SOUTH; }
 constexpr bool is_furnace(uint16_t block) { return block >= FURNACE_WEST && block <= BURNING_FURNACE_SOUTH; }
 constexpr bool is_chest(uint16_t block) { return block >= CHEST_WEST && block <= CHEST_RIGHT_SOUTH; }
+constexpr bool is_wool(uint16_t block) { return block >= WHITE_WOOL && block <= BLACK_WOOL; }
+constexpr bool is_carpet(uint16_t block) { return block >= WHITE_CARPET && block <= BLACK_CARPET; }
+// A bed takes two cells. Its head lies next to its foot, on the side that bed_way() says,
+// counted as in front_of().
+constexpr bool is_bed(uint16_t block) { return block >= WHITE_BED_FOOT_WEST && block <= BLACK_BED_HEAD_SOUTH; }
+constexpr int bed_way(uint16_t block) { return is_bed(block) ? (block - WHITE_BED_FOOT_WEST) % 4 : -1; }
+constexpr bool is_bed_head(uint16_t block) { return is_bed(block) && (block - WHITE_BED_FOOT_WEST) % 8 >= 4; }
+constexpr uint16_t other_bed_half(uint16_t block) { return uint16_t(is_bed_head(block) ? block - 4 : block + 4); }
 // Vines also hold on to the vine above them.
 constexpr bool trails(uint16_t block) { return block >= VINE_WEST && block <= VINE_SOUTH; }
 // Grass, vines, water and a thin cover of snow give way to a block placed there.
@@ -420,6 +452,7 @@ constexpr uint16_t hangs_as(uint16_t block) { return block == STALAGMITE_TIP ? S
 constexpr uint16_t item_of(uint16_t block) {
     if (is_furnace(block)) return FURNACE_WEST;
     if (is_chest(block)) return CHEST_WEST;
+    if (is_bed(block)) return uint16_t(block - (block - WHITE_BED_FOOT_WEST) % 8);
     if (is_source(block) || amount_in(block) > 0) return shape_of(block) == Shape::WATER_PLANT ? block : uint16_t(AIR);
     switch (block) {
         case FIRE: case SOUL_FIRE: case POWDER_SNOW: case SWEET_BERRIES: case BERRY_BUSH: case GLOW_BERRIES: case CAVE_VINES: return AIR;
