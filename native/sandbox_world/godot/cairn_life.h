@@ -27,22 +27,35 @@ public:
         IN_THE_VOID = cairn::IN_THE_VOID,
     };
     // What hurt last.
-    enum Harm { UNHURT, FALL, SPIKE, DROWNING, LAVA, BURNING, FLAMES, MAGMA, CACTUS, THORNS, SMOTHERING, STARVING, FREEZING, THE_VOID };
+    enum Harm { UNHURT, FALL, SPIKE, DROWNING, LAVA, BURNING, FLAMES, MAGMA, CACTUS, THORNS, SMOTHERING, STARVING, FREEZING, THE_VOID,
+        ZOMBIE, SPIDER, ARROW, BURST, BLAST, POISON, BLOW };
     static constexpr int FULL = cairn::Life::FULL, BREATH = cairn::Life::BREATH, FROZEN = cairn::Life::FROZEN;
 
     // One tick passes for somebody who feels this, and who moves sideways or not.
     void tick(int felt, bool moves) { life.tick(felt, moves); }
     // The player lands on a block after falling so far. Returns whether it hurt.
     bool land(double fallen, int onto) { return life.land(fallen, uint16_t(onto)); }
+    // Something hits the player and costs so many points, before armour and difficulty. Returns whether it hurt.
+    bool hurt(int by, double points);
+    // What the player wears: the points of all pieces together, how tough they are, and whether
+    // one of them is of leather. take_wear() says how much hits have worn out each of them since.
+    void wear(double armour, double toughness, bool warm);
+    int take_wear();
+    // How dangerous the world is, as in cairn::Difficulty.
+    void set_difficulty(int value) { life.difficulty = CLAMP(value, 0, 3); }
+    int get_difficulty() const { return life.difficulty; }
     // Effort makes hungry: so many metres of sprinting on the ground and of swimming, a jump
     // from standing or while sprinting, and a block that has been mined.
     void sprint(double metres) { life.exert(float(metres) * cairn::Life::SPRINT_A_METRE); }
     void swim(double metres) { life.exert(float(metres) * cairn::Life::SWIM_A_METRE); }
     void jump(bool sprinting) { life.exert(sprinting ? cairn::Life::SPRINT_JUMP : cairn::Life::JUMP); }
     void mine() { life.exert(cairn::Life::MINE); }
-    // Whether the player can eat one of these right now, and what it does.
+    // Whether the player can eat one of these right now, and what it does. "luck" from 0 to 99
+    // decides whether it agrees with them.
     bool wants(int item) const { return life.wants(uint16_t(item)); }
-    void eat(int item) { life.eat(uint16_t(item)); }
+    void eat(int item, int luck) { life.eat(uint16_t(item), luck); }
+    // A blow is tiring as well.
+    void strike() { life.exert(cairn::Life::HIT); }
     // As on the first day, and safe for a moment.
     void renew() { life.renew(); }
     // Puts out the flames, for somebody whom nothing hurts any more.
@@ -54,6 +67,9 @@ public:
     int get_air() const { return life.air; }
     int get_frost() const { return life.frost; }
     bool is_burning() const { return life.is_burning(); }
+    bool is_sick() const { return life.sick > 0; }
+    bool is_poisoned() const { return life.poisoned > 0; }
+    double get_armour() const { return life.armour; }
     bool is_dead() const { return life.is_dead(); }
     bool can_sprint() const { return life.can_sprint(); }
     int get_harm() const { return int(life.harm); }

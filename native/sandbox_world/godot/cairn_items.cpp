@@ -1,4 +1,5 @@
 #include "cairn_items.h"
+#include "../core/combat.h"
 #include "../core/recipes.h"
 #include "../core/survival.h"
 #include "core/object/class_db.h"
@@ -17,6 +18,9 @@ void CairnItems::_bind_methods() {
     ClassDB::bind_static_method("CairnItems", D_METHOD("smelts_into", "item"), &CairnItems::smelts_into);
     ClassDB::bind_static_method("CairnItems", D_METHOD("burns_for", "item"), &CairnItems::burns_for);
     ClassDB::bind_static_method("CairnItems", D_METHOD("leaves_behind", "item"), &CairnItems::leaves_behind);
+    ClassDB::bind_static_method("CairnItems", D_METHOD("recovered", "item", "ticks"), &CairnItems::recovered);
+    ClassDB::bind_static_method("CairnItems", D_METHOD("drawn", "ticks"), &CairnItems::drawn);
+    ClassDB::bind_static_method("CairnItems", D_METHOD("shield_wear", "points"), &CairnItems::shield_wear);
     BIND_CONSTANT(FIRST_THING);
 }
 
@@ -28,7 +32,16 @@ Array CairnItems::list_things() {
         d["name"] = cairn::THINGS[n].name;
         d["stack"] = cairn::stack_size(item);
         d["uses"] = cairn::uses_of(item);
-        d["is_tool"] = cairn::tool_of(item) != cairn::Tool::NONE;
+        // What a blow with it costs, how many there can be in a second, and what one wears out.
+        const cairn::Weapon weapon = cairn::weapon_of(item);
+        d["points"] = weapon.points;
+        d["a_second"] = weapon.a_second;
+        d["blow_wear"] = weapon.wear;
+        d["is_weapon"] = cairn::tool_of(item) >= cairn::Tool::PICKAXE && cairn::tool_of(item) <= cairn::Tool::SWORD;
+        d["worn_on"] = cairn::worn_on(item); // 0 for the head, then the body, the legs and the feet, or -1.
+        d["covers"] = cairn::covers(item);
+        d["toughness"] = cairn::toughness_of(item);
+        d["warm"] = cairn::worn_on(item) >= 0 && cairn::THINGS[n].made == cairn::Made::OF_LEATHER;
         const cairn::Food *food = cairn::food_in(item);
         d["food"] = food != nullptr ? food->hunger : 0;
         d["eaten_in"] = food != nullptr ? food->ticks : 0;
@@ -86,3 +99,6 @@ int CairnItems::find_recipe(const PackedInt32Array &grid) {
 int CairnItems::smelts_into(int item) { return cairn::smelts_into(uint16_t(item)); }
 int CairnItems::burns_for(int item) { return cairn::burns_for(uint16_t(item)); }
 int CairnItems::leaves_behind(int item) { return cairn::leaves_behind(uint16_t(item)); }
+double CairnItems::recovered(int item, double ticks) { return cairn::recovered(uint16_t(item), float(ticks)); }
+double CairnItems::drawn(int ticks) { return cairn::drawn(ticks); }
+int CairnItems::shield_wear(double points) { return cairn::shield_wear(float(points)); }

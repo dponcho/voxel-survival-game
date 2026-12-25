@@ -29,6 +29,11 @@ public:
     // For how many ticks one of these burns, of which there are 20 in a second.
     static int burns_for(int item);
     static int leaves_behind(int item);
+    // How far the arm has recovered so many ticks after a blow with one of these, and how far a
+    // bow is drawn after so many ticks, both from 0 to 1. What a hit wears out a shield.
+    static double recovered(int item, double ticks);
+    static double drawn(int ticks);
+    static int shield_wear(double points);
 
 protected:
     static void _bind_methods();

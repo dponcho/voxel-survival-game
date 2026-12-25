@@ -28,8 +28,10 @@ public:
     // running liquids, torches and cobblestone, and the text about the player knows the
     // time of day and what is falling. Since 3 there are things to craft and stacks to carry,
     // and a table for what is in chests and furnaces. Since 4 a world is for survival or not,
-    // and the player has health and hunger. Earlier worlds are not for survival.
-    static constexpr int FORMAT = 4;
+    // and the player has health and hunger. Earlier worlds are not for survival. Since 5 there
+    // are creatures: a table for those that sleep, and those near the player in the text about
+    // them, which also knows what they wear, how dangerous the world is and where their bed stands.
+    static constexpr int FORMAT = 5;
 
     // One column as the file has it.
     struct Record {
@@ -55,12 +57,16 @@ public:
 
     // Hands over every block changed so far together with a text about the player, and texts
     // about those chests and furnaces that have changed, by their numbers from store_key().
-    // An empty text means that there is none any more. False while an earlier handover is
-    // still being written: ask again.
-    bool write(const String &player, const Dictionary &stores);
+    // An empty text means that there is none any more. The same for areas in which creatures
+    // sleep, by their numbers from herd_key(). False while an earlier handover is still being
+    // written: ask again.
+    bool write(const String &player, const Dictionary &stores, const Dictionary &herds);
     // The texts about all chests and furnaces of a world as the file has them, by place.
     Dictionary read_stores(int dimension);
     static int64_t store_key(int dimension, Vector3i cell);
+    // The same for all areas in which creatures sleep.
+    Dictionary read_herds(int dimension);
+    static int64_t herd_key(int dimension, Vector2i area);
     // Writes a copy of the whole file as it is now, before anything handed over later.
     void back_up(const String &path);
     // Writes what is left and closes the file. Until is_finished() this may take a while.
@@ -149,7 +155,7 @@ private:
     uint64_t arrivals = 0; // Counts what reached the file, to notice an outdated answer.
     std::deque<int64_t> queue; // Columns to be written for the first time.
     String next_state, backup;
-    std::unordered_map<int64_t, cairn::Bytes> next_stores;
+    std::unordered_map<int64_t, cairn::Bytes> next_stores, next_herds;
     bool waiting = false; // A handover has not arrived yet.
     bool finishing = false, giving_up = false, finished = true;
     String error, notice;

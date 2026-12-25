@@ -15,6 +15,7 @@ constexpr int BATCH = 32; // Columns written for the first time in one go.
 constexpr const char *FORBIDDEN = "Cairn is not allowed to write to this file.";
 constexpr const char *REPAIRED = "A damaged piece of this world was built anew.";
 constexpr const char *STORES = "CREATE TABLE stores (id INTEGER PRIMARY KEY, data BLOB NOT NULL)"; // Since format 3.
+constexpr const char *HERDS = "CREATE TABLE creatures (id INTEGER PRIMARY KEY, data BLOB NOT NULL)"; // Since format 5.
 constexpr const char *SURVIVAL = "survival", *CREATIVE = "creative"; // What a world is for, since format 4.
 
 // Puts a statement back to its start when done, which also ends its look at the file.
@@ -126,9 +127,11 @@ void CairnSave::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_world_seed"), &CairnSave::get_world_seed);
     ClassDB::bind_method(D_METHOD("is_survival"), &CairnSave::is_survival);
     ClassDB::bind_method(D_METHOD("get_state"), &CairnSave::get_state);
-    ClassDB::bind_method(D_METHOD("write", "player", "stores"), &CairnSave::write, DEFVAL(Dictionary()));
+    ClassDB::bind_method(D_METHOD("write", "player", "stores", "herds"), &CairnSave::write, DEFVAL(Dictionary()), DEFVAL(Dictionary()));
     ClassDB::bind_method(D_METHOD("read_stores", "dimension"), &CairnSave::read_stores);
     ClassDB::bind_static_method("CairnSave", D_METHOD("store_key", "dimension", "cell"), &CairnSave::store_key);
+    ClassDB::bind_method(D_METHOD("read_herds", "dimension"), &CairnSave::read_herds);
+    ClassDB::bind_static_method("CairnSave", D_METHOD("herd_key", "dimension", "area"), &CairnSave::herd_key);
     ClassDB::bind_method(D_METHOD("back_up", "path"), &CairnSave::back_up);
     ClassDB::bind_method(D_METHOD("finish"), &CairnSave::finish);
     ClassDB::bind_method(D_METHOD("give_up"), &CairnSave::give_up);
@@ -173,7 +176,7 @@ String CairnSave::create(const String &path, const String &name, int64_t world_s
     // of their first visit, which fills the pages, and are found by their id.
     const bool done = writer.run("PRAGMA page_size = 16384") == SQLITE_OK && writer.run("BEGIN IMMEDIATE") == SQLITE_OK && writer.run("CREATE TABLE world (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID") == SQLITE_OK &&
             writer.run("CREATE TABLE columns (id INTEGER NOT NULL UNIQUE, generator INTEGER NOT NULL, edited INTEGER NOT NULL, data BLOB NOT NULL)") == SQLITE_OK &&
-            writer.run(STORES) == SQLITE_OK && writer.set_value("name", name) == SQLITE_OK && writer.set_value("seed", String::num_int64(world_seed)) == SQLITE_OK && writer.set_value("created", now()) == SQLITE_OK &&
+            writer.run(STORES) == SQLITE_OK && writer.run(HERDS) == SQLITE_OK && writer.set_value("name", name) == SQLITE_OK && writer.set_value("seed", String::num_int64(world_seed)) == SQLITE_OK && writer.set_value("created", now()) == SQLITE_OK &&
             writer.set_value("played", now()) == SQLITE_OK && writer.set_value("generators", version) == SQLITE_OK && writer.set_value("game", game) == SQLITE_OK &&
             writer.set_value("state", "") == SQLITE_OK && writer.set_value("mode", for_survival ? SURVIVAL : CREATIVE) == SQLITE_OK &&
             writer.run(("PRAGMA application_id = " + itos(CAIRN_FILE)).utf8().get_data()) == SQLITE_OK && writer.run(("PRAGMA user_version = " + itos(FORMAT)).utf8().get_data()) == SQLITE_OK &&
@@ -260,14 +263,18 @@ String CairnSave::take_notice() {
 
 // ---- What the game asks for -----------------------------------------------
 
-bool CairnSave::write(const String &player, const Dictionary &stores) {
+bool CairnSave::write(const String &player, const Dictionary &stores, const Dictionary &herds) {
     std::lock_guard<std::mutex> lock(mutex);
     if (finished || waiting) return false;
-    next_stores.clear();
-    for (const Variant &id : stores.keys()) {
-        const CharString text = String(stores[id]).utf8();
-        next_stores[int64_t(id)] = Bytes(text.get_data(), text.get_data() + text.length());
-    }
+    const auto take = [](const Dictionary &from, std::unordered_map<int64_t, Bytes> &to) {
+        to.clear();
+        for (const Variant &id : from.keys()) {
+            const CharString text = String(from[id]).utf8();
+            to[int64_t(id)] = Bytes(text.get_data(), text.get_data() + text.length());
+        }
+    };
+    take(stores, next_stores);
+    take(herds, next_herds);
     for (const auto &c : changes) {
         std::lock_guard<std::mutex> held(c->mutex);
         c->writing.swap(c->fresh);
@@ -304,6 +311,31 @@ Dictionary CairnSave::read_stores(int dimension) {
             std::lock_guard<std::mutex> lock(mutex);
             notice = "What was in a chest or furnace of this world is damaged and lost.";
         }
+    }
+    if (code != SQLITE_DONE) {
+        std::lock_guard<std::mutex> lock(mutex);
+        notice = reader.explain();
+    }
+    return result;
+}
+
+int64_t CairnSave::herd_key(int dimension, Vector2i area) {
+    constexpr int half = 1 << 19;
+    return int64_t(dimension) << 60 | int64_t(area.y + half) << 20 | int64_t(area.x + half);
+}
+Dictionary CairnSave::read_herds(int dimension) {
+    constexpr int half = 1 << 19, mask = (1 << 20) - 1;
+    Dictionary result;
+    std::lock_guard<std::mutex> reading(reader_mutex);
+    if (reader.text("SELECT name FROM sqlite_master WHERE name = 'creatures'").is_empty()) return result;
+    Query query(reader.get("SELECT id, data FROM creatures WHERE id >> 60 = ?"));
+    query.bind(1, int64_t(dimension));
+    int code;
+    while ((code = query.step()) == SQLITE_ROW) {
+        const int64_t id = query.number(0);
+        // If one of them is damaged, others live there from now on.
+        const Bytes text = unsqueeze(static_cast<const uint8_t *>(sqlite3_column_blob(query.statement, 1)), sqlite3_column_bytes(query.statement, 1));
+        if (!text.empty()) result[Vector2i(int(id & mask) - half, int(id >> 20 & mask) - half)] = String::utf8(reinterpret_cast<const char *>(text.data()), int(text.size()));
     }
     if (code != SQLITE_DONE) {
         std::lock_guard<std::mutex> lock(mutex);
@@ -412,6 +444,7 @@ bool CairnSave::store(int64_t id, const Record &record) {
 int CairnSave::begin() {
     int code = writer.run("BEGIN IMMEDIATE");
     if (code == SQLITE_OK && format < 3) code = writer.run(STORES);
+    if (code == SQLITE_OK && format < 5) code = writer.run(HERDS);
     return code != SQLITE_OK || format == FORMAT ? code : writer.run(("PRAGMA user_version = " + itos(FORMAT)).utf8().get_data());
 }
 
@@ -445,19 +478,25 @@ bool CairnSave::write_handover() {
         written.push_back({ id, after });
     }
     String player;
-    std::unordered_map<int64_t, Bytes> stores;
+    std::unordered_map<int64_t, Bytes> stores, herds;
     {
         std::lock_guard<std::mutex> lock(mutex);
         player = next_state;
         stores = next_stores;
+        herds = next_herds;
     }
-    for (const auto &[id, text] : stores) {
-        const Bytes data = text.empty() ? Bytes() : squeeze(text);
-        Query query(writer.get(text.empty() ? "DELETE FROM stores WHERE id = ?" : "INSERT OR REPLACE INTO stores VALUES (?, ?)"));
-        query.bind(1, id);
-        if (!text.empty()) query.bind(2, data);
-        if (query.step() != SQLITE_DONE) return false;
-    }
+    const auto write_texts = [this](const std::unordered_map<int64_t, Bytes> &texts, const char *remove, const char *replace) {
+        for (const auto &[id, text] : texts) {
+            const Bytes data = text.empty() ? Bytes() : squeeze(text);
+            Query query(writer.get(text.empty() ? remove : replace));
+            query.bind(1, id);
+            if (!text.empty()) query.bind(2, data);
+            if (query.step() != SQLITE_DONE) return false;
+        }
+        return true;
+    };
+    if (!write_texts(stores, "DELETE FROM stores WHERE id = ?", "INSERT OR REPLACE INTO stores VALUES (?, ?)")) return false;
+    if (!write_texts(herds, "DELETE FROM creatures WHERE id = ?", "INSERT OR REPLACE INTO creatures VALUES (?, ?)")) return false;
     if (writer.set_value("state", player) != SQLITE_OK || writer.set_value("played", now()) != SQLITE_OK || writer.set_value("game", build_name) != SQLITE_OK ||
             writer.set_value("generators", generators) != SQLITE_OK || writer.run("COMMIT") != SQLITE_OK) return false;
     format = FORMAT;

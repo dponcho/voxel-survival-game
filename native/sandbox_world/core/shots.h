@@ -22,6 +22,8 @@ public:
         int cell[3]{};
         int age = 0;             // Since it began to fly, or since it got stuck.
         float yaw = 0, pitch = 0; // Which way it points.
+        uint8_t sun = 15, lamp = 0; // How light it is there,
+        bool is_lit = false;        // once somebody has looked.
         double before[3]{};
     };
     static constexpr size_t MOST = 128; // The oldest disappears for a new one.
@@ -121,6 +123,7 @@ private:
             shot.y += way[1] * back;
             shot.z += way[2] * back;
             shot.stuck = true;
+            shot.is_lit = false;
             shot.critical = false;
             shot.age = 0;
             shot.in = wall.block;

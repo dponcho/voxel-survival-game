@@ -1,17 +1,23 @@
 #include "cairn_life.h"
 #include "core/object/class_db.h"
 
-static_assert(int(CairnLife::THE_VOID) == int(cairn::Harm::THE_VOID) && int(CairnLife::STARVING) == int(cairn::Harm::STARVING));
+static_assert(int(CairnLife::THE_VOID) == int(cairn::Harm::THE_VOID) && int(CairnLife::STARVING) == int(cairn::Harm::STARVING) && int(CairnLife::BLOW) == int(cairn::Harm::BLOW));
 
 void CairnLife::_bind_methods() {
     ClassDB::bind_method(D_METHOD("tick", "felt", "moves"), &CairnLife::tick);
     ClassDB::bind_method(D_METHOD("land", "fallen", "onto"), &CairnLife::land);
+    ClassDB::bind_method(D_METHOD("hurt", "by", "points"), &CairnLife::hurt);
+    ClassDB::bind_method(D_METHOD("wear", "armour", "toughness", "warm"), &CairnLife::wear);
+    ClassDB::bind_method(D_METHOD("take_wear"), &CairnLife::take_wear);
+    ClassDB::bind_method(D_METHOD("set_difficulty", "value"), &CairnLife::set_difficulty);
+    ClassDB::bind_method(D_METHOD("get_difficulty"), &CairnLife::get_difficulty);
     ClassDB::bind_method(D_METHOD("sprint", "metres"), &CairnLife::sprint);
     ClassDB::bind_method(D_METHOD("swim", "metres"), &CairnLife::swim);
     ClassDB::bind_method(D_METHOD("jump", "sprinting"), &CairnLife::jump);
     ClassDB::bind_method(D_METHOD("mine"), &CairnLife::mine);
     ClassDB::bind_method(D_METHOD("wants", "item"), &CairnLife::wants);
-    ClassDB::bind_method(D_METHOD("eat", "item"), &CairnLife::eat);
+    ClassDB::bind_method(D_METHOD("eat", "item", "luck"), &CairnLife::eat, DEFVAL(99));
+    ClassDB::bind_method(D_METHOD("strike"), &CairnLife::strike);
     ClassDB::bind_method(D_METHOD("renew"), &CairnLife::renew);
     ClassDB::bind_method(D_METHOD("put_out"), &CairnLife::put_out);
     ClassDB::bind_method(D_METHOD("get_health"), &CairnLife::get_health);
@@ -20,6 +26,9 @@ void CairnLife::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_air"), &CairnLife::get_air);
     ClassDB::bind_method(D_METHOD("get_frost"), &CairnLife::get_frost);
     ClassDB::bind_method(D_METHOD("is_burning"), &CairnLife::is_burning);
+    ClassDB::bind_method(D_METHOD("is_sick"), &CairnLife::is_sick);
+    ClassDB::bind_method(D_METHOD("is_poisoned"), &CairnLife::is_poisoned);
+    ClassDB::bind_method(D_METHOD("get_armour"), &CairnLife::get_armour);
     ClassDB::bind_method(D_METHOD("is_dead"), &CairnLife::is_dead);
     ClassDB::bind_method(D_METHOD("can_sprint"), &CairnLife::can_sprint);
     ClassDB::bind_method(D_METHOD("get_harm"), &CairnLife::get_harm);
@@ -56,6 +65,29 @@ void CairnLife::_bind_methods() {
     BIND_ENUM_CONSTANT(STARVING);
     BIND_ENUM_CONSTANT(FREEZING);
     BIND_ENUM_CONSTANT(THE_VOID);
+    BIND_ENUM_CONSTANT(ZOMBIE);
+    BIND_ENUM_CONSTANT(SPIDER);
+    BIND_ENUM_CONSTANT(ARROW);
+    BIND_ENUM_CONSTANT(BURST);
+    BIND_ENUM_CONSTANT(BLAST);
+    BIND_ENUM_CONSTANT(POISON);
+    BIND_ENUM_CONSTANT(BLOW);
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "difficulty"), "set_difficulty", "get_difficulty");
+}
+
+bool CairnLife::hurt(int by, double points) {
+    ERR_FAIL_COND_V(by <= UNHURT || by > BLOW, false);
+    return life.hurt(cairn::Harm(by), float(points));
+}
+void CairnLife::wear(double armour, double toughness, bool warm) {
+    life.armour = float(armour);
+    life.toughness = float(toughness);
+    life.warm = warm;
+}
+int CairnLife::take_wear() {
+    const int worn = life.worn;
+    life.worn = 0;
+    return worn;
 }
 
 Dictionary CairnLife::describe() const {
@@ -70,6 +102,8 @@ Dictionary CairnLife::describe() const {
     d["waited"] = life.waited;
     d["spared"] = life.spared;
     d["harm"] = int(life.harm);
+    d["sick"] = life.sick;
+    d["poisoned"] = life.poisoned;
     return d;
 }
 // What is not there stays as it is. Values that make no sense are brought into range.
@@ -88,5 +122,7 @@ void CairnLife::restore(const Dictionary &saved) {
     life.frost = int(read("frost", life.frost, 0, FROZEN));
     life.waited = int(read("waited", life.waited, 0, 80));
     life.spared = int(read("spared", life.spared, 0, Life::SPARED));
-    life.harm = cairn::Harm(int(read("harm", int(life.harm), 0, int(cairn::Harm::THE_VOID))));
+    life.harm = cairn::Harm(int(read("harm", int(life.harm), 0, int(cairn::Harm::BLOW))));
+    life.sick = int(read("sick", life.sick, 0, Life::UPSET_LASTS));
+    life.poisoned = int(read("poisoned", life.poisoned, 0, Life::POISON_LASTS));
 }

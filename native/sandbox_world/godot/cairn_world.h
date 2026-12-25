@@ -1,10 +1,14 @@
 #pragma once
 #include "../core/changes.h"
+#include "../core/blast.h"
 #include "../core/chips.h"
 #include "../core/drops.h"
+#include "../core/figures.h"
 #include "../core/growing.h"
+#include "../core/herds.h"
 #include "../core/light.h"
 #include "../core/physics.h"
+#include "../core/shots.h"
 #include "../core/world.h"
 #include "cairn_save.h"
 #include "modules/voxel/generators/voxel_generator.h"
@@ -78,6 +82,67 @@ public:
     void crumble(Object *terrain, int item, const Transform3D &eyes);
     PackedFloat32Array show_chips(Vector3i origin) const;
 
+    // ---- Creatures (see core/creatures.h, godot/cairn_creatures.cpp) ----
+
+    // What they can notice of the player: some of these.
+    enum PlayerState { IS_THERE = 1, IS_PREY = 2, SNEAKS = 4, BLOCKS = 8 };
+    void set_player(Vector3 position, double eyes_m, double yaw, int state);
+    // How dark the sky is, from 0 by day to 11 at night, how dangerous the world is, as in
+    // cairn::Difficulty, and whether anybody new comes at all.
+    void set_darkness(int value) { darkness = value; }
+    int get_darkness() const { return darkness; }
+    void set_difficulty(int value) { difficulty = CLAMP(value, 0, 3); }
+    int get_difficulty() const { return difficulty; }
+    void set_populated(bool value) { populated = value; }
+    bool is_populated() const { return populated; }
+    // What there is: name, size and whether it hunts, in the order of its number.
+    static Array list_creatures();
+    // For the shader: where the unfolded picture of each part begins, its width and 64 times its
+    // height, and its depth.
+    static PackedFloat32Array list_parts();
+    // A new one, by its number in that list. Returns the number that tells it from the others.
+    int64_t add_creature(int species, Vector3 position, bool young);
+    int64_t count_creatures(int species) const; // -1 for all of them.
+    // The first one on a line, and how far along it is, from 0 to 1. Empty if there is none.
+    PackedFloat64Array find_creature(Vector3 from, Vector3 way) const;
+    Dictionary get_creature(int64_t number) const;
+    // The player strikes one. "how" is some of HOW_, and the result some of cairn::Creatures::Outcome.
+    enum How { HOW_FALLS = 1, HOW_SPRINTS = 2, HOW_STANDS = 4 };
+    int strike(Object *terrain, int64_t number, int item, double recovered, int how, double yaw);
+    // The player uses something on one: shears or dye on a sheep, a bucket on a cow. Returns
+    // what becomes of the thing: 0 for nothing, 1 if it is worn, 2 if it is used up, or the item
+    // that takes its place.
+    int use_on(Object *terrain, int64_t number, int item);
+    // The player shoots an arrow or throws something from the eyes.
+    void shoot(int item, Vector3 from, Vector3 way, Vector3 own_speed, double speed, bool critical);
+    // The numbers of arrows that can be taken in a box, and the end of one of them.
+    PackedInt64Array find_arrows(AABB box) const;
+    void take_arrow(int64_t number) { shots.take(uint32_t(number)); }
+    // What has hit the player since the last question: for each the kind of harm, the points,
+    // where it came from, how it throws them in blocks per tick, and whether a shield was in the way.
+    Array take_attacks();
+    // Chests and furnaces that have been torn apart since then: the place and the block of each.
+    Array take_ruins();
+    // Something bursts at a place.
+    void blast(Object *terrain, Vector3 position, double power);
+    // An arc before the eyes of somebody who sweeps.
+    void sweep(Vector3 position) { chips.arc(position.x, position.y, position.z); }
+    // Whether somebody is in a box, and whether a hunter is.
+    bool is_crowded(AABB box, bool hunters_only) const;
+    // One row of numbers for each box of each creature in sight, for a MultiMesh.
+    PackedFloat32Array show_creatures(Vector3i origin, Vector3 eye, Vector3 ahead);
+    // For the file: who is awake now, what flies or is stuck somewhere, and who sleeps in which
+    // area. Only areas that have changed are described, until somebody has kept them.
+    Array describe_creatures() const;
+    void resume_creatures(const Array &rows);
+    Array describe_shots() const;
+    void resume_shots(const Array &rows);
+    Dictionary describe_herds() const;
+    void keep_herds() { herds.changed.clear(); }
+    void resume_herds(const Dictionary &areas);
+    // The player leaves for another world: animals fall asleep, and hunters go.
+    void leave_creatures();
+
     // The cubes of 16 blocks in which liquids are still running, or were when they were last
     // loaded: three numbers for each. They go on when the player comes back. Everywhere else
     // liquids stay as they are, whatever has changed near them.
@@ -146,7 +211,13 @@ private:
     cairn::Chips::Look look_at(Land &land, Vector3i position, uint16_t block);
     // What has lost its hold turns into heaps, and one of those that lie somewhere else than
     // before finds out how light it is there. That takes too long to do it for all at once.
-    void tend_drops(Land &land);
+    bool tend_drops(Land &land);
+    // One tick of all creatures and of what flies, and the light on one of them.
+    static void bind_creatures();
+    cairn::Creatures::Stage stage_for(Land &land);
+    void live(Land &land);
+    void tear_open(Land &land, const cairn::Burst &at);
+    void tend_creatures(Land &land);
     void note_running(Vector3i cube);
     void note_left();
     // Reads a cube of blocks from the file. False if the generator has to build it.
@@ -196,6 +267,22 @@ private:
     // Cubes with bushes in them that were loaded just now. Guarded by arrivals_mutex too.
     std::vector<Arrival> thickets;
     cairn::Growing growing;
+
+    cairn::Creatures creatures;
+    cairn::Shots shots;
+    cairn::Herds herds;
+    cairn::Figures figures;
+    cairn::Player player;
+    cairn::LightFinder finder;
+    cairn::Place start;
+    bool has_start = false, populated = false;
+    int darkness = 0, difficulty = cairn::NORMAL;
+    std::vector<cairn::Attack> attacks;
+    std::vector<cairn::Burst> bursts;
+    struct Ruin { Vector3i cell; uint16_t block; };
+    std::vector<Ruin> ruins;
 };
 VARIANT_ENUM_CAST(CairnWorld::EditResult);
 VARIANT_ENUM_CAST(CairnWorld::Dimension);
+VARIANT_ENUM_CAST(CairnWorld::PlayerState);
+VARIANT_ENUM_CAST(CairnWorld::How);

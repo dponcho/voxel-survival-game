@@ -116,12 +116,12 @@ public:
             for (const double turn : { 0.8, 2.37, 0.0, 1.5707963 }) box(f.about_y(turn), flame, 0, high * 8, 0, wide, high);
         }
     }
-    void show(const Shots::Shot &shot, const View &view, const std::array<int, 2> &light) {
+    void show(const Shots::Shot &shot, const View &view) {
         if (shot.item != ARROW) return;
         const auto between = [&view](double from, double to) { return from + (to - from) * view.part; };
         red = white = 0;
-        sun = float(light[0] * 4);
-        lamp = float(light[1] * 4);
+        sun = float(shot.sun * 4);
+        lamp = float(shot.lamp * 4);
         tint[0] = tint[1] = tint[2] = 1;
         Frame f;
         f.at[0] = between(shot.before[0], shot.x) - view.origin[0];
