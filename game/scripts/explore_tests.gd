@@ -1591,6 +1591,13 @@ func _survival_checks() -> void:
 	if not await _playing(): return
 	await _ticks(5)
 	_expect(game.lies_dead and game.hud.death_page.visible and all_there.call() and game.bag.is_empty(), "A dead player is still dead later, and everything still lies there")
+	game._notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	var hour := game.day_seconds
+	await _ticks(20)
+	_expect(game.day_seconds == hour and not game.hud.paused, "Time stands still while the dead look at another window")
+	game._notification(NOTIFICATION_APPLICATION_FOCUS_IN)
+	await _ticks(20)
+	_expect(game.day_seconds > hour, "And goes on when they are back")
 	# In the meantime somebody has filled the starting place with lava.
 	for x: int in range(-1, 2): for z: int in range(-1, 2): await _edit(middle + Vector3i(x, -1, z), game.LAVA + 1)
 	await _until(func() -> bool: return not game.hud.death_page.get_child(0).disabled, 5, "the buttons can be pressed again")

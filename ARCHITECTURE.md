@@ -101,14 +101,14 @@ Generation passes:
 5. Enumerate feature anchors in neighbouring macro cells that can intersect this chunk. Clip their contributions locally; resolve overlaps using stable feature priority and ID.
 6. Apply saved edits and state after base generation. A restored edit is never overwritten by a late generator result.
 
-As built (generator version 4), the code is in `native/sandbox_world/core/`:
+As built (generator version 5), the code is in `native/sandbox_world/core/`:
 
 | File | What it decides |
 | --- | --- |
 | `noise.h` | Hashes and smooth noise in two and three dimensions, integers only |
 | `blocks.h` | Every block: name, shape, what colours it, pictures, how hard it is and which tool it needs |
 | `biomes.h` | Every biome of Java Edition 1.19 with its colours, the five climate fields, and the tables that turn a climate into a biome |
-| `overworld.h` | The height and roughness of the land by the same climate, ground cover, plants, where caves and ravines run, and the search for places |
+| `overworld.h` | The height and roughness of the land by the same climate, ground cover, powder snow, plants, where caves and ravines run, and the search for places |
 | `caves.h`, `ores.h` | Halls and ponds, the biomes of caves and what grows in them; ores and lumps of other rock |
 | `features.h` | Trees, giant mushrooms, bamboo, cacti, sugar cane, boulders and ice spikes |
 | `nether.h`, `the_end.h` | The other two worlds |
@@ -116,7 +116,7 @@ As built (generator version 4), the code is in `native/sandbox_world/core/`:
 
 The overworld works in squares of 16 × 16 columns. Climate and the noise behind lumps and overhangs are worked out on a coarse grid and blended. A square holds its heights, biomes, caves and features, and boxes of blocks are cut from it. It never depends on which box asked first. Features that reach into a box come from the squares around it, always in the same order; where two meet, wood wins over leaves and leaves over vines. The terrain worker and the main thread each keep their own recent squares, so neither waits for the other. A cave or ravine that would break through next to water is left closed there, the ground around a pond is levelled, and no tunnel cuts into it. That dates from before water could flow. It is still right: nothing in new land has to run before the player touches it.
 
-To add a biome: give it a line in `CAIRN_BIOMES`, a place in the tables of `BiomePicker`, its ground in `skin_block`, its trees in `growth_of` and its plants in `small_plant`. Caves have `cave_climate` and `dress_hollow` instead, and the other two worlds `nether_biome` and `end_biome`. To add a block: a line at the end of `CAIRN_BLOCKS`, a picture in `tools/art/draw_blocks.py`, what it leaves in `harvest()` if that is not itself, and recipes. To add another thing to carry: a line at the end of `CAIRN_THINGS` in `items.h` and a picture in `tools/art/draw_items.py`. Then run the three scripts in `tools/art`, `draw_icons.py` last.
+To add a biome: give it a line in `CAIRN_BIOMES`, a place in the tables of `BiomePicker`, its ground in `skin_block`, its trees in `growth_of` and its plants in `small_plant`. Caves have `cave_climate` and `dress_hollow` instead, and the other two worlds `nether_biome` and `end_biome`. To add a block: a line at the end of `CAIRN_BLOCKS`, a picture in `tools/art/draw_blocks.py`, what it leaves in `harvest()` if that is not itself, and recipes. To add another thing to carry: a line at the end of `CAIRN_THINGS` in `items.h` and a picture in `tools/art/draw_items.py`. Then run those two scripts, and `draw_icons.py` after them. Hearts, loaves, bubbles, flames and ice come from `draw_gauges.py`.
 
 Spawn selection is a bounded deterministic search with a safe fallback. Validate essential resources, standing clearance and access to a refuge-sized area. Generation must not recursively load neighbouring chunks or read live scene state.
 
@@ -199,11 +199,20 @@ Use a 60 Hz fixed player/movement tick with presentation interpolation. AI decis
 | `core/recipes.h` | Recipes for the grids, what a furnace makes of something, what burns and for how long |
 | `core/drops.h`, `core/chips.h` | What lies around, and the pieces that fly off a block |
 | `core/touch.h` | The room a block takes up, for the player, the crosshair, things and pieces alike |
+| `core/survival.h` | What a body touches; food; health, hunger, breath, fire and cold, and what every danger costs |
+| `core/growing.h` | When a bush bears new berries |
 | `game/scripts/bag.gd`, `store.gd` | What the player carries; what is in a chest, or in a furnace and its fire |
 | `game/scripts/bag_screen.gd` | Everything that opens with slots, with the rules of the mouse and the recipe book |
 | `game/scripts/things.gd`, `hand.gd` | Shows what lies around, and what the player holds or their bare arm |
+| `game/scripts/survival.gd`, `veil.gd` | Tells the rules of survival what the player does, and eats; shows flames, ice, darkness and red over the view |
 
 **What lies around** belongs to `CairnWorld` and moves with the same 20 ticks a second as falling sand: things fall, slide, float on water and drift with it, join others of their kind, burn in lava and disappear after five minutes. Where nothing is loaded they wait and do not get older. What a block leaves appears in the same moment as the block goes, so every handover to the file has either the one or the other. The same holds between bag, chest and ground.
+
+**What keeps the player alive** is in `core/survival.h`, by Java Edition's rules and its 20 ticks a second. Every step of the player asks `CairnWorld.feel()` once what the body touches: water, lava, fire, magma, cacti, thorns, vines, powder snow, a block around the eyes, the void. The answer is a set of bits. `CairnLife.tick()` gets them 20 times a second and does the rest: damage with its pause after every hit, breath, burning, cold, hunger and healing. A fall is counted in `survival.gd` and ends in `CairnLife.land()`. To add a danger: a bit in `Feeling` if it is something one touches, a line in `tick()`, an entry at the end of `Harm` (its numbers are saved with a dead player), what the player reads in `CAUSES` of `explore_hud.gd`, and a line in `_harm_checks()`.
+
+How the land slows somebody down works in both kinds of worlds: bushes, powder snow, lava, and climbing on vines. Everything else needs `survival.on`. Survival worlds have it for good. In creative worlds the pause screen switches it.
+
+**Dying** closes what is open, turns everything the player carried into heaps on the ground and marks the player as dead, all within one step, so the next handover to the file has all of it. The dead stay where they are, also in a world that is opened again, until the player comes back at the starting place of the overworld. `find_footing()` looks for firm ground there, whatever has been built or dug in the meantime. Until there are beds that is the only place to come back to.
 
 **Chests and furnaces** are blocks whose contents lie in a table by their place (`stores` in `explore_world.gd`). A furnace burns only while its place is loaded, and is looked at only while it has something to do. To show its fire it changes its own block through the usual door, which also lights up the place around it.
 
@@ -225,7 +234,7 @@ A world is one SQLite file, `worlds/<name>/world.cairn` in the game's data folde
 
 | Table | Contents |
 | --- | --- |
-| `world` | Name and value: the world's name, seed, when it was made and last played, all generator versions that shaped it, the last build that wrote it, and the player as JSON: which world, place, view, flying, the 36 slots, the time of day, blocks on their way down, where liquids are still running, and what lies around in each of the three worlds |
+| `world` | Name and value: the world's name, seed, whether it is for survival or creative, when it was made and last played, all generator versions that shaped it, the last build that wrote it, and the player as JSON: which world, place, view, flying, falling and how far already, health, hunger, breath, fire and cold, where they died last, the 36 slots, the time of day, blocks on their way down, where liquids are still running, and what lies around in each of the three worlds |
 | `columns` | Id (which world, z, x), the generator version that made it, one bit for every cube of 16³ the player changed, and the blocks: a palette for each cube, packed cells, zstd, with length and checksum |
 | `stores` | Id (which world, y, z, x) and what is in the chest or furnace there: JSON, zstd, with length and checksum. Empty ones are not listed |
 
@@ -242,9 +251,9 @@ A world is one SQLite file, `worlds/<name>/world.cairn` in the game's data folde
 
 **Backups.** On opening a world that was played since the last one, at most about once a day, the thread first writes a compact copy (`VACUUM INTO`, renamed when complete). Three are kept. Going back to one turns the present state into a backup too. Deleting a world moves its folder to the recycle bin.
 
-**Versions.** `CairnSave::FORMAT` numbers the file format, `GENERATOR_VERSION` the generator. Numbers of blocks, things and biomes and the bytes of a column are fixed by checksums in `test_saved_column.cpp`; add new ones at the end. Raise the format for anything an older game could not read or would throw away, such as a new field about the player. Every later version reads all earlier formats; `tests/fixtures/` holds a world of each, and `save_check.py` opens them. A world of an earlier format gets a backup before anything new is written into it. Format 2 (2026-12-23) brought running liquids, torches and cobblestone, and the time of day. Format 3 followed on the same day with items, stacks, things that lie around, and the table `stores`. Whoever carried more in an older world than 36 slots hold keeps it: the rest moves up as slots become free.
+**Versions.** `CairnSave::FORMAT` numbers the file format, `GENERATOR_VERSION` the generator. Numbers of blocks, things and biomes and the bytes of a column are fixed by checksums in `test_saved_column.cpp`; add new ones at the end. Raise the format for anything an older game could not read or would throw away, such as a new field about the player. Every later version reads all earlier formats; `tests/fixtures/` holds a world of each, and `save_check.py` opens them. A world of an earlier format gets a backup before anything new is written into it. Format 2 (2026-12-23) brought running liquids, torches and cobblestone, and the time of day. Format 3 followed on the same day with items, stacks, things that lie around, and the table `stores`. Whoever carried more in an older world than 36 slots hold keeps it: the rest moves up as slots become free. Format 4 (2026-12-24) says whether a world is for survival, and keeps health, hunger and the like. Worlds from before are creative. Berries that were carried as blocks turn into the things they are now.
 
-The core contract adds more state to this: armour, health, hunger and death. An emptied inventory and the items that drop from it are one handover. Crops that are not loaded pause, as furnaces do, and the age of dropped items never follows the system clock. The core reference is a behaviour contract, not compatibility with Minecraft's saves or protocol.
+The core contract adds more state to this, such as armour and beds. Crops that are not loaded pause, as furnaces do, and the age of dropped items never follows the system clock. The core reference is a behaviour contract, not compatibility with Minecraft's saves or protocol.
 
 A portable mode that keeps worlds beside the executable is still to come.
 

@@ -225,7 +225,10 @@ func _report() -> void:
 	var isolated := 0
 	var too_slow := false
 	var spare := INF # The least room any phase had, as a multiple of what it needs.
-	lines = ["Render distance: %d chunks." % Settings.render_distance]
+	var window := get_window().size
+	lines = ["Render distance: %d chunks. Window: %d × %d." % [Settings.render_distance, window.x, window.y]]
+	var zoom := minf(window.x / 1280.0, window.y / 720.0) # The picture keeps its shape.
+	if zoom > 1.01: lines.append("The limits are meant for a window of 1280 × 720. In this one there was %.1f times as much to draw. Do not maximise it if you want to compare." % (zoom * zoom))
 	for r: Dictionary in results:
 		var phase: Dictionary = PHASES[results.find(r)]
 		if not phase.has("fps"): continue

@@ -20,7 +20,7 @@ from save_check import save_check
 
 # Raise this with the number of checks in explore_tests.gd, so that a session
 # that stops early cannot pass.
-MIN_EXPLORE_CHECKS = 250
+MIN_EXPLORE_CHECKS = 340
 
 
 def input_hash(root=ROOT):
@@ -134,7 +134,7 @@ def game_check(command, label, option, marker, timeout, extra=()):
 
 
 def explore_check(command, name):
-    result = game_check(command, name + "-explore", "--explore-check", "CAIRN_EXPLORE", 420)
+    result = game_check(command, name + "-explore", "--explore-check", "CAIRN_EXPLORE", 600)
     if result.get("passed") is not True or result.get("failures") != [] or result.get("checks", 0) < MIN_EXPLORE_CHECKS:
         raise RuntimeError(f"{name}: Explore checks failed: {result}")
 

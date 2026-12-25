@@ -85,9 +85,11 @@ The test terrain was simple, and there was no saving, lighting or wildlife. The 
 | Cracks, flying pieces, drops that pop out and fly to the player | Done |
 | 9 + 27 slots, stacks of 64, 16 and one, all clicks and drags | Done |
 | Tools of five kinds and five materials that wear out and decide how fast a block breaks and what it leaves; shears | Done |
-| Crafting in the 2 × 2 and 3 × 3 grids with a recipe book | Done: 103 recipes for everything there is so far |
+| Crafting in the 2 × 2 and 3 × 3 grids with a recipe book | Done: 106 recipes for everything there is so far |
 | Furnaces, chests, buckets | Done |
-| Health, hunger, food, beds, a creature of the night, dying and what falls out then | Next |
+| Health, hunger, food, everything in the land that hurts, dying, coming back and what falls out then | Done, by Java Edition's rules. What the player has not said yet: whether there is enough to eat |
+| The choice between survival and creative worlds | Done |
+| A creature of the night, sheep and with them beds | Next |
 | Stairs, slabs, doors, fences, ladders (from M6) | Not started. They can come at any time |
 
 ## 5. Per-task completion contract

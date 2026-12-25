@@ -1,4 +1,4 @@
-CAIRN - playable prototype 09
+CAIRN - playable prototype 10
 
 Extract this ZIP completely, then open Cairn.exe. No installation, account,
 network connection or download is needed.
@@ -6,24 +6,53 @@ Supported platform: Windows 10/11 x86-64 with an OpenGL 3.3 capable driver.
 
 PLAY
 Create a world first. Its seed can be a number or a word, and the same seed
-always gives the same land. Without one you get a random world.
+always gives the same land. Without one you get a random world. Then choose:
+
+  Survival       you have hearts and get hungry, and much can hurt you. This
+                 cannot be changed later
+  Creative       nothing hurts; you can fly, travel to any place and choose
+                 the hour. On the pause screen you can try survival and go
+                 back. Worlds from earlier versions of Cairn are creative
 
   W A S D        walk
   Ctrl with W    sprint
   Mouse          look around
   Space          jump; hold it to keep hopping up a slope; swim up
-  Space twice    start or stop flying; then Space rises and Shift sinks
+  Space twice    creative only: start or stop flying; then Space rises and
+                 Shift sinks
   Shift          sneak; you can lean out over an edge without falling
   Left button    hold to mine; it carries on from block to block
   Right button   hold to place; it carries on from block to block. It also
                  opens a crafting table, a furnace or a chest (hold Shift to
-                 build against one instead) and uses buckets
+                 build against one instead), uses buckets, picks berries and
+                 eats: hold it until the food is gone
   1 to 9         choose what is in your hand (or use the wheel)
   Middle button  take the block you look at into your hand, if you have one
   E              open the bag and craft by hand
   Q              throw one away; Ctrl with Q throws the whole stack
-  Esc            pause, travel, change the hour of the day, the render distance
-                 or the brightness, or leave
+  Esc            pause, change the render distance or the brightness, or
+                 leave. In creative also travel, change the hour of the day
+                 and try survival
+
+STAYING ALIVE
+Ten hearts show how well you are, ten loaves how well fed. Falls of more than
+three blocks, stalagmites, lava, fire, magma, cacti, the thorns of berry
+bushes and being buried in sand hurt. Under water your breath lasts for 15
+seconds. In the mountains there is powder snow: you sink into it, and after
+seven seconds the cold begins to hurt. It looks a little rougher than firm
+snow. Jump against its edge to climb out, or dig.
+Sprinting, jumping, mining and healing make you hungry. With nine loaves or
+more the hearts come back by themselves, with three or fewer you cannot
+sprint, and with none you get weaker, down to half a heart.
+What there is to eat: apples (one in 200 leaves of oaks and dark oaks), sweet
+berries in the taigas (the right button picks them, and the bush bears new
+ones after a while; you can also plant them), glow berries in lush caves,
+melons in jungles, kelp from the sea, dried in a furnace, and mushroom stew
+from a red and a brown mushroom in a bowl.
+When you die, everything you carry falls out and stays there for five minutes
+in which you are near. The screen says where. You come back where the world
+began.
+Vines can be climbed: walk against them or hold Space. Shift holds on.
 
 CRAFTING AND TOOLS
 Break a tree by hand. Wood makes planks, two planks make sticks, four make a
@@ -40,10 +69,10 @@ What you break pops out and flies to you when you are near. What nobody picks
 up is gone after five minutes. Two chests side by side open as one.
 
 THE WORLD
-It has all biomes of Java Edition 1.19. Travel on the pause screen takes you
-to the nearest place of each, in caves, in the Nether and in the End too, or
-to any coordinates: X Y Z, or X Z for the ground there. A ~ counts from where
-you are.
+It has all biomes of Java Edition 1.19. In creative worlds, Travel on the
+pause screen takes you to the nearest place of each, in caves, in the Nether
+and in the End too, or to any coordinates: X Y Z, or X Z for the ground there.
+A ~ counts from where you are.
 A day takes 20 minutes. Nights are dim and caves are black. Make torches from
 a stick and coal or charcoal, and put them on the ground or on a wall.
 If dark places are too dark on your screen, raise the brightness.

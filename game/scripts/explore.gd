@@ -96,6 +96,7 @@ var survival := Survival.new(self)
 var death: Array = [0, 0, 0, 0, 0, 0] # In which world the player died last, at which X, Y and Z, how many things fell out, and what it was.
 var dead_seconds := 0.0 # Since then.
 var lies_dead := false # Everything has fallen out already, and the player has not come back yet.
+var is_away := false # Another window is in front meanwhile.
 var coming_back := false # After dying, with a safe place still to be found.
 var blocked_moves := 0
 var camera := Camera3D.new()
@@ -444,8 +445,10 @@ func close_screen() -> void:
 	if not scripted: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not closing and not scripted and screen == null and not survival.is_dead():
-		_pause(true)
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN: is_away = false
+	if what != NOTIFICATION_APPLICATION_FOCUS_OUT or not is_node_ready() or closing or scripted: return
+	is_away = true
+	if screen == null and not survival.is_dead(): _pause(true)
 
 func _leave() -> void:
 	if closing: return
@@ -481,7 +484,7 @@ func _describe_player() -> String:
 		running[dimension] = Array(visited[dimension].get_running())
 		lying[dimension] = visited[dimension].describe_drops()
 	return JSON.stringify({"world": world.blocks.dimension, "position": [player.x, player.y, player.z], "view": [camera.rotation.x, camera.rotation.y],
-		"flying": flying, "falling": vertical, "survival": survival.describe(), "death": death,
+		"flying": flying, "falling": vertical, "survival": survival.describe(), "death": death, "coming_back": coming_back,
 		"slot": slot, "bag": bag.describe(), "time": day_seconds, "motion": world.blocks.describe_motion(), "running": running, "lying": lying}, "", true, true)
 
 # Takes up play where such a text says.
@@ -493,6 +496,7 @@ func _return_to(saved: Dictionary) -> void:
 	vertical = float(saved.get("falling", 0))
 	survival.restore(saved.get("survival", {}))
 	death = saved.get("death", death)
+	coming_back = saved.get("coming_back", false)
 	player = Vector3(saved.position[0], saved.position[1], saved.position[2])
 	camera.rotation = Vector3(saved.view[0], saved.view[1], 0)
 	day_seconds = saved.get("time", 0.0)
@@ -608,7 +612,7 @@ func _physics_process(delta: float) -> void:
 		_finish_loading(delta)
 		return
 	if lies_dead:
-		_lie(delta)
+		if not is_away: _lie(delta) # What the player lost does not get older while they are.
 		return
 	if not scripted and screen == null:
 		wish = Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),

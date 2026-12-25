@@ -88,8 +88,8 @@ func refresh() -> void:
 	queue_redraw()
 	veil.queue_redraw()
 
-# The player has died, or comes back. The buttons wait a moment, so that nobody presses one
-# by accident.
+# The player has died, or comes back. The buttons wait a moment, and none has the focus, so
+# that nobody who still jumps or clicks presses one by accident.
 func show_death(value: bool) -> void:
 	death_page.visible = value
 	for button: Button in death_page.get_children(): button.disabled = true
@@ -105,9 +105,8 @@ func show_saving() -> void:
 	give_up_button.hide()
 
 func _process(_delta: float) -> void:
-	if death_page.visible and game.dead_seconds >= 1 and death_page.get_child(0).disabled:
+	if death_page.visible and game.dead_seconds >= 1:
 		for button: Button in death_page.get_children(): button.disabled = false
-		death_page.get_child(0).grab_focus()
 	if not saving: return
 	trouble = game.save.get_error()
 	give_up_button.visible = not trouble.is_empty()

@@ -463,7 +463,7 @@ func _draw() -> void:
 		var left := bag.held
 		for share: int in shares: left.y -= share
 		game.art.draw_stack(self, Rect2(pointer - CELL / 2, CELL), left)
-	elif over != null and over.stack.y > 0: _explain([[Items.name_of(over.stack.x), LIGHT]] + ([["%d of %d uses left" % [Items.uses_of(over.stack.x) - over.stack.z, Items.uses_of(over.stack.x)], Menu.PALE]] if Items.uses_of(over.stack.x) > 0 else []))
+	elif over != null and over.stack.y > 0: _explain(_describe(over.stack))
 	elif _recipe_at(pointer) >= 0: _explain_recipe(_recipe_at(pointer))
 
 # The arrow to what is made, and the fire of a furnace.
@@ -501,6 +501,14 @@ func _draw_book() -> void:
 		var track := Rect2(book.end.x - 10, book.position.y + 52, 4, BOOK.y * PITCH - 4)
 		draw_rect(track, SLOT)
 		draw_rect(Rect2(track.position + Vector2(0, track.size.y * top_row / rows), Vector2(4, track.size.y * BOOK.y / rows)), Color("5a7f8c"))
+
+func _describe(stack: Vector3i) -> Array:
+	var lines: Array = [[Items.name_of(stack.x), LIGHT]]
+	var uses := Items.uses_of(stack.x)
+	if uses > 0: lines.append(["%d of %d uses left" % [uses - stack.z, uses], Menu.PALE])
+	var food := Items.food_of(stack.x) # Two points are a loaf.
+	if food > 0: lines.append(["Fills %s" % ("half a loaf" if food == 1 else "a loaf" if food == 2 else "%d loaves" % (food / 2)), Menu.PALE])
+	return lines
 
 func _explain_recipe(number: int) -> void:
 	var about: Dictionary = Items.RECIPES[number]

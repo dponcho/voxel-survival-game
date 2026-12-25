@@ -1,6 +1,6 @@
 # Next task
 
-Updated 2026-12-23 on branch `playable-world`.
+Updated 2026-12-24 on branch `playable-world`.
 
 ## Where things stand
 
@@ -8,7 +8,7 @@ Updated 2026-12-23 on branch `playable-world`.
   and five each in the Nether and the End. The user asked for them on 2026-12-22.
 - **The world is generated the way Java Edition does it since 1.18:** slow fields for
   temperature, humidity, distance from the sea, erosion and rivers decide the shape of the
-  land and its biome. This is version 4 of the generator.
+  land and its biome. This is version 5 of the generator, which added powder snow.
 - **Underground** there are tunnels and ravines that open to the surface every 50 to 100
   blocks, wide halls with pillars and ponds, lava at the bottom, deepslate, geodes, eight
   ores and lumps of other rock. Next to water caves stay closed, so that nothing in new land
@@ -19,12 +19,18 @@ Updated 2026-12-23 on branch `playable-world`.
   about 9 MB per square kilometre, so the generator may still change: land that was seen stays
   as it was. **Every such change needs `GENERATOR_VERSION` + 1.** See
   [ARCHITECTURE.md, section 9](../ARCHITECTURE.md#9-persistence-and-recovery).
-- **Travel** on the pause screen takes the player to the nearest place of any biome, to the
-  other two worlds and to any coordinates (`teleport` in `explore.gd`, asked for on
-  2026-12-23). Pressing Space twice starts flight. All of it is there to look at the world and
-  stands in for portals and maps until those exist. **Once there is a survival mode,
-  coordinates must not be part of it,** says the user, and in Java Edition the rest belongs to
-  creative worlds too.
+- **A new world is for survival or creative**, and survival comes first on the page. Survival
+  worlds have neither flight nor Travel, coordinates and hours; the user said on 2026-12-23
+  that coordinates must not be part of survival. Creative worlds have all of it, to look at
+  the world until there are portals, maps and beds, and a button on their pause screen that
+  switches survival on and off. Worlds from before are creative, so nobody lost anything.
+- **Survival is in**, by the rules of Java Edition 1.19 as the Minecraft wiki describes them.
+  The user asked for it on 2026-12-24: falling, drowning, burning, cacti and everything else
+  in the land that can hurt. So there are health, hunger, breath, fire and cold, seven kinds
+  of food, and dying with everything falling out. The code is in `core/survival.h` and
+  `survival.gd`; see [ARCHITECTURE.md, section 8](../ARCHITECTURE.md#8-collision-and-simulation).
+  The table at the end of [JAVA_CORE_REFERENCE.md](JAVA_CORE_REFERENCE.md#implemented-so-far)
+  says what every danger costs. Difficulty is always Normal: nobody starves to death.
 - **Water and lava run, sand and gravel fall**, by Java Edition's rules. The code is in
   `core/physics.h`.
 - **There is light:** day and night, dark caves, torches, and everything that shines. See
@@ -55,35 +61,39 @@ Updated 2026-12-23 on branch `playable-world`.
   the touchpad: Windows ignores it for a moment after every key press. The last build also
   patches a matching bug of Godot 4.7.2. Look into it again when the user does.
 
-## Next: survival
+## Next: creatures
 
 This order was sent to the user on 2026-12-22, and they have followed it so far.
 
-1. **Survival:** health, hunger, falling, drowning and fire, food, beds, dying and coming
-   back. A world is then either survival or creative; the second keeps flight, Travel and
-   everything else that the prototype gives away today. Items that belong to it: apples from
-   oak leaves, sweet berries, glow berries, melon slices, mushroom stew, bread once there is
-   wheat, wool and beds once there are sheep.
-2. **Creatures:** farm animals and the monsters of the night. Ask `CairnWorld.get_light` how
-   light a place is.
-3. **Structures and portals:** villages, mineshafts, strongholds, temples, monuments, Nether
+1. **Creatures:** farm animals and the monsters of the night. Ask `CairnWorld.get_light` how
+   light a place is. With sheep come wool and **beds**: a place to come back to and a way
+   through the night. The user was told that beds wait for the sheep. Meat is the food that is
+   missing most. With monsters come fighting, armour and the choice of a difficulty, for
+   which `core/survival.h` has one place each (`hurt`, `STARVES_TO`).
+2. **Structures and portals:** villages, mineshafts, strongholds, temples, monuments, Nether
    fortresses and bastions, End cities and ancient cities. They come late because they are
    built from crafted blocks and full of chests, and villages need villagers. New structures
    will appear in land the player has not seen yet.
-4. **A living world:** weather, farming, fire that spreads, leaves that wither once their trunk
-   is gone.
-5. **The finish for 1.0:** sounds, settings and keys.
+3. **A living world:** weather, farming, fire that spreads, leaves that wither once their trunk
+   is gone. If there turns out to be too little to eat, simple farming can come first.
+4. **The finish for 1.0:** sounds, settings and keys. Creative still needs a page with all
+   blocks, blocks that do not run out, and instant mining.
 
 A **building set** can come at any time: stairs, slabs, walls, fences, doors, trapdoors,
 ladders and signs. They need shapes that bump and light by halves of a block, and a state for
 each block (`core/touch.h`, `core/light.h`). Logs that lie on their side belong to it.
 
-Small things the generator still lacks: powder snow and springs.
+Small things that are missing: springs, ladders, flint and steel, hay, and vines in caves that
+bear new berries. A setting for the sharpness of the 3D picture (`scaling_3d_scale`) would help
+whoever plays maximised on a slow computer.
 
 ## Waiting for the user
 
-- How mining, crafting and the bag feel compared with Java Edition, and whether the laptop is
-  as fast as before while things lie around. Nothing of it has been measured there.
+- How survival feels: whether there is enough to eat, whether the dangers are fair, and
+  whether the way back after dying works out. Nothing of it has been played on the laptop.
+- One more performance check at 14 chunks without maximising the window. It would tell what
+  crafting and survival cost. `report.txt` now names the window.
+- How mining, crafting and the bag feel compared with Java Edition.
 - How the new world looks and feels, and which biomes need work.
 - Whether biomes should be larger. Rivers and mountains have about Java Edition's size, but
   climate zones are less than half as wide, so that the finite world holds all of them and

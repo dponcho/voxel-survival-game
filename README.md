@@ -8,19 +8,33 @@ and building conventions, with original content.
 Choose **Play** and create a world. Give it a seed for a certain land, or none for a random
 one. It has all biomes of Java Edition 1.19, those of the Nether and the End included.
 
+Then choose **survival** or **creative**. In survival you have hearts and get hungry, much can
+hurt you, and nothing takes you anywhere but your feet. In creative nothing hurts, you can fly
+and travel to any place, and a button on the pause screen lets you try survival and go back.
+
 | Do this | With |
 | --- | --- |
 | Walk and look | W A S D and the mouse |
 | Sprint | Ctrl with W |
 | Jump, and keep hopping up a slope; swim up | Space, held down |
-| Fly, and stop flying | Space twice; then Space rises and Shift sinks |
+| Climb vines | Walk against them or hold Space; Shift holds on |
+| Fly, and stop flying (creative) | Space twice; then Space rises and Shift sinks |
 | Mine, block after block | Left mouse button, held down |
-| Place, block after block; open a crafting table, a furnace or a chest; use a bucket | Right mouse button, held down |
+| Place, block after block; open a crafting table, a furnace or a chest; use a bucket; eat; pick berries | Right mouse button, held down |
 | Lean out over an edge without falling, to build there | Shift, held down |
 | Choose what is in your hand | 1 to 9 or the mouse wheel. The middle button takes what you look at, if you have it |
 | Open the bag and craft by hand | E |
 | Throw one away, or the whole stack | Q, or Ctrl with Q |
-| Travel to a biome, another world or any coordinates, skip to an hour of the day, change the render distance or the brightness, or leave | Esc |
+| Change the render distance or the brightness, or leave. In creative also travel to a biome, another world or any coordinates, skip to an hour of the day, and try survival | Esc |
+
+**Staying alive** works as in Java Edition. You have ten hearts, and ten loaves for how well fed
+you are. Falls of more than three blocks, stalagmites, deep water, lava, fire, magma, cacti,
+the thorns of berry bushes, powder snow in the mountains and being buried in sand all hurt.
+Sprinting, jumping and healing make hungry. While you are well fed the hearts come back, and
+without any food left they go down to half of one. Oak leaves sometimes drop an apple, berry
+bushes grow in the taigas, melons in the jungles, and a red and a brown mushroom with a bowl
+make a stew. When you **die**, everything you carry stays where it happened for five minutes in
+which you are near, and you come back where the world began.
 
 **Crafting** works as in Java Edition. Wood makes planks, planks make sticks and a crafting
 table, and from there it goes on to tools, a furnace and chests. The recipe book beside the
