@@ -151,9 +151,23 @@ func place(cell: Vector3i, item: int, against: Vector3i = Vector3i.DOWN, facing:
 				form = CHEST + 4 * half + facing
 				beside = other
 	if form == before: return CairnWorld.EDIT_CHANGED
+	if is_bed(form):
+		# The other half comes first. If the bed does not fit, nothing of it stays.
+		beside = other_half_of_bed(cell, form)
+		var there := block_at(beside)
+		if not BLOCKS[there].loose or not is_loaded(AABB(Vector3(beside), Vector3.ONE)): return CairnWorld.EDIT_CHANGED
+		var first := blocks.try_edit(terrain, beside, there, form + 4) as CairnWorld.EditResult
+		if first != CairnWorld.EDIT_DONE: return first
+		var second := _insist(cell, form)
+		if second != CairnWorld.EDIT_DONE: _insist(beside, there)
+		return second
 	var result := blocks.try_edit(terrain, cell, before, form) as CairnWorld.EditResult
 	if result == CairnWorld.EDIT_DONE and beside != cell: _insist(beside, CHEST + 12 - (form - facing - CHEST) + facing)
 	return result
+
+# Takes a block away, and nothing is left of it.
+func remove(cell: Vector3i) -> void:
+	_insist(cell, AIR)
 
 # Takes the berries off a plant that bears some and leaves the plant. They pop out in the
 # same moment.
@@ -168,25 +182,41 @@ func pick(cell: Vector3i, block: int) -> CairnWorld.EditResult:
 func has_room(cell: Vector3i) -> bool:
 	return [cell, cell + Vector3i.UP].all(func(at: Vector3i) -> bool: return not BLOCKS[block_at(at)].solid and BLOCKS[block_at(at)].level == 0)
 
+# Whether somebody can stand there without being hurt.
+func is_safe(cell: Vector3i, eyes_m: float) -> bool:
+	return BLOCKS[block_at(cell + Vector3i.DOWN)].full and has_room(cell) and blocks.feel(terrain, standing_on(cell) + Vector3.DOWN * 0.05, eyes_m, true) == 0
+
 # The nearest place around a cell where somebody can stand without being hurt. The cell
 # itself comes first, and then the highest ground around it. Null if there is none.
 func find_footing(around: Vector3i, eyes_m: float) -> Variant:
-	var is_safe := func(cell: Vector3i) -> bool:
-		return BLOCKS[block_at(cell + Vector3i.DOWN)].full and has_room(cell) and blocks.feel(terrain, standing_on(cell) + Vector3.DOWN * 0.05, eyes_m, true) == 0
-	if is_safe.call(around): return around
+	if is_safe(around, eyes_m): return around
 	for ring: int in range(13):
 		for z: int in range(-ring, ring + 1): for x: int in range(-ring, ring + 1):
 			if maxi(absi(x), absi(z)) != ring: continue
 			var cell := around + Vector3i(x, 24, z)
 			while cell.y > around.y - 24 and not BLOCKS[block_at(cell + Vector3i.DOWN)].solid and BLOCKS[block_at(cell + Vector3i.DOWN)].level == 0: cell.y -= 1
-			if is_safe.call(cell): return cell
+			if is_safe(cell, eyes_m): return cell
 	return null
 
 # A change that belongs to another one, which has been made already. It only ever has to
 # wait for the moment in which the terrain worker reads this place.
-func _insist(cell: Vector3i, after: int) -> void:
-	if block_at(cell) == after: return
-	while blocks.try_edit(terrain, cell, block_at(cell), after) == CairnWorld.EDIT_BUSY: OS.delay_usec(50)
+func _insist(cell: Vector3i, after: int) -> CairnWorld.EditResult:
+	if block_at(cell) == after: return CairnWorld.EDIT_DONE
+	var result := CairnWorld.EDIT_BUSY
+	while result == CairnWorld.EDIT_BUSY:
+		result = blocks.try_edit(terrain, cell, block_at(cell), after) as CairnWorld.EditResult
+		if result == CairnWorld.EDIT_BUSY: OS.delay_usec(50)
+	return result
+
+# ---- Beds -----------------------------------------------------------------
+
+static func is_bed(block: int) -> bool:
+	return BLOCKS[block].bed >= 0
+
+# Where its other half is, or belongs.
+static func other_half_of_bed(cell: Vector3i, block: int) -> Vector3i:
+	var lies: int = BLOCKS[block].bed
+	return cell + SIDES[lies % 4] * (1 if lies < 4 else -1)
 
 # ---- Chests and furnaces --------------------------------------------------
 
@@ -280,15 +310,16 @@ static func read_stores(save: CairnSave, dimension: CairnWorld.Dimension) -> Dic
 	return found
 
 # Some blocks need ground below them, some a block to hang from and some a wall. Berries only
-# grow on soil. Elsewhere the player would rather eat them.
+# grow on soil. Elsewhere the player would rather eat them. The halves of a bed hold each other.
 func has_support(cell: Vector3i, block: int) -> bool:
-	return blocks.has_support(terrain, cell, block) and (block != BUSH or block_at(cell + Vector3i.DOWN) in FEEDS_BUSHES)
+	return is_bed(block) or blocks.has_support(terrain, cell, block) and (block != BUSH or block_at(cell + Vector3i.DOWN) in FEEDS_BUSHES)
 
 # What a block looks like in this place. A stalagmite put under a ceiling hangs, cocoa
 # turns to the first side where there is something to cling to, a torch leans on the wall
 # that the player aimed at, and what has a front turns it to them.
 func form_for(cell: Vector3i, block: int, against: Vector3i = Vector3i.DOWN, facing: int = 3) -> int:
 	if BLOCKS[block].front >= 0: return block - BLOCKS[block].front + facing
+	if is_bed(block): return block + (facing ^ 1) # The head is on the far side.
 	if block == TORCH:
 		if against in SIDES and has_support(cell, TORCH + 1 + SIDES.find(against)): return TORCH + 1 + SIDES.find(against)
 		if has_support(cell, TORCH): return TORCH
@@ -300,13 +331,15 @@ func form_for(cell: Vector3i, block: int, against: Vector3i = Vector3i.DOWN, fac
 	var hanging: int = BLOCKS[block].hangs_as
 	return hanging if hanging != 0 and not has_support(cell, block) and has_support(cell, hanging) else block
 
-# Lets liquids run, sand fall and things lie about. "eye" is where the player sees from, and
-# "to" where things fly that they pick up.
-func live(delta: float, eye: Vector3, to: Vector3) -> void:
+# Lets liquids run, sand fall, things lie about and creatures live. "eye" is where the player sees from, and
+# "to" where things fly that they pick up. "ahead" is where they look.
+func live(delta: float, eye: Vector3, to: Vector3, ahead: Vector3) -> void:
 	blocks.pass_time(terrain, delta)
+	# What was in chests and furnaces that something has torn apart falls out.
+	for ruin: Array in blocks.take_ruins(): _spill(ruin[0], ruin[1])
 	_tend_fires(delta)
 	_show_falling()
-	things.show_all(blocks, eye, to)
+	things.show_all(blocks, eye, to, ahead)
 
 # Brings everything that falls to its end at once, before the player leaves.
 func settle() -> void:

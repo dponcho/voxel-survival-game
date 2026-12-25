@@ -26,8 +26,13 @@ static func uses_of(item: int) -> int:
 static func food_of(item: int) -> int:
 	return 0 if is_block(item) else THINGS[item - FIRST].food
 
-static func is_tool(item: int) -> bool:
-	return not is_block(item) and THINGS[item - FIRST].is_tool
+# What else is known about a thing. Nothing for blocks.
+static func about(item: int) -> Dictionary:
+	return {} if is_block(item) else THINGS[item - FIRST]
+
+# Where it is worn: 0 on the head, then on the body, the legs and the feet. -1 if nobody wears it.
+static func worn_on(item: int) -> int:
+	return about(item).get("worn_on", -1)
 
 # The number of a thing, or of a block the player can carry.
 static func find(name: String) -> int:

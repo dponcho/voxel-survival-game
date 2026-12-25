@@ -1,15 +1,18 @@
 extends RefCounted
 
 # What the player carries: 36 stacks, and the first nine of them lie under the number keys.
-# While the bag is open there may also be something on the mouse pointer and in the
-# crafting grid.
+# One more is in the other hand, and four are what they wear. While the bag is open there may
+# also be something on the mouse pointer and in the crafting grid.
 const Items = preload("res://scripts/items.gd")
 const NOTHING := Items.NOTHING
 const SLOTS := 36
 const HAND := 9
 const GRID := 9
+const OTHER := SLOTS # Where the stack in the other hand lies.
+const WORN := 4
 
 var slots: Array[Vector3i] = []
+var worn: Array[Vector3i] = [] # On the head, the body, the legs and the feet.
 var held := NOTHING
 var grid: Array[Vector3i] = []
 # What has no place. In older worlds the player could carry any number of blocks. It moves
@@ -17,13 +20,14 @@ var grid: Array[Vector3i] = []
 var rest: Array[Vector3i] = []
 
 func _init() -> void:
-	slots.resize(SLOTS)
+	slots.resize(SLOTS + 1)
+	worn.resize(WORN)
 	grid.resize(GRID)
 
-# Puts a stack where it belongs: on top of others of its kind, beginning with the one in the
-# hand, and then into the first free slot. Returns what is left of it.
+# Puts a stack where it belongs: on top of others of its kind, beginning with those in both
+# hands, and then into the first free slot. Returns what is left of it.
 func add(stack: Vector3i, hand: int = 0) -> Vector3i:
-	var order: Array = [hand]
+	var order: Array = [hand, OTHER]
 	order.append_array(range(SLOTS))
 	stack = pour(stack, slots, order)
 	if stack.y > 0:
@@ -47,15 +51,15 @@ static func pour(stack: Vector3i, list: Array[Vector3i], order: Array) -> Vector
 # How many of a kind there still is room for.
 func room_for(item: int) -> int:
 	var room := 0
-	for stack: Vector3i in slots:
-		if stack.y == 0: room += Items.stack_size(item)
-		elif stack.x == item: room += Items.stack_size(item) - stack.y
+	for at: int in range(SLOTS):
+		if slots[at].y == 0: room += Items.stack_size(item)
+		elif slots[at].x == item: room += Items.stack_size(item) - slots[at].y
 	return room
 
 # How many of a kind the player has, wherever they are.
 func count(item: int) -> int:
 	var sum := held.y if held.x == item else 0
-	for list: Array[Vector3i] in [slots, grid, rest]:
+	for list: Array[Vector3i] in [slots, worn, grid, rest]:
 		for stack: Vector3i in list: if stack.x == item: sum += stack.y
 	return sum
 
@@ -77,6 +81,24 @@ func wear(at: int, amount: int) -> bool:
 	use(at)
 	return true
 
+# The other hand and this slot change what they hold.
+func swap(at: int) -> void:
+	var there := slots[at]
+	slots[at] = slots[OTHER]
+	slots[OTHER] = there
+
+# Where the first stack of a kind is, looking into the other hand first. -1 if there is none.
+func find(item: int) -> int:
+	return OTHER if slots[OTHER].x == item else slots.find_custom(func(stack: Vector3i) -> bool: return stack.x == item)
+
+# Wears out one piece of what the player wears. Returns whether it broke.
+func wear_out(piece: int, amount: int) -> bool:
+	if amount == 0 or worn[piece].y == 0: return false
+	worn[piece].z += amount
+	if worn[piece].z < Items.uses_of(worn[piece].x): return false
+	worn[piece] = NOTHING
+	return true
+
 # What had no place moves up into free slots.
 func settle() -> void:
 	while not rest.is_empty():
@@ -93,23 +115,25 @@ func loose_ends() -> Array[Vector3i]:
 	return found
 
 func is_empty() -> bool:
-	return loose_ends().is_empty() and rest.is_empty() and slots.all(func(stack: Vector3i) -> bool: return stack.y == 0)
+	return loose_ends().is_empty() and rest.is_empty() and (slots + worn).all(func(stack: Vector3i) -> bool: return stack.y == 0)
 
 # Takes out everything there is and leaves the bag empty.
 func take_all() -> Array[Vector3i]:
 	var all := loose_ends()
-	for list: Array[Vector3i] in [slots, rest]: for stack: Vector3i in list: if stack.y > 0: all.append(stack)
+	for list: Array[Vector3i] in [slots, worn, rest]: for stack: Vector3i in list: if stack.y > 0: all.append(stack)
 	held = NOTHING
 	rest.clear()
-	for list: Array[Vector3i] in [slots, grid]: list.fill(NOTHING)
+	for list: Array[Vector3i] in [slots, worn, grid]: list.fill(NOTHING)
 	return all
 
 # For the file. What lies on the pointer or in the grid at that moment has no place yet.
 func describe() -> Dictionary:
-	return {"slots": slots.map(Items.pack), "rest": (loose_ends() + rest).map(Items.pack)}
+	return {"slots": slots.map(Items.pack), "worn": worn.map(Items.pack), "rest": (loose_ends() + rest).map(Items.pack)}
 
 func restore(saved: Dictionary) -> void:
-	for at: int in range(mini(SLOTS, saved.slots.size())): slots[at] = Items.unpack(saved.slots[at])
+	for at: int in range(mini(slots.size(), saved.slots.size())): slots[at] = Items.unpack(saved.slots[at])
+	var pieces: Array = saved.get("worn", [])
+	for at: int in range(mini(WORN, pieces.size())): worn[at] = Items.unpack(pieces[at])
 	for each: Variant in saved.rest: if Items.unpack(each).y > 0: rest.append(Items.unpack(each))
 	settle()
 

@@ -4,13 +4,15 @@ extends Control
 # table, a furnace or a chest. Slots work as in Java Edition: the left button takes a stack
 # or puts it down, the right one takes half or puts down one. Dragging spreads a stack out,
 # Shift sends it to the other side, a double click gathers all of a kind, the number keys
-# swap with the hand, Q throws, and so does a click outside. The world goes on meanwhile.
+# swap with the hand, F with the other hand, Q throws, and so does a click outside. In the
+# bag the player also sees themselves with what they wear. The world goes on meanwhile.
 const Items = preload("res://scripts/items.gd")
 const Bag = preload("res://scripts/bag.gd")
 const Menu = preload("res://scripts/explore_menu.gd")
 const Store = preload("res://scripts/store.gd")
+const Art = preload("res://scripts/explore_art.gd")
 enum Kind { BAG, TABLE, FURNACE, CHEST }
-enum Part { HAND, PACK, GRID, RESULT, STORE, INPUT, FUEL, OUTPUT }
+enum Part { HAND, PACK, GRID, RESULT, STORE, INPUT, FUEL, OUTPUT, ARMOUR, OTHER }
 const NOTHING := Items.NOTHING
 const PITCH := 50.0 # From one slot to the next.
 const CELL := Vector2(46, 46)
@@ -22,6 +24,11 @@ const HOVER := Color("ffffff30")
 const LIGHT := Color("fff9e5")
 const GOLD := Color("ffcf82")
 const RED := Color("e07a5f")
+const FIGURE := Vector2(20, 36) # The size of the player in their picture. Beside them there is every piece of armour.
+const FIGURE_ZOOM := 5
+static var SHIELD := Items.find("Shield")
+static var ARMOUR: Array = range(Items.THINGS.size()).filter(func(n: int) -> bool: return Items.THINGS[n].worn_on >= 0).map(func(n: int) -> int: return Items.FIRST + n)
+static var figures: ImageTexture
 
 # One slot on the screen, and which stack of which list lies in it.
 class Place:
@@ -41,6 +48,7 @@ var kind: Kind
 var stores: Array = [] # Of the furnace or the chest. A wide chest has two.
 var places: Array[Place] = []
 var panel: Rect2
+var figure: Rect2
 var book: Rect2
 var grid_side := 0
 var result: Array[Vector3i] = [NOTHING]
@@ -64,14 +72,22 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	if not game.scripted: pointer = get_local_mouse_position() # In the middle, until the mouse moves.
-	var rows := 3 * maxi(stores.size() if kind == Kind.CHEST else 1, 1)
+	var rows := 4 if kind == Kind.BAG else 3 * maxi(stores.size() if kind == Kind.CHEST else 1, 1)
 	var has_book := kind in [Kind.BAG, Kind.TABLE]
 	panel.size = Vector2(9 * PITCH + 32, (rows + 4) * PITCH + 96)
 	panel.position = Vector2((1280 - panel.size.x + (344 if has_book else 0)) / 2, (720 - panel.size.y) / 2).floor()
 	var left := panel.position.x + 18
 	var top := panel.position.y + 44
 	match kind:
-		Kind.BAG: _add_grid(2, Vector2(left + 2.2 * PITCH, top + 0.5 * PITCH))
+		Kind.BAG:
+			for piece: int in range(Bag.WORN): _add(Part.ARMOUR, bag.worn, piece, Vector2(left, top + piece * PITCH))
+			figure = Rect2(Vector2(left + PITCH + 6, top + 4), FIGURE * FIGURE_ZOOM)
+			_add(Part.OTHER, bag.slots, Bag.OTHER, Vector2(figure.end.x + 10, top + 3 * PITCH))
+			_add_grid(2, Vector2(left + 4.6 * PITCH, top + 0.5 * PITCH))
+			if figures == null:
+				var sheet := Art.read_picture("figure")
+				sheet.resize(sheet.get_width() * FIGURE_ZOOM, sheet.get_height() * FIGURE_ZOOM, Image.INTERPOLATE_NEAREST)
+				figures = ImageTexture.create_from_image(sheet)
 		Kind.TABLE: _add_grid(3, Vector2(left + 1.2 * PITCH, top))
 		Kind.FURNACE:
 			_add(Part.INPUT, stores[0].slots, Store.INPUT, Vector2(left + 2.7 * PITCH, top))
@@ -156,6 +172,7 @@ func _input(event: InputEvent) -> void:
 	var place := place_at(pointer)
 	if place == null or spreading != 0: return
 	if event.keycode > KEY_0 and event.keycode <= KEY_9: _swap(place, event.keycode - KEY_1)
+	elif event.keycode == KEY_F: _swap(place, Bag.OTHER)
 	elif event.keycode == KEY_Q and place.stack.y > 0:
 		if place.part == Part.RESULT:
 			if bag.held.y == 0:
@@ -199,6 +216,7 @@ func accepts(place: Place, stack: Vector3i) -> bool:
 	match place.part:
 		Part.RESULT, Part.OUTPUT: return false
 		Part.FUEL: return CairnItems.burns_for(stack.x) > 0
+		Part.ARMOUR: return Items.worn_on(stack.x) == place.at
 	return true
 
 func _click(place: Place, right: bool) -> void:
@@ -253,10 +271,11 @@ func _send(place: Place) -> void:
 	var goals: Array = []
 	match place.part:
 		Part.STORE, Part.OUTPUT: goals = _backwards(parts([Part.PACK, Part.HAND]))
-		Part.GRID, Part.INPUT, Part.FUEL: goals = parts([Part.PACK, Part.HAND])
+		Part.GRID, Part.INPUT, Part.FUEL, Part.ARMOUR, Part.OTHER: goals = parts([Part.PACK, Part.HAND])
 		_:
 			var other := parts([Part.HAND if place.part == Part.PACK else Part.PACK])
 			match kind:
+				Kind.BAG: goals = (parts([Part.OTHER]) if place.stack.x == SHIELD else parts([Part.ARMOUR])) + other
 				Kind.CHEST: goals = parts([Part.STORE])
 				Kind.TABLE: goals = parts([Part.GRID])
 				Kind.FURNACE:
@@ -350,7 +369,7 @@ func _refresh() -> void:
 	var recipe := _find_recipe()
 	result[0] = NOTHING if recipe < 0 else Vector3i(Items.RECIPES[recipe].makes, Items.RECIPES[recipe].count, 0)
 	var have := {}
-	for list: Array[Vector3i] in [bag.slots, bag.grid]: for stack: Vector3i in list: if stack.y > 0: have[stack.x] = have.get(stack.x, 0) + stack.y
+	for list: Array[Vector3i] in [bag.slots.slice(0, Bag.SLOTS), bag.grid]: for stack: Vector3i in list: if stack.y > 0: have[stack.x] = have.get(stack.x, 0) + stack.y
 	listed.clear()
 	possible.clear()
 	var wanted := search.text.strip_edges().to_lower()
@@ -395,7 +414,7 @@ func fill_grid(number: int, all: bool) -> void:
 		for at: int in range(bag.grid.size()): bag.grid[at] = bag.add(bag.grid[at])
 		if bag.grid.any(func(stack: Vector3i) -> bool: return stack.y > 0): return _changed()
 	var have := {}
-	for stack: Vector3i in bag.slots: if stack.y > 0: have[stack.x] = have.get(stack.x, 0) + stack.y
+	for stack: Vector3i in bag.slots.slice(0, Bag.SLOTS): if stack.y > 0: have[stack.x] = have.get(stack.x, 0) + stack.y
 	# For every cell the kind that there is most of.
 	var chosen: Array[int] = []
 	var uses := {}
@@ -449,6 +468,8 @@ func _draw() -> void:
 	for place: Place in places:
 		draw_rect(place.box, SLOT)
 		if place.part == Part.HAND and place.at == game.slot: draw_rect(place.box, Color(GOLD, 0.6), false, 2)
+		if place.stack.y == 0 and place.part == Part.ARMOUR: game.art.draw_stack(self, place.box, Vector3i(ARMOUR[Bag.WORN + place.at], 1, 0), Color(0.6, 0.8, 0.9, 0.13))
+		if place.stack.y == 0 and place.part == Part.OTHER: game.art.draw_stack(self, place.box, Vector3i(SHIELD, 1, 0), Color(0.6, 0.8, 0.9, 0.13))
 		var stack := place.stack
 		if place in spread and spread.size() > 1: stack = Vector3i(bag.held.x, stack.y + shares[spread.find(place)], bag.held.z)
 		if stack.y == 0 and place.part == Part.GRID and not ghost.is_empty() and not ghost[place.at].is_empty():
@@ -458,6 +479,7 @@ func _draw() -> void:
 		game.art.draw_stack(self, place.box, stack)
 		if place == over or place in spread: draw_rect(place.box, HOVER)
 	_draw_ways()
+	if figure.has_area(): _draw_figure()
 	if book.has_area(): _draw_book()
 	if bag.held.y > 0:
 		var left := bag.held
@@ -486,6 +508,14 @@ func _draw_ways() -> void:
 		var high := 15 - 31 * store.burns / float(maxi(store.burnt_at_first, 1))
 		for shape: PackedVector2Array in Geometry2D.intersect_polygons(flame, PackedVector2Array([Vector2(-20, high), Vector2(20, high), Vector2(20, 20), Vector2(-20, 20)])): draw_colored_polygon(Transform2D(0, hearth) * shape, Color("f59a2f"))
 
+# The player, with everything they wear: trousers and boots first, the helmet last.
+func _draw_figure() -> void:
+	draw_rect(figure.grow(4), SLOT)
+	draw_texture_rect_region(figures, figure, Rect2(Vector2.ZERO, figure.size))
+	for piece: int in [2, 3, 1, 0]:
+		var number := ARMOUR.find(bag.worn[piece].x)
+		if number >= 0: draw_texture_rect_region(figures, figure, Rect2(Vector2(figure.size.x * (1 + number), 0), figure.size))
+
 func _draw_book() -> void:
 	draw_rect(book, PANEL)
 	for index: int in range(mini(BOOK.x * BOOK.y, listed.size() - top_row * BOOK.x)):
@@ -504,11 +534,17 @@ func _draw_book() -> void:
 
 func _describe(stack: Vector3i) -> Array:
 	var lines: Array = [[Items.name_of(stack.x), LIGHT]]
+	var about := Items.about(stack.x)
+	if about.get("is_weapon", false): lines.append(["%s points of damage, %s blows a second" % [_number(about.points), _number(about.a_second)], Menu.PALE])
+	if about.get("covers", 0) > 0: lines.append(["%d points of armour%s" % [about.covers, ", %d of toughness" % about.toughness if about.toughness > 0 else ""], Menu.PALE])
 	var uses := Items.uses_of(stack.x)
 	if uses > 0: lines.append(["%d of %d uses left" % [uses - stack.z, uses], Menu.PALE])
 	var food := Items.food_of(stack.x) # Two points are a loaf.
 	if food > 0: lines.append(["Fills %s" % ("half a loaf" if food == 1 else "a loaf" if food == 2 else "%d loaves" % (food / 2)), Menu.PALE])
 	return lines
+
+static func _number(value: float) -> String:
+	return str(snappedf(value, 0.1)).trim_suffix(".0")
 
 func _explain_recipe(number: int) -> void:
 	var about: Dictionary = Items.RECIPES[number]

@@ -93,6 +93,7 @@ func _leave() -> void:
 
 func _run() -> void:
 	for world: Dictionary in Worlds.list(): Worlds.erase(world.folder)
+	Explore.populated = false # Nobody comes by and gets in the way.
 	_press("Play")
 	if await _create(NAME, "738", "Creative"):
 		await _start_checks()
@@ -200,7 +201,7 @@ func _start_checks() -> void:
 		await _look(turn * PI / 2, -0.3)
 		var view: Dictionary = probe.missing_terrain(game.world.terrain, game.camera)
 		_expect(int(view.checked) > 10 and int(view.missing) == 0, "No terrain is missing at the start, direction %d" % turn)
-	_expect(game.bag.slots.size() == 36 and game.bag.slots.all(func(stack: Vector3i) -> bool: return stack.y == 0), "A new player has nothing")
+	_expect(game.bag.slots.size() == 37 and (game.bag.slots + game.bag.worn).all(func(stack: Vector3i) -> bool: return stack.y == 0), "A new player has nothing")
 	_expect(game.Heavens.clock(game.day_seconds).begins_with("Day 1, 6:"), "The first day begins")
 
 func _mining_checks() -> void:
@@ -1199,7 +1200,7 @@ func _hurry(times: int) -> void:
 
 # Nothing has happened to the player yet, and nothing heals by itself.
 func _heal(what: Dictionary = {}) -> void:
-	game._stop()
+	game.stop()
 	game.vertical = 0
 	game.survival.calm()
 	var life := {"health": 20, "hunger": 17, "saturation": 0, "effort": 0, "spared": 0, "waited": 0}

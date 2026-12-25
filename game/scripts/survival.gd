@@ -28,6 +28,7 @@ var hit_ago := INF # how many seconds ago the last one was,
 var leans := 1.0 # and to which side the view leans after it.
 var had := float(CairnLife.FULL) # The health before it.
 var meal := 0 # What the player is eating, or 0,
+var meal_at := 0 # in which slot it is,
 var bites := 0 # and for how many ticks.
 
 func _init(of: Node3D) -> void:
@@ -53,12 +54,12 @@ func tire(step: Vector3, runs: bool) -> void:
 	elif touches(CairnLife.IN_WATER): life.swim(Vector2(step.x, step.z).length())
 	elif runs and game.grounded: life.sprint(Vector2(step.x, step.z).length())
 
-# The share of the usual speed that is left to somebody who eats or freezes.
+# The share of the usual speed that is left to somebody who eats, fights or freezes.
 func pace() -> float:
-	return (1 - 0.5 * life.get_frost() / CairnLife.FROZEN) * (EATING_PACE if meal != 0 else 1.0)
+	return (1 - 0.5 * life.get_frost() / CairnLife.FROZEN) * (EATING_PACE if meal != 0 else 1.0) * game.fight.pace()
 
 func can_run() -> bool:
-	return meal == 0 and (not on or life.can_sprint())
+	return meal == 0 and not game.fight.is_busy() and (not on or life.can_sprint())
 
 func is_dead() -> bool:
 	return on and life.is_dead()
@@ -75,12 +76,35 @@ func live(delta: float) -> void:
 		leans = -leans
 	elif hit_ago > LOST_SECONDS: had = life.get_health()
 
+# The view leans away from where a blow came from.
+func lean(from: Vector3) -> void:
+	var side: float = game.camera.basis.x.dot(from - game.player)
+	if absf(side) > 0.05: leans = signf(side) # It turns over once more with the hit itself.
+
+# What the player wears protects them, and wears out with every blow.
+func _dress() -> void:
+	var armour := 0.0
+	var toughness := 0.0
+	var warm := false
+	var worn := life.take_wear()
+	for piece: int in range(game.bag.worn.size()):
+		var about := Items.about(game.bag.worn[piece].x)
+		if about.is_empty(): continue
+		if game.bag.wear_out(piece, worn):
+			game.notice("Your %s broke" % str(about.name).to_lower(), 3)
+			continue
+		armour += about.covers
+		toughness += about.toughness
+		warm = warm or about.warm
+	life.wear(armour, toughness, warm)
+
 func _tick() -> void:
 	var here := Vector2(game.player.x, game.player.z)
 	var way := (here - stood).abs()
 	stood = here
 	if not on or life.is_dead(): return
 	if life.is_burning() and touches(CairnLife.IN_POWDER): _melt()
+	_dress()
 	life.tick(feels, maxf(way.x, way.y) >= LEAST_MOVE)
 	if meal != 0: _chew()
 
@@ -95,10 +119,11 @@ func _melt() -> void:
 
 # ---- Eating ---------------------------------------------------------------
 
-# The player holds the right button with something in the hand. Returns whether they eat it.
-func begin_meal() -> bool:
-	if not on or not life.wants(game.in_hand()): return false
-	meal = game.in_hand()
+# The player holds the right button with something in one of their hands. Returns whether they eat it.
+func begin_meal(at: int) -> bool:
+	if not on or not life.wants(game.bag.slots[at].x): return false
+	meal = game.bag.slots[at].x
+	meal_at = at
 	bites = 0
 	return true
 
@@ -107,16 +132,16 @@ func meal_share() -> float:
 	return bites / float(Items.THINGS[meal - Items.FIRST].eaten_in) if meal != 0 else -1.0
 
 func _chew() -> void:
-	if not game.placing or game.in_hand() != meal or life.is_dead():
+	if not game.placing or game.bag.slots[meal_at].x != meal or (meal_at != game.slot and meal_at != game.Bag.OTHER) or life.is_dead():
 		meal = 0
 		return
 	bites += 1
 	var about: Dictionary = Items.THINGS[meal - Items.FIRST]
 	if bites >= 7 and (about.eaten_in - bites) % 4 == 0: game.world.blocks.crumble(game.world.terrain, meal, game.camera.transform)
 	if bites < about.eaten_in: return
-	life.eat(meal)
-	if about.leaves != 0: game.turn_into(about.leaves)
-	else: game.bag.use(game.slot)
+	life.eat(meal, randi_range(0, 99))
+	if about.leaves != 0: game.turn_into(about.leaves, meal_at)
+	else: game.bag.use(meal_at)
 	game.place_pause = NEXT_BITE_SECONDS
 	if meal == CHORUS: _hop()
 	meal = 0
@@ -154,7 +179,7 @@ func renew() -> void:
 # For somebody whom nothing hurts any more: no flames, no frost, and enough to breathe.
 func calm() -> void:
 	life.put_out()
-	life.restore({"frost": 0, "air": CairnLife.BREATH})
+	life.restore({"frost": 0, "air": CairnLife.BREATH, "sick": 0, "poisoned": 0})
 	_forget()
 
 # What happened a moment ago does not go on.
