@@ -18,6 +18,8 @@ These instructions describe the intended repository, and parts of the design doc
 
 ## Before implementing a task
 
+**Work on looks only** (pictures of blocks, things and creatures, shapes of creatures): read [docs/ART.md](docs/ART.md) instead of the documents in step 1.
+
 1. Read this file and docs/NEXT_TASK.md, then the active milestone and relevant sections of ARCHITECTURE.md, PERFORMANCE.md and TESTING.md. The archived M1 experiments are references, not required reading.
 2. Inspect repository status, existing changes, dependency lock and available commands. Preserve unrelated work. Search with `rg`/`rg --files` first.
 3. State a bounded observable result and its acceptance checks. Choose the smallest complete increment that advances the milestone.

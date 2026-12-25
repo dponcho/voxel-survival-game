@@ -30,7 +30,7 @@ Place the six design documents at the repository root. The proposed implementati
 | --- | --- |
 | `game/project.godot`, `game/export_presets.cfg` | Project configuration and checked-in export presets |
 | `game/scenes/`, `game/ui/`, `game/scripts/` | Scene composition, interface and high-level orchestration |
-| `game/art/`, `tools/art/` | Original pictures and shaders, and the scripts that draw the pictures |
+| `game/art/`, `tools/art/` | Original pictures and shaders, and the scripts that draw the pictures: a file for each family of blocks in `blocks/` and for each kind of creature in `creatures/`. `art.py` finds, redraws and previews them; see [docs/ART.md](docs/ART.md) |
 | `native/sandbox_world/core/` | Engine-independent generation, commands, persistence model and bounded algorithms |
 | `native/sandbox_world/godot/` | Godot registration, Voxel Tools adapters and render integration |
 | `native/sandbox_world/config.py`, `SCsub` | Custom Godot module build integration |
@@ -116,7 +116,7 @@ As built (generator version 5), the code is in `native/sandbox_world/core/`:
 
 The overworld works in squares of 16 × 16 columns. Climate and the noise behind lumps and overhangs are worked out on a coarse grid and blended. A square holds its heights, biomes, caves and features, and boxes of blocks are cut from it. It never depends on which box asked first. Features that reach into a box come from the squares around it, always in the same order; where two meet, wood wins over leaves and leaves over vines. The terrain worker and the main thread each keep their own recent squares, so neither waits for the other. A cave or ravine that would break through next to water is left closed there, the ground around a pond is levelled, and no tunnel cuts into it. That dates from before water could flow. It is still right: nothing in new land has to run before the player touches it.
 
-To add a biome: give it a line in `CAIRN_BIOMES`, a place in the tables of `BiomePicker`, its ground in `skin_block`, its trees in `growth_of` and its plants in `small_plant`. Caves have `cave_climate` and `dress_hollow` instead, and the other two worlds `nether_biome` and `end_biome`. To add a block: a line at the end of `CAIRN_BLOCKS`, a picture in `tools/art/draw_blocks.py`, what it leaves in `harvest()` if that is not itself, and recipes. To add another thing to carry: a line at the end of `CAIRN_THINGS` in `items.h` and a picture in `tools/art/draw_items.py`. Then run those two scripts, and `draw_icons.py` after them. Hearts, loaves, bubbles, flames and ice come from `draw_gauges.py`.
+To add a biome: give it a line in `CAIRN_BIOMES`, a place in the tables of `BiomePicker`, its ground in `skin_block`, its trees in `growth_of` and its plants in `small_plant`. Caves have `cave_climate` and `dress_hollow` instead, and the other two worlds `nether_biome` and `end_biome`. To add a block: a line at the end of `CAIRN_BLOCKS`, a picture in the file of its family in `tools/art/blocks/`, what it leaves in `harvest()` if that is not itself, and recipes. To add another thing to carry: a line at the end of `CAIRN_THINGS` in `items.h` and a picture in `tools/art/draw_items.py`. Then run `python3 tools/art/art.py all`, which redraws every sheet in the right order. Hearts, loaves, bubbles, flames and ice come from `draw_gauges.py`.
 
 Spawn selection is a bounded deterministic search with a safe fallback. Validate essential resources, standing clearance and access to a refuge-sized area. Generation must not recursively load neighbouring chunks or read live scene state.
 
@@ -230,7 +230,7 @@ How the land slows somebody down works in both kinds of worlds: bushes, powder s
 
 **Blows** go through `CairnWorld.strike()`, and whatever hits the player comes back in a list from `take_attacks()`. How strong either is stands in `core/combat.h`. A burst first hurts everybody around, then takes the blocks away through the usual door, and tells the game which chests and furnaces were among them (`take_ruins()`), so that what was in them falls out in the same step.
 
-**To add a creature:** a line at the end of `Species` and `SPECIES` (the numbers are saved), its habits in `graze()` or `hunt()`, what it leaves in `loot()`, where it lives in `herds.h`, its boxes in `figures.h` with a drawing for each in `tools/art/draw_creatures.py`, and its checks in `test_creatures.cpp`. A new way to hurt the player is an entry at the end of `Harm`, and a line in `CAUSES`.
+**To add a creature:** a line at the end of `Species` and `SPECIES` (the numbers are saved), its habits in `graze()` or `hunt()`, what it leaves in `loot()`, where it lives in `herds.h`, its boxes in `figures.h` with a drawing for each in `tools/art/creatures/`, and its checks in `test_creatures.cpp`. A new way to hurt the player is an entry at the end of `Harm`, and a line in `CAUSES`.
 
 **Chests and furnaces** are blocks whose contents lie in a table by their place (`stores` in `explore_world.gd`). A furnace burns only while its place is loaded, and is looked at only while it has something to do. To show its fire it changes its own block through the usual door, which also lights up the place around it.
 

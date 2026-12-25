@@ -98,6 +98,8 @@ Start with [docs/NEXT_TASK.md](docs/NEXT_TASK.md) and [AGENTS.md](AGENTS.md).
 | [ARCHITECTURE.md](ARCHITECTURE.md) | How it is built |
 | [PERFORMANCE.md](PERFORMANCE.md) | How fast it must be, and how that is judged |
 | [TESTING.md](TESTING.md) | What has to be checked |
+| [docs/ART.md](docs/ART.md) | How the pictures are made, and how to change them |
+| [docs/MISSING_RECIPES.md](docs/MISSING_RECIPES.md) | Which recipes of Java Edition are still missing |
 
 Engine and toolchain sources are pinned by hash in `build/dependencies.lock.json`.
 GitHub Actions builds a matching editor and both Windows players from them, plus

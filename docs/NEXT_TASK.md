@@ -45,6 +45,9 @@ Updated 2026-12-25 on branch `playable-world`.
   those that are missing: [MISSING_RECIPES.md](MISSING_RECIPES.md), sorted by what they wait
   for. `tools/missing_recipes.py` makes it from the data of Java Edition 1.19 and also checks
   that Cairn has every recipe it has all the parts for. Run it again after adding recipes.
+- **A separate agent is to polish the looks** of all blocks and creatures; the user asked for a guide
+  for it on 2026-12-25: [ART.md](ART.md). It works on a branch of its own. Until that is merged, add
+  new pictures, but leave the existing ones to it.
 - **Water and lava run, sand and gravel fall**, by Java Edition's rules. The code is in
   `core/physics.h`.
 - **There is light:** day and night, dark caves, torches, and everything that shines. See
