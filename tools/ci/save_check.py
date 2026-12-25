@@ -22,10 +22,12 @@ from build_support import ROOT, REPORTS, read_json, write_json
 FIXTURES = ROOT / "tests/fixtures"
 # What the game says about its world that never changes in this check.
 KEPT = ["land", "exhibit", "chest", "day", "torches"]
+# Health and hunger, as long as the player is alive and while they lie dead.
+LIVES = ([13, 11], [0, 11])
 
 
 class Game:
-    """The game while it moves stones between the world, the ground, the bag and chests, and saves all the time."""
+    """The game while it moves stones between the world, the ground, the bag and chests, dies now and then, and saves all the time."""
 
     def __init__(self, command, data, log, *options):
         env = {**os.environ, "APPDATA": str(data), "LOCALAPPDATA": str(data), "HOME": str(data)}
@@ -132,7 +134,7 @@ def save_check(command, name, kills=6):
             game = Game(command, data, log)
             found = game.check(saved)
             built = built or {key: found[key] for key in KEPT}
-            if {key: found[key] for key in KEPT} != built:
+            if {key: found[key] for key in KEPT} != built or found["life"] not in LIVES:
                 raise RuntimeError(f"Something has changed. Expected {built}, found {found}")
             saved = max(saved, game.play(random.uniform(0.2, 1.5)))
             path = next(data.rglob("world.cairn"))
@@ -203,7 +205,7 @@ def make_fixture(name, command):
         world.close()
         FIXTURES.mkdir(exist_ok=True)
         shutil.copy2(path, FIXTURES / (name + ".cairn"))
-        write_json(FIXTURES / (name + ".json"), {key: found[key] for key in ["stones", "moves", *KEPT]})
+        write_json(FIXTURES / (name + ".json"), {key: found[key] for key in ["stones", "moves", "life", *KEPT]})
 
 
 if __name__ == "__main__":

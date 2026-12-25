@@ -92,6 +92,18 @@ func loose_ends() -> Array[Vector3i]:
 	for stack: Vector3i in grid: if stack.y > 0: found.append(stack)
 	return found
 
+func is_empty() -> bool:
+	return loose_ends().is_empty() and rest.is_empty() and slots.all(func(stack: Vector3i) -> bool: return stack.y == 0)
+
+# Takes out everything there is and leaves the bag empty.
+func take_all() -> Array[Vector3i]:
+	var all := loose_ends()
+	for list: Array[Vector3i] in [slots, rest]: for stack: Vector3i in list: if stack.y > 0: all.append(stack)
+	held = NOTHING
+	rest.clear()
+	for list: Array[Vector3i] in [slots, grid]: list.fill(NOTHING)
+	return all
+
 # For the file. What lies on the pointer or in the grid at that moment has no place yet.
 func describe() -> Dictionary:
 	return {"slots": slots.map(Items.pack), "rest": (loose_ends() + rest).map(Items.pack)}

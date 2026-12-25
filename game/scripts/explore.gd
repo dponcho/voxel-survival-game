@@ -11,6 +11,7 @@ const Items = preload("res://scripts/items.gd")
 const Bag = preload("res://scripts/bag.gd")
 const BagScreen = preload("res://scripts/bag_screen.gd")
 const Hand = preload("res://scripts/hand.gd")
+const Survival = preload("res://scripts/survival.gd")
 const BODY := AABB(Vector3(-0.3, 0, -0.3), Vector3(0.6, 1.8, 0.6))
 const REACH := 4.5
 # Java Edition's numbers, so that moving and building feel familiar.
@@ -32,7 +33,16 @@ const RISE_SPEED := 2.6 # Swimming up, and the speeds of sinking and of diving.
 const SINK_SPEED := 1.4
 const DIVE_SPEED := 3.2
 const CLIMB_OUT_SPEED := 5.2 # Enough to get from the water onto a bank one block high.
-static var BUCKET := Items.find("Bucket") # After it come a full one of water and one of lava.
+const LAVA_SHARE := 0.18 # Of the walking speed, and how fast one rises and sinks in lava.
+const LAVA_SPEED := 0.8
+const CLIMB_SPEED := 2.35 # Up on vines,
+const HOLD_SPEED := 3.0 # and the most in every other direction.
+# In a berry bush and in powder snow: the share of the walking speed, how fast one sinks, and
+# how fast a jump begins that ends after a third or two thirds of a block.
+const IN_BUSH := Vector3(0.36, 1.2, 3.4)
+const IN_POWDER := Vector3(0.41, 2.35, 4.75)
+static var BUCKET := Items.find("Bucket")
+static var FULL_BUCKETS: Array[int] = [Items.find("Water bucket"), Items.find("Lava bucket"), Items.find("Powder snow bucket")]
 static var LAVA := World.BLOCKS.find_custom(func(block: Dictionary) -> bool: return block.name == "Lava")
 const FLOAT_M := 0.4 # Water this high above the feet carries the player.
 const WATER_DRIFT := 1.4 # How fast running water takes the player along, and lava.
@@ -56,11 +66,15 @@ const CAVE_VIEW_M := 96.0
 const DAYLIGHT := 4 # With less sunlight than this around the eyes, distant dark places are black.
 const LIGHT_SECONDS := 0.1 # How often the light around the eyes is looked at.
 
+const DEAD_EYE_M := 0.5 # Whoever dies sinks to the ground,
+const DEAD_TILT := deg_to_rad(16) # and to the side.
+
 const SAVE_SECONDS := 1.0 # A changed block is in the file after about this long,
 const REST_SECONDS := 15.0 # and a player who only walks around after this.
 
 var save: CairnSave # Where this world is kept. Without one nothing outlasts the session.
 var title := "" # What the player calls it.
+var creative := true # This world gives flight, travel and the hour of the day away. In others the player has to survive.
 var unsaved_seconds := 0.0
 var art := Art.new()
 var bag := Bag.new()
@@ -77,6 +91,12 @@ var player: Vector3
 var eye_m := EYE_M
 var vertical := 0.0
 var grounded := false
+var pushing := false # The last step ended at something that stood in the way.
+var survival := Survival.new(self)
+var death: Array = [0, 0, 0, 0, 0, 0] # In which world the player died last, at which X, Y and Z, how many things fell out, and what it was.
+var dead_seconds := 0.0 # Since then.
+var lies_dead := false # Everything has fallen out already, and the player has not come back yet.
+var coming_back := false # After dying, with a safe place still to be found.
 var blocked_moves := 0
 var camera := Camera3D.new()
 var env := Environment.new()
@@ -112,7 +132,7 @@ var mining := false
 var placing := false
 
 var in_water := false
-var head_under := 0 # The liquid the player looks out of: water, lava or none.
+var head_under := 0 # What the player looks out of: water, lava, powder snow or nothing.
 var air := Color.BLACK # The colour of the distance here,
 var air_m := Vector2.ZERO # from where on it hides things and from where on it hides everything.
 var gloom := 0.0 # From 0 near daylight to 1 where none of it gets.
@@ -143,18 +163,22 @@ func _ready() -> void:
 	add_child(surroundings)
 	add_child(sky)
 	camera.rotation = Vector3(-0.1, 0, 0)
-	var flew := false
+	creative = save == null or not save.is_survival()
+	survival.on = not creative
 	var before: Variant = JSON.parse_string(save.get_state()) if save != null and not save.get_state().is_empty() else null
 	if before is Dictionary:
 		_return_to(before)
-		flew = flying
 		if not bag.rest.is_empty(): _notice("Your bag is full. %d more things wait for free slots" % bag.count_rest(), 10)
 	else:
 		_enter(CairnWorld.OVERWORLD)
 		player = world.spawn_point()
 		arriving = true
+	# Whoever left in the middle of a flight or a fall goes on with it.
+	var motion := [flying and creative and not survival.on, vertical, survival.fallen]
 	_start_loading()
-	flying = flew
+	flying = motion[0]
+	vertical = motion[1]
+	survival.fallen = motion[2]
 	camera.current = true
 	add_child(camera)
 	camera.add_child(hand)
@@ -174,6 +198,8 @@ func _ready() -> void:
 	hud.travel_requested.connect(func(dimension: CairnWorld.Dimension, biome: int) -> void:
 		if not travel(dimension, biome): _notice("There is none in this world"))
 	hud.hour_requested.connect(func(hour: float) -> void: day_seconds = Heavens.next(day_seconds, hour))
+	hud.mode_requested.connect(_change_mode)
+	hud.comeback_requested.connect(come_back)
 	_pause(false)
 	# Draw the outline and a bit of every material behind the loading screen. Otherwise
 	# the game would stutter when the player first sees water, a plant or a broken block,
@@ -219,6 +245,8 @@ func _start_loading() -> void:
 	vertical = 0
 	flying = false
 	grounded = false
+	pushing = false
+	survival.fallen = 0
 	target = null
 	loading_seconds = 0
 	first_full_frame = -1
@@ -244,8 +272,9 @@ func travel(dimension: CairnWorld.Dimension, biome: int = -1) -> bool:
 
 # Goes to a point of this world, as Java Edition's /tp does. The text gives X, Y and Z, or
 # only X and Z for the ground there. A "~" counts from where the player is. Returns what is
-# wrong with it, or nothing. In a survival world this will not be there.
+# wrong with it, or nothing. Survival worlds do not offer this.
 func teleport(text: String) -> String:
+	if not creative: return "Survival worlds have to be walked."
 	var parts := text.replace(",", " ").replace("/tp", " ").split(" ", false)
 	if parts.size() != 2 and parts.size() != 3: return "Three numbers are needed, or two for X and Z."
 	var to := player
@@ -273,7 +302,7 @@ func teleport(text: String) -> String:
 	player = to
 	arriving = false
 	_start_loading()
-	floating = flew or parts.size() == 3
+	floating = not survival.on and (flew or parts.size() == 3)
 	return ""
 
 # How far the player can see here with the chosen render distance.
@@ -297,8 +326,9 @@ func _tint_view() -> void:
 	air_m = Vector2(view_m * here.clear, view_m)
 	if head_under != 0:
 		var water: bool = World.BLOCKS[head_under].water
-		color = Color("1d3f78") * brightness_here() if water else Color("a83a08")
-		air_m = Vector2(0, minf(view_m, 40.0 if water else 3.0))
+		var lava: bool = World.BLOCKS[head_under].lava
+		color = Color("a83a08") if lava else (Color("1d3f78") if water else Color("bcd0e2")) * brightness_here()
+		air_m = Vector2(0, minf(view_m, 40.0 if water else 3.0 if lava else 2.0))
 	env.background_color = color
 	camera.far = air_m.y
 	sky.visible = outside and head_under == 0
@@ -359,9 +389,11 @@ func _catch_up(delta: float) -> void:
 func _sync_pose() -> void:
 	camera.position = player + Vector3.UP * eye_m
 	world.viewer.position = player
-	var liquid := _liquid_at(camera.position)
-	if liquid == head_under: return
-	head_under = liquid
+	var around := _liquid_at(camera.position)
+	var cell := Vector3i(camera.position.floor())
+	if around == 0 and not hud.loading and world.block_at(cell) == Survival.POWDER: around = Survival.POWDER
+	if around == head_under: return
+	head_under = around
 	_tint_view()
 
 # The water or lava at a point, or 0. The topmost water does not fill its cell.
@@ -412,7 +444,7 @@ func close_screen() -> void:
 	if not scripted: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not closing and not scripted and screen == null:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not closing and not scripted and screen == null and not survival.is_dead():
 		_pause(true)
 
 func _leave() -> void:
@@ -449,7 +481,8 @@ func _describe_player() -> String:
 		running[dimension] = Array(visited[dimension].get_running())
 		lying[dimension] = visited[dimension].describe_drops()
 	return JSON.stringify({"world": world.blocks.dimension, "position": [player.x, player.y, player.z], "view": [camera.rotation.x, camera.rotation.y],
-		"flying": flying, "slot": slot, "bag": bag.describe(), "time": day_seconds, "motion": world.blocks.describe_motion(), "running": running, "lying": lying}, "", true, true)
+		"flying": flying, "falling": vertical, "survival": survival.describe(), "death": death,
+		"slot": slot, "bag": bag.describe(), "time": day_seconds, "motion": world.blocks.describe_motion(), "running": running, "lying": lying}, "", true, true)
 
 # Takes up play where such a text says.
 func _return_to(saved: Dictionary) -> void:
@@ -457,6 +490,9 @@ func _return_to(saved: Dictionary) -> void:
 	else: bag.restore_counts(saved.carried, saved.slots) # From before there were stacks.
 	slot = int(saved.slot)
 	flying = saved.flying
+	vertical = float(saved.get("falling", 0))
+	survival.restore(saved.get("survival", {}))
+	death = saved.get("death", death)
 	player = Vector3(saved.position[0], saved.position[1], saved.position[2])
 	camera.rotation = Vector3(saved.view[0], saved.view[1], 0)
 	day_seconds = saved.get("time", 0.0)
@@ -479,7 +515,7 @@ func _exit_tree() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _input(event: InputEvent) -> void:
-	if closing or scripted or screen != null: return
+	if closing or scripted or screen != null or survival.is_dead(): return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		_pause(not hud.paused)
@@ -499,7 +535,7 @@ func _input(event: InputEvent) -> void:
 			throw_away(stack)
 			bag.use(slot, stack.y)
 			hand.strike()
-		elif event.physical_keycode == KEY_SPACE:
+		elif event.physical_keycode == KEY_SPACE and not survival.on:
 			# As in Java Edition's Creative mode. It helps to look at the land from above.
 			if Time.get_ticks_msec() - space_pressed_at < DOUBLE_TAP_MS:
 				flying = not flying
@@ -571,6 +607,9 @@ func _physics_process(delta: float) -> void:
 	if hud.loading:
 		_finish_loading(delta)
 		return
+	if lies_dead:
+		_lie(delta)
+		return
 	if not scripted and screen == null:
 		wish = Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
 				float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
@@ -578,23 +617,28 @@ func _physics_process(delta: float) -> void:
 		sneaking = Input.is_physical_key_pressed(KEY_SHIFT)
 		sprinting = Input.is_physical_key_pressed(KEY_CTRL) and wish.y < 0
 	_move(delta)
+	survival.live(delta)
+	if survival.is_dead():
+		_die()
+		return
+	camera.rotation.z = survival.tilt()
 	_change_air(delta)
 	target = aim()
 	target_block = 0 if target == null else world.block_at(target.position)
 	_mine(delta)
 	_pick_up(delta)
 	world.live(delta, camera.position, player + Vector3.UP * 0.9)
-	hand.show_item(in_hand(), eye_light, delta)
+	hand.show_item(in_hand(), eye_light, delta, survival.meal_share())
 	day_seconds += delta
 	place_pause = maxf(place_pause - delta, 0)
-	if place_asked or (placing and place_pause == 0): _place()
+	if survival.meal == 0 and (place_asked or (placing and place_pause == 0)): _place()
 	message_seconds -= delta
 	if message_seconds <= 0: hud.message = ""
 	marker.visible = target != null and screen == null
 	if target != null:
 		var box: AABB = World.BLOCKS[target_block].box
 		marker.transform = Transform3D(Basis.from_scale(box.size), Vector3(target.position) + box.position)
-	hud.queue_redraw()
+	hud.refresh()
 
 func _finish_loading(delta: float) -> void:
 	loading_seconds += delta
@@ -613,6 +657,7 @@ func _finish_loading(delta: float) -> void:
 	if sample_screen != null: sample_screen.queue_free()
 	sample_screen = null
 	hud.loading = false
+	if coming_back: _find_footing()
 	_step_out_of_blocks()
 	if arriving: _face_the_open()
 	arriving = false
@@ -622,7 +667,8 @@ func _finish_loading(delta: float) -> void:
 	floating = false
 	_change_air(INF)
 	probe.set_loading(catching_up)
-	hud.queue_redraw()
+	if survival.is_dead() and bag.is_empty(): _show_death()
+	hud.refresh()
 
 # The player may have built something where a journey ends.
 func _step_out_of_blocks() -> void:
@@ -649,23 +695,35 @@ func _is_drawn(reach: float) -> bool:
 	return world.terrain.is_area_meshed(AABB(player - Vector3.ONE * reach, Vector3.ONE * reach * 2).intersection(world.bounds))
 
 func _move(delta: float) -> void:
-	eye_m = move_toward(eye_m, SNEAK_EYE_M if sneaking and not flying else EYE_M, 3 * delta)
-	in_water = _liquid_at(player + Vector3.UP * FLOAT_M) != 0
-	var motion := Vector3(wish.x, 0, wish.y).normalized().rotated(Vector3.UP, camera.rotation.y) * speed * delta
-	if sprinting and not sneaking: motion *= SPRINT_SPEED / WALK_SPEED
+	if survival.is_dead(): eye_m = move_toward(eye_m, DEAD_EYE_M, 2 * delta)
+	else: eye_m = move_toward(eye_m, SNEAK_EYE_M if sneaking and not flying else EYE_M, 3 * delta)
+	var liquid := _liquid_at(player + Vector3.UP * FLOAT_M)
+	in_water = liquid != 0
+	var runs := sprinting and not sneaking and survival.can_run()
+	var motion := Vector3(wish.x, 0, wish.y).normalized().rotated(Vector3.UP, camera.rotation.y) * speed * survival.pace() * delta
+	if runs: motion *= SPRINT_SPEED / WALK_SPEED
 	if flying:
-		motion *= FLY_SPEED / (SPRINT_SPEED if sprinting and not sneaking else WALK_SPEED)
+		motion *= FLY_SPEED / (SPRINT_SPEED if runs else WALK_SPEED)
 		vertical = FLY_CLIMB_SPEED * (float(jumping) - float(sneaking))
 	elif in_water:
-		motion *= SWIM_SHARE
-		var swim := RISE_SPEED if jumping else (-DIVE_SPEED if sneaking else -SINK_SPEED)
+		var lava: bool = World.BLOCKS[liquid].lava
+		motion *= LAVA_SHARE if lava else SWIM_SHARE
+		var swim := (LAVA_SPEED if lava else RISE_SPEED) if jumping else -(LAVA_SPEED if lava else DIVE_SPEED if sneaking else SINK_SPEED)
 		vertical = move_toward(vertical, swim, 40.0 * delta if vertical < swim else 14.0 * delta)
+	elif survival.touches(CairnLife.CLIMBS):
+		if sneaking: motion *= SNEAK_SHARE
+		motion = motion.limit_length(HOLD_SPEED * delta)
+		vertical = CLIMB_SPEED if jumping or pushing else 0.0 if sneaking else maxf(vertical - GRAVITY * delta, -HOLD_SPEED)
 	else:
+		var hold := IN_POWDER if survival.touches(CairnLife.SINKS_IN_POWDER) else IN_BUSH if survival.touches(CairnLife.IN_BUSH) else Vector3(1, 40, JUMP_SPEED)
+		motion *= hold.x
 		if sneaking:
 			motion *= SNEAK_SHARE
 			if grounded and not jumping: motion = _stay_on_ledge(motion)
-		if jumping and grounded: vertical = JUMP_SPEED
-		vertical = maxf(vertical - GRAVITY * delta, -40.0)
+		if jumping and grounded:
+			vertical = hold.z
+			if survival.on: survival.life.jump(runs)
+		vertical = maxf(vertical - GRAVITY * delta, -hold.y)
 	motion.y = vertical * delta
 	if not flying: motion += _drift() * delta
 	var body := AABB(player + BODY.position, BODY.size)
@@ -680,9 +738,14 @@ func _move(delta: float) -> void:
 	grounded = motion.y < 0 and actual.y > motion.y + 0.0001
 	if absf(actual.y - motion.y) > 0.0001: vertical = 0
 	if grounded: flying = false
-	var bank := Vector2(actual.x - motion.x, actual.z - motion.z).length() > 0.0001
-	if in_water and not flying and bank and (jumping or head_under == 0): vertical = CLIMB_OUT_SPEED
-	if player.y < world.bounds.position.y - 40: _return_from_the_void()
+	survival.follow(actual, delta)
+	survival.tire(actual, runs)
+	pushing = Vector2(actual.x - motion.x, actual.z - motion.z).length() > 0.0001
+	if pushing and not flying:
+		if in_water and (jumping or head_under == 0): vertical = CLIMB_OUT_SPEED
+		# Nobody can climb up through powder snow, only out of it.
+		elif jumping and survival.touches(CairnLife.SINKS_IN_POWDER) and world.block_at(Vector3i(player.floor()) + Vector3i.UP) != Survival.POWDER: vertical = CLIMB_SPEED
+	if player.y < world.bounds.position.y - 40 and not survival.on: _return_from_the_void()
 	_sync_pose()
 
 # Running water takes the player along, also where it is shallow.
@@ -715,6 +778,14 @@ func aim() -> VoxelRaycastResult:
 	var area := AABB(low, origin.max(end).floor() + Vector3.ONE - low).intersection(world.bounds)
 	if not area.has_volume() or not world.is_loaded(area) or not world.terrain.is_area_meshed(area):
 		return null
+	# Whoever has their eyes inside of a block has that one before them. A ray does not see
+	# the block that it begins in, so this one begins just behind it.
+	var here := Vector3i(origin.floor())
+	if World.BLOCKS[world.block_at(here)].full or world.block_at(here) == Survival.POWDER:
+		var back := INF
+		for axis: int in range(3):
+			if absf(direction[axis]) > 0.0001: back = minf(back, (origin[axis] - here[axis] if direction[axis] > 0 else here[axis] + 1 - origin[axis]) / absf(direction[axis]))
+		origin -= direction * (back + 0.01)
 	var hit := world.tool.raycast(origin, direction, REACH)
 	return hit if hit != null and hit.distance >= 0 and hit.distance <= REACH else null
 
@@ -755,6 +826,7 @@ func _mine(delta: float) -> void:
 	cracks.hide()
 	pause_seconds = NEXT_BLOCK_SECONDS if seconds > 0 else CHIP_SECONDS
 	if result == CairnWorld.EDIT_DONE:
+		if survival.on: survival.life.mine()
 		if bag.wear(slot, CairnItems.wear_from(target_block, mining_with)): _notice("Your %s broke" % Items.name_of(mining_with).to_lower(), 3)
 		marker.hide()
 		target = null
@@ -791,31 +863,35 @@ func _place() -> void:
 		placing = false
 		place_asked = false
 		return
-	var block := in_hand()
-	if place_asked and block >= BUCKET and block <= BUCKET + 2:
+	if _pick_berries(): return
+	var item := in_hand()
+	if place_asked and (item == BUCKET or item in FULL_BUCKETS):
 		place_asked = not _use_bucket()
 		return
-	if not Items.is_block(block) or block == 0:
-		place_asked = false
-		return
-	# Grass and the like give way, but not to more of the same.
-	var cell := Vector3i.ZERO
-	if target != null: cell = target.position if World.BLOCKS[target_block].loose and World.BLOCKS[target_block].item != block else target.previous_position
-	var against := target.position - cell if target != null else Vector3i.DOWN
-	var form := world.form_for(cell, block, against, _side_to_me())
-	if target == null: place_refusal = "Aim at a nearby block"
-	elif cell != target.position and (cell - target.position).length_squared() != 1: place_refusal = "Aim at the side of a block"
-	elif not world.has_support(cell, form): place_refusal = "That needs a block %s it" % ("beside" if World.BLOCKS[block].clings_to >= 0 else "above" if World.BLOCKS[block].hangs else "below")
-	elif World.BLOCKS[block].solid and AABB(player + BODY.position, BODY.size).intersects(AABB(Vector3(cell), Vector3.ONE)): place_refusal = "You are standing there"
-	else:
-		var result := world.place(cell, block, against, _side_to_me(), sneaking)
-		if result == CairnWorld.EDIT_BUSY: return
-		place_refusal = World.explain(result)
-		if result == CairnWorld.EDIT_DONE:
-			place_count += 1
-			place_pause = NEXT_PLACE_SECONDS
-			bag.use(slot)
-			hand.strike()
+	var block := CairnItems.becomes(item)
+	if block != 0:
+		# Grass and the like give way, but not to more of the same.
+		var cell := Vector3i.ZERO
+		if target != null: cell = target.position if World.BLOCKS[target_block].loose and World.BLOCKS[target_block].item != item else target.previous_position
+		var against := target.position - cell if target != null else Vector3i.DOWN
+		var form := world.form_for(cell, block, against, _side_to_me())
+		if target == null: place_refusal = "Aim at a nearby block"
+		elif cell != target.position and (cell - target.position).length_squared() != 1: place_refusal = "Aim at the side of a block"
+		elif not world.has_support(cell, form): place_refusal = "That only grows on soil" if block == World.BUSH else "That needs a block %s it" % ("beside" if World.BLOCKS[block].clings_to >= 0 else "above" if World.BLOCKS[block].hangs else "below")
+		elif World.BLOCKS[block].solid and AABB(player + BODY.position, BODY.size).intersects(AABB(Vector3(cell), Vector3.ONE)): place_refusal = "You are standing there"
+		else:
+			var result := world.place(cell, block, against, _side_to_me(), sneaking)
+			if result == CairnWorld.EDIT_BUSY: return
+			place_refusal = World.explain(result)
+			if result == CairnWorld.EDIT_DONE:
+				place_count += 1
+				place_pause = NEXT_PLACE_SECONDS
+				bag.use(slot)
+				hand.strike()
+	# What cannot be planted here can still be eaten.
+	if Items.food_of(item) > 0 and place_count == 0:
+		if survival.begin_meal(): place_refusal = ""
+		elif place_refusal.is_empty(): place_refusal = "You are not hungry" if survival.on else "Nobody gets hungry in creative mode"
 	place_asked = false
 	if not placing and place_count == 0 and not place_refusal.is_empty(): _notice(place_refusal)
 
@@ -837,30 +913,49 @@ func _open_target() -> bool:
 	hand.strike()
 	return true
 
-# An empty bucket takes up a source of water or lava, and a full one is poured out where a
-# block would go. False if it has to be tried again.
+# Takes the berries of a bush or a vine, unless the player sneaks with something in their
+# hand. False if there are none.
+func _pick_berries() -> bool:
+	if target == null or not target_block in [World.RIPE_BUSH, World.RIPE_VINE] or (sneaking and in_hand() != 0): return false
+	if world.pick(target.position, target_block) == CairnWorld.EDIT_BUSY: return true # Try again next tick.
+	place_asked = false
+	place_count += 1
+	place_pause = NEXT_PLACE_SECONDS
+	hand.strike()
+	return true
+
+# An empty bucket takes up powder snow or a source of water or lava, and a full one is
+# emptied where a block would go. False if it has to be tried again.
 func _use_bucket() -> bool:
-	var kind := in_hand() - BUCKET # Empty, or full of water or of lava.
-	var cell := _liquid_ahead() if kind == 0 else Vector3i.MIN
-	if kind > 0 and target != null: cell = target.position if World.BLOCKS[target_block].loose else target.previous_position
+	var kind := FULL_BUCKETS.find(in_hand()) # Water, lava or powder snow, and below 0 nothing.
+	var cell := Vector3i.MIN
+	if kind < 0:
+		cell = _liquid_ahead()
+		if cell == Vector3i.MIN and target != null and target_block == Survival.POWDER: cell = target.position
+	elif target != null: cell = target.position if World.BLOCKS[target_block].loose else target.previous_position
 	if cell == Vector3i.MIN: return true
 	var before := world.block_at(cell)
 	var after := World.AIR
-	if kind > 0:
+	if kind == 2: after = Survival.POWDER
+	elif kind >= 0:
 		var covered: Dictionary = World.BLOCKS[world.block_at(cell + Vector3i.UP)]
-		after = (World.WATER if kind == 1 else LAVA) + (0 if (covered.water if kind == 1 else covered.lava) else 1)
-	if kind == 1 and world.blocks.dimension == CairnWorld.NETHER: _notice("The water turns to steam")
+		after = (World.WATER if kind == 0 else LAVA) + (0 if (covered.water if kind == 0 else covered.lava) else 1)
+	if kind == 0 and world.blocks.dimension == CairnWorld.NETHER: _notice("The water turns to steam")
 	elif after != before:
 		var result := world.blocks.try_edit(world.terrain, cell, before, after)
 		if result == CairnWorld.EDIT_BUSY: return false
 		if result != CairnWorld.EDIT_DONE: return true
-		if kind > 0: world.blocks.harvest(cell, before, World.AIR)
-	var other := Vector3i(BUCKET if kind > 0 else BUCKET + 1 if World.BLOCKS[before].water else BUCKET + 2, 1, 0)
+		if kind >= 0: world.blocks.harvest(cell, before, World.AIR)
+	turn_into(BUCKET if kind >= 0 else FULL_BUCKETS[0 if World.BLOCKS[before].water else 1 if World.BLOCKS[before].lava else 2])
+	hand.strike()
+	return true
+
+# One of what is in the hand becomes something else, such as a full bucket or an empty bowl.
+func turn_into(item: int) -> void:
+	var other := Vector3i(item, 1, 0)
 	bag.use(slot)
 	if bag.slots[slot].y == 0: bag.slots[slot] = other
 	elif bag.add(other).y > 0: throw_away(other)
-	hand.strike()
-	return true
 
 # The first source of a liquid that the player looks at, before any block. Vector3i.MIN if there is none.
 func _liquid_ahead() -> Vector3i:
@@ -870,6 +965,79 @@ func _liquid_ahead() -> Vector3i:
 		if target != null and cell == target.position: break
 		if world.is_loaded(AABB(Vector3(cell), Vector3.ONE)) and World.BLOCKS[world.block_at(cell)].source: return cell
 	return Vector3i.MIN
+
+# ---- Dying and coming back ------------------------------------------------
+
+# Everything that the player carried falls out where they died, and the file gets both in one
+# step. After that the world goes on without them.
+func _die() -> void:
+	close_screen()
+	_stop()
+	flying = false
+	survival.meal = 0
+	var all := bag.take_all()
+	for stack: Vector3i in all:
+		var way := randf() * TAU
+		var fast := randf() * 0.5
+		world.blocks.drop(stack.x, stack.y, stack.z, camera.position + Vector3.DOWN * 0.3, Vector3(-sin(way) * fast, 0.2, cos(way) * fast), 40)
+	death = [world.blocks.dimension, floori(player.x), floori(player.y), floori(player.z),
+			all.reduce(func(sum: int, stack: Vector3i) -> int: return sum + stack.y, 0), survival.life.get_harm()]
+	dead_seconds = 0
+	hud.message = ""
+	unsaved_seconds = INF
+	_show_death()
+
+func _show_death() -> void:
+	lies_dead = true
+	target = null
+	target_block = 0
+	marker.hide()
+	hand.hide()
+	hud.show_death(true)
+	if not scripted: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func _lie(delta: float) -> void:
+	dead_seconds += delta
+	if player.y > world.bounds.position.y - 100: _move(delta)
+	camera.rotation.z = DEAD_TILT * smoothstep(0, 1, dead_seconds)
+	_change_air(delta)
+	world.live(delta, camera.position, player + Vector3.UP * 0.9)
+	day_seconds += delta
+	hud.refresh()
+
+# Whoever died comes back where this world began, as on the first day.
+func come_back() -> void:
+	if closing or not lies_dead: return
+	lies_dead = false
+	survival.renew()
+	eye_m = EYE_M
+	camera.rotation.z = 0
+	hand.show()
+	hud.show_death(false)
+	coming_back = true
+	travel(CairnWorld.OVERWORLD)
+	if not scripted: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+# The starting place may have been dug up or built over in the meantime.
+func _find_footing() -> void:
+	coming_back = false
+	var place: Variant = world.find_footing(Vector3i(player.floor()), EYE_M)
+	if place != null: player = World.standing_on(place)
+	_sync_pose()
+	if not describe_loss().is_empty(): _notice(describe_loss(), 12)
+
+# Where the things are that fell out when the player died.
+func describe_loss() -> String:
+	if int(death[4]) == 0: return ""
+	if int(death[5]) == CairnLife.THE_VOID: return "What you carried is gone for good"
+	return "What you carried lies at %d %d %d%s" % [death[1], death[2], death[3], ["", " in the Nether", " in the End"][int(death[0])]]
+
+# In a creative world the player can try how it is to survive, and go back again.
+func _change_mode() -> void:
+	if not creative: return
+	survival.on = not survival.on
+	survival.calm()
+	if survival.on: flying = false
 
 func _notice(text: String, seconds: float = 1.4) -> void:
 	hud.message = text

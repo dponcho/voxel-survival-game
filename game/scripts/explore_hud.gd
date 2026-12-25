@@ -7,22 +7,42 @@ signal distance_changed
 signal brightness_changed
 signal travel_requested(dimension: int, biome: int)
 signal hour_requested(hour: float)
+signal mode_requested
+signal comeback_requested
 
 const Menu = preload("res://scripts/explore_menu.gd")
 const World = preload("res://scripts/explore_world.gd")
 const Heavens = preload("res://scripts/sky.gd")
+const Art = preload("res://scripts/explore_art.gd")
+const Veil = preload("res://scripts/veil.gd")
 const HOURS := {"Morning": 6.5, "Noon": 12.0, "Evening": 17.8, "Night": 22.0} # To pass the time until there are beds.
 const PANEL := Color("10242eef")
 const LIGHT := Color("fff9e5")
 const GOLD := Color("ffcf82")
 const COLUMNS := 5 # Of the list of places.
+const GAUGE := 22 # The size of a heart. The picture has these beside each other:
+enum { NO_HEART, LIT, HEART, LOST_HEART, COLD_HEART, NO_LOAF, LOAF, BUBBLE, BURST }
+# What it was, by the numbers of CairnLife.Harm.
+const CAUSES: Array[String] = ["", "That was a long way down.", "A stalagmite stood where you landed.", "There was no air left.", "Nothing stays whole in lava.",
+	"The flames did not go out in time.", "You stayed in the fire for too long.", "That ground was hotter than it looked.", "The cactus was not in the mood for company.",
+	"The thorns were too much.", "The ground closed over your head.", "There was nothing left to eat.", "The snow was too cold and too deep.", "There is no ground down there."]
+const TIPS := ["Hold the left mouse button to mine and the right one to place.", "Hold Shift to lean out over an edge without falling.",
+	"E opens your bag, where you can also craft: planks from wood, then a crafting table.", "Esc opens the menu, where you can travel to any biome."]
+const SURVIVAL_TIPS := ["Hold the left mouse button to mine and the right one to place, to eat and to pick berries.", "Hold Shift to lean out over an edge without falling.",
+	"E opens your bag, where you can also craft: planks from wood, then a crafting table.", "Long falls, deep water, lava, fire, cacti and cold hurt. Hearts come back while you are well fed.",
+	"Oak leaves sometimes drop an apple. Berries grow in the taigas, melons in the jungles."]
 var game: Node3D
+var veil: Veil
+var gauges := ImageTexture.create_from_image(Art.read_picture("gauges"))
 var resume_button: Button
 var exit_button: Button
 var give_up_button: Button
 var distance: HSlider
 var pause_page := Control.new()
+var pause_top := 316.0 # Where its first button is.
 var travel_page: Control
+var death_page := Control.new()
+var mode_button: Button # Only in creative worlds.
 var paused := false
 var loading := true
 var message := ""
@@ -33,25 +53,61 @@ var saving := false # The last of it goes to the file, and then the session ends
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	veil = Veil.new(game)
+	add_child(veil)
 	add_child(pause_page)
-	resume_button = Menu.button(pause_page, "Resume", Vector2(495, 316), true)
-	Menu.button(pause_page, "Travel", Vector2(495, 384)).pressed.connect(_show_travel)
-	distance = Menu.distance_slider(pause_page, Vector2(495, 452), func() -> void: distance_changed.emit())
-	Menu.brightness_slider(pause_page, Vector2(495, 520), func() -> void: brightness_changed.emit())
-	exit_button = Menu.button(pause_page, "Leave" if game.save == null else "Save and leave", Vector2(495, 588))
+	if game.creative: pause_top = 256
+	var at := Vector2(495, pause_top)
+	resume_button = Menu.button(pause_page, "Resume", at, true)
+	if game.creative:
+		at.y += 68
+		Menu.button(pause_page, "Travel", at).pressed.connect(_show_travel)
+		at.y += 68
+		mode_button = Menu.button(pause_page, "", at)
+		mode_button.pressed.connect(func() -> void:
+			mode_requested.emit()
+			_name_mode())
+		_name_mode()
+	distance = Menu.distance_slider(pause_page, at + Vector2(0, 68), func() -> void: distance_changed.emit())
+	Menu.brightness_slider(pause_page, at + Vector2(0, 136), func() -> void: brightness_changed.emit())
+	var leave := "Leave" if game.save == null else "Save and leave"
+	exit_button = Menu.button(pause_page, leave, at + Vector2(0, 204))
 	resume_button.pressed.connect(func() -> void: resume.emit())
 	exit_button.pressed.connect(func() -> void: exit_requested.emit())
+	add_child(death_page)
+	Menu.button(death_page, "Come back", Vector2(495, 420), true).pressed.connect(func() -> void: comeback_requested.emit())
+	Menu.button(death_page, leave, Vector2(495, 488)).pressed.connect(func() -> void: exit_requested.emit())
+	death_page.hide()
 	set_paused(false)
+
+func _name_mode() -> void:
+	mode_button.text = "Mode: Survival" if game.survival.on else "Mode: Creative"
+
+# Something in the game has changed that shows on the screen.
+func refresh() -> void:
+	queue_redraw()
+	veil.queue_redraw()
+
+# The player has died, or comes back. The buttons wait a moment, so that nobody presses one
+# by accident.
+func show_death(value: bool) -> void:
+	death_page.visible = value
+	for button: Button in death_page.get_children(): button.disabled = true
+	refresh()
 
 # On top of everything until the file is closed. If that does not work, the player decides.
 func show_saving() -> void:
 	saving = true
 	pause_page.hide()
+	death_page.hide()
 	give_up_button = Menu.button(self, "Leave without saving", Vector2(495, 452))
 	give_up_button.pressed.connect(func() -> void: game.save.give_up())
 	give_up_button.hide()
 
 func _process(_delta: float) -> void:
+	if death_page.visible and game.dead_seconds >= 1 and death_page.get_child(0).disabled:
+		for button: Button in death_page.get_children(): button.disabled = false
+		death_page.get_child(0).grab_focus()
 	if not saving: return
 	trouble = game.save.get_error()
 	give_up_button.visible = not trouble.is_empty()
@@ -146,22 +202,34 @@ func _draw() -> void:
 			_line("Travel", 62, 32)
 			_line("Takes you to the nearest place of each kind.", 96, 17)
 		else:
-			_line("Paused", 238, 38)
-			_line("This world is gone when you leave." if game.save == null else "%s   /   Seed %d" % [game.title, game.save.get_world_seed()], 275, 17)
+			_line("Paused", pause_top - 78, 38)
+			_line("This world is gone when you leave." if game.save == null else "%s   /   %s world   /   Seed %d" % [game.title, "Creative" if game.creative else "Survival", game.save.get_world_seed()], pause_top - 41, 17)
 		return
-	_draw_play()
+	if death_page.visible: _draw_death()
+	else: _draw_play()
 	if loading:
-		# On top of the play screen, which has then been drawn once before it shows.
+		# On top of the other screens, which have then been drawn once before they show.
+		_draw_gauges()
+		_draw_death()
 		draw_rect(Rect2(0, 0, 1280, 720), Menu.INK)
 		_line("Building the world…", 340, 30, GOLD)
-		_line("Hold the left mouse button to mine and the right one to place.", 386, 18)
-		_line("Hold Shift to lean out over an edge without falling.", 414, 18)
-		_line("E opens your bag, where you can also craft: planks from wood, then a crafting table.", 442, 18)
-		_line("Esc opens the menu, where you can travel to any biome.", 470, 18)
+		var tips: Array = SURVIVAL_TIPS if game.survival.on else TIPS
+		for number: int in range(tips.size()): _line(tips[number], 386 + 28 * number, 18)
+
+func _draw_death() -> void:
+	_line("You died", 268, 60)
+	_line(CAUSES[int(game.death[5])], 318, 22, GOLD)
+	var loss: String = game.describe_loss()
+	if not loss.is_empty(): _line(loss + ("." if int(game.death[5]) == CairnLife.THE_VOID else ". It stays there for five minutes in which you are near."), 366, 17)
+	_draw_trouble()
+
+func _draw_trouble() -> void:
+	if trouble.is_empty(): return
+	draw_rect(Rect2(290, 66, 700, 38), PANEL)
+	_line("This world cannot be saved right now. " + trouble, 91, 16, GOLD)
 
 func _draw_play() -> void:
 	var font := ThemeDB.fallback_font
-	if game.head_under != 0: draw_rect(Rect2(0, 0, 1280, 720), Color(Color("1f4f9a") * game.brightness_here(), 0.27) if World.BLOCKS[game.head_under].water else Color("d8500caa"))
 	if banner.is_empty():
 		var at := Vector3i(game.player.floor())
 		draw_string_outline(font, Vector2(16, 30), World.BIOMES[game.world.blocks.get_biome(at)].name, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, 5, PANEL)
@@ -173,9 +241,7 @@ func _draw_play() -> void:
 	else:
 		draw_rect(Rect2(340, 20, 600, 38), PANEL)
 		_line(banner, 45, 16, GOLD)
-	if not trouble.is_empty():
-		draw_rect(Rect2(290, 66, 700, 38), PANEL)
-		_line("This world cannot be saved right now. " + trouble, 91, 16, GOLD)
+	_draw_trouble()
 	var target: int = game.target_block
 	var color := GOLD if target != 0 else LIGHT
 	for direction: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
@@ -185,8 +251,10 @@ func _draw_play() -> void:
 	if not message.is_empty() or target != 0:
 		var label: String = message if not message.is_empty() else World.BLOCKS[target].name
 		var width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 32
-		draw_rect(Rect2(640 - width * 0.5, 542, width, 34), PANEL)
-		_line(label, 565, 16, GOLD if not message.is_empty() else LIGHT)
+		var top := 496.0 if game.survival.on else 542.0 # Above the hearts.
+		draw_rect(Rect2(640 - width * 0.5, top, width, 34), PANEL)
+		_line(label, top + 23, 16, GOLD if not message.is_empty() else LIGHT)
+	if game.survival.on: _draw_gauges()
 	for i: int in range(game.SLOTS):
 		var slot := Rect2(373 + i * 60, 594, 54, 58)
 		draw_rect(slot, PANEL)
@@ -194,4 +262,37 @@ func _draw_play() -> void:
 		if game.bag.slots[i].y == 0: draw_string(font, slot.position + Vector2(0, 36), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 54, 15, Color(LIGHT, 0.35))
 		else: game.art.draw_stack(self, slot, game.bag.slots[i])
 	draw_rect(Rect2(0, 666, 1280, 54), PANEL)
-	_line("WASD  Move    Ctrl  Sprint    Space  Jump, twice to fly    Shift  Sneak    Hold left  Mine    Hold right  Place, open    1–9  Select    Q  Drop    E  Bag    Esc  Menu", 699, 15)
+	_line("WASD  Move    Ctrl  Sprint    Space  Jump%s    Shift  Sneak    Hold left  Mine    Hold right  Place, open%s    1–9  Select    Q  Drop    E  Bag    Esc  Menu" % (["", ", eat"] if game.survival.on else [", twice to fly", ""]), 699, 15)
+
+# Hearts on the left and loaves on the right, two points each, and bubbles above those while
+# the player holds their breath.
+func _draw_gauges() -> void:
+	var life: CairnLife = game.survival.life
+	var ticks := int(Time.get_ticks_msec() / 50.0)
+	var health := ceili(life.get_health())
+	var had := ceili(game.survival.had)
+	var blinks: bool = game.survival.blinks()
+	var frozen := life.get_frost() >= CairnLife.FROZEN
+	for i: int in range(10):
+		var at := Vector2(373 + i * GAUGE, 566)
+		if health <= 4: at.y += 2 * (hash(ticks * 10 + i) % 2) # Close to the end they tremble.
+		_draw_gauge(LIT if blinks else NO_HEART, at)
+		if blinks: _draw_gauge(LOST_HEART, at, had - i * 2)
+		_draw_gauge(COLD_HEART if frozen else HEART, at, health - i * 2)
+	var hunger := life.get_hunger()
+	for i: int in range(10):
+		var at := Vector2(907 - (i + 1) * GAUGE, 566)
+		if life.get_saturation() <= 0 and ticks % (hunger * 3 + 1) == 0: at.y += 2 * (hash(ticks * 10 + i) % 3 - 1) # So do these when the next loaf is about to go.
+		_draw_gauge(NO_LOAF, at)
+		_draw_gauge(LOAF, at, hunger - i * 2, true)
+	if life.get_air() >= CairnLife.BREATH and not game.survival.touches(CairnLife.UNDER_WATER): return
+	var whole := ceili((life.get_air() - 2) * 10.0 / CairnLife.BREATH)
+	var all := ceili(life.get_air() * 10.0 / CairnLife.BREATH)
+	for i: int in range(all): _draw_gauge(BUBBLE if i < whole else BURST, Vector2(907 - (i + 1) * GAUGE, 540))
+
+# With only one point there is only half of the picture.
+func _draw_gauge(kind: int, at: Vector2, points: int = 2, from_the_right: bool = false) -> void:
+	if points <= 0: return
+	var part := Rect2(0, 0, GAUGE, GAUGE)
+	if points == 1: part = Rect2(10 if from_the_right else 0, 0, 12, GAUGE)
+	draw_texture_rect_region(gauges, Rect2(at + part.position, part.size), Rect2(part.position + Vector2(kind * GAUGE, 0), part.size))

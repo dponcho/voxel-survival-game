@@ -8,6 +8,9 @@ signal back
 const Menu = preload("res://scripts/explore_menu.gd")
 const Worlds = preload("res://scripts/worlds.gd")
 const PALE := Menu.PALE
+# What the player can choose for a new world, and what that means.
+const MODES := {"Survival": "Mine, eat and stay alive. Falls, deep water, fire and much else can kill you. This cannot be changed later.",
+	"Creative": "Nothing hurts. You can fly, travel to any biome and choose the hour, and try survival whenever you like."}
 var page: Control
 var way_back: Callable # What the Back button and Esc do.
 var heading := ""
@@ -74,7 +77,7 @@ func show_list(worlds: Array[Dictionary]) -> void:
 		play.disabled = not str(world.error).is_empty()
 		play.pressed.connect(func() -> void: picked.emit(world.folder))
 		var details := Label.new()
-		details.text = world.error if play.disabled else "Played %s   /   Seed %s   /   %.1f MB" % [Worlds.say_time(world.played), world.seed, world.megabytes]
+		details.text = world.error if play.disabled else "%s   /   Played %s   /   Seed %s   /   %.1f MB" % ["Survival" if world.survival else "Creative", Worlds.say_time(world.played), world.seed, world.megabytes]
 		details.position = Vector2(20, 38)
 		details.add_theme_font_size_override("font_size", 14)
 		details.add_theme_color_override("font_color", Menu.INK if i == 0 and not play.disabled else PALE)
@@ -89,13 +92,17 @@ func show_list(worlds: Array[Dictionary]) -> void:
 	_button("New world", Vector2(92, 594), show_new)
 	_button("Back", Vector2(402, 594), way_back)
 
-func _field(caption: String, at: Vector2, text: String, empty: String) -> LineEdit:
+func _label(text: String, at: Vector2) -> Label:
 	var label := Label.new()
-	label.text = caption
+	label.text = text
 	label.position = at
 	label.add_theme_font_size_override("font_size", 16)
 	label.add_theme_color_override("font_color", PALE)
 	page.add_child(label)
+	return label
+
+func _field(caption: String, at: Vector2, text: String, empty: String) -> LineEdit:
+	_label(caption, at)
 	var field := LineEdit.new()
 	field.text = text
 	field.placeholder_text = empty
@@ -110,15 +117,30 @@ func show_new() -> void:
 	_turn_to("New world", "The same seed always gives the same land.", back.emit if Worlds.list().is_empty() else open)
 	var name_field := _field("Name", Vector2(92, 190), Worlds.free_name(Worlds.NEW_NAME), Worlds.NEW_NAME)
 	var seed_field := _field("Seed", Vector2(92, 296), "", "Leave this empty for a random world")
+	var modes := ButtonGroup.new()
+	var meaning := _label("", Vector2(92, 478))
+	for mode: String in MODES:
+		var choice := _button(mode, Vector2(92 + 310 * modes.get_buttons().size(), 412), func() -> void: meaning.text = MODES[mode])
+		choice.toggle_mode = true
+		choice.button_group = modes
+		choice.name = mode
+		var chosen: StyleBoxFlat = choice.get_theme_stylebox("normal").duplicate()
+		chosen.bg_color = Menu.SUN
+		for state: String in ["pressed", "hover_pressed"]:
+			choice.add_theme_stylebox_override(state, chosen)
+			choice.add_theme_color_override("font_%s_color" % state, Menu.INK)
+	var first: Button = modes.get_buttons()[0]
+	first.button_pressed = true
+	first.pressed.emit()
 	var make := func(_text: String = "") -> void:
 		var why: Array[String] = []
-		var folder := Worlds.create(name_field.text, Worlds.seed_from(seed_field.text), why)
+		var folder := Worlds.create(name_field.text, Worlds.seed_from(seed_field.text), why, first.button_pressed)
 		if folder.is_empty(): _complain(why[0])
 		else: picked.emit(folder)
 	name_field.text_submitted.connect(make)
 	seed_field.text_submitted.connect(make)
-	_button("Create", Vector2(92, 420), make, true)
-	_button("Back", Vector2(402, 420), way_back)
+	_button("Create", Vector2(92, 540), make, true)
+	_button("Back", Vector2(402, 540), way_back)
 	name_field.grab_focus()
 	name_field.select_all()
 

@@ -1,9 +1,10 @@
 extends Node
 
 # Moves stones between the world, the ground, the bag and two chests, and saves all the
-# time, until tools/ci/save_check.py ends the game by force in the middle of it. Every start
-# counts them first. None may be lost or doubled, and nothing that was reported as saved may
-# be missing. A pickaxe that wears with every move counts the moves, and is saved with them.
+# time, until tools/ci/save_check.py ends the game by force in the middle of it. Now and then
+# the player dies, everything falls out, and they come back. Every start counts the stones
+# first. None may be lost or doubled, and nothing that was reported as saved may be missing.
+# A pickaxe that wears with every move counts the moves, and is saved with them.
 const Explore = preload("res://scripts/explore.gd")
 const World = preload("res://scripts/explore_world.gd")
 const Worlds = preload("res://scripts/worlds.gd")
@@ -17,6 +18,7 @@ const EXHIBIT := Vector3i(0, 10, 0) # From the corner of the stones.
 const CHESTS: Array[Vector3i] = [Vector3i(-2, 1, -2), Vector3i(ACROSS + 1, 1, ACROSS + 1)] # The same.
 const COUNTER_SLOT := 35
 const DAY := 4
+const LIFE := {"health": 13, "hunger": 11, "saturation": 0} # With so little hunger points nothing changes by itself.
 var game: Explore
 var corner: Vector3i
 var cobble := Items.find("Cobblestone")
@@ -32,7 +34,7 @@ func _say(what: String, value: Variant) -> void:
 func _run() -> void:
 	var title := get_parent()
 	var worlds := Worlds.list()
-	title.play(worlds[0].folder if not worlds.is_empty() else Worlds.create("Save check", World.SEED))
+	title.play(worlds[0].folder if not worlds.is_empty() else Worlds.create("Save check", World.SEED, [], true))
 	game = title.session
 	if not is_instance_valid(game):
 		_say("SAVE", {"problem": title.worlds.problem})
@@ -47,9 +49,10 @@ func _run() -> void:
 		for chest: Vector3i in CHESTS: await _put(corner + chest, World.CHEST)
 		game.bag.slots[COUNTER_SLOT] = Vector3i(pickaxe, 1, 0)
 		game.bag.add(Vector3i(cobble, STONES, 0))
+		game.survival.life.restore(LIFE)
 	# Worlds from before there were tools count their moves in soil, and have stone.
-	var counter := game.bag.slots[COUNTER_SLOT]
-	_say("SAVE", {"stones": _count_stones(), "expected": STONES, "moves": counter.z if counter.x == pickaxe else game.bag.count(World.SOIL),
+	_say("SAVE", {"stones": _count_stones(), "expected": STONES, "moves": maxi(_count_moves(), game.bag.count(World.SOIL)),
+		"life": [int(game.survival.life.get_health()), game.survival.life.get_hunger()],
 		"land": _sum_up(), "message": game.hud.message, "exhibit": _sum_up_exhibit(corner + EXHIBIT), "chest": _describe_chest(corner + EXHIBIT),
 		"day": int(game.day_seconds / game.Heavens.DAY_SECONDS), "torches": game.bag.count(World.TORCH),
 		"missing": game.probe.missing_terrain(game.world.terrain, game.camera).missing})
@@ -60,14 +63,25 @@ func _run() -> void:
 	var handed := 0
 	while true:
 		for turn: int in range(12): _move()
+		if not game.lies_dead:
+			if randi() % 150 == 0: game.survival.life.restore({"health": 0})
+		elif randi() % 8 == 0:
+			game.come_back()
+			game.survival.life.restore(LIFE)
 		# This only succeeds once everything handed over before is in the file.
 		if game._hand_over():
 			_say("SAVED", handed)
-			handed = game.bag.slots[COUNTER_SLOT].z
+			handed = maxi(_count_moves(), 0)
 		if game.save.get_error() != trouble:
 			trouble = game.save.get_error()
 			_say("TROUBLE", trouble)
 		await get_tree().process_frame
+
+# How often the pickaxe has been used, wherever it is. Below 0 there is none.
+func _count_moves() -> int:
+	for stack: Vector3i in game.bag.slots: if stack.x == pickaxe: return stack.z
+	for heap: Array in game.world.blocks.describe_drops(): if int(heap[0]) == pickaxe: return int(heap[2])
+	return -1
 
 # Every stone there is, wherever it is at the moment.
 func _count_stones() -> int:
@@ -97,7 +111,7 @@ func _move() -> void:
 				done = game.world.mine(cell, cobble, pickaxe) == CairnWorld.EDIT_DONE
 				break
 		2:
-			for heap: Array in game.world.blocks.find_drops(game.world.bounds):
+			for heap: Array in [] if game.lies_dead else game.world.blocks.find_drops(game.world.bounds):
 				var left := game.bag.add(Vector3i(heap[1], heap[2], heap[3]))
 				game.world.blocks.take_drop(heap[0], heap[2] - left.y)
 				done = true
@@ -108,12 +122,13 @@ func _move() -> void:
 			var to: Array[Vector3i] = game.bag.slots if from == store.slots else store.slots
 			var at := from.find_custom(func(stack: Vector3i) -> bool: return stack.x == cobble)
 			var free := to.find(Items.NOTHING)
-			if at >= 0 and free >= 0:
+			if at >= 0 and free >= 0 and not game.lies_dead: # The dead carry nothing.
 				to[free] = from[at]
 				from[at] = Items.NOTHING
 				game.world.touch(store)
 				done = true
-	if done: game.bag.slots[COUNTER_SLOT].z += 1
+	var counter := game.bag.slots.find_custom(func(stack: Vector3i) -> bool: return stack.x == pickaxe)
+	if done and counter >= 0: game.bag.slots[counter].z += 1 # On the ground it does not count.
 
 # One of everything that the file has to keep: water and lava that have run as far as they
 # can and down into a hole, torches on the ground and on all sides of a post, blocks that

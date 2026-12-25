@@ -25,6 +25,14 @@ static var BIOMES: Array = CairnWorld.list_biomes()
 static var TORCH := Items.find("Torch")
 static var TABLE := Items.find("Crafting table")
 static var ICE := Items.find("Ice")
+# Whoever picks the berries of a bush or of a vine in a cave leaves the plant.
+static var RIPE_BUSH := BLOCKS.find_custom(_is_called.bind("Sweet berry bush"))
+static var BUSH := BLOCKS.rfind_custom(_is_called.bind("Sweet berry bush"))
+static var RIPE_VINE := BLOCKS.find_custom(_is_called.bind("Glow berries"))
+static var VINE := BLOCKS.find_custom(_is_called.bind("Cave vines"))
+static var BERRIES := Items.find("Sweet berries")
+static var GLOW_BERRIES := Items.find("Glow berries")
+static var FEEDS_BUSHES: Array = ["Turf", "Snowy turf", "Soil", "Coarse soil", "Rooted soil", "Podzol", "Mycelium", "Moss", "Mud"].map(Items.find)
 # The first of the forms of each. They follow each other as in core/blocks.h: four for the
 # sides a front can look at, for furnaces then four that burn, and for chests four each for
 # the left and for the right half of a wide one.
@@ -54,6 +62,9 @@ func _init(from: CairnWorld, drawn_with: Art, contents: Dictionary = {}, unsaved
 	for cell: Vector3i in stores: if stores[cell].is_furnace() and stores[cell].is_at_work(): fires[cell] = true
 	bounds = blocks.get_world_bounds()
 	things = Things.new(art)
+
+static func _is_called(block: Dictionary, name: String) -> bool:
+	return block.name == name
 
 # One of the three worlds in a file. Without a file it lasts until the player leaves.
 static func make(dimension: CairnWorld.Dimension, save: CairnSave) -> CairnWorld:
@@ -143,6 +154,33 @@ func place(cell: Vector3i, item: int, against: Vector3i = Vector3i.DOWN, facing:
 	var result := blocks.try_edit(terrain, cell, before, form) as CairnWorld.EditResult
 	if result == CairnWorld.EDIT_DONE and beside != cell: _insist(beside, CHEST + 12 - (form - facing - CHEST) + facing)
 	return result
+
+# Takes the berries off a plant that bears some and leaves the plant. They pop out in the
+# same moment.
+func pick(cell: Vector3i, block: int) -> CairnWorld.EditResult:
+	if block != RIPE_BUSH and block != RIPE_VINE: return CairnWorld.EDIT_CHANGED
+	var result := blocks.try_edit(terrain, cell, block, BUSH if block == RIPE_BUSH else VINE) as CairnWorld.EditResult
+	if result == CairnWorld.EDIT_DONE:
+		blocks.drop(BERRIES if block == RIPE_BUSH else GLOW_BERRIES, randi_range(2, 3) if block == RIPE_BUSH else 1, 0, Vector3(cell) + Vector3(randf_range(0.3, 0.7), randf_range(0.3, 0.7), randf_range(0.3, 0.7)), Vector3(randf_range(-0.05, 0.05), 0.2, randf_range(-0.05, 0.05)), 10)
+	return result
+
+# Whether somebody fits into this cell and the one above, with nothing solid or wet in them.
+func has_room(cell: Vector3i) -> bool:
+	return [cell, cell + Vector3i.UP].all(func(at: Vector3i) -> bool: return not BLOCKS[block_at(at)].solid and BLOCKS[block_at(at)].level == 0)
+
+# The nearest place around a cell where somebody can stand without being hurt. The cell
+# itself comes first, and then the highest ground around it. Null if there is none.
+func find_footing(around: Vector3i, eyes_m: float) -> Variant:
+	var is_safe := func(cell: Vector3i) -> bool:
+		return BLOCKS[block_at(cell + Vector3i.DOWN)].full and has_room(cell) and blocks.feel(terrain, standing_on(cell) + Vector3.DOWN * 0.05, eyes_m, true) == 0
+	if is_safe.call(around): return around
+	for ring: int in range(13):
+		for z: int in range(-ring, ring + 1): for x: int in range(-ring, ring + 1):
+			if maxi(absi(x), absi(z)) != ring: continue
+			var cell := around + Vector3i(x, 24, z)
+			while cell.y > around.y - 24 and not BLOCKS[block_at(cell + Vector3i.DOWN)].solid and BLOCKS[block_at(cell + Vector3i.DOWN)].level == 0: cell.y -= 1
+			if is_safe.call(cell): return cell
+	return null
 
 # A change that belongs to another one, which has been made already. It only ever has to
 # wait for the moment in which the terrain worker reads this place.
@@ -241,9 +279,10 @@ static func read_stores(save: CairnSave, dimension: CairnWorld.Dimension) -> Dic
 		if store != null: found[cell] = store
 	return found
 
-# Some blocks need ground below them, some a block to hang from and some a wall.
+# Some blocks need ground below them, some a block to hang from and some a wall. Berries only
+# grow on soil. Elsewhere the player would rather eat them.
 func has_support(cell: Vector3i, block: int) -> bool:
-	return blocks.has_support(terrain, cell, block)
+	return blocks.has_support(terrain, cell, block) and (block != BUSH or block_at(cell + Vector3i.DOWN) in FEEDS_BUSHES)
 
 # What a block looks like in this place. A stalagmite put under a ceiling hangs, cocoa
 # turns to the first side where there is something to cling to, a torch leans on the wall

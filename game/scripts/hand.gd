@@ -36,7 +36,8 @@ func _init(drawn_with: Art) -> void:
 func strike() -> void:
 	if swing >= 0.5: swing = 0
 
-func show_item(wanted: int, light: Vector2i, delta: float) -> void:
+# "eaten" is the share of a meal that is done, and below 0 there is none.
+func show_item(wanted: int, light: Vector2i, delta: float, eaten: float = -1) -> void:
 	if wanted != item:
 		lowered = minf(lowered + delta / CHANGE_SECONDS, 1)
 		if lowered == 1:
@@ -59,6 +60,11 @@ func show_item(wanted: int, light: Vector2i, delta: float) -> void:
 	var turn := _around(Vector3.UP, 45 - 20 * there) * _around(Vector3.BACK, -20 * quick) * _around(Vector3.RIGHT, -80 * quick) * _around(Vector3.UP, -45)
 	if CairnMesher.get_item_picture(item) < 0: shown.transform = Transform3D(turn * _around(Vector3.UP, 45) * Basis.from_scale(Vector3.ONE * 0.4), place)
 	else: shown.transform = Transform3D(turn, place) * Transform3D(_around(Vector3.UP, -90) * _around(Vector3.BACK, 25) * Basis.from_scale(Vector3.ONE * 0.68), Vector3(1.13, 3.2, 1.13) / 16)
+	if eaten < 0: return
+	# Up to the mouth, and a little up and down with every bite.
+	var near := 1 - pow(1 - eaten, 27)
+	var bites := absf(cos(eaten * 8 * PI)) * 0.1 if eaten > 0.2 else 0.0
+	shown.transform = Transform3D(_around(Vector3.UP, 90 * near) * _around(Vector3.RIGHT, 10 * near) * _around(Vector3.BACK, 30 * near), Vector3(0.6 * near, bites - 0.5 * near, 0)) * shown.transform
 
 static func _around(axis: Vector3, degrees: float) -> Basis:
 	return Basis(axis, deg_to_rad(degrees))

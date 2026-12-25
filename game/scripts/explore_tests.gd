@@ -64,6 +64,7 @@ func _look(yaw: float, pitch: float) -> void:
 func _press(caption: String) -> bool:
 	for button: Button in get_parent().find_children("*", "Button", true, false):
 		if button.text.match(caption) and button.is_visible_in_tree() and not button.disabled:
+			if button.toggle_mode: button.button_pressed = true
 			button.pressed.emit()
 			return true
 	failures.append("There is no button for " + caption)
@@ -76,10 +77,11 @@ func _playing() -> bool:
 		return false
 	return await _until(func() -> bool: return not game.hud.loading, 60, "session starts")
 
-func _create(world_name: String, world_seed: String) -> bool:
-	var fields := get_parent().find_children("*", "LineEdit", true, false)
+func _create(world_name: String, world_seed: String, mode: String) -> bool:
+	var fields := get_parent().find_children("*", "LineEdit", true, false).filter(func(field: LineEdit) -> bool: return field.is_visible_in_tree())
 	fields[0].text = world_name
 	fields[1].text = world_seed
+	if mode != "Survival": _press(mode) # That one is chosen already.
 	_press("Create")
 	return await _playing() and await _until(func() -> bool: return game.grounded, 10, "the player lands")
 
@@ -92,7 +94,7 @@ func _leave() -> void:
 func _run() -> void:
 	for world: Dictionary in Worlds.list(): Worlds.erase(world.folder)
 	_press("Play")
-	if await _create(NAME, "738"):
+	if await _create(NAME, "738", "Creative"):
 		await _start_checks()
 		await _mining_checks()
 		await _placing_checks()
@@ -119,7 +121,11 @@ func _run() -> void:
 		await _light_checks()
 		await _cave_checks()
 		await _travel_checks()
+		await _harm_checks()
+		await _moving_checks()
+		await _eating_checks()
 		await _saving_checks()
+	if failures.is_empty(): await _survival_checks()
 	if failures.is_empty(): await _file_checks()
 	if failures.is_empty(): await _backup_checks()
 	_expect(int(probe.terrain_work().faults) == 0, "The terrain engine reports no faults")
@@ -1005,7 +1011,7 @@ func _cave_checks() -> void:
 	_clear_away()
 	await _mine(hold, World.STONE)
 	await _until(func() -> bool: return game.world.block_at(hold + Vector3i.DOWN * 3) == 0, 3, "the vines fall")
-	_expect(_lying(berries) + _have(berries) == 3, "They leave berries")
+	_expect(_lying(_item("Glow berries")) + _have(_item("Glow berries")) == 3, "They leave berries")
 	var wall := here + Vector3i(-2, 3, 2)
 	var vine := _number("Vines") # The first of four looks to the west for its wall.
 	await _edit(wall, World.STONE)
@@ -1025,7 +1031,8 @@ func _cave_checks() -> void:
 	_expect(game.world.has_support(root + Vector3i(-1, 1, 0), plant) and not game.world.has_support(root + Vector3i(-2, 1, 0), plant), "A branch holds on to a stem beside it, but not to another branch")
 	await _mine(root, plant)
 	await _until(func() -> bool: return game.world.block_at(root + Vector3i(-1, 2, 0)) == 0, 3, "the plant falls")
-	_expect(_lying(plant) + _have(plant) == 4, "Cutting its root fells the whole plant")
+	_expect(range(4).all(func(n: int) -> bool: return game.world.block_at([root, root + Vector3i.UP, root + Vector3i(-1, 1, 0), root + Vector3i(-1, 2, 0)][n]) == World.AIR) and _lying(_item("Chorus fruit")) + _have(_item("Chorus fruit")) <= 4 and _lying(plant) == 0,
+			"Cutting its root fells the whole plant, and some of it leaves fruit")
 	await _settled()
 
 # Each world is kept while the player is in another one.
@@ -1179,6 +1186,467 @@ func _return_checks() -> void:
 	await _edit(changed, World.STONE)
 	await _reload()
 	_expect(game.world.block_at(changed) == World.STONE, "A placed block is still there after coming back")
+
+# ---- Survival -------------------------------------------------------------
+
+# The world goes on so many times as fast, in steps as small as always.
+func _hurry(times: int) -> void:
+	Engine.physics_ticks_per_second = 60 * times
+	Engine.time_scale = times
+	Engine.max_physics_steps_per_frame = 8 * times
+
+# Nothing has happened to the player yet, and nothing heals by itself.
+func _heal(what: Dictionary = {}) -> void:
+	game._stop()
+	game.vertical = 0
+	game.survival.calm()
+	var life := {"health": 20, "hunger": 17, "saturation": 0, "effort": 0, "spared": 0, "waited": 0}
+	life.merge(what, true)
+	game.survival.life.restore(life)
+
+func _health() -> float:
+	return game.survival.life.get_health()
+
+# Stands where nothing can happen until the last hit is forgotten, and is well again.
+func _rest(at: Vector3i, what: Dictionary = {}) -> void:
+	game.player = World.standing_on(at)
+	_heal(what)
+	await _ticks(36)
+	_heal(what)
+
+# How much health a fall costs, from so many blocks above a height.
+func _fall(onto: Vector3, blocks: float) -> float:
+	game.player = onto + Vector3.UP * blocks
+	_heal()
+	await _ticks(1)
+	await _until(func() -> bool: return game.grounded or game.in_water or game.survival.touches(game.survival.SOFT), 10, "the player lands")
+	await _ticks(2)
+	return 20 - _health()
+
+# How much health it costs to be here for so many ticks, from the first hit on.
+func _suffer(ticks: int, what: String) -> float:
+	var hits: int = game.survival.life.get_hits()
+	if not await _until(func() -> bool: return game.survival.life.get_hits() > hits, 5, what + " hurts"): return 0
+	await _ticks(ticks * 3)
+	return 20 - _health()
+
+# Everything that the Minecraft wiki lists and that exists here, with its numbers.
+func _harm_checks() -> void:
+	var middle := await _back_home(7)
+	game._pause(true)
+	_press("Mode: Creative")
+	_expect(game.survival.on and game.hud.mode_button.text == "Mode: Survival", "In a creative world one can try to survive")
+	_press("Resume")
+	_hurry(4)
+	var air := middle + Vector3i(0, 0, 4) # Where nothing is.
+	var ground := Vector3(middle) + Vector3(0.5, 0, 0.5)
+	for fall: Array in [[3.0, 0.0], [3.5, 1.0], [4.0, 1.0], [10.0, 7.0], [22.0, 19.0]]:
+		await _rest(air)
+		var cost := await _fall(ground, fall[0])
+		_expect(cost == fall[1], "A fall of %.1f blocks costs %.0f points (%.1f)" % [fall[0], fall[1], cost])
+	_expect(game.survival.life.get_harm() == CairnLife.FALL and game.survival.hit_ago < 1 and absf(game.camera.rotation.z) > 0.01, "The player sees what happened, and the view tilts")
+	# Softly into something. Lava makes the fall shorter as well, but it burns.
+	await _edit(middle + Vector3i.LEFT, World.STONE)
+	for item: Array in [["Water", World.WATER_TOP, 0], ["Sweet berry bush", World.BUSH, 0], ["Powder snow", game.Survival.POWDER, 0], ["Vines", _number("Vines"), 0], ["Stalagmite", _item("Stalagmite"), 19]]:
+		await _rest(air)
+		await _edit(middle, item[1])
+		var cost := await _fall(ground + Vector3.UP * int(item[0] == "Stalagmite"), 10.5)
+		_expect(cost == item[2] and (cost == 0 or game.survival.life.get_harm() == CairnLife.SPIKE), "Falling onto %s costs %d points (%.1f)" % [item[0], item[2], cost])
+		await _edit(middle, World.AIR)
+		await _still()
+	await _edit(middle + Vector3i.LEFT, World.AIR)
+	# What hurts all the time strikes twice a second, and what burns goes on burning.
+	var sand := _number("Sand")
+	var harms: Array = [ # What it is, where, what it is called here, what it costs in a second and a half, and for how many ticks it burns on.
+		[_number("Cactus"), Vector3i.RIGHT, CairnLife.CACTUS, 3, 0], [_number("Magma"), Vector3i.DOWN, CairnLife.MAGMA, 3, 0],
+		[_number("Fire"), Vector3i.ZERO, CairnLife.FLAMES, 3, 160], [_number("Soul fire"), Vector3i.ZERO, CairnLife.FLAMES, 6, 160],
+		[game.LAVA + 1, Vector3i.ZERO, CairnLife.LAVA, 12, 300], [World.RIPE_BUSH, Vector3i.ZERO, CairnLife.THORNS, 3, 0]]
+	for item: Array in harms:
+		var block: String = World.BLOCKS[item[0]].name
+		await _rest(air)
+		await _edit(middle + item[1], item[0])
+		if item[2] == CairnLife.CACTUS:
+			await _edit(middle + Vector3i(1, -1, 0), sand)
+			await _edit(middle + item[1], item[0])
+		game.scripted = true
+		game.camera.rotation = Vector3.ZERO
+		game.player = World.standing_on(middle)
+		if item[2] in [CairnLife.CACTUS, CairnLife.THORNS]:
+			await _ticks(40)
+			_heal() # Getting there counts as moving.
+			await _ticks(60)
+			_expect(_health() == 20, "%s leaves alone who stands still beside or inside it" % block)
+			game.wish = Vector2.RIGHT if item[2] == CairnLife.CACTUS else Vector2(0, 1)
+		if item[2] == CairnLife.THORNS: game.speed = 0.5 # So that they stay inside.
+		var cost := await _suffer(29, block)
+		_expect(cost == item[3] and game.survival.life.get_harm() in [item[2], CairnLife.BURNING if item[2] == CairnLife.FLAMES else item[2]], "%s costs %d points in a second and a half (%.1f)" % [block, item[3], cost])
+		_expect(game.survival.life.is_burning() == (item[4] > 0), "%s %s" % [block, "sets the player on fire" if item[4] > 0 else "does not burn"])
+		game.wish = Vector2.ZERO
+		game.speed = game.WALK_SPEED
+		if item[2] == CairnLife.LAVA: _expect(game.head_under == 0 and game.in_water, "Lava carries the player")
+		if item[2] == CairnLife.CACTUS:
+			await _rest(air)
+			game.player = Vector3(middle + item[1]) + Vector3(0.5, 1, 0.5)
+			_expect(await _suffer(9, "standing on a cactus") == 1, "Its top hurts as well")
+		if item[2] == CairnLife.MAGMA:
+			await _rest(air)
+			game.sneaking = true
+			game.player = World.standing_on(middle)
+			await _ticks(60)
+			_expect(_health() == 20, "Who sneaks does not burn their feet")
+			game.sneaking = false
+		if item[2] == CairnLife.FLAMES and item[0] == _number("Fire"):
+			game.player = World.standing_on(air)
+			await _ticks(3)
+			var left := _health()
+			await _ticks(3 * 62)
+			_expect(left - _health() == 3 and game.survival.life.get_harm() == CairnLife.BURNING, "Burning costs a point a second")
+			await _until(func() -> bool: return not game.survival.life.is_burning(), 8, "the flames go out")
+			_expect(absf(left - _health() - 8) <= 1, "They go out after eight seconds (%.0f)" % (left - _health()))
+			_heal({"burns": 100})
+			await _edit(air + Vector3i.RIGHT, World.WATER_TOP)
+			game.player = World.standing_on(air + Vector3i.RIGHT)
+			await _ticks(6)
+			_expect(not game.survival.life.is_burning() and _health() == 20, "Water puts them out")
+			await _edit(air + Vector3i.RIGHT, World.AIR)
+			await _still()
+		await _edit(middle + item[1], World.AIR if item[1] != Vector3i.DOWN else World.TURF)
+		if item[2] == CairnLife.CACTUS: await _edit(middle + Vector3i(1, -1, 0), World.TURF)
+		game.scripted = false
+		await _still()
+	# Under water the breath lasts for 15 seconds.
+	for y: int in range(-3, 0): for x: int in range(-1, 2): for z: int in range(-1, 2): await _edit(middle + Vector3i(x, y, z), World.STONE if x != 0 or z != 0 else World.WATER_TOP if y == -1 else World.WATER)
+	await _rest(air)
+	game.player = World.standing_on(middle + Vector3i.DOWN * 3)
+	var began: int = game.survival.life.get_air()
+	await _ticks(3 * 100)
+	_expect(began == 300 and absi(game.survival.life.get_air() - 200) < 4, "Under water the air runs out (%d of 300 after 5 seconds)" % game.survival.life.get_air())
+	game.survival.life.restore({"air": 6})
+	_expect(await _suffer(45, "drowning") == 6 and game.survival.life.get_harm() == CairnLife.DROWNING, "Then it costs two points a second")
+	game.player = World.standing_on(air)
+	await _ticks(3 * 17)
+	_expect(absi(game.survival.life.get_air() - 125) < 12, "In the air every bubble is back after four ticks (%d)" % game.survival.life.get_air())
+	for y: int in range(-3, 0): for x: int in range(-1, 2): for z: int in range(-1, 2): await _edit(middle + Vector3i(x, y, z), World.TURF if y == -1 else World.SOIL)
+	await _still()
+	# Sand over the head.
+	for item: Array in [[World.LEAVES, 0], [sand, 3]]:
+		await _rest(air)
+		game.player = World.standing_on(middle)
+		for up: int in range(2): await _edit(middle + Vector3i.UP * up, item[0])
+		var cost := 0.0
+		if item[1] > 0: cost = await _suffer(29, "sand")
+		else:
+			await _ticks(60)
+			cost = 20 - _health()
+		_expect(cost == item[1] and game.survival.touches(CairnLife.SMOTHERED) == (item[1] > 0), "Eyes inside of %s cost %d points in a second and a half (%.1f)" % [World.BLOCKS[item[0]].name.to_lower(), item[1], cost])
+		for up: int in range(1, -1, -1): await _edit(middle + Vector3i.UP * up, World.AIR)
+	for turn: int in range(4):
+		await _rest(air)
+		game.player = World.standing_on(middle)
+		await _look(turn * 1.6, turn * 0.5 - 0.8)
+		for up: int in range(2): await _edit(middle + Vector3i.UP * up, sand)
+		await _ticks(3)
+		_expect(game.target != null and game.target.position == middle + Vector3i.UP, "Somebody buried has the block around their head before them")
+		_mouse(MOUSE_BUTTON_LEFT)
+		await _until(func() -> bool: return game.world.block_at(middle + Vector3i.UP) == World.AIR, 6, "the player digs free")
+		_mouse(MOUSE_BUTTON_LEFT, false)
+	await _edit(middle, World.AIR)
+	# Cold.
+	await _edit(middle + Vector3i.DOWN, game.Survival.POWDER)
+	await _rest(air)
+	game.player = World.standing_on(middle)
+	await _ticks(30)
+	_expect(absf(game.player.y - middle.y + 1) < 0.01 and game.survival.touches(CairnLife.IN_POWDER), "The player sinks into powder snow")
+	await _until(func() -> bool: return game.survival.life.get_frost() == CairnLife.FROZEN, 8, "the player freezes")
+	_expect(_health() == 20 and absf(game.survival.pace() - 0.5) < 0.01, "After seven seconds the player is slow with cold")
+	_expect(await _suffer(41, "the cold") == 2 and game.survival.life.get_harm() == CairnLife.FREEZING, "And then it hurts every other second")
+	game.scripted = true
+	game.wish = Vector2.UP
+	game.jumping = true
+	await _until(func() -> bool: return game.player.y >= middle.y, 4, "the player climbs out of the snow")
+	await _ticks(60)
+	game.wish = Vector2.ZERO
+	game.jumping = false
+	game.scripted = false
+	await _ticks(3 * 70)
+	_expect(game.survival.life.get_frost() == 0, "Outside of it one gets warm again")
+	_heal({"burns": 100})
+	game.player = World.standing_on(middle)
+	await _until(func() -> bool: return game.world.block_at(middle + Vector3i.DOWN) == World.AIR, 3, "the snow is gone")
+	_expect(not game.survival.life.is_burning(), "Who burns goes out in powder snow, and melts it")
+	await _edit(middle + Vector3i.DOWN, World.TURF)
+	# Hunger.
+	await _rest(air, {"health": 3, "hunger": 0})
+	await _until(func() -> bool: return _health() < 3, 6, "hunger hurts")
+	await _ticks(3 * 200)
+	_expect(_health() == 1 and game.survival.life.get_harm() == CairnLife.STARVING and not game.survival.is_dead(), "Hunger takes all but the last half of a heart")
+	await _rest(air, {"health": 10, "hunger": 20})
+	await _ticks(3 * 165)
+	_expect(_health() == 12, "Who is well fed gets two points back in eight seconds (%.1f)" % (_health() - 10))
+	await _rest(air, {"health": 10, "hunger": 20, "saturation": 12})
+	await _ticks(3 * 23)
+	_expect(_health() == 12, "And twice a second right after a good meal (%.1f)" % (_health() - 10))
+	# Nothing of all that in creative mode.
+	await _rest(air)
+	game._pause(true)
+	_press("Mode: Survival")
+	_press("Resume")
+	game.player = ground + Vector3.UP * 30
+	await _ticks(2)
+	await _until(func() -> bool: return game.grounded, 10, "the player lands once more")
+	_expect(not game.survival.on and _health() == 20, "In creative mode nothing hurts")
+	_hurry(1)
+
+# How fast the player gets along where something holds them back.
+func _moving_checks() -> void:
+	var middle := await _back_home(7)
+	game._change_mode()
+	game.scripted = true
+	game.camera.rotation = Vector3.ZERO
+	var timed := func(from: Vector3, ticks: int, what: Dictionary = {}) -> Vector3:
+		_heal(what)
+		game.wish = Vector2.UP
+		game.sprinting = not what.is_empty()
+		game.player = from
+		await _ticks(12)
+		var began := game.player
+		await _ticks(ticks)
+		return (game.player - began) / ticks * 60
+	var south := Vector3(middle) + Vector3(0.5, 0.05, 6.5)
+	var way: Vector3 = await timed.call(south, 40, {"hunger": 7})
+	_expect(absf(-way.z - game.SPRINT_SPEED) < 0.1, "With seven points of hunger one can sprint (%.2f m/s)" % -way.z)
+	way = await timed.call(south, 40, {"hunger": 6})
+	_expect(absf(-way.z - game.WALK_SPEED) < 0.1, "With six one can only walk (%.2f m/s)" % -way.z)
+	for item: Array in [[World.BUSH, 1.55], [game.Survival.POWDER, 1.77]]:
+		for step: int in range(7): await _edit(middle + Vector3i(0, 0, step), item[0])
+		way = await timed.call(south, 40)
+		_expect(absf(-way.z - item[1]) < 0.1, "%s holds the player back (%.2f m/s)" % [World.BLOCKS[item[0]].name, -way.z])
+		for step: int in range(7): await _edit(middle + Vector3i(0, 0, step), World.AIR)
+	# Up a wall of vines, down again, and staying there.
+	for up: int in range(8):
+		await _edit(middle + Vector3i(0, up, -1), World.STONE)
+		await _edit(middle + Vector3i(0, up, 0), _number("Vines") + 2)
+	way = await timed.call(Vector3(middle) + Vector3(0.5, 0.05, 0.5), 60)
+	_expect(absf(way.y - game.CLIMB_SPEED) < 0.1, "Against a wall with vines one climbs (%.2f m/s)" % way.y)
+	game.wish = Vector2.ZERO
+	game.sneaking = true
+	await _ticks(20)
+	var height := game.player.y
+	await _ticks(60)
+	_expect(is_equal_approx(game.player.y, height) and not game.grounded, "Who sneaks holds on")
+	game.sneaking = false
+	await _ticks(20)
+	height = game.player.y
+	await _ticks(20)
+	_expect(absf((height - game.player.y) * 3 - game.HOLD_SPEED) < 0.1, "Who lets go slides down slowly (%.2f m/s)" % ((height - game.player.y) * 3))
+	await _until(func() -> bool: return game.grounded, 5, "the player is back on the ground")
+	_expect(_health() == 20, "And is not hurt")
+	for up: int in range(7, -1, -1): for deep: int in range(2): await _edit(middle + Vector3i(0, up, -deep), World.AIR)
+	# Effort makes hungry: 40 metres of sprinting are a point, and so are 80 jumps from standing.
+	_heal({"effort": 3.9, "hunger": 15})
+	game.jumping = true
+	await _ticks(150)
+	game.jumping = false
+	_expect(game.survival.life.get_hunger() == 14, "Jumping makes hungry")
+	game.scripted = false
+	game._change_mode()
+	await _still()
+
+# Eats with the right button held down, picks berries and plants some, and fills a bucket with snow.
+func _eating_checks() -> void:
+	var middle := await _back_home(7)
+	game._change_mode()
+	_heal({"hunger": 10})
+	var apple := _item("Apple")
+	_choose(apple, 3)
+	await _look(0, 0.6)
+	_mouse(MOUSE_BUTTON_RIGHT)
+	await _ticks(60)
+	_expect(game.survival.meal == apple and _have(apple) == 3 and game.survival.pace() < 0.21 and not game.world.blocks.show_chips(middle).is_empty(), "Eating takes a while, slows down and leaves crumbs")
+	_mouse(MOUSE_BUTTON_RIGHT, false)
+	await _ticks(6)
+	_expect(game.survival.meal == 0 and _have(apple) == 3 and game.survival.life.get_hunger() == 10, "Who lets go has not eaten it")
+	var began := Engine.get_physics_frames()
+	_mouse(MOUSE_BUTTON_RIGHT)
+	await _until(func() -> bool: return _have(apple) == 2, 4, "the apple is eaten")
+	_expect(absi(Engine.get_physics_frames() - began - 96) < 8 and game.survival.life.get_hunger() == 14 and absf(game.survival.life.get_saturation() - 2.4) < 0.01, "An apple takes 1.6 seconds and four points of hunger away")
+	await _until(func() -> bool: return _have(apple) == 1, 4, "the next one follows")
+	_mouse(MOUSE_BUTTON_RIGHT, false)
+	await _ticks(3)
+	_heal({"hunger": 20})
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(_have(apple) == 1 and game.hud.message == "You are not hungry", "Who is full does not eat")
+	_heal({"hunger": 10})
+	_choose(_item("Mushroom stew"))
+	_mouse(MOUSE_BUTTON_RIGHT)
+	await _until(func() -> bool: return game.in_hand() == _item("Bowl"), 4, "the stew is eaten")
+	_mouse(MOUSE_BUTTON_RIGHT, false)
+	_expect(game.survival.life.get_hunger() == 16 and game.bag.slots[0] == Vector3i(_item("Bowl"), 1, 0), "Of a stew the bowl is left")
+	_heal({"hunger": 10})
+	_choose(_item("Dried kelp"), 2)
+	began = Engine.get_physics_frames()
+	_mouse(MOUSE_BUTTON_RIGHT)
+	await _until(func() -> bool: return _have(_item("Dried kelp")) == 1, 4, "the kelp is eaten")
+	_mouse(MOUSE_BUTTON_RIGHT, false)
+	_expect(absi(Engine.get_physics_frames() - began - 48) < 8 and game.survival.life.get_hunger() == 11, "Dried kelp is eaten in half the time")
+	# Berries on turf become a bush. On stone nothing grows, so they are eaten.
+	var berries := _item("Sweet berries")
+	var ahead := middle + Vector3i(0, 0, -2)
+	_clear_away()
+	_choose(berries, 4)
+	await _look(0, -0.75)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(game.world.block_at(ahead) == World.BUSH and _have(berries) == 3 and game.survival.meal == 0, "Berries can be planted")
+	await _edit(ahead, World.AIR)
+	await _edit(ahead + Vector3i.DOWN, World.STONE)
+	await _ticks(20)
+	_mouse(MOUSE_BUTTON_RIGHT)
+	await _until(func() -> bool: return _have(berries) == 2, 4, "berries are eaten")
+	_mouse(MOUSE_BUTTON_RIGHT, false)
+	_expect(game.world.block_at(ahead) == World.AIR and game.survival.life.get_hunger() == 13, "Where nothing grows they are eaten")
+	# Picking leaves the plant, breaking it does not.
+	await _edit(ahead + Vector3i.DOWN, World.TURF)
+	for plant: Array in [[World.RIPE_BUSH, World.BUSH, berries, 2, 3], [World.RIPE_VINE, World.VINE, _item("Glow berries"), 1, 1]]:
+		_clear_away()
+		if plant[0] == World.RIPE_VINE: await _edit(ahead + Vector3i.UP, World.STONE)
+		await _edit(ahead, plant[0])
+		await _look(0, -0.6)
+		await _click(MOUSE_BUTTON_RIGHT)
+		var got := _lying(plant[2]) + _have(plant[2])
+		_expect(game.world.block_at(ahead) == plant[1] and got >= plant[3] and got <= plant[4], "%s can be picked (%d berries)" % [World.BLOCKS[plant[0]].name, got])
+		await _click(MOUSE_BUTTON_RIGHT)
+		_expect(game.world.block_at(ahead) == plant[1] and _lying(plant[2]) + _have(plant[2]) == got, "Only once")
+		await _edit(ahead, World.AIR)
+		await _edit(ahead + Vector3i.UP, World.AIR)
+	# A bucket holds powder snow too.
+	_clear_away()
+	await _edit(ahead, game.Survival.POWDER)
+	_choose(_item("Bucket"), 2)
+	await _look(0, -0.6)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(game.world.block_at(ahead) == World.AIR and _have(_item("Powder snow bucket")) == 1 and _have(_item("Bucket")) == 1, "A bucket takes up powder snow")
+	_choose(_item("Powder snow bucket"))
+	await _look(0, -0.75)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(game.world.block_at(ahead) == game.Survival.POWDER and game.in_hand() == _item("Bucket"), "And puts it down again")
+	await _edit(ahead, World.AIR)
+	# Chorus fruit takes the player somewhere else, also if they are full.
+	_clear_away()
+	_heal({"hunger": 20})
+	_choose(_item("Chorus fruit"), 1)
+	await _look(0, 0.6)
+	var place := game.player
+	_mouse(MOUSE_BUTTON_RIGHT)
+	await _until(func() -> bool: return _have(_item("Chorus fruit")) == 0, 4, "the fruit is eaten")
+	_mouse(MOUSE_BUTTON_RIGHT, false)
+	_expect(game.player.distance_to(place) < 25 and World.BLOCKS[game.world.block_at(Vector3i(game.player.floor()) + Vector3i.DOWN)].solid, "Chorus fruit takes the player to another place with ground to stand on")
+	game._change_mode()
+	_clear_away()
+
+# A world for survival: no flight, no travel, and whoever dies loses what they carry.
+func _survival_checks() -> void:
+	if is_instance_valid(get_parent().session): await _leave()
+	_press("Play")
+	_press("New world")
+	if not await _create("Survival", "738", "Survival"): return
+	var folder: String = Worlds.list().filter(func(world: Dictionary) -> bool: return world.name == "Survival")[0].folder
+	_expect(game.survival.on and not game.creative and game.save.is_survival() and Worlds.list().filter(func(world: Dictionary) -> bool: return world.survival).size() == 1, "The world is one for survival")
+	game._pause(true)
+	_expect(get_parent().find_children("*", "Button", true, false).all(func(button: Button) -> bool: return not button.is_visible_in_tree() or not (button.text == "Travel" or button.text.begins_with("Mode"))), "Its menu has neither travel nor a way to stop surviving")
+	_press("Resume")
+	for tap: int in range(2):
+		_key(KEY_SPACE, true)
+		await _ticks(2)
+		_key(KEY_SPACE, false)
+		await _ticks(2)
+	var here := game.player
+	game._change_mode()
+	_expect(not game.flying and game.survival.on and not game.teleport("0 100 0").is_empty() and not game.hud.loading and game.player.distance_to(here) < 2, "Nobody flies there, and no command helps")
+	_hurry(4)
+	# Dies with the bag open, something on the pointer and something in the grid.
+	var middle := Vector3i(game.world.spawn_point().floor())
+	await _make_lawn(middle, 6)
+	var stacks: Array[Vector3i] = [Vector3i(World.WOOD, 64, 0), Vector3i(_item("Iron pickaxe"), 1, 33), Vector3i(_item("Coal"), 7, 0)]
+	for at: int in range(3): game.bag.slots[at * 16] = stacks[at]
+	_open_bag()
+	game.bag.held = Vector3i(_item("Diamond"), 5, 0)
+	game.bag.grid[1] = Vector3i(World.SOIL, 3, 0)
+	_heal({"health": 5})
+	game.player.y += 12
+	await _until(func() -> bool: return game.lies_dead, 10, "the player dies")
+	_expect(game.screen == null and game.bag.is_empty() and game.hud.death_page.visible, "Whoever dies carries nothing any more")
+	var all_there := func() -> bool: return _lying(World.WOOD) == 64 and _lying(_item("Coal")) == 7 and _lying(_item("Diamond")) == 5 and _lying(World.SOIL) == 3 and _lying(_item("Iron pickaxe")) == 1
+	_expect(all_there.call() and game.world.blocks.describe_drops().any(func(heap: Array) -> bool: return int(heap[2]) == 33), "All of it lies there, as worn as it was")
+	_expect(int(game.death[4]) == 80 and game.death[5] == CairnLife.FALL and game.describe_loss().contains("%d %d" % [middle.x, middle.y]), "The player learns where")
+	_key(KEY_ESCAPE, true)
+	_key(KEY_ESCAPE, false)
+	_expect(not game.hud.paused and game.hud.death_page.get_child(0).disabled, "No key leads away from there, and the buttons wait a moment")
+	await _until(func() -> bool: return not game.hud.death_page.get_child(0).disabled, 5, "the buttons can be pressed")
+	# Leaves and comes back dead.
+	_hurry(1)
+	_press("Save and leave")
+	await _until(func() -> bool: return get_parent().home.visible, 20, "menu returns")
+	_press("Play")
+	_press("Survival")
+	if not await _playing(): return
+	await _ticks(5)
+	_expect(game.lies_dead and game.hud.death_page.visible and all_there.call() and game.bag.is_empty(), "A dead player is still dead later, and everything still lies there")
+	# In the meantime somebody has filled the starting place with lava.
+	for x: int in range(-1, 2): for z: int in range(-1, 2): await _edit(middle + Vector3i(x, -1, z), game.LAVA + 1)
+	await _until(func() -> bool: return not game.hud.death_page.get_child(0).disabled, 5, "the buttons can be pressed again")
+	_press("Come back")
+	_expect(await _until(func() -> bool: return not game.hud.loading and not game.lies_dead, 60, "the player comes back"), "The player comes back")
+	await _ticks(80)
+	_expect(_health() == 20 and game.survival.life.get_hunger() == 20 and not game.survival.life.is_burning() and not game.hud.death_page.visible, "As well as on the first day")
+	_expect(Vector2(game.player.x - middle.x, game.player.z - middle.z).length() < 14 and World.BLOCKS[game.world.block_at(Vector3i((game.player + Vector3.DOWN * 0.1).floor()))].solid, "On firm ground close to the starting place")
+	for x: int in range(-1, 2): for z: int in range(-1, 2): await _edit(middle + Vector3i(x, -1, z), World.TURF)
+	await _still()
+	# Leaves with half a heart in the middle of a fall, and goes on falling.
+	_clear_away()
+	game.bag.slots[2] = Vector3i(_item("Apple"), 9, 0)
+	_heal({"health": 10, "hunger": 7, "saturation": 1.5, "effort": 2.5, "air": 120, "frost": 60})
+	game.player = Vector3(middle) + Vector3(0.5, 40, 0.5)
+	await _until(func() -> bool: return game.survival.fallen > 5, 5, "the player falls")
+	var fallen: float = game.survival.fallen
+	var speed := game.vertical
+	await _leave()
+	_press("Play")
+	_expect(get_parent().find_children("*", "Label", true, false).any(func(label: Label) -> bool: return label.is_visible_in_tree() and label.text.begins_with("Survival   /")), "The list says what each world is for")
+	_press("Survival")
+	if not is_instance_valid(get_parent().session): return
+	game = get_parent().session
+	var life: Dictionary = game.survival.life.describe()
+	_expect(life.health == 10 and life.hunger == 7 and absf(life.saturation - 1.5) < 0.1 and life.frost > 20 and life.air > 110, "Hearts, hunger, cold and breath are saved")
+	_expect(absf(game.survival.fallen - fallen) < 1.5 and absf(game.vertical - speed) < 2, "And how far and how fast the player was falling")
+	if not await _playing(): return
+	await _until(func() -> bool: return game.lies_dead, 10, "the fall ends")
+	_expect(game.death[5] == CairnLife.FALL and _lying(_item("Apple")) == 9, "It ends as it would have ended")
+	# Whoever dies in the Nether comes back at the start as well.
+	game.come_back()
+	await _playing()
+	game.travel(CairnWorld.NETHER)
+	await _until(func() -> bool: return not game.hud.loading, 60, "arriving in the Nether")
+	game.bag.slots[0] = Vector3i(World.WOOD, 3, 0)
+	game.survival.life.restore({"health": 0})
+	await _until(func() -> bool: return game.lies_dead, 5, "the player dies there")
+	_expect(game.describe_loss().ends_with("in the Nether"), "The player learns in which world their things are")
+	game.come_back()
+	await _playing()
+	_expect(game.world.blocks.dimension == CairnWorld.OVERWORLD and _health() == 20, "From there one comes back to the first world")
+	# Below the End there is nothing.
+	game.travel(CairnWorld.THE_END)
+	await _until(func() -> bool: return not game.hud.loading, 60, "arriving in the End")
+	game.bag.slots[0] = Vector3i(World.WOOD, 3, 0)
+	_heal()
+	game.player = Vector3(700, game.world.bounds.position.y - 50, 700)
+	await _until(func() -> bool: return game.lies_dead, 20, "the void ends the fall")
+	_expect(game.death[5] == CairnLife.THE_VOID and game.describe_loss().contains("gone"), "The void kills and keeps everything")
+	await _ticks(30)
+	_expect(game.world.blocks.count_drops() == 0, "Nothing is left of it")
+	game.come_back()
+	await _playing()
+	await _leave()
+	Worlds.erase(folder)
 
 # Leaves the game in the Nether and comes back to the same place, with the same bag and
 # the same blocks in all three worlds.
