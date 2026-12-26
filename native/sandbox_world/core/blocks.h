@@ -26,6 +26,7 @@ enum class Shape : uint8_t {
     CHEST,      // A solid box, a little smaller than its cell, or half of a wider one.
     POWDER,     // Looks like a cube, but whoever steps on it sinks in.
     BED,        // Half of a bed: a solid box on short legs, a little higher than half its cell.
+    PORTAL,     // A shining film that stands upright in the middle of its cell. Walked through.
 };
 // What colours a block besides its picture. The colour follows the biome.
 enum class Tint : uint8_t { PLAIN, GRASS, LEAVES, WATER };
@@ -33,7 +34,7 @@ enum class Tint : uint8_t { PLAIN, GRASS, LEAVES, WATER };
 // What a block is best taken apart with, and what that has to be made of at least for the
 // player to get anything out of it. Bare hands do for ANY. The last ones are for no block: they
 // say what else wears out with use.
-enum class Tool : uint8_t { NONE, PICKAXE, AXE, SHOVEL, HOE, SWORD, SHEARS, BOW, SHIELD, HELMET, CHESTPLATE, LEGGINGS, BOOTS };
+enum class Tool : uint8_t { NONE, PICKAXE, AXE, SHOVEL, HOE, SWORD, SHEARS, BOW, LIGHTER, SHIELD, HELMET, CHESTPLATE, LEGGINGS, BOOTS };
 enum class Grade : uint8_t { ANY, WOOD, STONE, IRON, DIAMOND };
 
 // The sixteen colours that wool can have, in the order of their numbers: name in code, name in
@@ -365,7 +366,10 @@ constexpr int COLOURS = 16;
     X(KELP_BLOCK, "Block of dried kelp", CUBE, PLAIN, "kelp_block_top", "kelp_block_side", "kelp_block_top", 50, HOE, ANY) \
     X(CUT_COPPER, "Cut copper", CUBE, PLAIN, "cut_copper", "cut_copper", "cut_copper", 300, PICKAXE, STONE) \
     X(PURPUR, "Purpur", CUBE, PLAIN, "purpur", "purpur", "purpur", 150, PICKAXE, WOOD) \
-    X(QUARTZ_PILLAR, "Quartz pillar", CUBE, PLAIN, "quartz_pillar_top", "quartz_pillar_side", "quartz_pillar_top", 80, PICKAXE, WOOD)
+    X(QUARTZ_PILLAR, "Quartz pillar", CUBE, PLAIN, "quartz_pillar_top", "quartz_pillar_side", "quartz_pillar_top", 80, PICKAXE, WOOD) \
+    /* What fills a frame of obsidian. Its film runs along X or along Z. */ \
+    X(PORTAL_X, "Nether portal", PORTAL, PLAIN, "", "", "", -1, NONE, ANY) \
+    X(PORTAL_Z, "Nether portal", PORTAL, PLAIN, "", "", "", -1, NONE, ANY)
 
 // Numbers are for good once a world has been saved: add new blocks at the end.
 enum Block : uint16_t {
@@ -425,6 +429,7 @@ constexpr int clings_to(uint16_t block) {
 constexpr int front_of(uint16_t block) { return block >= FURNACE_WEST && block <= CHEST_RIGHT_SOUTH ? (block - FURNACE_WEST) % 4 : -1; }
 constexpr bool is_burning(uint16_t block) { return block >= BURNING_FURNACE_WEST && block <= BURNING_FURNACE_SOUTH; }
 constexpr bool is_furnace(uint16_t block) { return block >= FURNACE_WEST && block <= BURNING_FURNACE_SOUTH; }
+constexpr bool is_portal(uint16_t block) { return block == PORTAL_X || block == PORTAL_Z; }
 constexpr bool is_chest(uint16_t block) { return block >= CHEST_WEST && block <= CHEST_RIGHT_SOUTH; }
 constexpr bool is_wool(uint16_t block) { return block >= WHITE_WOOL && block <= BLACK_WOOL; }
 constexpr bool is_carpet(uint16_t block) { return block >= WHITE_CARPET && block <= BLACK_CARPET; }
@@ -451,6 +456,8 @@ constexpr bool needs_ground(uint16_t block) {
     return !hangs(block) && (block == TORCH || s == Shape::PLANT || s == Shape::TALL_PLANT || s == Shape::COVER || s == Shape::CACTUS || s == Shape::STALK || s == Shape::PAD ||
             s == Shape::WATER_PLANT || s == Shape::SPIKE || s == Shape::BRANCH);
 }
+// Fire goes out after a while, but not on these.
+constexpr bool burns_forever(uint16_t ground) { return ground == NETHER_ROCK || ground == MAGMA || ground == BEDROCK || ground == 0xFFFF; } // The last is what is not loaded.
 // Plants that also stand on their own kind, and those that float on water.
 constexpr bool stacks(uint16_t block) { return block == SUGAR_CANE || block == KELP || block == TWISTING_VINES; }
 constexpr bool floats(uint16_t block) { return block == LILY_PAD; }
@@ -478,7 +485,7 @@ constexpr uint16_t item_of(uint16_t block) {
     if (is_bed(block)) return uint16_t(block - (block - WHITE_BED_FOOT_WEST) % 8);
     if (is_source(block) || amount_in(block) > 0) return shape_of(block) == Shape::WATER_PLANT ? block : uint16_t(AIR);
     switch (block) {
-        case FIRE: case SOUL_FIRE: case POWDER_SNOW: case SWEET_BERRIES: case BERRY_BUSH: case GLOW_BERRIES: case CAVE_VINES: return AIR;
+        case FIRE: case SOUL_FIRE: case PORTAL_X: case PORTAL_Z: case POWDER_SNOW: case SWEET_BERRIES: case BERRY_BUSH: case GLOW_BERRIES: case CAVE_VINES: return AIR;
         case BAMBOO_TOP: return BAMBOO;
         case HANGING_CRYSTALS: return CRYSTALS;
         case VINE_EAST: case VINE_NORTH: case VINE_SOUTH: return VINE_WEST;

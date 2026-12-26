@@ -34,7 +34,7 @@ static void normal_of(const Face &f, double (&n)[3]) {
 }
 static int picture_of(const Face &f) {
     const int number = int(f.corners[0].v / 64);
-    if (f.material == CLEAR || f.material == MOLTEN) { // A film that repeats after eight blocks.
+    if (f.material == CLEAR || f.material == MOLTEN || f.material == GATEWAY) { // A film that repeats after eight blocks.
         for (const FaceCorner &c : f.corners) assert(int(c.v / 64) == number && c.v - number * 64 >= 0 && c.v - number * 64 <= REGION && c.u >= 0 && c.u <= REGION);
         assert(number == STILL || number == RUNNING);
         return number;
@@ -288,11 +288,26 @@ static void posts() {
     assert(other.faces().size() == 6 + 4 + 5);
 }
 
+// The film of a portal is seen from both sides of its frame, and not from its edges.
+static void portals() {
+    for (const uint16_t film : { PORTAL_X, PORTAL_Z }) {
+        Region r;
+        r.at(8, 8, 8) = film;
+        const auto faces = r.faces();
+        assert(faces.size() == 2);
+        for (const Face &f : faces) {
+            double n[3];
+            normal_of(f, n);
+            assert(f.material == GATEWAY && picture_of(f) == STILL && std::abs(std::abs(n[film == PORTAL_X ? 2 : 0]) - 1) < 1e-6);
+        }
+    }
+}
+
 static void pictures() {
     const TileTable &t = tiles();
     assert(t.count > 90 && t.count < 1000); // With more, the place in a picture would get lost in its number.
     for (int b = 1; b < BLOCK_COUNT; ++b) {
-        assert(std::string(t.names[t.top[b]]) == BLOCKS[b].top);
+        assert(is_portal(uint16_t(b)) ? BLOCKS[b].top[0] == 0 : std::string(t.names[t.top[b]]) == BLOCKS[b].top);
         if (BLOCKS[b].side[0]) assert(std::string(t.names[t.side[b]]) == BLOCKS[b].side);
         assert(BLOCKS[b].hardness >= -1 && BLOCKS[b].name[0]);
     }
@@ -309,6 +324,7 @@ int main() {
     running_water();
     other_shapes();
     posts();
+    portals();
     pictures();
     std::cout << "Block faces, shades and pictures verified\n";
 }

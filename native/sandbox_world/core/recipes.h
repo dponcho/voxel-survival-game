@@ -85,6 +85,7 @@ inline constexpr Recipe RECIPES[] = {
     CAIRN_TOOLS(DIAMOND, DIAMOND),
     { SHEARS, 1, ".A/A.", { IRON_INGOT } },
     { BUCKET, 1, "A.A/.A.", { IRON_INGOT } },
+    { FLINT_AND_STEEL, 1, "+AB", { IRON_INGOT, FLINT } },
     { A_BOW, 1, ".AB/A.B/.AB", { STICK, STRING } },
     { ARROW, 4, "A/B/C", { FLINT, STICK, FEATHER } },
     { A_SHIELD, 1, "ABA/AAA/.A.", { ANY_PLANKS, IRON_INGOT } },

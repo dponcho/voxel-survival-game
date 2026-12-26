@@ -62,6 +62,11 @@ In the bag the left button takes a stack or puts it down, and the right one take
 puts down one. Hold either and drag to spread a stack out. Shift with a click sends it to the
 other side.
 
+**To the Nether** leads a portal, as in Java Edition: a frame of obsidian around two by three free
+blocks or more, lit with flint and steel. Obsidian forms where water meets a source of lava, and
+only a diamond pickaxe breaks it. Stand in the portal for four seconds. One block in the Nether is
+as far as eight in the overworld, and the portal you come out of also takes you back.
+
 **A day** takes 20 minutes, as in Java Edition. Nights are dim and caves are black, so make
 torches from sticks and coal or charcoal. **Water and lava** run, and **sand and gravel**
 fall when you take away what is under them.

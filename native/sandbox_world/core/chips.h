@@ -103,6 +103,11 @@ public:
         const auto about = [&dice](double reach) { return reach * (dice.roll(2001) - 1000) / 1000.0; };
         for (int n = 0; n < count; ++n) speck(SMOKE, x + about(wide / 2), y + about(high / 2), z + about(wide / 2), about(0.03), 0.02 + about(0.02), about(0.03), 0.2f, 12 + dice.roll(10), -0.002f, 0.95f, sun, lamp);
     }
+    // One that drifts out of the film of a portal.
+    void drift(double x, double y, double z, Dice &dice) {
+        const auto about = [&dice](double reach) { return reach * (dice.roll(2001) - 1000) / 1000.0; };
+        speck(EMBER, x + about(0.6), y + about(0.5), z + about(0.6), about(0.02), 0.015 + about(0.015), about(0.02), 0.06f, 24 + dice.roll(24), -0.0005f, 0.98f);
+    }
     // An arc in front of somebody who strikes several at once.
     void arc(double x, double y, double z) { speck(ARC, x, y, z, 0, 0, 0, 0.9f, 5, 0, 0); }
     // Something bursts.

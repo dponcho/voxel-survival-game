@@ -19,7 +19,7 @@ const WORDS := [
 	["gravel", ["Gravel"]],
 	["snow", ["Snow", "Powder snow"]],
 	["turf", ["Snowy turf"]],
-	["glass", ["Glass", "Ice", " ice", "Glowstone"]],
+	["glass", ["Glass", "Ice", " ice", "Glowstone", "Nether portal"]],
 	["cloth", ["wool", "carpet", "Cactus"]],
 	["moss", ["Moss", "lichen"]],
 	["stone", ["Mossy"]],

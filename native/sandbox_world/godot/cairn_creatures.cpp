@@ -150,6 +150,8 @@ void CairnWorld::live(Land &land) {
     if (!player.is_there) return;
     const auto get = [&land](int x, int y, int z) { const uint16_t b = land.get(x, y, z); return b == Land::UNKNOWN ? uint16_t(cairn::AIR) : b; };
     murmurs.listen(get, player.x, player.y + player.eyes, player.z, noises);
+    for (const std::array<int, 3> &film : murmurs.films) if (dice.roll(8) == 0) chips.drift(film[0] + 0.5, film[1] + 0.5, film[2] + 0.5, dice);
+    murmurs.films.clear();
 }
 
 // Everybody near is hurt first, and then the blocks go. What is in chests and furnaces is for
@@ -277,6 +279,7 @@ int CairnWorld::use_on(Object *object, int64_t number, int item) {
     Creature *c = creatures.find(uint32_t(number));
     if (terrain == nullptr || c == nullptr || c->dying > 0) return 0;
     if (c->species == cairn::COW && item == cairn::BUCKET && c->young == 0) return cairn::MILK_BUCKET;
+    if (c->species == cairn::SMOULDER && cairn::tool_of(uint16_t(item)) == cairn::Tool::LIGHTER) { c->lit = true; return 1; }
     if (c->species != cairn::SHEEP || c->shorn) return 0;
     if (cairn::tool_of(uint16_t(item)) == cairn::Tool::SHEARS && c->young == 0) {
         c->shorn = true;

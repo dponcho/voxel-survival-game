@@ -143,7 +143,7 @@ func use_on(slot: int) -> bool:
 	var item: int = game.bag.slots[slot].x
 	var outcome: int = game.world.blocks.use_on(game.world.terrain, ahead, item) if item != 0 else 0
 	if outcome == 0: return false
-	Sounds.play({1: "shears", 2: "dye"}.get(outcome, "milk"))
+	Sounds.play("strike_flint" if item == game.Portals.LIGHTER else {1: "shears", 2: "dye"}.get(outcome, "milk"))
 	if outcome == 1: game.wear_out(slot, 1)
 	elif outcome == 2: game.bag.use(slot)
 	else: game.turn_into(outcome, slot)

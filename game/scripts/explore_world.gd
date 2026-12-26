@@ -25,6 +25,7 @@ static var BIOMES: Array = CairnWorld.list_biomes()
 static var TORCH := Items.find("Torch")
 static var TABLE := Items.find("Crafting table")
 static var ICE := Items.find("Ice")
+static var FILM_ALONG_Z := BLOCKS.rfind_custom(_is_called.bind("Nether portal"))
 # Whoever picks the berries of a bush or of a vine in a cave leaves the plant.
 static var RIPE_BUSH := BLOCKS.find_custom(_is_called.bind("Sweet berry bush"))
 static var BUSH := BLOCKS.rfind_custom(_is_called.bind("Sweet berry bush"))

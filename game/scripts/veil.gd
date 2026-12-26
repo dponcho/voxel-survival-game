@@ -9,9 +9,13 @@ const FLAMES := Vector2(128, 48) # One picture of the film,
 const FLAME_PICTURES := 8 # of so many,
 const FLAMES_A_SECOND := 12.0 # which change this often.
 const HIT_SECONDS := 0.4
+const FILM := Vector2(128, 72) # Part of a picture of a portal's film,
+const FILM_PICTURES := 32 # of so many, in rows of 8,
+const FILM_A_SECOND := 9.0
 var game: Node3D
 var flames := ImageTexture.create_from_image(Art.read_picture("flames"))
 var frost := ImageTexture.create_from_image(Art.read_picture("frost"))
+var film := ImageTexture.create_from_image(Art.read_picture("portal"))
 
 func _init(of: Node3D) -> void:
 	game = of
@@ -31,6 +35,10 @@ func _draw() -> void:
 	if all or (game.survival.on and life.is_burning()):
 		var picture := int(Time.get_ticks_msec() / 1000.0 * FLAMES_A_SECOND) % FLAME_PICTURES
 		draw_texture_rect_region(flames, Rect2(0, 300, 1280, 420), Rect2(Vector2(0, picture * FLAMES.y), FLAMES))
+	var taken: float = game.portals.share()
+	if all or taken > 0:
+		var number := int(Time.get_ticks_msec() / 1000.0 * FILM_A_SECOND) % FILM_PICTURES
+		draw_texture_rect_region(film, VIEW, Rect2(Vector2(number % 8, number / 8) * 128, FILM), Color(1, 1, 1, 0.85 * taken * taken))
 	var hit: float = 1 - game.survival.hit_ago / HIT_SECONDS
 	if hit > 0: draw_rect(VIEW, Color(Color("b3121a"), 0.3 * hit))
 	if game.survival.is_dead(): draw_rect(VIEW, Color(Color("6d0a12"), 0.35 + 0.25 * smoothstep(0, 1, game.dead_seconds)))

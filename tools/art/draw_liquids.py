@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws game/art/lava.png and game/art/water.png: the moving surfaces of the two liquids.
+"""Draws game/art/lava.png, water.png and portal.png: the moving surfaces of the two liquids and of portals.
 
 Each holds the frames of a film, row by row, that repeats without a seam in time and
 in both directions. A frame covers 8 x 8 blocks, so that a wide lake shows no grid.
@@ -19,6 +19,8 @@ SIZE, FRAMES, ACROSS = 128, 32, 8
 LAVA = ["9c2a08", "b83a0a", "cd4c0b", "de600d", "eb7712", "f5911d", "fcb133", "ffd45c"]
 # How bright the water is. The biome gives it its colour.
 WATER = [0.84, 0.865, 0.89, 0.915, 0.945, 0.985]
+# A portal: dusk at the bottom of it, and embers that swirl to the top.
+PORTAL = ["1d0a2e", "32104a", "4d1762", "701f6f", "9b2c6c", "c9455b", "ee7a48", "ffc873"]
 
 
 def waves(random, period, turns):
@@ -66,6 +68,26 @@ def water():
     return tones[levels(light, [10, 22, 28, 22, 13, 5])]
 
 
+def portal():
+    """Whirls that turn into each other. Where two of them meet, embers glow."""
+    random = np.random.default_rng(11)
+    # The noise is wound up around the middles of many small whirls, which lie on a grid and turn in both directions.
+    fields = [waves(random, 21, 1.4), waves(random, 11, 2.0), waves(random, 30, 1.0)]
+    y, x = np.mgrid[0:SIZE, 0:SIZE] / SIZE * 2 * np.pi
+    result = []
+    for number in range(FRAMES):
+        time = 2 * np.pi * number / FRAMES
+        shift_x = 5.5 * np.sin(4 * y + time) + 3.0 * np.sin(4 * x + 8 * y - 2 * time)
+        shift_y = 5.5 * np.cos(4 * x - time) + 3.0 * np.cos(8 * x - 4 * y + time)
+        at_x, at_y = ((np.mgrid[0:SIZE, 0:SIZE][1] + shift_x).round().astype(int) % SIZE, (np.mgrid[0:SIZE, 0:SIZE][0] + shift_y).round().astype(int) % SIZE)
+        wound = [field[number][at_y, at_x] for field in fields]
+        threads = 1 - np.abs(wound[0] + 0.35 * np.sin(4 * x + time) * np.cos(4 * y))  # Thin and bright where a field is near zero.
+        result.append(1.15 * threads + 0.45 * wound[1] + 0.55 * wound[2])
+    tones = np.array([tuple(bytes.fromhex(c)) for c in PORTAL], np.uint8)
+    return tones[levels(np.array(result), [17, 20, 19, 16, 12, 8, 5.5, 2.5])]
+
+
 if __name__ == "__main__":
     save("lava", lava())
     save("water", water())
+    save("portal", portal())

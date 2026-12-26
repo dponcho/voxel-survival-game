@@ -8,6 +8,7 @@
 #include "../core/herds.h"
 #include "../core/light.h"
 #include "../core/physics.h"
+#include "../core/portals.h"
 #include "../core/shots.h"
 #include "../core/world.h"
 #include "cairn_save.h"
@@ -168,6 +169,14 @@ public:
     int64_t count_motion() const;
     // Whether a block would stay where it was put.
     bool has_support(Object *terrain, Vector3i position, int block);
+    // Portals (see core/portals.h). Fills the frame of obsidian around a free block with its
+    // film, and returns the portal, or an empty array if there is no such frame. A portal is
+    // written as the X, Y and Z of its lowest block, 1 if it runs along X, its width and height.
+    Array light_portal(Object *terrain, Vector3i position);
+    // Whether it is still there. Its place has to be loaded.
+    bool has_portal(Object *terrain, const Array &portal);
+    // Builds one as near to a place as possible. The land around it has to be loaded.
+    Array raise_portal(Object *terrain, Vector3i near_position, bool along_x);
     // How light it is in a loaded cell: sunlight at noon first, then lamplight, from 0 to 15.
     Vector2i get_light(Object *terrain, Vector3i position);
     // Everything that a body feels whose feet are here, as CairnLife.Feeling. "eyes_m" says how

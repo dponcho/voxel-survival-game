@@ -25,6 +25,7 @@ public:
         CLIMBS = cairn::CLIMBS,
         SMOTHERED = cairn::SMOTHERED,
         IN_THE_VOID = cairn::IN_THE_VOID,
+        IN_PORTAL = cairn::IN_PORTAL,
     };
     // What hurt last.
     enum Harm { UNHURT, FALL, SPIKE, DROWNING, LAVA, BURNING, FLAMES, MAGMA, CACTUS, THORNS, SMOTHERING, STARVING, FREEZING, THE_VOID,

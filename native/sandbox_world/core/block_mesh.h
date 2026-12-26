@@ -25,9 +25,9 @@ constexpr uint64_t mesh_payload_bytes(uint32_t vertices, uint32_t indices) {
     return uint64_t(vertices) * VERTEX_BYTES + uint64_t(indices) * sizeof(int32_t);
 }
 
-// What a face is drawn with: solid blocks, pictures with gaps, water and lava.
-enum Material : uint8_t { SOLID, CUTOUT, CLEAR, MOLTEN, MATERIALS };
-// The two liquids have films instead of pictures. These stand in for their numbers.
+// What a face is drawn with: solid blocks, pictures with gaps, water, lava and portals.
+enum Material : uint8_t { SOLID, CUTOUT, CLEAR, MOLTEN, GATEWAY, MATERIALS };
+// The last three have films instead of pictures. These stand in for their numbers.
 enum Film : int { STILL, RUNNING };
 struct FaceCorner {
     float x, y, z;       // In blocks from the region's corner.
@@ -603,6 +603,24 @@ void mesh_region(const uint16_t *blocks, const uint8_t *light, const Surrounding
                     }
                     break;
                 case Shape::TORCH: add_torch(x, y, z, b); break;
+                case Shape::PORTAL:
+                    // Two films a quarter of a block apart, each to be seen from both sides.
+                    for (const float deep : { 0.375f, 0.625f }) {
+                        FaceCorner corners[4];
+                        for (int i = 0; i < 4; ++i) {
+                            const bool right = i == 1 || i == 2, below = i >= 2;
+                            FaceCorner &c = corners[i];
+                            c.x = float(x - 1) + (b == PORTAL_X ? float(right) : deep);
+                            c.y = float(y - 1 + int(!below));
+                            c.z = float(z - 1) + (b == PORTAL_X ? deep : float(right));
+                            picture(c, (b == PORTAL_X ? c.x : c.z) + 8 * deep, float(REGION) - c.y, STILL);
+                            colour(c, Tint::PLAIN, x - 1, z - 1);
+                            c.shade = 255;
+                            put_glow(c, glow_in(at));
+                        }
+                        add(GATEWAY, corners);
+                    }
+                    break;
                 case Shape::NONE: break;
             }
         }

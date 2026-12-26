@@ -41,6 +41,7 @@ CARDS = {
         "Water": "water runs, underwater from below",
         "Fire": "fire burns, fire_out goes out, furnace in a furnace",
         "Lava": "lava gurgles, lava_pop a bubble, fizz meets water",
+        "Portals": "strike_flint flint and steel, portal_light lights up, portal hums, portal_pass takes you along",
         "Caves": "cave something stirs",
         "Screens": "click a button, page a page of the book",
     },

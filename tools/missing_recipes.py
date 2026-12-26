@@ -52,7 +52,7 @@ GROUPS = [
     ("Doors, fences and things on walls", "Thin and moving parts. Everything for most of these is there.",
      [r"(.*)_fence", r"(.*)_fence_gate", r"(?!iron)(.*)_door", r"(?!iron)(.*)_trapdoor", r"(.*)_sign", r"ladder", r"scaffolding", r"iron_bars", r"chain", r"glass_pane", r"item_frame", r"glow_item_frame", r"painting", r"flower_pot", r"armor_stand"]),
     ("Light and fire", "Lamps, candles, and ways to light a fire.",
-     [r"lantern", r"soul_lantern", r"campfire", r"soul_campfire", r"soul_torch", r"jack_o_lantern", r"candle", r"(.*)_candle", r"end_rod", r"flint_and_steel", r"fire_charge", r"tnt"]),
+     [r"lantern", r"soul_lantern", r"campfire", r"soul_campfire", r"soul_torch", r"jack_o_lantern", r"candle", r"(.*)_candle", r"end_rod", r"fire_charge", r"tnt"]),
     ("Workshops and stores", "Blocks with a page of their own, or that hold something.",
      [r"barrel", r"smoker", r"blast_furnace", r"stonecutter", r"smithing_table", r"grindstone", r"anvil", r"loom", r"cartography_table", r"fletching_table", r"composter", r"cauldron", r"lectern", r"ender_chest", r"shulker_box", r"jukebox", r"lodestone", r"respawn_anchor", r"beacon", r"conduit"]),
     ("Coloured glass and banners", "Glass that light shines through in colours, and cloth with patterns.",

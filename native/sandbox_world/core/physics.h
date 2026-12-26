@@ -52,6 +52,7 @@ public:
         if (kind == Liquid::LAVA && rock_from(ground, x, y, z, block) != AIR) plan(HARDENS, x, y, z, 0);
         if (kind != Liquid::NONE) plan(kind == Liquid::WATER ? WATER_RUNS : LAVA_RUNS, x, y, z, kind == Liquid::WATER ? WATER_TICKS : lava_ticks);
         if (is_powder(block) && is_wet(ground, x, y, z)) plan(SETS, x, y, z, 0);
+        if (block == FIRE && !burns_forever(ground.get(x, y - 1, z))) plan(BURNS_OUT, x, y, z, 200 + int((dice = dice * 1103515245u + 12345u) >> 16) % 300);
         if (is_heavy(block)) plan(FALLS, x, y, z, FALLS_AFTER);
         else if (!is_held(ground, x, y, z, block)) plan(COMES_LOOSE, x, y, z, 1);
     }
@@ -119,6 +120,11 @@ public:
             if (carries(SIDES[side].x, 0, SIDES[side].z)) return true;
             return trails(block) && (carries(0, 1, 0) || trails(ground.get(x, y + 1, z))); // Vines also hang down from a block or from each other.
         }
+        if (is_portal(block)) { // The film needs its frame, or more of itself, on every side.
+            const bool along_x = block == PORTAL_X;
+            const auto goes_on = [&](int along, int up) { const uint16_t b = ground.get(x + (along_x ? along : 0), y + up, z + (along_x ? 0 : along)); return b == Ground::UNKNOWN || b == OBSIDIAN || b == block; };
+            return goes_on(-1, 0) && goes_on(1, 0) && goes_on(0, -1) && goes_on(0, 1);
+        }
         if (is_bed(block)) { // One half needs the other.
             const Cell &side = SIDES[bed_way(block)];
             const int way = is_bed_head(block) ? -1 : 1;
@@ -145,7 +151,7 @@ public:
     size_t planned() const { return plans.size(); }
 
 private:
-    enum What : uint8_t { HARDENS, WATER_RUNS, LAVA_RUNS, FALLS, COMES_LOOSE, SETS };
+    enum What : uint8_t { HARDENS, WATER_RUNS, LAVA_RUNS, FALLS, COMES_LOOSE, SETS, BURNS_OUT };
     static constexpr bool is_about_liquids(What what) { return what < FALLS; }
     struct Plan {
         uint64_t when, order;
@@ -211,6 +217,7 @@ private:
                 give(block, p.x, p.y, p.z);
                 return true;
             case SETS: return !is_powder(block) || !is_wet(ground, p.x, p.y, p.z) || change(ground, p.x, p.y, p.z, set_powder(block));
+            case BURNS_OUT: return block != FIRE || burns_forever(ground.get(p.x, p.y - 1, p.z)) || change(ground, p.x, p.y, p.z, AIR);
         }
         return true;
     }
@@ -219,7 +226,8 @@ private:
         const auto is_water_at = [&](int i, int j, int k) { const uint16_t b = ground.get(i, j, k); return b != Ground::UNKNOWN && is_water(b); };
         return is_water_at(x, y + 1, z) || std::any_of(std::begin(SIDES), std::end(SIDES), [&](const Cell &side) { return is_water_at(x + side.x, y, z + side.z); });
     }
-    void give(uint16_t block, int x, int y, int z) { if (item_of(block) != AIR || block == SWEET_BERRIES || block == GLOW_BERRIES) loose.push_back({ block, { x, y, z } }); }
+    // Films leave nothing, but one hears them shatter.
+    void give(uint16_t block, int x, int y, int z) { if (item_of(block) != AIR || block == SWEET_BERRIES || block == GLOW_BERRIES || is_portal(block)) loose.push_back({ block, { x, y, z } }); }
 
     // ---- Falling ----------------------------------------------------------
 
@@ -252,7 +260,7 @@ private:
     // Whether a liquid can be where this block is now, and does not have to go around it.
     static bool holds(uint16_t block) {
         const Shape s = shape_of(block);
-        return block != Ground::UNKNOWN && !is_solid(block) && s != Shape::WATER_PLANT && block != SUGAR_CANE;
+        return block != Ground::UNKNOWN && !is_solid(block) && s != Shape::WATER_PLANT && s != Shape::PORTAL && block != SUGAR_CANE;
     }
     // Whether it takes the place of this block. Water does not push water away.
     static bool enters(Liquid kind, uint16_t block, bool from_above) {

@@ -11,7 +11,7 @@ const FILM := 128 # The size of one picture of a film, in pixels.
 const FILM_ACROSS := 8
 const SPECKS := 10 # Pictures of sparks, smoke and the like (see core/chips.h).
 const BOWS := 3 # Pictures of a bow that somebody draws.
-const SHADERS: Array[String] = ["solid", "cutout", "water", "lava"]
+const SHADERS: Array[String] = ["solid", "cutout", "water", "lava", "portal"]
 
 var materials: Array[Material] = [] # Of the land, in the order CairnMesher asks for them.
 var thing := make_material("thing") # For what lies around or is in the hand,
@@ -34,7 +34,7 @@ func _init() -> void:
 	pictures.create_from_images(layers)
 	for name: String in SHADERS:
 		var material := make_material(name)
-		if name in ["water", "lava"]: material.set_shader_parameter("film", _read_film(name))
+		if name in ["water", "lava", "portal"]: material.set_shader_parameter("film", _read_film(name))
 		else: material.set_shader_parameter("pictures", pictures)
 		materials.append(material)
 	for material: ShaderMaterial in [thing, chip, cracks]: material.set_shader_parameter("pictures", pictures)

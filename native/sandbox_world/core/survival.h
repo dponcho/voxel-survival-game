@@ -30,6 +30,7 @@ enum Feeling : int {
     CLIMBS = 1 << 10,         // The feet are where there are vines to hold on to.
     SMOTHERED = 1 << 11,      // The eyes are inside of a block.
     IN_THE_VOID = 1 << 12,    // Far below the world.
+    IN_PORTAL = 1 << 13,      // Any part of the body is in the film of a portal.
 };
 constexpr int VOID_BEGINS = 64; // So many blocks below the lowest one.
 
@@ -61,6 +62,7 @@ int feel(const Get &get, double x, double y, double z, double eyes, bool firmly,
             else if (block == CACTUS) found |= AT_CACTUS;
             else if (is_berry_bush(block)) found |= IN_BUSH;
             else if (block == POWDER_SNOW) found |= IN_POWDER;
+            else if (is_portal(block)) found |= IN_PORTAL;
         }
         // In Java Edition a cactus is a little lower than its cell, so that whoever stands on
         // it touches it. Here it fills the cell upwards.

@@ -38,10 +38,11 @@ const ABOUT := {
 	"bow": [Group.YOU, 0.7, 0.08, "A bowstring snaps"], "arrow_hit": [Group.YOU, 0.8, 0.08, "An arrow strikes"], "shield": [Group.YOU, 0.9, 0.12, ""], "throw": [Group.YOU, 0.4, 0.12, ""],
 	"bucket_fill": [Group.BLOCKS, 0.7, 0.05, ""], "bucket_empty": [Group.BLOCKS, 0.7, 0.05, ""], "bucket_fill_lava": [Group.BLOCKS, 0.7, 0.05, ""], "bucket_empty_lava": [Group.BLOCKS, 0.7, 0.05, ""],
 	"milk": [Group.YOU, 0.6, 0.06, ""], "shears": [Group.YOU, 0.6, 0.06, ""], "dye": [Group.YOU, 0.6, 0.06, ""], "berries": [Group.BLOCKS, 0.6, 0.12, ""],
+	"strike_flint": [Group.YOU, 0.6, 0.12, ""], "portal_light": [Group.BLOCKS, 1.0, 0.0, "A portal opens"], "portal_pass": [Group.YOU, 0.6, 0.0, ""],
 	"chest_open": [Group.BLOCKS, 0.5, 0.05, ""], "chest_close": [Group.BLOCKS, 0.5, 0.05, ""], "click": [Group.SCREEN, 0.3, 0.0, ""], "page": [Group.SCREEN, 0.4, 0.06, ""],
 	"fizz": [Group.BLOCKS, 0.5, 0.1, "Lava turns to stone"], "fire_out": [Group.BLOCKS, 0.6, 0.1, "Flames go out"], "lava_pop": [Group.BLOCKS, 0.35, 0.12, "Lava bubbles"], "explosion": [Group.BLOCKS, 4.0, 0.1, "Something bursts"], "furnace": [Group.BLOCKS, 0.5, 0.08, "A furnace crackles"],
 	"dive": [Group.WORLD, 0.5, 0.05, ""], "surface": [Group.WORLD, 0.5, 0.05, ""],
-	"fire": [Group.BLOCKS, 0.7, 0.0, "Fire crackles"], "lava": [Group.BLOCKS, 0.6, 0.0, "Lava gurgles"], "water": [Group.BLOCKS, 0.6, 0.0, "Water runs"], "underwater": [Group.WORLD, 0.6, 0.0, ""],
+	"fire": [Group.BLOCKS, 0.7, 0.0, "Fire crackles"], "lava": [Group.BLOCKS, 0.6, 0.0, "Lava gurgles"], "water": [Group.BLOCKS, 0.6, 0.0, "Water runs"], "underwater": [Group.WORLD, 0.6, 0.0, ""], "portal": [Group.BLOCKS, 0.7, 0.0, "A portal hums"],
 	"cave": [Group.WORLD, 0.8, 0.08, "Something stirs in the dark"],
 	"nether_wastes": [Group.WORLD, 0.6, 0.0, ""], "crimson_forest": [Group.WORLD, 0.6, 0.0, ""], "warped_forest": [Group.WORLD, 0.6, 0.0, ""], "soul_valley": [Group.WORLD, 0.6, 0.0, ""], "basalt_deltas": [Group.WORLD, 0.6, 0.0, ""],
 }

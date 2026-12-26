@@ -113,7 +113,7 @@ def main():
     count = len(lists.things())
     result = Image.new("RGBA", (ACROSS * ICON, -(-(len(blocks) + count) // ACROSS) * ICON))
     for number, (name, shape, tint, top, side, bottom) in enumerate(blocks):
-        if shape == "NONE":
+        if shape in ("NONE", "PORTAL"):  # Nobody can carry these.
             continue
         flat = shape in FLAT or (shape == "COVER" and not side)
         first = tile(top, tint, flat or shape == "LATTICE")

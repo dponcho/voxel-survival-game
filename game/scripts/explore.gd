@@ -14,6 +14,7 @@ const Hand = preload("res://scripts/hand.gd")
 const Survival = preload("res://scripts/survival.gd")
 const Fight = preload("res://scripts/fight.gd")
 const Rest = preload("res://scripts/rest.gd")
+const Portals = preload("res://scripts/portals.gd")
 const Ears = preload("res://scripts/ears.gd")
 const Sounds = preload("res://scripts/sounds.gd")
 const BODY := AABB(Vector3(-0.3, 0, -0.3), Vector3(0.6, 1.8, 0.6))
@@ -109,6 +110,7 @@ var motion := Vector3.ZERO # How fast they are, in blocks per second.
 var survival := Survival.new(self)
 var fight := Fight.new(self)
 var rest := Rest.new(self)
+var portals := Portals.new(self)
 var ears := Ears.new(self)
 var difficulty := 2 # How dangerous the world is: 0 for peaceful, then easy, normal and hard.
 var death: Array = [0, 0, 0, 0, 0, 0] # In which world the player died last, at which X, Y and Z, how many things fell out, and what it was.
@@ -258,11 +260,11 @@ func _enter(dimension: CairnWorld.Dimension) -> void:
 		world.settle()
 		world.blocks.leave_creatures()
 		world.queue_free()
-	world = World.new(_blocks_of(dimension), art, stores[dimension], touched[dimension])
+	world = World.new(blocks_of(dimension), art, stores[dimension], touched[dimension])
 	add_child(world)
 
 # The blocks of one of the three worlds, which begins to exist when it is first needed.
-func _blocks_of(dimension: CairnWorld.Dimension) -> CairnWorld:
+func blocks_of(dimension: CairnWorld.Dimension) -> CairnWorld:
 	if visited[dimension] == null:
 		visited[dimension] = World.make(dimension, save)
 		if running[dimension] == null: visited[dimension].wake_everything()
@@ -299,7 +301,7 @@ func _start_loading() -> void:
 # such a place. A biome of -1 stands for the world's own starting point.
 func travel(dimension: CairnWorld.Dimension, biome: int = -1) -> bool:
 	var from := Vector3i(player.floor())
-	var blocks := _blocks_of(dimension)
+	var blocks := blocks_of(dimension)
 	var place: Variant = blocks.find_spawn() if biome < 0 else blocks.find_biome(biome, from)
 	if place == null: return false
 	_enter(dimension)
@@ -308,6 +310,13 @@ func travel(dimension: CairnWorld.Dimension, biome: int = -1) -> bool:
 	if not arriving: camera.rotation = Vector3(0, atan2(player.x, player.z), 0) # Towards the pillars.
 	_start_loading()
 	return true
+
+# Through a portal, to a place in another world.
+func pass_to(dimension: CairnWorld.Dimension, place: Vector3) -> void:
+	_enter(dimension)
+	player = place
+	arriving = false
+	_start_loading()
 
 # Goes to a point of this world, as Java Edition's /tp does. The text gives X, Y and Z, or
 # only X and Z for the ground there. A "~" counts from where the player is. Returns what is
@@ -537,7 +546,7 @@ func _describe_player() -> String:
 		living[dimension] = visited[dimension].describe_creatures()
 		arrows[dimension] = visited[dimension].describe_shots()
 	return JSON.stringify({"world": world.blocks.dimension, "position": [player.x, player.y, player.z], "view": [camera.rotation.x, camera.rotation.y],
-		"flying": flying, "falling": vertical, "survival": survival.describe(), "death": death, "coming_back": coming_back, "home": rest.home, "difficulty": difficulty,
+		"flying": flying, "falling": vertical, "survival": survival.describe(), "death": death, "coming_back": coming_back, "home": rest.home, "difficulty": difficulty, "portals": portals.describe(),
 		"slot": slot, "bag": bag.describe(), "time": day_seconds, "motion": world.blocks.describe_motion(), "running": running, "lying": lying, "living": living, "arrows": arrows}, "", true, true)
 
 # Takes up play where such a text says.
@@ -552,6 +561,7 @@ func _return_to(saved: Dictionary) -> void:
 	coming_back = saved.get("coming_back", false)
 	rest.home = saved.get("home", []).map(func(number: float) -> int: return int(number)) # A file does not know whole numbers.
 	set_difficulty(int(saved.get("difficulty", difficulty)))
+	portals.restore(saved.get("portals", {}))
 	player = Vector3(saved.position[0], saved.position[1], saved.position[2])
 	camera.rotation = Vector3(saved.view[0], saved.view[1], 0)
 	day_seconds = saved.get("time", 0.0)
@@ -717,7 +727,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if survival.hit_ago == 0: rest.get_up()
 	rest.live(delta)
-	camera.rotation.z = survival.tilt()
+	portals.live(delta)
+	if hud.loading: return
+	camera.rotation.z = survival.tilt() + portals.sway()
 	_change_air(delta)
 	look_ahead()
 	fight.live(delta)
@@ -783,6 +795,7 @@ func _finish_loading(delta: float) -> void:
 	# Draw everything a few times behind the loading screen before it shows.
 	if Engine.get_process_frames() < first_full_frame + 4: return
 	if coming_back and not _find_footing(): return
+	if not portals.passage.is_empty() and not portals.arrive(): return
 	samples.hide()
 	if sample_screen != null: sample_screen.queue_free()
 	sample_screen = null
@@ -1031,6 +1044,7 @@ func _use(at: int) -> int:
 			placing = false
 			return DONE
 		if item == BUCKET or item in FULL_BUCKETS: return DONE if _use_bucket(at) else AGAIN
+		if item == Portals.LIGHTER: return DONE if portals.strike(at) else NOTHING
 		if fight.use(at): return DONE
 	elif item in Fight.THROWS: return DONE if fight.use(at) else NOTHING
 	var block := CairnItems.becomes(item)

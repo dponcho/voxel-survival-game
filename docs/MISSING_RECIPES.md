@@ -1,7 +1,7 @@
 # Crafting recipes of Java Edition that Cairn does not have yet
 
-Java Edition 1.19 has recipes for 667 things. Cairn makes 235 of them today, each exactly as
-there, and 432 are missing. The last group is about more ways to make some of the 235. The user wants
+Java Edition 1.19 has recipes for 667 things. Cairn makes 236 of them today, each exactly as
+there, and 431 are missing. The last group is about more ways to make some of the 236. The user wants
 almost all recipes in the end. This list is made by `tools/missing_recipes.py`, which also checks that
 Cairn has every recipe that it has all the parts for. Run it again after adding recipes.
 
@@ -11,7 +11,7 @@ planks, wool or dye will do where no kind is named.
 
 - [Shapes of blocks](#shapes-of-blocks-119): 119
 - [Doors, fences and things on walls](#doors-fences-and-things-on-walls-56): 56
-- [Light and fire](#light-and-fire-27): 27
+- [Light and fire](#light-and-fire-26): 26
 - [Workshops and stores](#workshops-and-stores-20): 20
 - [Coloured glass and banners](#coloured-glass-and-banners-53): 53
 - [Copper that ages](#copper-that-ages-26): 26
@@ -85,7 +85,7 @@ Thin and moving parts. Everything for most of these is there.
 | Flower pot | 1 | 3 bricks | `A.A/.A.` |
 | Armour stand | 1 | 6 sticks, 1 smooth stone slab | `AAA/.A./ABA` |
 
-## Light and fire: 27
+## Light and fire: 26
 
 Lamps, candles, and ways to light a fire.
 
@@ -109,7 +109,6 @@ Lamps, candles, and ways to light a fire.
 | Candle | 1 | 1 string, 1 honeycomb | `A/B` |
 | Candle, 16 kinds: black, blue, brown, cyan, green, grey, light blue, light grey, lime, magenta, orange, pink, purple, red, white, yellow | 1 | 1 candle, 1 dye | any order |
 | End rod | 4 | 1 blaze rod, 1 popped chorus fruit | `A/B` |
-| Flint and steel | 1 | 1 iron ingot, 1 flint | any order |
 | Fire charge | 3 | 1 gunpowder, 1 blaze powder, 1 coal | any order |
 |  | 3 | 1 gunpowder, 1 blaze powder, 1 charcoal | any order |
 | TNT | 1 | 5 gunpowder, 4 sand | `ABA/BAB/ABA` |

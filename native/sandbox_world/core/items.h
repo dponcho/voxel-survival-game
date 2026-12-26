@@ -23,7 +23,7 @@ inline constexpr Make MAKES[] = {
     { Grade::DIAMOND, 8, 1561, 3, 33, { 3, 8, 6, 3 }, 2 },
     { Grade::ANY, 1, 0, 0, 5, { 1, 3, 2, 1 }, 0 },
 };
-constexpr int SHEARS_USES = 238, BOW_USES = 384, SHIELD_USES = 336;
+constexpr int SHEARS_USES = 238, BOW_USES = 384, SHIELD_USES = 336, LIGHTER_USES = 64;
 
 #define CAIRN_DYE(X, id, name, picture) X(id##_DYE, name " dye", 64, NONE, OTHERWISE)
 // Name in code, which is also the name of its picture in tools/art/draw_items.py, name in
@@ -130,7 +130,8 @@ constexpr int SHEARS_USES = 238, BOW_USES = 384, SHIELD_USES = 336;
     X(DIAMOND_LEGGINGS, "Diamond leggings", 1, LEGGINGS, OF_DIAMOND) \
     X(DIAMOND_BOOTS, "Diamond boots", 1, BOOTS, OF_DIAMOND) \
     CAIRN_COLOURS(CAIRN_DYE, X) \
-    X(POPPED_FRUIT, "Popped chorus fruit", 64, NONE, OTHERWISE)
+    X(POPPED_FRUIT, "Popped chorus fruit", 64, NONE, OTHERWISE) \
+    X(FLINT_AND_STEEL, "Flint and steel", 1, LIGHTER, OTHERWISE)
 
 enum Thing : uint16_t {
     BEFORE_THINGS = FIRST_THING - 1,
@@ -187,6 +188,7 @@ constexpr int uses_of(uint16_t item) {
     switch (tool_of(item)) {
         case Tool::NONE: return 0;
         case Tool::SHEARS: return SHEARS_USES;
+        case Tool::LIGHTER: return LIGHTER_USES;
         case Tool::BOW: return BOW_USES;
         case Tool::SHIELD: return SHIELD_USES;
         case Tool::HELMET: case Tool::CHESTPLATE: case Tool::LEGGINGS: case Tool::BOOTS: return WORN[worn_on(item)] * make_of(item).lasts;

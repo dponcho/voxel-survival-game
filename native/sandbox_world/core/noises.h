@@ -2,6 +2,7 @@
 #include "blocks.h"
 #include "items.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
@@ -49,7 +50,7 @@ struct Noises {
 // few slices of the land around them in every tick, and is around once in a quarter of a second.
 class Murmurs {
 public:
-    enum Kind { WATER_RUNS, LAVA_BOILS, FIRE_BURNS, KINDS };
+    enum Kind { WATER_RUNS, LAVA_BOILS, FIRE_BURNS, PORTAL_HUMS, KINDS };
     static constexpr int WIDE = 12, HIGH = 8, SLICES = 5; // It reaches so many blocks to the sides, up and down.
     struct Murmur { float loud = 0; double x = 0, y = 0, z = 0; }; // From 0 to 1, and the middle of where it comes from.
 
@@ -62,9 +63,11 @@ public:
             const uint16_t block = get(at[0], at[1], at[2]);
             Kind kind = KINDS;
             if (block == FIRE || block == SOUL_FIRE) kind = FIRE_BURNS;
+            else if (is_portal(block)) kind = PORTAL_HUMS;
             else if (liquid_in(block) == Liquid::WATER && !is_source(block)) kind = WATER_RUNS;
             else if (liquid_in(block) == Liquid::LAVA && get(at[0], at[1] + 1, at[2]) == AIR) kind = LAVA_BOILS;
             if (kind == KINDS) continue;
+            if (kind == PORTAL_HUMS && films.size() < 32) films.push_back({ { at[0], at[1], at[2] } });
             const double a = at[0] + 0.5 - x, b = at[1] + 0.5 - y, c = at[2] + 0.5 - z, close = 1 - std::sqrt(a * a + b * b + c * c) / (WIDE + 1);
             if (close <= 0) continue;
             const double weight = close * close;
@@ -77,7 +80,7 @@ public:
             if (kind == LAVA_BOILS && noises.dice.roll(1000) < 8 * close) noises.note(Noise::POPS, block, at[0] + 0.5, at[1] + 1, at[2] + 0.5);
         }
         if (slice <= WIDE) return;
-        constexpr double SOON[KINDS] = { 0.5, 0.15, 0.6 }; // How soon many of them are as loud as it gets.
+        constexpr double SOON[KINDS] = { 0.5, 0.15, 0.6, 0.3 }; // How soon many of them are as loud as it gets.
         for (int kind = 0; kind < KINDS; ++kind) {
             const Sum &sum = sums[kind];
             Murmur &m = heard[kind];
@@ -87,6 +90,7 @@ public:
     }
     void forget() { *this = Murmurs(); }
     Murmur heard[KINDS];
+    std::vector<std::array<int, 3>> films; // Of portals that have just been looked at. Whoever draws sparks there empties it.
 
 private:
     struct Sum { double weight = 0, x = 0, y = 0, z = 0; } sums[KINDS];

@@ -21,14 +21,14 @@ from build_support import ROOT, REPORTS, read_json, write_json
 # Worlds that earlier versions of the game saved in this check, and what they contain.
 FIXTURES = ROOT / "tests/fixtures"
 # What the game says about its world that never changes in this check.
-KEPT = ["land", "exhibit", "chest", "day", "torches", "sheep", "plates"]
+KEPT = ["land", "exhibit", "chest", "day", "torches", "sheep", "plates", "portals"]
 # Health and hunger, as long as the player is alive and while they lie dead.
 LIVES = ([13, 11], [0, 11])
 
 
 class Game:
     """The game while it moves stones between the world, the ground, the bag and chests, dies now and then, and saves all the time.
-    Sheep fall asleep and wake up meanwhile, and a breastplate is put on and off."""
+    Sheep fall asleep and wake up meanwhile, a breastplate is put on and off, and a portal stands there."""
 
     def __init__(self, command, data, log, *options):
         env = {**os.environ, "APPDATA": str(data), "LOCALAPPDATA": str(data), "HOME": str(data)}
@@ -135,8 +135,8 @@ def save_check(command, name, kills=6):
             game = Game(command, data, log)
             found = game.check(saved)
             built = built or {key: found[key] for key in KEPT}
-            if built["sheep"] != 12 or built["plates"] != 1:
-                raise RuntimeError(f"There should be twelve sheep and one breastplate: {found}")
+            if built["sheep"] != 12 or built["plates"] != 1 or built["portals"] != 1:
+                raise RuntimeError(f"There should be twelve sheep, a breastplate and a portal: {found}")
             if {key: found[key] for key in KEPT} != built or found["life"] not in LIVES:
                 raise RuntimeError(f"Something has changed. Expected {built}, found {found}")
             saved = max(saved, game.play(random.uniform(0.2, 1.5)))

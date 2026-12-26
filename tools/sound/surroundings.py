@@ -216,6 +216,49 @@ def far_steps(t):
     return mix(echo(t, away(slides, 18), 2.4, 18, 1700, 1.1), bed(t, 4.7, 200, .012))
 
 
+# ---- Portals ----
+
+@makes(1, loop=10)
+def portal(t):
+    """The film hums, deep and a little out of tune. Something turns inside of it, once in five seconds and once in three
+    and a bit, and embers crackle at its edge."""
+    at, hum = clock(20), 0
+    for freq, loud in ((98.0, 1), (98.5, .8), (146.8, .55), (147.6, .5), (196.4, .35), (294.1, .16)):
+        hum = hum + loud * (1 + .35 * t.wander(.6)) * np.sin(2 * np.pi * round(freq * 10) / 10 * at + .5 * t.wander(1.5) + t.between(0, 6))
+    turn = 2 * np.pi * at
+    whirl = 0
+    for rounds, middle, wide, loud in ((2, 420, .45, 1), (3, 690, .35, .6)):
+        path = middle * (1 + wide * np.sin(turn * rounds / 10))
+        whirl = whirl + loud * even(tone(t.noise(), path, .16 * path) + .5 * tone(t.noise(), 2.1 * path, .3 * path)) * (.55 + .45 * np.cos(turn * rounds / 10 + 1)) ** 1.5
+    embers = full(snaps(t, t.strewn(5), (900, 3600), 1.2, -11, wild=4))
+    return .5 * even(warm(even(hum), .8)) + .3 * whirl + .5 * embers
+
+
+@makes(1)
+def portal_light(t):
+    """The frame catches: air is drawn in, and with a soft blow the film stands there and rings."""
+    seconds = 1.7
+    path = bend(seconds, (0, 260), (.3, 1500), (1, 500))
+    draught = shape(even(tone(t.noise(seconds), path, .5 * path)), (0, 0), (.42, 1), (.5, .35), (1.2, .1), (seconds, 0))
+    ring = 0
+    for freq, loud, start in ((147, 1, 0), (220.5, .8, .02), (294.6, .6, .05), (441, .35, .09), (588, .2, .12)):
+        ring = mix(np.zeros(1) + ring, later(loud * fade(np.sin(2 * np.pi * freq * clock(1.2) * (1 + .002 * t.wander(5, 1.2))), .34, .03), start))
+    blow = full(burst(t, .8, {70: (.8, .12), 140: (1, .08), 280: (.6, .05), 560: (.3, .03)}, .006))
+    sparks = snaps(t, .44 + t.fading(40, .16), (900, 3800), 1.2, -10, wild=2.5)
+    return echo(t, mix(.15 * draught, later(mix(.8 * blow, .5 * full(ring)), .43), .35 * full(sparks)), 1.2, 9, 2200, .25)[:samples(2.4)]
+
+
+@makes(1)
+def portal_pass(t):
+    """Everything is pulled away, and somewhere else it comes to rest again."""
+    seconds = 2.6
+    path = bend(seconds, (0, 300), (.22, 1350), (.5, 520), (1, 170))
+    pull = shape(even(tone(t.noise(seconds), path, .3 * path) + .5 * tone(t.noise(seconds), 1.9 * path, .4 * path)) * (1 + .35 * t.wander(9, seconds)), (0, 0), (.5, 1), (.8, .7), (1.8, .25), (seconds, 0))
+    glide = np.cumsum(bend(seconds, (0, 90), (.22, 260), (.5, 150), (1, 98))) / RATE * 2 * np.pi
+    hum = shape(sum(loud * np.sin(times * glide + t.between(0, 6)) for times, loud in ((1, 1), (1.008, .8), (1.5, .5), (2.01, .35), (3, .15))), (0, 0), (.4, 1), (1.2, .6), (seconds, 0))
+    return echo(t, mix(.16 * pull, .3 * hum), 1.8, 14, 1700, .5)[:samples(3.2)]
+
+
 # ---- The Nether ----
 
 def distant_fire(t, seconds=None):

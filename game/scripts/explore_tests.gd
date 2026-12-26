@@ -125,6 +125,7 @@ func _run() -> void:
 		await _light_checks()
 		await _cave_checks()
 		await _travel_checks()
+		await _portal_checks()
 		await _harm_checks()
 		await _moving_checks()
 		await _eating_checks()
@@ -392,6 +393,81 @@ func _go(dimension: CairnWorld.Dimension, biome: String = "") -> bool:
 	_expect(game.travel(dimension, number), "There is a way to %s" % (biome if number >= 0 else game.SKIES[dimension].name))
 	await _ticks(2)
 	return await _until(func() -> bool: return not game.hud.loading, 60, "arriving in " + biome)
+
+# ---- Portals ----------------------------------------------------------------
+
+func _in_film() -> bool:
+	return World.BLOCKS[game.world.block_at(Vector3i(game.player.floor()))].name == "Nether portal"
+
+func _passed() -> bool:
+	await _until(func() -> bool: return game.hud.loading, 10, "a portal takes the player along")
+	return await _until(func() -> bool: return not game.hud.loading, 60, "the player comes out")
+
+# A frame of obsidian, lit with flint and steel, leads to the Nether and back.
+func _portal_checks() -> void:
+	var middle := await _back_home(8)
+	Sounds.main.history.clear()
+	Sounds.main.keeps_history = true
+	var obsidian := _number("Obsidian")
+	var foot := middle + Vector3i(0, 0, -3) # The lowest block of the film.
+	for i: int in range(-1, 3): for j: int in range(-1, 4):
+		if i in [-1, 2] or j in [-1, 3]: await _edit(foot + Vector3i(i, j, 0), obsidian)
+	await _settled()
+	_choose(_item("Flint and steel"))
+	await _look(0, -0.495)
+	_expect(game.target != null and game.target.position == foot + Vector3i.DOWN, "The player aims at the frame")
+	await _click(MOUSE_BUTTON_RIGHT)
+	var portals: RefCounted = game.portals
+	_expect(portals.known[0] == [[foot.x, foot.y, foot.z, 1, 2, 3]] and game.bag.slots[0].z == 1, "Flint and steel fills the frame")
+	_expect(range(6).all(func(n: int) -> bool: return game.world.block_at(foot + Vector3i(n % 2, n / 2, 0)) == World.FILM_ALONG_Z - 1), "With a film of six blocks")
+	await _still()
+	_expect(game.world.block_at(foot) != World.AIR and "portal_light" in _heard(), "Which stays, and is heard")
+	await _look(1.2, -0.7)
+	var beside := game.target.previous_position
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(World.BLOCKS[game.world.block_at(beside)].name == "Fire", "Elsewhere it makes a fire")
+	await _edit(beside, World.AIR)
+	# In survival one has to stand in it for four seconds.
+	game.survival.on = true
+	game.camera.rotation = Vector3.ZERO
+	game.player = World.standing_on(foot)
+	await _ticks(120)
+	_expect(not game.hud.loading and portals.share() > 0.4 and portals.share() < 0.6, "After two seconds the player is half gone")
+	game.player = World.standing_on(middle)
+	await _ticks(90)
+	_expect(portals.share() == 0 and not game.hud.loading, "Whoever steps out in time stays")
+	game.player = World.standing_on(foot)
+	if not await _passed(): return
+	var there: Array = portals.known[1]
+	_expect(game.world.blocks.dimension == CairnWorld.NETHER and there.size() == 1 and _in_film(), "The player comes out of a new portal in the Nether")
+	_expect(game.world.blocks.has_portal(game.world.terrain, there[0]) and absi(there[0][0] - floori(foot.x / 8.0)) <= 17 and absi(there[0][2] - floori(foot.z / 8.0)) <= 17, "At an eighth of the way from the middle of the world")
+	_expect("portal_pass" in _heard(), "And hears that")
+	game.survival.on = false
+	await _ticks(60)
+	_expect(not game.hud.loading and _in_film(), "It does not take them back before they have left it")
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(portals.describe()))
+	var before: Array = portals.known.duplicate(true)
+	portals.restore(saved)
+	_expect(portals.known == before and typeof(portals.known[1][0][0]) == TYPE_INT and portals.passage.is_empty(), "The file can keep all of them")
+	# One step aside and in again.
+	var out := game.player
+	game.flying = true
+	game.player.y += 40
+	await _until(func() -> bool: return not game.survival.touches(CairnLife.IN_PORTAL) or game.hud.loading, 5, "leaving the film")
+	game.player = out
+	if not await _passed(): return
+	_expect(game.world.blocks.dimension == CairnWorld.OVERWORLD and Vector3i(game.player.floor()) - foot in [Vector3i.ZERO, Vector3i.RIGHT] and portals.known[0].size() == 1 and portals.known[1].size() == 1, "The way back leads to the first one")
+	# Without its frame it shatters.
+	await _mine(foot + Vector3i(-1, 1, 0), obsidian, _item("Diamond pickaxe"))
+	await _still()
+	_expect(range(6).all(func(n: int) -> bool: return game.world.block_at(foot + Vector3i(n % 2, n / 2, 0)) == World.AIR) and "glass_dig" in _heard(), "A broken frame loses its film")
+	if not await _go(CairnWorld.NETHER): return
+	game.player = out
+	game._sync_pose()
+	if not await _passed(): return
+	_expect(game.world.blocks.dimension == CairnWorld.OVERWORLD and _in_film() and portals.known[0].size() == 1 and game.world.blocks.has_portal(game.world.terrain, portals.known[0][0]), "Another one is built when the old one is gone")
+	Sounds.main.keeps_history = false
+	portals.known = [[], [], []]
 
 # ---- Things, tools and crafting -------------------------------------------
 

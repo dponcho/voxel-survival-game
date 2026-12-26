@@ -32,7 +32,7 @@ Ref<zylann::voxel::VoxelBlockyLibraryBase> CairnMesher::touch_shapes() {
     library->set_bake_tangents(false);
     for (int b = 0; b < cairn::BLOCK_COUNT; ++b) {
         const Shape shape = cairn::shape_of(uint16_t(b));
-        if (shape == Shape::NONE || shape == Shape::LIQUID || shape == Shape::WATER_PLANT) {
+        if (shape == Shape::NONE || shape == Shape::LIQUID || shape == Shape::WATER_PLANT || shape == Shape::PORTAL) {
             Ref<zylann::voxel::VoxelBlockyModelEmpty> nothing;
             nothing.instantiate();
             library->add_model(nothing);

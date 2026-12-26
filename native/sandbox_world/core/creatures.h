@@ -87,6 +87,7 @@ struct Creature {
     bool to_the_left = false, backwards = false;
     int fuse = 0;                // Of a smoulder.
     bool swells = false;
+    bool lit = false;            // Somebody has held flint and steel to it. Now nothing stops it.
 
     // What can be heard of it.
     int quiet = 0;               // Ticks since it could have said something. Below 0 it stays silent.
@@ -520,7 +521,7 @@ private:
             if (!may || (!in_reach && c.unseen >= 0) || c.unseen > 60 || (c.species == SPIDER && c.scared == 0 && light_on(s, c) >= 12 && s.dice.roll(100) == 0)) calm(c);
         }
         if (c.species == SMOULDER) {
-            c.swells = c.angry && visible && from_player < (c.swells ? 49 : 9);
+            c.swells = c.lit || (c.angry && visible && from_player < (c.swells ? 49 : 9));
             if (c.swells && c.fuse == 0) hear(s, c, Noise::HISSES);
             c.fuse = std::max(c.fuse + (c.swells ? 1 : -1), 0);
             if (c.fuse >= Creature::FUSE) {

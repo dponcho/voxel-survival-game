@@ -37,7 +37,7 @@ OTHER_NAMES = {"hen": "chicken"}
 # In the order in which they have to run: the icons show the blocks and things.
 SCRIPTS = ["draw_blocks", "draw_creatures", "draw_items", "draw_specks", "draw_gauges", "draw_icons"]
 SELDOM = ["draw_liquids", "draw_sky"]  # Only if they were changed. The first needs numpy, whose versions may round differently.
-SHEETS = ["blocks", "creatures", "items", "icons", "bow", "cracks", "arm", "specks", "gauges", "figure", "flames", "frost", "water", "lava", "sky"]
+SHEETS = ["blocks", "creatures", "items", "icons", "bow", "cracks", "arm", "specks", "gauges", "figure", "flames", "frost", "water", "lava", "portal", "sky"]
 
 
 # ---- Where everything is ----

@@ -180,6 +180,17 @@ def dye(t):
                .3 * full(bubbles(t, t.fading(7, .02, .004), (1.8, 4.5), .2)))
 
 
+@makes(3)
+def strike_flint(t):
+    """Steel strikes along a flint, twice: a short rasp, a click, and a breath of sparks."""
+    def stroke():
+        rasp = grains(t, np.sort(.085 * t.between(0, 1, 20) ** .8), (2800, 8500), 3.6, .4, 2, hard=True)
+        hit = strike(t, (1800, 7000, 2.8, .2), [(2400, .7), (3900, 1), (6100, .5)], 5, .4, .0002)
+        breath = shape(even(band(t.noise(.36), 1800, 9000)) * (1 + .4 * t.wander(40, .36)), (0, 0), (.036, 1), (.16, .35), (.36, 0))
+        return mix(full(rasp), later(.35 * hit, .06), later(.2 * breath, .05), .2 * weight(t, .008, 260), .5 * full(snaps(t, .085 + t.fading(24, .05), (1400, 4500), .9, -8, wild=2)))
+    return mix(stroke(), later(.8 * stroke(), t.about(.15, .1)))
+
+
 # ---- Chests, paper, berries ----
 
 def creak(t, seconds, rate, steps, lowest):

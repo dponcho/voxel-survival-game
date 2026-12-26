@@ -53,6 +53,7 @@ func _run() -> void:
 	var finishing := "--finish" in OS.get_cmdline_user_args()
 	if not finishing and game.world.block_at(corner + EXHIBIT) != World.WOOD:
 		await _build(corner + EXHIBIT)
+		await _build_portal(corner + EXHIBIT + Vector3i(36, 1, 3))
 		for chest: Vector3i in CHESTS: await _put(corner + chest, World.CHEST)
 		for number: int in range(SHEEP):
 			var under := corner + FLOCK + Vector3i(number % 6 * 2, 0, number / 6 * 2)
@@ -67,7 +68,7 @@ func _run() -> void:
 		"life": [int(game.survival.life.get_health()), game.survival.life.get_hunger()],
 		"land": _sum_up(), "message": game.hud.message, "exhibit": _sum_up_exhibit(corner + EXHIBIT), "chest": _describe_chest(corner + EXHIBIT),
 		"day": int(game.day_seconds / game.Heavens.DAY_SECONDS), "torches": game.bag.count(World.TORCH),
-		"sheep": game.world.blocks.count_all(2, COLOUR), "plates": game.bag.count(plate) + _count_lying(plate),
+		"sheep": game.world.blocks.count_all(2, COLOUR), "plates": game.bag.count(plate) + _count_lying(plate), "portals": _count_portals(),
 		"missing": game.probe.missing_terrain(game.world.terrain, game.camera).missing})
 	if finishing:
 		title.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
@@ -189,6 +190,15 @@ func _build(at: Vector3i) -> void:
 	for tick: int in range(20): await get_tree().physics_frame
 	while game.world.blocks.count_motion() > 0: await get_tree().physics_frame
 	await _put(at, World.WOOD)
+
+# A frame of obsidian beside it, with a light struck in it.
+func _build_portal(at: Vector3i) -> void:
+	for i: int in range(-1, 3): for j: int in range(-1, 4): if i in [-1, 2] or j in [-1, 3]: await _put(at + Vector3i(0, j, i), Items.find("Obsidian"))
+	game.portals.known[0].append(game.world.blocks.light_portal(game.world.terrain, at))
+
+# Those that the world remembers and that are there.
+func _count_portals() -> int:
+	return game.portals.known[0].filter(func(portal: Array) -> bool: return game.world.blocks.has_portal(game.world.terrain, portal)).size()
 
 func _put(cell: Vector3i, block: int) -> void:
 	while game.world.block_at(cell) != block and game.world.blocks.try_edit(game.world.terrain, cell, game.world.block_at(cell), block) == CairnWorld.EDIT_BUSY:

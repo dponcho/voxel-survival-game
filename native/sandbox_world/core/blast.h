@@ -8,7 +8,7 @@ namespace cairn {
 
 // How well a block withstands that.
 constexpr float resistance_of(uint16_t block) {
-    if (block == AIR) return 0;
+    if (block == AIR || is_portal(block)) return 0;
     if (liquid_in(block) != Liquid::NONE) return 100;
     switch (block) {
         case BEDROCK: return 3600000;

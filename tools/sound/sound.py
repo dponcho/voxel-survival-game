@@ -105,6 +105,7 @@ bucket_empty_lava 2 0.5 1.3
 milk 2 0.3 0.9
 shears 2 0.15 0.5
 dye 1 0.08 0.4
+strike_flint 3 0.2 0.8
 chest_open 3 0.5 0.9
 chest_close 2 0.12 0.5
 click 1 0.02 0.09
@@ -117,9 +118,12 @@ explosion 3 1.5 2.5
 furnace 3 1 1.5
 dive 2 0.3 0.9
 surface 2 0.3 0.9
+portal_light 1 1.2 2.6
+portal_pass 1 2 3.4
 fire 1 4 4
 lava 1 8 8
 water 1 6 6
+portal 1 10 10
 underwater 1 10 10
 cave 8 3 6
 nether_wastes 1 12 12

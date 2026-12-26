@@ -61,6 +61,9 @@ void CairnWorld::_bind_methods() {
     ClassDB::bind_method(D_METHOD("wake_everything"), &CairnWorld::wake_everything);
     ClassDB::bind_method(D_METHOD("count_motion"), &CairnWorld::count_motion);
     ClassDB::bind_method(D_METHOD("has_support", "terrain", "position", "block"), &CairnWorld::has_support);
+    ClassDB::bind_method(D_METHOD("light_portal", "terrain", "position"), &CairnWorld::light_portal);
+    ClassDB::bind_method(D_METHOD("has_portal", "terrain", "portal"), &CairnWorld::has_portal);
+    ClassDB::bind_method(D_METHOD("raise_portal", "terrain", "near_position", "along_x"), &CairnWorld::raise_portal);
     ClassDB::bind_method(D_METHOD("get_light", "terrain", "position"), &CairnWorld::get_light);
     ClassDB::bind_method(D_METHOD("feel", "terrain", "position", "eyes_m", "firmly"), &CairnWorld::feel);
     ClassDB::bind_method(D_METHOD("get_current", "terrain", "position"), &CairnWorld::get_current);
@@ -91,6 +94,7 @@ void CairnWorld::_bind_methods() {
     BIND_ENUM_CONSTANT(EDIT_TOO_DETAILED);
     BIND_ENUM_CONSTANT(EDIT_FULL);
     BIND_ENUM_CONSTANT(EDIT_OUTSIDE);
+    ClassDB::bind_integer_constant("CairnWorld", StringName(), "NETHER_SCALE", cairn::Portal::SCALE);
 }
 
 void CairnWorld::set_world_seed(int64_t value) {
@@ -634,6 +638,43 @@ bool CairnWorld::has_support(Object *object, Vector3i position, int block) {
     ERR_FAIL_NULL_V(terrain, false);
     Land land(*this, *terrain);
     return cairn::Physics::is_held(land, position.x, position.y, position.z, uint16_t(block));
+}
+
+namespace {
+Array describe(const cairn::Portal &p) {
+    Array numbers;
+    if (p.is_there()) for (const int number : { p.x, p.y, p.z, int(p.along_x), p.wide, p.high }) numbers.push_back(number);
+    return numbers;
+}
+} // namespace
+Array CairnWorld::light_portal(Object *object, Vector3i position) {
+    VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_NULL_V(terrain, Array());
+    Land land(*this, *terrain, true);
+    const cairn::Portal portal = cairn::frame_around([&land](int x, int y, int z) { return land.get(x, y, z); }, position.x, position.y, position.z);
+    portal.each_cell([&](int x, int y, int z, bool is_frame) { if (!is_frame && portal.is_there() && land.set(x, y, z, portal.film())) physics->notice(land, x, y, z); });
+    return describe(portal);
+}
+bool CairnWorld::has_portal(Object *object, const Array &numbers) {
+    VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_COND_V(terrain == nullptr || numbers.size() != 6, false);
+    Land land(*this, *terrain);
+    const cairn::Portal portal{ int(numbers[0]), int(numbers[1]), int(numbers[2]), int(numbers[3]) != 0, int(numbers[4]), int(numbers[5]) };
+    return portal.wide <= cairn::Portal::MOST && portal.high <= cairn::Portal::MOST && cairn::is_whole([&land](int x, int y, int z) { return land.get(x, y, z); }, portal);
+}
+Array CairnWorld::raise_portal(Object *object, Vector3i position, bool along_x) {
+    VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_NULL_V(terrain, Array());
+    Land land(*this, *terrain, true);
+    const cairn::Site site = cairn::find_site([&land](int x, int y, int z) { return land.get(x, y, z); }, position.x, position.y, position.z, along_x,
+            land.bounds.position.y + 1, land.bounds.position.y + land.bounds.size.y - 1);
+    cairn::raise(site, [&](int x, int y, int z, uint16_t block) {
+        const uint16_t before = land.get(x, y, z);
+        if (before == block || !land.set(x, y, z, block)) return;
+        physics->notice(land, x, y, z);
+        if (cairn::is_furnace(before) || cairn::is_chest(before)) ruins.push_back({ Vector3i(x, y, z), before });
+    });
+    return describe(site.portal);
 }
 Vector2i CairnWorld::get_light(Object *object, Vector3i position) {
     VoxelTerrain *terrain = to_terrain(object, this);

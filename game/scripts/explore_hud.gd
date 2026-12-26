@@ -38,7 +38,8 @@ const TIPS := ["Hold the left mouse button to mine and the right one to place.",
 	"E opens your bag, where you can also craft: planks from wood, then a crafting table.", "Esc opens the menu, where you can travel to any biome."]
 const SURVIVAL_TIPS := ["Hold the left mouse button to mine and the right one to place, to eat, to draw a bow and to raise a shield.",
 	"E opens your bag, where you can also craft: planks from wood, then a crafting table.", "Monsters come out at night and live in dark caves. Torches keep them away, and beds bring the morning.",
-	"Let your arm recover between two blows. Whoever strikes while falling hits half as hard again.", "Three blocks of wool and three planks make a bed. Shears take wool without hurting the sheep."]
+	"Let your arm recover between two blows. Whoever strikes while falling hits half as hard again.", "Three blocks of wool and three planks make a bed. Shears take wool without hurting the sheep.",
+	"Obsidian around two by three free blocks, lit with flint and steel, is a portal to the Nether."]
 const OTHER_SLOT := Rect2(307, 594, 54, 58) # What is in the other hand.
 var game: Node3D
 var veil: Veil
@@ -236,7 +237,7 @@ func _draw() -> void:
 		_draw_gauges()
 		_draw_death()
 		draw_rect(Rect2(0, 0, 1280, 720), Menu.INK)
-		_line("Building the world…", 340, 30, GOLD)
+		_line("Building the world…" if game.portals.passage.is_empty() else "Through the portal…", 340, 30, GOLD)
 		var tips: Array = SURVIVAL_TIPS if game.survival.on else TIPS
 		for number: int in range(tips.size()): _line(tips[number], 386 + 28 * number, 18)
 
