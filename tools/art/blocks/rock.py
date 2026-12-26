@@ -78,9 +78,9 @@ def cobble(p):
 
 @draws
 def calcite(p):
-    """Honey-coloured veins between broad, milky crystals."""
+    """Faint warm seams in chalk-white crystals."""
     faces, milk, wisps = p.stones(11), p.levels(11, 0.33, 0.85), p.noise(5)
-    colours = ["c3b4a2", "d2c3aa", "dfd3bc", "eae3ce", "f4efde", "fcfaee"]
+    colours = ["bfb9ad", "d0cabb", "dddcd6", "e7e7e3", "efefeb", "f7f7f4"]
     p.fill(lambda x, y: milk[faces(x, y)[0]] + 0.23 * wisps(x, y), colours)
     inclusions(p, colours, [(0, 2, "tl..../mttt../.mmdlt/...mm."), (6, 6, "mr../.dml/..ml/..rl"),
                             (13, 13, "..rt/.mdt/mmtt/t..."), (3, 14, "mmr../.lmmr"), (11, 5, ".ll/mm./m..")])
@@ -159,10 +159,9 @@ def granite(p):
 
 @draws
 def diorite(p):
-    """Cold feldspar interrupted by little angular clots of dark hornblende."""
-    crystals(p, ["919aa5", "a4aeb5", "b4bec5", "c3ccd2", "d3dadb", "e5e7e2"], 26,
-             [(0, 3, ".mm/ddm/.d."), (6, 0, "ltt/tt."), (11, 4, "dm./.mm"), (5, 7, "lttt/..ll"),
-              (8, 10, "..d/mmd/.m."), (2, 12, "md/m."), (13, 12, "tt./ltt")])
+    patches, fine = p.noise(6), p.noise(8)
+    p.fill(lambda x, y: 0.6 + 0.45 * patches(x, y) + 0.3 * fine(x, y) + p.spread(0.14), ["94979a", "a8abae", "bdc0c2", "d0d3d4", "dfe1e2"])
+    p.settle(0.6)
 
 
 @draws
@@ -221,10 +220,15 @@ def basalt_top(p):
 
 @draws
 def blackstone(p):
-    """Dark glassy slabs with plum shadows and a few bronze fractures."""
-    split_rock(p, ["17151f", "221f2b", "2a2631", "342e37", "41383f", "55464a"], 17,
-               [(1, 5, ".dm./dd../.lll"), (7, 2, ".tt/dll/mm."), (11, 9, "..mt/.mdt/dd.."),
-                (4, 12, "mlll/ddm."), (14, 0, "ld/md")])
+    pieces, light, rough = p.stones(12), p.levels(12, 0.25, 0.75), p.noise(8)
+
+    def level(x, y):
+        piece, dx, dy, gap = pieces(x, y)
+        return light[piece] - 0.05 * (dx + dy) - 0.2 * (gap < 0.6) + 0.15 * rough(x, y) + p.spread(0.06)
+    p.fill(level, ["1a171d", "232026", "2c282f", "363138", "423b41"])
+    p.settle(0.6)
+    for x, y in p.spots(4):
+        p.put(x, y, "4b4247")
 
 
 @draws
