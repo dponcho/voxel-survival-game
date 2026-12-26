@@ -2,7 +2,7 @@
 from .brush import *  # noqa: F403
 
 SOIL = ["714d40", "805744", "8b6046", "976b49", "a47a54", "ad865e"]
-SNOW = ["cfdff0", "dce8f6", "e6f0fa", "f0f6fc", "f9fbfc", "fffffc"]
+SNOW = ["dddddc", "e9e9e8", "f1f1f0", "f8f8f7", "fcfcfb", "ffffff"]
 LITTER = ["51382b", "61432b", "6e4b2d", "7e572f", "90663a", "a47b48"]
 MYCELIUM = ["584f62", "64596c", "706478", "7d7080", "8d808e", "a0939b"]
 
