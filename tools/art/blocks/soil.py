@@ -1,22 +1,34 @@
 """Soil, and what lies or grows on it: turf, podzol, mycelium, moss, mud, snow."""
 from .brush import *  # noqa: F403
 
-SOIL = ["7f5a3b", "8a6242", "956b49", "9e7451", "a87d5a"]
-SNOW = ["e0eaf4", "eaf1f8", "f2f7fb", "f9fcfe"]
-LITTER = ["5a3c22", "674727", "754f2c", "83592f"]
-MYCELIUM = ["655b69", "6f6573", "796f7d", "847a87"]
+SOIL = ["714d40", "805744", "8b6046", "976b49", "a47a54", "ad865e"]
+SNOW = ["cfdff0", "dce8f6", "e6f0fa", "f0f6fc", "f9fbfc", "fffffc"]
+LITTER = ["51382b", "61432b", "6e4b2d", "7e572f", "90663a", "a47b48"]
+MYCELIUM = ["584f62", "64596c", "706478", "7d7080", "8d808e", "a0939b"]
 
 
-DRAWINGS["snow"] = plain(*SNOW)
+@draws
+def snow(p):
+    """Shallow hollows with a rolled, bright lip."""
+    drifts, scallops = p.noise(4), p.noise(7)
+
+    def drift(x, y):
+        height = drifts(x, y) + 0.5 * scallops(x, y)
+        return 0.54 + 0.47 * height + 0.14 * (0.12 < height < 0.4)
+    p.fill(drift, SNOW)
+    p.settle(0.85)
 
 
 @draws
 def soil(p):
-    p.mottle(SOIL, 0.06, 0.3, 0.14)
-    for x, y in p.spots(12):
-        p.tone(x, y, 1.07)
-        p.tone(x, y + 1, 0.9)
-    p.settle()
+    """Interlocking clods of earth with small chips in the gaps."""
+    clods, clay, grit = p.stones(24), p.levels(24, 0.28, 0.72), p.noise(6)
+
+    def crumb(x, y):
+        clod, _, _, gap = clods(x, y)
+        return clay[clod] + 0.26 * grit(x, y) - 0.10 * (gap < 0.32)
+    p.fill(crumb, SOIL)
+    p.settle(0.6)
 
 
 @draws
@@ -33,31 +45,39 @@ def coarse_soil(p):
 
 @draws
 def turf_top(p):
-    patches = p.noise(4)
-    p.fill(lambda x, y: grey(0.9 + 0.03 * patches(x, y) + p.spread(0.03)))
-    for i, (x, y) in enumerate(p.spots(49)):
-        dx, dy = DIRECTIONS[i % 4]
-        for k in (0, 1):
-            p.tone(x + k * dx, y + k * dy, (1.07, 0.92, 1.05)[i % 3])
+    """Short, bent blades in patches. No long strokes to line up across a field."""
+    blades = greys(0.75, 0.81, 0.86, 0.91, 0.96, 1)
+    tufts, light, tips = p.stones(22), p.levels(22, 0.29, 0.82), p.noise(6)
+    p.fill(lambda x, y: light[tufts(x, y)[0]] + 0.28 * tips(x, y), blades)
+    for x, y, tuft in ((1, 2, ".ll/l.."), (9, 1, "dd./.ll"), (5, 6, "l./ll/.l"),
+                       (12, 9, "..l/dll"), (2, 11, "dd/l."), (8, 14, "ll./.l.")):
+        p.stamp(x, y, tuft.split("/"), {"l": blades[5], "d": blades[1]})
+    p.settle(0.75)
 
 
 @draws
 def podzol_top(p):
-    p.mottle(LITTER[:3], 0.2, 0.2)
-    for i, (x, y) in enumerate(p.spots(49)):
-        p.line(x, y, *p.pick(DIRECTIONS), [["8b5f35", "7b532e", "93693f", "573b20", "7b532e"][i % 5]] * (2 + i % 2))
-    p.settle()
+    """Curled bark and bundles of fallen needles in rich humus."""
+    mulch, chips = p.noise(5), p.noise(9)
+    p.fill(lambda x, y: 0.37 + 0.47 * mulch(x, y) + 0.22 * chips(x, y), LITTER)
+    bark = {"d": LITTER[0], "m": LITTER[2], "l": LITTER[4], "t": LITTER[5]}
+    for x, y, litter in ((0, 1, "ttm/..ll"), (7, 0, "m./ml/.l/.t"), (12, 5, ".mm/llt/d.."),
+                         (4, 5, "..d/.lm/ttm"), (0, 9, "ll./.lm/..m"), (8, 11, ".lt/ll./d.."),
+                         (13, 13, "ml../.llt"), (4, 14, "dm./.mm")):
+        p.stamp(x, y, litter.split("/"), bark)
+    p.settle(0.6)
 
 
 @draws
 def mycelium_top(p):
-    p.mottle(MYCELIUM, 0.2, 0.25, 0.12)
-    for x, y in p.spots(9):
-        p.line(x, y, *p.pick(DIRECTIONS), ["887e8b", "8f8592", "887e8b"])
-    for x, y in p.spots(9):
-        p.put(x, y, "978d99")
-        p.tone(x, y + 1, 0.9)
-    p.settle()
+    """Pale, forked threads running through a cooler bed."""
+    mat, spores = p.noise(5), p.noise(8)
+    p.fill(lambda x, y: 0.47 + 0.29 * mat(x, y) + 0.14 * spores(x, y), MYCELIUM)
+    hyphae = dict(zip("mlt", MYCELIUM[3:]))
+    for x, y, fork in ((1, 2, "m..t../.lll../..m.ll/...m.."), (11, 3, "..m/.tl/ll./.l./.m."),
+                       (5, 9, "...m../..l.../ltllm./....lm"), (13, 13, "..mlm/mll../..l../..t..")):
+        p.stamp(x, y, fork.split("/"), hyphae)
+    p.settle(0.6)
 
 
 @draws
@@ -98,20 +118,20 @@ def mycelium_side(p):
            [3, 3, 4, 5, 3, 4, 3, 4, 4, 3, 5, 3, 3, 4, 3, 4])
 
 
-MOSS = ["50662a", "5b7230", "667e38", "728b41", "819a4d"]
+MOSS = ["425b32", "506932", "5e7835", "6b843b", "7a9143", "8fa552"]
 MUD = ["39363b", "413e43", "49454b", "524e54"]
 
 
 @draws
 def moss(p):
-    """A soft cushion of small tufts."""
-    tufts, light, fine = p.stones(26), p.levels(26, 0.35, 0.7), p.noise(8)
+    """Plump little cushions. Light catches the tips, not a particular side."""
+    tufts, light, fine = p.stones(19), p.levels(19, 0.46, 0.78), p.noise(6)
 
     def level(x, y):
         tuft, dx, dy, gap = tufts(x, y)
-        return light[tuft] - 0.07 * (dx + dy) - 0.22 * (gap < 0.6) + 0.15 * fine(x, y) + p.spread(0.07)
+        return light[tuft] - 0.062 * (dx * dx + dy * dy) + 0.24 * fine(x, y) + 0.10 * (gap > 1.6)
     p.fill(level, MOSS)
-    p.settle()
+    p.settle(0.65)
 
 
 @draws
@@ -125,11 +145,13 @@ def mud(p):
 
 @draws
 def rooted_soil(p):
-    soil(p)
+    onto(p, "soil")
     for x, y, dx, dy, length in ((1, 2, 1, 0.45, 5), (9, 0, 0.4, 1, 5), (4, 8, 0.5, 1, 4), (13, 7, -1, 0.5, 5),
                                  (10, 13, 1, 0.3, 4), (14, 3, 0.2, 1, 2), (6, 5, 1, -0.4, 2), (1, 12, 1, -0.5, 3)):
         for i in range(length):
             a, b = math.floor(x + dx * i + 0.5), math.floor(y + dy * i + 0.5)
-            p.put(a, b, ["b48a66", "c29a76", "ad8360"][(i + x) % 3])
-            p.tone(a, b + 1, 0.9)
+            # A thicker root at the fork, tapering to a single warm thread.
+            if i < length // 2:
+                p.put(a + (dy == 1), b + (dx == 1), "ac8059")
+            p.put(a, b, "bd946b" if i < length - 1 else "ad8360")
     p.settle(0.4)

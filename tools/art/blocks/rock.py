@@ -2,12 +2,48 @@
 from .brush import *  # noqa: F403
 
 
+def inclusions(p, colours, marks):
+    """From a dark seam to a pale glint, in the rock's own palette."""
+    mineral = dict(zip("dmrslt", colours))
+    for x, y, mark in marks:
+        p.stamp(x, y, mark.split("/"), mineral)
+    p.settle(0.6)
+
+
+def split_rock(p, colours, count, chips):
+    """Break only a few edges so the planes don't turn into separate cobbles."""
+    planes, light, grit = p.stones(count), p.levels(count, 0.24, 0.76), p.noise(6)
+
+    def level(x, y):
+        face, _, _, gap = planes(x, y)
+        grain = grit(x, y)
+        return light[face] + 0.21 * grain - 0.18 * (gap < 0.45 and grain < -0.1)
+    p.fill(level, colours)
+    inclusions(p, colours, chips)
+
+
 @draws
 def stone(p):
-    p.mottle(["7b868e", "818c94", "869199", "8c979e", "939da3"], 0.15, 0.3, 0.12)
-    cracks(p, 0.89, 1.03, (1, 3, 1, 0.3, 6), (11, 5, 0.3, 1, 5), (13, 13, 1, -0.4, 5), (5, 9, 0.5, 1, 5),
-           (8, 1, 1, 0.5, 3))
-    p.settle()
+    """Broad faces with short chipped edges. This also sits behind the ore seams."""
+    p.stamp(0, 0, [
+        "2333443222231122",
+        "2233433253321222",
+        "1223311224423331",
+        "1132220113423332",
+        "4332123222322444",
+        "4333443321221344",
+        "3334433311211233",
+        "3212434211222333",
+        "2211234342233443",
+        "2220133343322342",
+        "3442223343112222",
+        "3433223332111233",
+        "3232111222344433",
+        "1122112233334541",
+        "2223344333222211",
+        "2233443222221222",
+    ], dict(zip("012345", ["677282", "75828f", "808c96", "8c969d", "9ba2a3", "a8ada9"])))
+    p.settle(0.6)
 
 
 @draws
@@ -42,9 +78,12 @@ def cobble(p):
 
 @draws
 def calcite(p):
-    veins, fine = p.noise(3, 4), p.noise(8)
-    p.fill(lambda x, y: 0.55 + 0.3 * veins(x + y, y) + 0.25 * fine(x, y) + p.spread(0.1),
-           ["d2d5d1", "dadcd8", "e2e3df", "e9eae6"])
+    """Honey-coloured veins between broad, milky crystals."""
+    faces, milk, wisps = p.stones(11), p.levels(11, 0.33, 0.85), p.noise(5)
+    colours = ["c3b4a2", "d2c3aa", "dfd3bc", "eae3ce", "f4efde", "fcfaee"]
+    p.fill(lambda x, y: milk[faces(x, y)[0]] + 0.23 * wisps(x, y), colours)
+    inclusions(p, colours, [(0, 2, "tl..../mttt../.mmdlt/...mm."), (6, 6, "mr../.dml/..ml/..rl"),
+                            (13, 13, "..rt/.mdt/mmtt/t..."), (3, 14, "mmr../.lmmr"), (11, 5, ".ll/mm./m..")])
 
 
 @draws
@@ -97,44 +136,51 @@ def deepslate(p):
 
 @draws
 def deepslate_top(p):
-    p.mottle(SLATE[1:], 0.2, 0.3, 0.1)
-    cracks(p, 0.84, 1.05, (1, 2, 1, 0.4, 6), (10, 5, 0.4, 1, 6), (3, 9, 1, -0.3, 5), (6, 13, 1, 0.3, 6),
-           (14, 13, 1, 0.5, 3))
-    p.settle(0.6)
+    """Thin, broken steps where the slate has peeled away along a bed."""
+    split_rock(p, ["363a44", "424852", "4b515b", "565d65", "62686c", "717674"], 9,
+               [(1, 2, "...lll/lttm../.mddd./....mm"), (11, 4, "md./.dm/.dl/..l/..l"),
+                (4, 9, "mmm../.lddd/..llm"), (10, 13, "ll.../.ltt./.mmmd"), (0, 11, ".m/dl/ml")])
+
+
+def crystals(p, colours, count, flecks):
+    """Cluster the grains that stand out from the finer ground of the rock."""
+    grains, light, fine = p.stones(count), p.levels(count, 0.2, 0.8), p.noise(7)
+    p.fill(lambda x, y: light[grains(x, y)[0]] + 0.22 * fine(x, y), colours)
+    inclusions(p, colours, flecks)
 
 
 @draws
 def granite(p):
-    p.mottle(["7f5648", "8e6354", "9b6f5f", "a87c6b", "b58b7a"], 0.12, 0.35, 0.3)
-    for x, y in p.spots(12):
-        p.put(x, y, "c7a394")
-        p.tone(x + 1, y, 0.92)
-    p.settle(0.6)
+    """Squarish feldspar and peach-coloured quartz in russet rock."""
+    crystals(p, ["7e514b", "8d5f56", "9b6a5c", "a97866", "b88975", "cb9f86"], 32,
+             [(2, 2, "tt./tll/.lm"), (10, 1, ".md/dmm"), (8, 6, ".lt/llt"), (14, 9, "tt/ls"),
+              (3, 8, "mm./.dd"), (11, 13, "md/.d"), (5, 12, "lls/tt./.l.")])
 
 
 @draws
 def diorite(p):
-    patches, fine = p.noise(6), p.noise(8)
-    p.fill(lambda x, y: 0.6 + 0.45 * patches(x, y) + 0.3 * fine(x, y) + p.spread(0.14), ["94979a", "a8abae", "bdc0c2", "d0d3d4", "dfe1e2"])
-    p.settle(0.6)
+    """Cold feldspar interrupted by little angular clots of dark hornblende."""
+    crystals(p, ["919aa5", "a4aeb5", "b4bec5", "c3ccd2", "d3dadb", "e5e7e2"], 26,
+             [(0, 3, ".mm/ddm/.d."), (6, 0, "ltt/tt."), (11, 4, "dm./.mm"), (5, 7, "lttt/..ll"),
+              (8, 10, "..d/mmd/.m."), (2, 12, "md/m."), (13, 12, "tt./ltt")])
 
 
 @draws
 def andesite(p):
-    p.mottle(["72787a", "7d8385", "888e90", "93999a"], 0.12, 0.3, 0.2)
-    for i, (x, y) in enumerate(p.spots(14)):
-        p.line(x, y, 1, 0, ["9da3a3", "989e9f"][:1 + i % 2])
-        p.tone(x, y + 1, 0.9)
-    p.settle(0.6)
+    """Small pale laths in a dense, green-grey matrix."""
+    crystals(p, ["616d70", "707b7c", "7b8785", "889390", "949e96", "a9afa1"], 22,
+             [(2, 0, "lm/tl/t."), (7, 4, "..lt/lll."), (12, 9, "mm../.dml"), (8, 13, "ttl./..ll"),
+              (3, 9, ".l/.t/lt"), (14, 3, "llm/..m")])
 
 
 @draws
 def tuff(p):
-    p.mottle(["55584f", "606358", "6b6e62", "76796c", "828576"], 0.14, 0.3, 0.2)
-    for i, (x, y) in enumerate(p.spots(16)):
-        p.line(x, y, *DIRECTIONS[i % 2], ["8b8d7d", "7e8172"][:1 + i % 2])
-        p.tone(x, y + 1, 0.88)
-    p.settle(0.6)
+    """Little pockets and soft ash inclusions in olive volcanic rock."""
+    ash, dust = p.noise(6), p.noise(9)
+    colours = ["424c4b", "515b54", "60695b", "717765", "828771", "94947b"]
+    p.fill(lambda x, y: 0.55 + 0.42 * ash(x, y) + 0.14 * dust(x, y), colours)
+    inclusions(p, colours, [(1, 3, ".mm/dmm/td."), (10, 1, "tt/.m"), (7, 6, "mm./tdd/.tm"),
+                            (2, 12, ".d/mmt"), (13, 9, "mdd/tm."), (9, 13, ".t/tt")])
 
 
 BASALT = ["36373b", "424347", "4e4f54", "5a5b60", "68696e"]
@@ -142,7 +188,13 @@ BASALT = ["36373b", "424347", "4e4f54", "5a5b60", "68696e"]
 
 @draws
 def smooth_basalt(p):
-    p.mottle(["3d3e43", "45464b", "4d4e53", "55565b"], 0.16, 0.22, 0.12)
+    """The faint winding bands of a cooling flow, without the fluting of columns."""
+    flow, bend = p.noise(4), p.noise(6)
+
+    def level(x, y):
+        band = flow(x, y) + 0.32 * bend(x, y)
+        return 0.46 + 0.39 * band + 0.23 * (-0.10 < band < 0.15)
+    p.fill(level, ["303342", "393d4b", "444854", "4e525b", "595d62", "696967"])
     p.settle(0.6)
 
 
@@ -169,15 +221,10 @@ def basalt_top(p):
 
 @draws
 def blackstone(p):
-    pieces, light, rough = p.stones(12), p.levels(12, 0.25, 0.75), p.noise(8)
-
-    def level(x, y):
-        piece, dx, dy, gap = pieces(x, y)
-        return light[piece] - 0.05 * (dx + dy) - 0.2 * (gap < 0.6) + 0.15 * rough(x, y) + p.spread(0.06)
-    p.fill(level, ["1a171d", "232026", "2c282f", "363138", "423b41"])
-    p.settle(0.6)
-    for x, y in p.spots(4):
-        p.put(x, y, "4b4247")
+    """Dark glassy slabs with plum shadows and a few bronze fractures."""
+    split_rock(p, ["17151f", "221f2b", "2a2631", "342e37", "41383f", "55464a"], 17,
+               [(1, 5, ".dm./dd../.lll"), (7, 2, ".tt/dll/mm."), (11, 9, "..mt/.mdt/dd.."),
+                (4, 12, "mlll/ddm."), (14, 0, "ld/md")])
 
 
 @draws

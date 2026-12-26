@@ -21,22 +21,45 @@ def leaves(shapes, colours, under, over, ground, shadow):
     return draw
 
 
-# Shapes: + is the lit side of a leaf, - the dark one.
+def sprays(colours, shapes):
+    """Little groups of leaves at different depths. Turn whole sprays so that the
+    leaflets keep their shape and the face looks right whichever way a block turns."""
+    def draw(p):
+        bed = p.noise(4)
+        p.fill(lambda x, y: colours[0 if bed(x, y) < -0.25 else 1])
+        for layer in (0, 2):
+            paint = dict(zip("dmlt", colours[layer:]))
+            for y in range(layer, SIZE, 4):
+                for x in range(layer, SIZE, 4):
+                    rows = p.pick(shapes).split("/")
+                    for _ in range(p.pick(range(4))):
+                        rows = list(zip(*rows[::-1]))
+                    p.stamp(x + p.pick((-1, 0, 1)), y + p.pick((-1, 0, 1)), rows, paint)
+    return draw
+
+
+# Lobes, paired leaflets, paddles, rosettes, pointed leaves and sprays of needles.
 DRAWINGS.update(
-    oak_leaves=leaves(["+o./oo-/.-.", ".+o/oo-/.-.", "+o/o-"], greys(0.65, 0.80, 0.90, 0.96, 1, 1), 16, 22, 0.25, 0.55),
+    # The low oak bushes in the jungle take the same intense tint as the canopy.
+    oak_leaves=sprays([(155, 146, 186, 255), (178, 164, 198, 255), (203, 181, 214, 255),
+                       (224, 200, 222, 255), (244, 222, 231, 255), (255, 255, 238, 255)],
+                      [".tt../.tll./lllm./lmmlm/.dmmd", ".ll./ttlm/lllm/.mmm/..dd"]),
+    acacia_leaves=sprays(greys(.66, .74, .79, .87, .93, 1),
+                         ["tt.ll/ll.ll/.mm../.lmmm/..dd.", ".lltt/.mltt/mm.../ddll./..mm."]),
+    mangrove_leaves=sprays(greys(.62, .71, .76, .85, .92, 1),
+                           ["...tt/..lll/.lllm/llmm./mmd..", ".ttl/.tll/.llm/lmm./mm../d..."]),
+    azalea_leaves=sprays(["4c6032", "546a32", "607632", "6c8038", "798f3d", "899e49"],
+                         [".ll../llmtt/.mmtt/mm.ll/mmdd.", "..tt./.lttl/.lllm/mm.mm/md..."]),
+    birch_leaves=sprays(["708f52", "789d55", "80a457", "8bb360", "99be68", "a7c971"],
+                        ["..t../.ttl./.lllm/..mm./..d..", "...ll/..ttl/.ttlm/.llm./..d.."]),
+    spruce_leaves=sprays(["213b3c", "244442", "294c45", "315649", "3c6250", "4b7057"],
+                         ["..l../.tl../.ttl./llmll/.mmm./mm.dm", ".ll.../.tl.l./.ttll./llmmm./.mm.mm/..d..."]),
+    # Keep a little of the blue in the shade under the strong green jungle tint.
     jungle_leaves=leaves(["..++./.+oo+/+oo-./o--..", "...++/.++oo/+oo-./.--.."],
-                         greys(0.55, 0.75, 0.87, 0.94, 0.98, 1), 9, 13, 0.3, 0.65),
-    acacia_leaves=leaves(["+o", "+/o", "+./.o", ".+/o."], greys(0.70, 0.79, 0.86, 0.92, 0.98), 30, 42, 0.35, 0.35),
+                         [(156, 140, 189, 255), (187, 160, 207, 255), (214, 175, 220, 255),
+                          (231, 187, 225, 255), (244, 200, 230, 255), (255, 220, 234, 255)], 9, 13, 0.3, 0.65),
     dark_oak_leaves=leaves([".++./+ooo/ooo-/.--.", ".++./++oo/ooo-/---."],
                            greys(0.70, 0.83, 0.90, 0.94, 0.97), 8, 12, 0.2, 0.65),
-    mangrove_leaves=leaves(["+o/oo/.-", "+oo/.o-", ".+/oo/o-"],
-                           greys(0.62, 0.76, 0.86, 0.93, 0.98, 1), 14, 20, 0.25, 0.55),
-    azalea_leaves=leaves(["+o./.o-", ".+/oo/-.", "+o"],
-                         ["4d6126", "5d742e", "6d8636", "7f993f", "93ad4c"], 18, 26, 0.3, 0.45),
-    birch_leaves=leaves(["+./oo", "+o/.-", ".+/oo"],
-                        ["668f44", "78a34f", "87b25b", "97c069", "a8cf7a"], 22, 30, 0.3, 0.5),
-    spruce_leaves=leaves(["+../.o./..-", "+/o/-", "+o-", "..-/.o./+.."],
-                         ["274339", "2c4d41", "335749", "3a6151", "456e5c"], 24, 34, 0.2, 0.3),
 )
 
 
