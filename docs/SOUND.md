@@ -17,7 +17,8 @@ recording is in it, and nothing is taken from Minecraft or any other game. Keep 
 - `make NAME ...` renders sounds, or all of them without a name, and writes the list.
 - `see NAME ...` draws all variants as waveform and spectrogram into one picture.
 - `check` holds every file to the rules below.
-- `board FILE.html` makes a page to listen to all of them. It needs ffmpeg.
+- `board FILE.html` makes a page to listen to all of them. Whoever listens can mark what does not fit
+  and copy the list. It needs ffmpeg.
 
 ## Rules
 

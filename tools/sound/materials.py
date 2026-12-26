@@ -125,7 +125,8 @@ def netherrack_step(t):
 def netherrack_dig(t):
     crunch = grains(t, tumble(t, 260, .18), (460, 3800), 1.1, .8, 3, hard=True)
     holes = snaps(t, tumble(t, 60, .18), (400, 1800), 1.5, -13, wild=2.5)
-    return mix(sole(t, .6, 420, 2.2, .0008, .55, .02, 160), .7 * full(crunch), .7 * full(holes), .4 * lumps(t, 7, .05, (380, 1000), 1.6), .15 * full(bubbles(t, t.fading(7, .06, .02), (2, 5), .5)))
+    return mix(sole(t, .6, 420, 2.2, .0008, .55, .02, 160), .7 * full(crunch), .7 * full(holes), .4 * lumps(t, 7, .05, (380, 1000), 1.6),
+               .15 * full(bubbles(t, t.fading(7, .06, .02), (2, 5), .5)))
 
 
 # ---- Loose ground ----
@@ -164,7 +165,8 @@ def sand_step(t):
     """Grains far too small to be heard one by one: only the flow of them."""
     fine = grains(t, under(t, 190, .064, .006), (1200, 5600), .9, .8, 3, hard=True)
     flow = even(band(t.noise(.2), 900, 4400)) * (1 + .3 * t.wander(70, .2)) * curve(samples(.2), (0, 0), (.02, 1), (.05, .5), (.075, .6), (.12, .15), (.19, 0))
-    return mix(foot(t, lambda: sole(t, .5, 400, 2.4, .0012, .5, .021, 185), .064, .25), .6 * full(fine), .055 * treble(flow, 3000, -5), .2 * full(snaps(t, under(t, 10, .064, .006), (900, 3400), .9, -10)))
+    return mix(foot(t, lambda: sole(t, .5, 400, 2.4, .0012, .5, .021, 185), .064, .25), .6 * full(fine), .055 * treble(flow, 3000, -5),
+               .2 * full(snaps(t, under(t, 10, .064, .006), (900, 3400), .9, -10)))
 
 
 @makes(3)
@@ -177,9 +179,10 @@ def sand_dig(t):
 @makes(4)
 def soul_step(t):
     """Sand that seems to breathe out under the foot."""
-    grain = hush(t, .24, 320, 1900, .08)
-    air = shape(even(throat(t.noise(.28), (t.about(430), 150, 1), (t.about(980), 200, .55), (2300, 400, .08))), (0, 0), (.085, 1), (.15, .6), (.27, 0))
-    return mix(.12 * grain, .12 * air, .6 * weight(t, .022, 115), .3 * thump(t.about(84), .03, .008))
+    fine = grains(t, under(t, 150, .062, .008), (520, 2800), 1.0, .8, 3)
+    vowel = t.about(1, .05) * curve(samples(.27), (0, 500), (.26, 360))
+    air = shape(even(throat(t.noise(.27), (vowel, 150, 1), (2.2 * vowel, 210, .55), (2300, 400, .08))), (0, 0), (.09, 1), (.15, .6), (.26, 0))
+    return mix(foot(t, lambda: sole(t, .4, 430, 1.8, .0016, .75, .021, 130), .06, .3), .5 * full(fine), .085 * air)
 
 
 @makes(3)
@@ -347,7 +350,8 @@ def copper_dig(t):
 def glass_step(t):
     """The foot on it swallows most of the ringing."""
     muffled = dict(GLASS, turns=20, contact=.0004)
-    return mix(foot(t, lambda: strike(t, **muffled, size=1.1), .06, .25, 3500), .5 * weight(t, .015, 175), .07 * full(grains(t, t.fading(10, .03), (2200, 6500), 5, hard=True)))
+    return mix(foot(t, lambda: strike(t, **muffled, size=1.1), .062, .3, 3500), .5 * weight(t, .017, 170), .01 * hush(t, .13, 900, 4000),
+               .07 * full(grains(t, t.fading(10, .03), (2200, 6500), 5, hard=True)))
 
 
 @makes(3)
@@ -368,18 +372,17 @@ def chime(t, freq, fall=0.14):
 @makes(4)
 def crystal_step(t):
     first = t.number - 1
-    return mix(chime(t, SCALE[first], .05), later(.45 * chime(t, SCALE[first + t.pick((1, 2))], .045), t.between(.03, .055)),
-               .3 * strike(t, **dict(GLASS, turns=20, contact=.0004), size=.8), .3 * weight(t, .013, 180))
+    tap = foot(t, lambda: strike(t, **dict(GLASS, turns=20, contact=.0004), size=1.0), .058, .3, 3500)
+    return mix(.75 * chime(t, SCALE[first], .05), later(.34 * chime(t, SCALE[first + t.pick((1, 2))], .045), t.between(.03, .055)), .6 * tap, .4 * weight(t, .014, 175))
 
 
 @makes(3)
 def crystal_dig(t):
     """A small cascade of them, over the crack that set it off."""
-    notes = t.chance.permutation(len(SCALE))[:5]
-    cascade = t.lay([(at, loud * chime(t, SCALE[n] * (2 if i > 2 else 1), .065)) for i, (n, at, loud) in
-                     enumerate(zip(notes, np.cumsum([0, *t.between(.03, .06, 4)]), (1, .7, .6, .25, .18)))])
-    crack = snaps(t, t.fading(16, .006), (1100, 3800), 2.5, -4, wild=2)
-    return mix(cascade, .35 * full(crack), .4 * strike(t, **GLASS, size=.7), .4 * weight(t, .018, 160))
+    notes, times = t.chance.permutation(len(SCALE))[:5], np.cumsum(np.append(0, t.octaves(.022, .1, 4)))
+    cascade = t.lay([(at, loud * chime(t, SCALE[n] * (2 if i > 2 else 1), .055)) for i, (n, at, loud) in enumerate(zip(notes, times, (1, .65, .5, .22, .15)))])
+    splinters = t.lay([(at, loud * strike(t, **GLASS, size=size)) for at, loud, size in zip(t.fading(9, .07, .006), t.between(.2, 1, 9), t.octaves(.35, .9, 9))])
+    return mix(.8 * cascade, .45 * full(snaps(t, t.fading(16, .006), (1100, 3800), 2.5, -4, wild=2)), .5 * strike(t, **GLASS, size=.9), .4 * full(splinters), .45 * weight(t, .018, 160))
 
 
 # ---- Soft and living things ----
@@ -395,8 +398,8 @@ def squash(t, freq, fall=0.04, drop=0.5):
 
 @makes(4)
 def fungus_step(t):
-    return mix(squash(t, 270, .026), .6 * weight(t, .018, 170), .25 * full(grains(t, under(t, 30), (350, 1500), .9)),
-               later(.3 * squash(t, 200, .026, -.35), t.between(.065, .085)))
+    """Rubbery flesh gives way, and springs back a little."""
+    return mix(foot(t, lambda: sole(t, .4, 460, 1.4, .0018, .7, .018, 170), .062, .3), .55 * squash(t, 285, .022), .35 * full(grains(t, under(t, 50, .06, .008), (420, 1900), .9, .8, 3)))
 
 
 @makes(3)
@@ -407,8 +410,8 @@ def fungus_dig(t):
 
 @makes(4)
 def moss_step(t):
-    return mix(full(burst(t, .18, {105: (1, .023), 210: (.9, .025), 420: (.4, .021), 850: (.1, .017)}, .011)),
-               .10 * full(rustle(t, t.between(.005, .09, 14), (700, 2500), .016, 1.0)))
+    return mix(full(burst(t, .18, {115: (1, .021), 220: (.95, .023), 430: (.5, .019), 860: (.16, .015)}, .007)), later(.3 * weight(t, .018, 170), t.about(.062, .15)),
+               .16 * full(rustle(t, under(t, 22, .06, .010), (650, 2600), .012, 1.0)), .14 * crowd(t, 420, 3000, 1.2, .8))
 
 
 @makes(3)
@@ -426,29 +429,31 @@ def suck(t, seconds, start, end):
 
 @makes(4)
 def mud_step(t):
-    slap = mix(weight(t, .015, 165), .6 * full(grains(t, t.fading(50, .012), (350, 2200), .9)))
-    return mix(slap, .16 * suck(t, .2, 330, t.about(900, .15)), .3 * full(bubbles(t, t.between(.04, .17, 9), (2.4, 6), .6)))
+    """The shoe slaps in, and the mud sucks at it as it comes out again."""
+    slap = mix(foot(t, lambda: sole(t, .5, 420, 1.4, .0014, .6, .016, 165), .062, .25), .5 * full(grains(t, under(t, 60, .055, .006), (380, 2300), .9, .8, 3)))
+    return mix(slap, .055 * suck(t, .19, 340, t.about(760, .12)), .36 * full(bubbles(t, np.sort(t.between(.03, .17, 13)), (1.8, 5.5), .3)))
 
 
 @makes(3)
 def mud_dig(t):
     slap = mix(weight(t, .025, 145), .7 * full(grains(t, t.fading(90, .02), (300, 2200), 1)))
-    return mix(slap, .18 * suck(t, .3, 280, t.about(850, .15)), .4 * full(bubbles(t, t.between(.03, .27, 18), (2.4, 8), .6)))
+    return mix(slap, .09 * suck(t, .3, 280, t.about(720, .12)), .45 * full(bubbles(t, np.sort(t.between(.03, .27, 24)), (2, 7), .3)))
 
 
 @makes(4)
 def sculk_step(t):
     """A strange skin: wet ticks, and a hollow somewhere below."""
-    ticks = bubbles(t, under(t, 14, .07, .03), (1.5, 3.6), .9, .6)
-    hollow = touch(body([(t.about(112), .035, 1), (t.about(187), .028, .8), (t.about(301), .02, .5), (t.about(466), .013, .3)]), .006)
-    return mix(.55 * full(ticks), .8 * full(hollow), .4 * full(grains(t, under(t, 30), (400, 2000), .8)))
+    ticks = bubbles(t, under(t, 14, .062, .012), (1.3, 3.4), .35, .5, 1.6)
+    hollow = touch(body([(t.about(131), .026, 1), (t.about(217), .022, .8), (t.about(351), .015, .55), (t.about(543), .010, .35)]), .004)
+    return mix(foot(t, lambda: sole(t, .5, 560, 1.5, .0012, .6, .017, 165), .058, .3), .32 * full(ticks), .45 * full(hollow), .35 * full(grains(t, under(t, 50, .06, .008), (480, 2400), .9, .8, 3)))
 
 
 @makes(3)
 def sculk_dig(t):
-    ticks = bubbles(t, t.fading(30, .055), (1.4, 4.5), .9, .6)
-    hollow = touch(body([(t.about(98), .05, 1), (t.about(164), .04, .8), (t.about(263), .03, .5), (t.about(410), .018, .3)]), .005)
-    return mix(.55 * full(ticks), .9 * full(hollow), .5 * full(grains(t, t.fading(80, .045), (350, 2200), .9)), .3 * full(rustle(t, t.fading(16, .04), (600, 2400), .012)))
+    ticks = bubbles(t, tumble(t, 30, .19), (1.3, 4.2), .35, .5, 1.6)
+    hollow = touch(body([(t.about(122), .036, 1), (t.about(201), .03, .8), (t.about(327), .022, .55), (t.about(507), .014, .35)]), .003)
+    skin = rustle(t, tumble(t, 26, .16), (600, 2400), .012, 1.0)
+    return mix(sole(t, .55, 400, 1.8, .0011, .7, .023, 150), .38 * full(ticks), .55 * full(hollow), .5 * full(grains(t, tumble(t, 110, .17), (400, 2400), 1.0, .8, 3)), .28 * full(skin))
 
 
 @makes(4)

@@ -1,7 +1,8 @@
 """Things in the hand: tools, armour, buckets, chests, paper."""
 from bench import *  # noqa: F403
-from materials import COPPER, METAL, WOOD, chime
-from player import wash, whoosh
+from materials import GLASS, METAL, WOOD, lumps, tumble
+from player import plunge, wash, whoosh
+from surroundings import blup
 
 
 @makes(2)
@@ -15,9 +16,10 @@ def pop(t):
 
 @makes(1)
 def tool_break(t):
-    snap = grains(t, t.fading(26, .006), (700, 3600), 3)
-    bits = grains(t, t.fading(16, .07, .03), (900, 3200), 8, wild=1)
-    return mix(full(snap), .6 * strike(t, **WOOD), .35 * full(bits), .3 * thump(130, .02))
+    """The handle snaps, and what was fixed to it comes loose."""
+    snap = snaps(t, t.fading(22, .005), (650, 2600), 3, -8, wild=1.8)
+    bits = lumps(t, 9, .07, (650, 1900), 4, .05)
+    return mix(.9 * strike(t, **WOOD, size=.72), full(snap), .55 * bits, later(.2 * strike(t, **METAL, size=.5), .06), .4 * weight(t, .018, 165))
 
 
 @makes(1)
@@ -27,53 +29,67 @@ def click(t):
 
 # ---- Armour put on ----
 
-def cloth(t, seconds, count=22, pitch=(500, 2400)):
-    return full(rustle(t, np.sort(seconds * t.between(0, .85, count)), pitch, .022))
+def cloth(t, seconds, count=30, pitch=(320, 1900)):
+    """Cloth and leather are pulled over a body, in two moves."""
+    half = count // 2
+    times = seconds * np.sort(np.concatenate([.45 * t.chance.beta(1.6, 1.9, half), .45 + .5 * t.chance.beta(1.6, 1.9, count - half)]))
+    return full(low(rustle(t, times, pitch, .024, 1.0, 1.2), 3600))
 
 
 def plates(t, times, stuff, size=1.0):
-    return full(t.lay([(at, t.between(.35, 1) * strike(t, **stuff, size=size * t.between(.8, 1.2))) for at in times]))
+    return full(t.lay([(at, loud * strike(t, **stuff, size=size * t.between(.8, 1.2))) for at, loud in zip(times, (1, *t.between(.35, .8, len(times) - 1)))]))
 
 
 @makes(2)
 def wear_cloth(t):
-    return mix(cloth(t, .38), .3 * full(burst(t, .3, {150: (1, .05), 320: (.8, .05)}, .03)))
+    return mix(cloth(t, .4, 34), .35 * full(shape(burst(t, .4, {130: (1, .3), 270: (.8, .3)}, .03), (0, 0), (.08, 1), (.18, .3), (.27, .8), (.4, 0))))
 
 
 @makes(2)
 def wear_iron(t):
-    return mix(plates(t, [0, t.between(.09, .14), t.between(.2, .28)], METAL, .7), .4 * cloth(t, .38))
+    dull = dict(METAL, contact=.0004)
+    return mix(plates(t, [0, t.between(.09, .13), t.between(.17, .21), t.between(.27, .31)], dull, .62), .4 * cloth(t, .38), .3 * weight(t, .018, 170))
 
 
 @makes(2)
 def wear_gold(t):
-    return mix(plates(t, [0, t.between(.1, .15), t.between(.22, .3)], METAL, .85), .4 * cloth(t, .4))
+    """Softer and heavier than iron: it hardly rings."""
+    soft = dict(METAL, contact=.0011, turns=8, share=.8)
+    return mix(plates(t, [0, t.between(.1, .15), t.between(.24, .3)], soft, .78), .4 * cloth(t, .4), .45 * weight(t, .022, 145))
 
 
 @makes(2)
 def wear_diamond(t):
-    notes = t.lay([(at, t.between(.4, 1) * chime(t, t.octaves(900, 1500), .05)) for at in (0, t.between(.07, .12), t.between(.17, .25))])
-    return mix(full(notes), .4 * cloth(t, .38))
+    hard = dict(GLASS, turns=38, contact=.00018)
+    return mix(plates(t, [0, t.between(.06, .1), t.between(.16, .2), t.between(.25, .31)], hard, .72), .4 * cloth(t, .38), .2 * weight(t, .016, 180))
 
 
 # ---- Weapons ----
 
 @makes(2)
 def bow(t):
-    string = struck([(t.about(128), .05, 1), (258, .035, .7), (390, .022, .5), (655, .014, .35), (930, .01, .2)], .003)
-    return mix(full(string), .3 * whoosh(t, .24, 1300), .25 * strike(t, **WOOD, size=.6))
+    """The string leaps forward and stops dead, and the arrow is gone."""
+    base = t.about(104)
+    string = body([(base * n * (1 + .004 * n * n), .034 / n ** .5, t.pick((-1, 1)) * t.between(.5, 1) / n ** .7) for n in range(1, 13)])
+    slap = strike(t, (620, 6000, 2, .5), contact=.0004)
+    rush = whoosh(t, .2, t.about(1750), .5, .5, 1.5)
+    return mix(.6 * full(string), .8 * slap, .4 * strike(t, **WOOD, size=.7), .17 * rush, .2 * weight(t, .016, 170))
 
 
 @makes(3)
 def arrow_hit(t):
     """The head bites into the wood, and the shaft trembles."""
-    shaft = body([(t.about(150), .05, 1), (t.about(410), .03, .4)]) * (1 + .5 * np.sin(2 * np.pi * 31 * clock(.35)))
-    return mix(strike(t, **WOOD), .3 * full(shaft), .2 * full(grains(t, t.fading(9, .006), (900, 2800), 2)), .4 * thump(t.about(120), .02))
+    beat = 1 + .7 * np.sin(2 * np.pi * t.about(38) * clock(.3))
+    shaft = full(crowd(t, 260, 2400, 9, .7, 24))
+    shaft = shaft[:len(beat)] * beat[:len(shaft)] * np.exp(-np.arange(min(len(shaft), len(beat))) / RATE / .06)
+    bite = snaps(t, t.fading(10, .003), (900, 3200), 1.6, -9, wild=1.5)
+    return mix(strike(t, **WOOD, size=.9), .7 * full(bite), .4 * full(shaft), .6 * weight(t, .019, 155))
 
 
 @makes(3)
 def shield(t):
-    return mix(strike(t, **WOOD), .28 * strike(t, **METAL), .5 * thump(t.about(100), .028))
+    """Wood takes the blow; the iron around it answers."""
+    return mix(strike(t, **WOOD, size=1.15), .5 * strike(t, **METAL, size=.85), .35 * full(snaps(t, t.fading(12, .004), (700, 2600), 1.8, -9, wild=1.6)), .75 * weight(t, .026, 130))
 
 
 @makes(2)
@@ -83,42 +99,45 @@ def throw(t):
 
 # ---- Buckets ----
 
-BUCKET = [(385, .05, 1), (720, .04, .7), (1210, .03, .4), (1900, .015, .15)]
-
-
 def pail(t):
-    return full(struck(loosely(t, BUCKET), .003))
+    return strike(t, **dict(METAL, contact=.0006), size=.7)
 
 
 @makes(2)
 def bucket_fill(t):
     """Water runs in, and the hollow above it gets smaller and higher."""
-    seconds = .6
-    rush = wash(t, seconds, [(0, 420), (1, t.about(980))], [(0, 0), (.15, 1), (.7, .7), (1, 0)], .8)
-    return mix(.3 * rush, .7 * full(bubbles(t, np.sort(seconds * t.between(.05, .9, 60)), (1.8, 7), .5)), .16 * pail(t))
+    seconds = .62
+    times = np.sort(seconds * t.chance.beta(1.5, 1.7, 150))
+    run = mix(full(bubbles(t, times, (1.1, 5), .25, .4, 2.6)), .13 * wash(t, seconds, [(0, 1200), (1, 1700)], [(0, 0), (.12, 1), (.75, .7), (1, 0)]))[:samples(seconds)]
+    hollow = tone(run, bend(seconds, (0, 330), (1, t.about(1020))), 240)
+    return mix(run, 1.1 * hollow, .1 * pail(t), .2 * weight(t, .025, 160))
 
 
 @makes(2)
 def bucket_empty(t):
-    seconds = .62
-    rush = wash(t, seconds, [(0, 1000), (.4, 750), (1, 420)], [(0, 0), (.12, 1), (.5, .6), (1, 0)], 1.2)
-    return mix(.32 * rush, .7 * full(bubbles(t, t.fading(60, .16, .03), (1.8, 9), .5)), .12 * pail(t))
+    """All of it goes at once, and lands."""
+    return mix(later(plunge(t, .55, 1.15, .5, 135), .02), .5 * full(low(bubbles(t, t.fading(16, .06), (4, 11), .15, .6, 1.4), 900)), .08 * pail(t))
 
 
 def slush(t, seconds, pitch):
     """Molten rock moves: thick and slow, in lumps."""
-    return mix(.3 * wash(t, seconds, pitch, [(0, 0), (.3, 1), (.65, .7), (1, 0)], .9), full(bubbles(t, np.sort(seconds * t.between(.05, .75, 9)), (9, 24), .8, .5)),
-               .12 * full(grains(t, np.sort(seconds * t.between(0, .9, 26)), (600, 2200), 1.4)))
+    count = 6
+    times = np.linspace(.02, .72, count) * seconds + t.spread(.02, count)
+    heaves = t.lay([(at, loud * blup(t, freq, .24, .7)) for at, loud, freq in zip(times, t.between(.5, 1, count), np.geomspace(*pitch, count) * (1 + t.spread(.08, count)))])
+    crust = snaps(t, np.sort(seconds * t.between(0, .8, 26)), (420, 1700), 1.5, -11, wild=2.5)
+    drag = shape(even(tone(t.noise(seconds), bend(seconds, (0, 3 * pitch[0]), (1, 3 * pitch[1])), 420)) * (1 + .5 * t.wander(17, seconds)),
+                 (0, 0), (.3 * seconds, 1), (.7 * seconds, .6), (seconds, 0))
+    return mix(full(heaves), .4 * full(crust), .12 * drag)
 
 
 @makes(2)
 def bucket_fill_lava(t):
-    return mix(slush(t, .75, [(0, 170), (1, 330)]), .14 * pail(t))
+    return mix(slush(t, .75, (105, 210)), .1 * pail(t))
 
 
 @makes(2)
 def bucket_empty_lava(t):
-    return mix(slush(t, .78, [(0, 330), (1, 160)]), later(.5 * thump(88, .05, .01), .12))
+    return mix(slush(t, .8, (215, 95)), later(.6 * weight(t, .05, 105), .14))
 
 
 @makes(2)
@@ -126,8 +145,9 @@ def milk(t):
     """Two thin jets against the wall of a pail."""
     out = []
     for at in (0, t.between(.24, .29)):
-        jet = shape(even(band(t.noise(.2), 900, 3800)), (0, 0), (.03, 1), (.12, .6), (.19, 0))
-        out += [(at, .22 * mix(jet, .5 * even(through(jet, BUCKET)[:len(jet)]))), (at + .03, .3 * full(bubbles(t, np.sort(t.between(0, .15, 12)), (1.6, 4), .4)))]
+        jet = shape(even(band(t.noise(.2), 1000, 4200)) * (1 + .5 * t.wander(60, .2)), (0, 0), (.025, 1), (.1, .6), (.19, 0))
+        out += [(at, .15 * jet), (at + .004, .22 * full(through(jet, [(610, .006, 1), (1040, .005, .8), (1730, .004, .6)]))),
+                (at + .02, .45 * full(bubbles(t, np.sort(t.between(0, .16, 34)), (.9, 3.2), .3, .4, 2.2)))]
     return t.lay(out)
 
 
@@ -135,45 +155,56 @@ def milk(t):
 def shears(t):
     """Two blades slide along each other and meet."""
     out = []
-    for at in (0, t.between(.15, .18)):
-        slide = shape(even(band(t.noise(.09), 1800, 5200)), (0, 0), (.05, 1), (.075, .8), (.088, 0))
-        out += [(at, .15 * slide), (at + .07, .6 * full(struck([(1350, .012, 1), (2150, .009, .7), (3300, .005, .3)], .0012)))]
-    return t.lay(out)
+    for at in (0, t.between(.17, .2)):
+        slide = grains(t, np.sort(.074 * t.between(0, 1, 130) ** .87), (2300, 6800), 5, .5, 2, hard=True)
+        meet = strike(t, (1500, 9000, 2.4, .3), slab(1450, 6, 1.6, .05), 4.5, .5, .0002, lasting=.3)
+        out += [(at, .16 * full(slide)), (at + .07, t.between(.75, 1) * meet)]
+    return mix(t.lay(out), .06 * full(rustle(t, np.sort(t.between(0, .25, 14)), (500, 2200), .015, 1.0)))
 
 
 @makes(1)
 def dye(t):
-    return mix(full(burst(t, .14, {190: (1, .016), 430: (.8, .013), 950: (.35, .009)}, .003)), .4 * full(bubbles(t, t.fading(5, .02, .004), (2.4, 5), .6)))
+    """A wet pat."""
+    return mix(weight(t, .014, 190), .5 * crowd(t, 420, 3000, 1.2, .7), .45 * full(snaps(t, t.fading(12, .008), (600, 2200), 1.3, -11, wild=1.8)),
+               .3 * full(bubbles(t, t.fading(7, .02, .004), (1.8, 4.5), .2)))
 
 
 # ---- Chests, paper, berries ----
 
 @makes(1)
 def chest_open(t):
-    """The hinge sticks and slips, and the wood of the lid rings along."""
+    """The hinge sticks and slips in three short pulls, and the wood of the lid rings along."""
     seconds = .46
-    creak = through(slips(t, bend(seconds, (0, 58), (.4, 105), (.75, 88), (1, 130)), .22), [(330, .012, 1), (560, .01, .9), (910, .007, .6), (1480, .004, .3)])[:samples(seconds)]
-    return mix(shape(full(creak), (0, .2), (.12, .7), (.33, 1), (seconds, 0)), .35 * strike(t, **WOOD))
+    rate = 290 * bend(seconds, (0, .5), (.3, 1), (.5, .78), (1, 1.25)) * (1 + .05 * t.wander(18, seconds))
+    wood = [(freq, 5.5 / freq, t.between(.4, 1) * t.pick((-1, 1)) * (600 / freq) ** .5) for freq in np.geomspace(600, 3200, 16) * (1 + t.spread(.08, 16))]
+    pulls = np.clip(.55 + .6 * t.wander(9, seconds), .03, 1.2)
+    creak = full(high(through(slips(t, rate, .2), wood), 480, 2)) * pulls
+    return mix(.85 * strike(t, **WOOD, size=.8), .8 * shape(creak, (0, .1), (.08, .8), (.3, 1), (seconds, 0)), .4 * weight(t, .018, 160))
 
 
 @makes(2)
 def chest_close(t):
-    return mix(strike(t, **WOOD), .6 * thump(t.about(92), .035), later(.3 * strike(t, **WOOD, size=.8), t.between(.05, .07)),
-               .12 * strike(t, **COPPER)[:samples(.12)])
+    """The lid falls shut, jumps once, and the latch follows."""
+    return mix(strike(t, **WOOD, size=1.1), .8 * weight(t, .027, 125), later(.3 * strike(t, **WOOD, size=.9), t.between(.05, .07)),
+               later(.22 * strike(t, **METAL, size=.5), t.between(.02, .035)))
 
 
 @makes(3)
 def page(t):
-    seconds = t.about(.32, .15)
-    sheet = tone(t.noise(seconds), bend(seconds, (0, 1300), (.5, 2600), (1, 1500)), 2200) * (1 + .8 * t.wander(70, seconds))
-    return mix(.2 * shape(even(sheet), (0, 0), (.4 * seconds, 1), (.6 * seconds, .5), (.8 * seconds, .6), (seconds, 0)), .3 * full(grains(t, np.sort(seconds * t.between(.2, .9, 26)), (1200, 4200), 1.4)))
+    """Paper lifts, flutters over, and lies down."""
+    seconds = t.about(.36, .12)
+    beats = np.cumsum(t.about(19, .15) * (1 + .5 * t.wander(9, seconds))) / RATE
+    flutter = np.clip(.75 + .28 * np.sin(2 * np.pi * beats) + .4 * t.wander(38, seconds), .1, None)
+    freq = bend(seconds, (0, 1100), (.5, 2100), (1, 1300))
+    sheet = shape(even(tone(t.noise(seconds), freq, 1.1 * freq)) * flutter, (0, 0), (.38 * seconds, 1), (.6 * seconds, .55), (.8 * seconds, .6), (seconds, 0))
+    folds = snaps(t, np.sort(seconds * t.chance.beta(1.8, 1.8, 26)), (700, 2600), 1.0, -11, wild=2.8)
+    return mix(.2 * sheet, .6 * full(folds), later(.18 * weight(t, .012, 230), .8 * seconds))
 
 
 @makes(2)
 def berries(t):
-    pluck = lambda: mix(full(squeak(t)), .5 * full(grains(t, t.fading(4, .004), (800, 2200), 2, wild=.7)))
-    return mix(pluck(), later(.7 * pluck(), t.between(.09, .13)), .3 * full(rustle(t, t.fading(18, .07), (1200, 4200), .013)))
-
-
-def squeak(t):
-    return body([(t.about(520, .1), .010, 1), (t.about(930, .1), .007, .5)])
+    """Two of them are plucked off, and the leaves spring back."""
+    def pluck(size):
+        return mix(strike(t, (620 / size, 5000, 1.5, .7), [(720, 1), (1240, .5)], 3, .5, .0006, size), .3 * full(snaps(t, t.fading(5, .004), (900, 2600), 1.4, -10, wild=1.5)))
+    leaves = rustle(t, tumble(t, 34, .2, 3), (850, 3600), .013, 1.0, 1.8)
+    return mix(pluck(1), later(.7 * pluck(.85), t.between(.09, .12)), .4 * full(leaves))

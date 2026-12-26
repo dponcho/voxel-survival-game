@@ -85,49 +85,52 @@ def eat(t):
 
 @makes(2)
 def drink(t):
-    """Two gulps: the throat shuts, and the air behind the water rises in tone."""
+    """Two gulps: the throat closes on the water, and the hollow behind it opens again."""
     out = []
-    for at in (0, t.between(.2, .24)):
-        length = t.about(.13, .1)
-        freq = bend(length, (0, t.about(240)), (.55, 300), (1, t.about(620)))
-        gulp = np.sin(2 * np.pi * np.cumsum(freq) / RATE) + .35 * even(tone(t.noise(length), freq * 2.1, 200))
-        out += [(at, shape(full(gulp), (0, 0), (.02, .7), (.7 * length, 1), (length, 0))), (at + .02, .3 * full(bubbles(t, np.sort(t.between(0, .1, 6)), (3, 6), .7)))]
-    return low(t.lay(out), 2600)
+    for at, up in ((0, 1), (t.between(.2, .24), t.between(1.05, 1.15))):
+        length = t.about(.12, .1)
+        path = up * bend(length, (0, 270), (.5, 330), (1, 560))
+        gulp = even(tone(t.noise(length), path, .16 * path) + .7 * tone(t.noise(length), 2.3 * path, .4 * path)) + .4 * np.sin(2 * np.pi * np.cumsum(path) / RATE)
+        out += [(at, .5 * weight(t, .012, 200)), (at + .012, .45 * shape(gulp, (0, 0), (.3 * length, 1), (.75 * length, .7), (length, 0))),
+                (at + .02, .3 * full(bubbles(t, np.sort(t.between(0, .1, 14)), (1.4, 5), .2, .5, 2)))]
+    return low(t.lay(out), 3000)
 
 
 @makes(1)
 def burp(t):
-    seconds = .34
-    folds = voice(t, bend(seconds, (0, 92), (.4, 118), (1, 84)), .5, .08, .35, .1)
-    out = throat(folds, (bend(seconds, (0, 420), (.4, 560), (1, 380)), 110, 1), (1050, 160, .5), (2300, 300, .1))
-    return low(shape(out, (0, 0), (.03, 1), (.2, .7), (seconds, 0)), 2800)
+    """Small and polite."""
+    seconds = .29
+    folds = voice(t, 99 * bend(seconds, (0, 1.15), (.35, 1.1), (1, 1)), .58, .25, .45, .65, .1)
+    open_ = bend(seconds, (0, .8), (.4, 1.15), (1, .8))
+    return low(shape(throat(folds, (413 * open_, 150, 1), (1290 * open_, 215, .45), (2300, 300, .02)), (0, 0), (.03, 1), (.6 * seconds, .75), (seconds, 0)), 3200)
 
 
-def wash(t, seconds, pitch, loud, width=1.1):
-    """Water that is pushed aside: a rush of many small swirls."""
+def wash(t, seconds, pitch, loud, width=.9):
+    """Water that is pushed aside: a rush of many small swirls, never quite even."""
     freq = bend(seconds, *pitch)
-    return shape(even(tone(t.noise(seconds), freq, width * freq) * (1 + .5 * t.wander(35, seconds))), *((share * seconds, value) for share, value in loud))
+    swirl = np.clip(1 + .4 * t.wander(32, seconds) + .3 * t.wander(11, seconds), 0, None)
+    return even(tone(t.noise(seconds), freq, width * freq) * swirl) * bend(seconds, *loud)
 
 
 @makes(4)
 def swim(t):
-    seconds = t.between(.48, .66)
-    rush = wash(t, seconds, [(0, 420), (.4, t.about(950, .15)), (1, 380)], [(0, 0), (.35, 1), (.65, .5), (1, 0)])
-    return mix(.24 * rush, .5 * full(bubbles(t, np.sort(seconds * t.between(.1, .8, 22)), (2.2, 8), .6)))
+    """One stroke: the arm pushes, the water curls in behind it, and a little drips off."""
+    seconds = t.between(.5, .68)
+    rush = wash(t, seconds, [(0, 700), (.4, t.about(1500, .15)), (1, 600)], [(0, 0), (.3, 1), (.6, .5), (1, 0)])
+    curl = bubbles(t, np.sort(seconds * t.chance.beta(2, 2.4, 26)), (1.2, 6), .14, .7, 1.7)
+    drops = bubbles(t, np.sort(seconds * t.chance.beta(2.6, 1.8, 120)), (.7, 2.1), 1.1, .4, 2.2)
+    laps = snaps(t, np.sort(seconds * t.chance.beta(1.8, 2.6, 9)), (700, 3000), 1.6, -11, wild=1.6)
+    return mix(.17 * rush, .8 * full(curl), .16 * full(drops), .6 * full(laps), .2 * weight(t, .04, 130))
 
 
 @makes(2)
 def splash(t):
-    drops = bubbles(t, t.fading(50, .13, .015), (1.6, 7), .6)
-    rush = wash(t, .5, [(0, 1500), (.3, 900), (1, 600)], [(0, 0), (.03, 1), (.3, .45), (1, 0)], 1.5)
-    return mix(.3 * rush, .8 * full(drops), .5 * thump(t.about(130), .03, .004))
+    return plunge(t, .55, 1, .45, 150)
 
 
 @makes(1)
 def splash_big(t):
-    drops = bubbles(t, t.fading(110, .22, .02), (1.8, 13), .6)
-    rush = wash(t, 1.0, [(0, 1200), (.2, 700), (1, 450)], [(0, 0), (.025, 1), (.3, .5), (1, 0)], 1.5)
-    return mix(.34 * rush, .8 * full(drops), .8 * thump(78, .06, .005))
+    return plunge(t, 1.1, 1.8, .9, 100)
 
 
 # ---- Fighting ----
@@ -175,3 +178,17 @@ def blow_sweep(t):
     """A wide stroke, and the edge of the blade sings a little."""
     edge = body([(t.about(freq, .02), .055 * (1480 / freq), loud) for freq, loud in ((1480, 1), (1497, .7), (2260, .5), (3180, .2))])
     return mix(whoosh(t, .4, t.about(1250), .7, .3, 1.6), later(.12 * full(shape(edge, (0, 0), (.02, 1))), .13), .35 * flesh(t, .5, .02, 160, .6, .4))
+
+
+def plunge(t, seconds, size, heavy, freq):
+    """Something falls into water: a few slaps, the hollow behind it closes with a gulp, and what flew up comes down
+    again as drops."""
+    def soon(start, spread, count):
+        times = start + t.chance.gamma(1.9, spread * size, int(count * size))
+        return np.sort(times[times < .92 * seconds])
+    slaps = snaps(t, t.fading(12, .026), (900 / size, 4400 / size), 1.6, -9, wild=1.6)
+    rush = wash(t, seconds, [(0, 2900 / size), (.25, 1350 / size), (1, 640 / size ** .5)], [(0, 0), (.05, 1), (.3, .5), (.6, .18), (1, 0)])
+    hollow = bubbles(t, soon(.02, .055, 26), (1.1, 5.9 * size), .14, .7, 1.7)
+    drops = bubbles(t, soon(.07, .07, 170), (.65, 2.0), 1.2, .4, 2.2)
+    return mix(full(slaps), .13 * rush, .85 * full(hollow), .13 * full(drops),
+               .16 * full(grains(t, soon(.03, .06, 44), (1500, 6000), 1, .4, hard=True)), heavy * weight(t, .03 * size, freq))

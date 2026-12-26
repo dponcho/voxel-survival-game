@@ -25,6 +25,7 @@ const NETHER := {"Nether wastes": "nether_wastes", "Crimson forest": "crimson_fo
 const HURT := {CairnLife.DROWNING: "hurt_water", CairnLife.LAVA: "hurt_fire", CairnLife.BURNING: "hurt_fire", CairnLife.FLAMES: "hurt_fire", CairnLife.MAGMA: "hurt_fire", CairnLife.CACTUS: "hurt_thorn",
 	CairnLife.THORNS: "hurt_thorn", CairnLife.FREEZING: "hurt_cold"}
 const STROKE_SECONDS := 0.2 # While the player mines.
+const MOST_AT_ONCE := 16 # Nobody can tell more noises apart in one moment, for example when a slope full of flowers comes loose.
 
 var game: Node3D
 var walked := 0.0 # The part of a step that the player has gone.
@@ -126,7 +127,7 @@ func dress(item: int) -> void:
 
 # For every tick that the world goes on.
 func live(delta: float) -> void:
-	for noise: Array in game.world.blocks.take_noises(): _hear(noise[0], noise[1], noise[2], noise[3], noise[4], noise[5])
+	for noise: Array in game.world.blocks.take_noises().slice(0, MOST_AT_ONCE): _hear(noise[0], noise[1], noise[2], noise[3], noise[4], noise[5])
 	var under: bool = game.head_under != 0 and World.BLOCKS[game.head_under].water
 	if under != was_under: Sounds.play("dive" if under else "surface")
 	was_under = under

@@ -30,32 +30,32 @@ def cow_say(t):
 
 @makes(2)
 def cow_hurt(t):
-    seconds = t.about(0.78, 0.06)
-    pitch = t.about(168) * bend(seconds, (0, .72), (.2, 1.08), (.55, 1), (1, .6))
-    opening = bend(seconds, (0, .05), (.16, 1), (.65, .9), (1, .15))
-    return shape(moo(t, seconds, pitch, opening, 0.1, 0.03), (0, 0), (.06, .9), (.25 * seconds, 1), (.6 * seconds, .8), (seconds, 0))
+    """The same voice, higher and out of breath."""
+    seconds = t.about(0.92, 0.05)
+    pitch = t.about(182, .05) * bend(seconds, (0, .83), (.28, 1.08), (.6, 1), (1, .65))
+    opening = bend(seconds, (0, .09), (.24, 1), (.7, .9), (1, .12))
+    return shape(moo(t, seconds, pitch, opening, 0.1, 0.003), (0, 0), (.09 * seconds, .8), (.3 * seconds, 1), (.7 * seconds, .85), (seconds, 0))
 
 
-def hoof(t, weight, click, dull):
-    """A hoof on earth: horn that knocks, and ground that gives way."""
-    knock = struck(loosely(t, [(click, .010, 1), (1.7 * click, .007, .5), (2.9 * click, .004, .2)]), dull)
-    pat = burst(t, 0.14, {130: (1, .018), 260: (.8, .018), 560: (.35, .014)}, 0.003)
-    return mix(0.45 * full(knock), full(pat), 0.7 * thump(t.about(weight), 0.024, 0.004), 0.12 * full(grains(t, t.fading(14, .03), (500, 2400), 1.3)))
+def hoof(t, click, heavy, freq):
+    """A hoof on earth: horn that knocks, short and dry, and ground that gives way a little."""
+    knock = strike(t, (click, 5000, 2, .5), [(1.15 * click, 1), (1.95 * click, .5)], 4, .5, .001)
+    return mix(.6 * knock, heavy * weight(t, .018, freq), .35 * full(grains(t, under(t, 50, .05, .007), (380, 2200), .9, .8, 3)))
 
 
 @makes(3)
 def cow_step(t):
-    return mix(hoof(t, 92, 430, .003), later(0.5 * hoof(t, 100, 470, .003), t.between(.055, .08)))
+    return mix(hoof(t, 430, .9, 135), later(.45 * hoof(t, 470, .8, 150), t.between(.055, .08)))
 
 
 @makes(3)
 def pig_step(t):
-    return mix(hoof(t, 125, 620, .002), later(0.45 * hoof(t, 135, 680, .002), t.between(.04, .06)))
+    return mix(hoof(t, 640, .6, 165), later(.4 * hoof(t, 700, .5, 180), t.between(.04, .06)))
 
 
 @makes(3)
 def sheep_step(t):
-    return mix(hoof(t, 135, 760, .0018), later(0.4 * hoof(t, 145, 820, .0018), t.between(.045, .065)))
+    return mix(hoof(t, 760, .55, 175), later(.35 * hoof(t, 830, .45, 190), t.between(.045, .065)))
 
 
 # ---- Pig ----
@@ -122,7 +122,8 @@ def cluck(t, seconds, loud=1.0, up=1.0):
 @makes(3)
 def hen_say(t):
     out, at = [], 0
-    for seconds, loud, up in ([(.08, .6, .95), (.09, .7, .98), (.2, 1, 1.22)], [(.09, .75, 1), (.24, 1, 1.26)], [(.075, .5, .93), (.075, .6, .96), (.085, .7, 1), (.21, 1, 1.22)])[t.number - 1]:
+    for seconds, loud, up in ([(.08, .6, .95), (.09, .7, .98), (.2, 1, 1.22)], [(.09, .75, 1), (.24, 1, 1.26)],
+                              [(.075, .5, .93), (.075, .6, .96), (.085, .7, 1), (.21, 1, 1.22)])[t.number - 1]:
         out.append((at, cluck(t, t.about(seconds, .08), loud, up)))
         at += seconds + t.between(.075, .13)
     return low(t.lay(out), 6000)
@@ -136,7 +137,10 @@ def hen_hurt(t):
 
 @makes(2)
 def hen_step(t):
-    return mix(full(grains(t, [0, .012, .03], (900, 2600), 2, wild=.5)), 0.5 * full(burst(t, 0.06, {240: (1, .009), 520: (.7, .008)}, .002)))
+    """Three toes and a claw, and hardly any weight."""
+    toes = t.lay([(at, loud * strike(t, (1200 * size, 7000, 1.6, .4), contact=.0004)) for at, loud, size in
+                  zip((0, t.between(.009, .014), t.between(.024, .034)), (1, .7, .45), t.octaves(.8, 1.5, 3))])
+    return mix(full(toes), .4 * weight(t, .009, 260), .2 * full(grains(t, t.fading(16, .012), (700, 3200), 1, hard=True)))
 
 
 @makes(1)

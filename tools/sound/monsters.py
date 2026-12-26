@@ -7,7 +7,7 @@ from player import flesh
 
 # ---- Zombie ----
 
-def moan(t, seconds, pitch, vowel, breath=0.9, creak=0.3, split=0.25, begins=0.45):
+def moan(t, seconds, pitch, vowel, breath=0.9, creak=0.14, split=0.25, begins=0.45):
     """A slack throat that no one is in charge of. `vowel` goes from uh (0) to ah (1). From `begins` on, a share of the
     time, the folds lose their hold: the voice sinks into a dry `creak` of single uneven beats."""
     loose = bend(seconds, (0, 0), (begins, 0), (1, 1))
@@ -22,7 +22,7 @@ def zombie_say(t):
     seconds, way = [(1.5, [(0, 76), (.3, 114), (.7, 96), (1, 66)]), (1.15, [(0, 114), (.35, 99), (1, 62)]), (1.8, [(0, 70), (.3, 82), (.58, 118), (1, 66)]),
                     (1.3, [(0, 92), (.2, 80), (.6, 111), (1, 64)])][t.number - 1]
     vowel = np.clip(.5 + .35 * t.wander(1.0, seconds), 0, 1)
-    out = moan(t, seconds, t.about(1, .05) * bend(seconds, *way), vowel)
+    out = moan(t, seconds, t.about(1.12, .04) * bend(seconds, *way), vowel)
     return shape(out, (0, 0), (.2 * seconds, 1), (.6 * seconds, .9), (.85 * seconds, .5), (seconds, 0))
 
 

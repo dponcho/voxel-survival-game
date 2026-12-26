@@ -4,7 +4,7 @@
     make [NAME...]     makes sounds and writes them to game/sound; all of them without a name
     see NAME...        a picture of every variant: the waveform, and below it the frequencies over time
     check              goes through every file: format, loudness, start, end, loops, variants, and what is missing
-    board FILE.html    one page to listen to everything, also on a phone
+    board FILE.html    one page to listen to everything, also on a phone, and to mark what does not fit
 
 NAME is a sound (stone_step), a family (animals.py) or a pattern ('stone_*'). To add a sound, write a function with its
 name into the file of its family, mark it with @makes(how many variants) and add it to the list below.

@@ -56,6 +56,13 @@ class Take:
         self.number, self.loop = number, loop
         self.chance = np.random.RandomState(zlib.crc32(f"{name}_{number}".encode()))  # NumPy promises to keep its numbers.
 
+    @property
+    def once(self):
+        """For what sounds only once within a loop, such as a single bubble: the same chance, but no rounds."""
+        single = Take.__new__(Take)
+        single.number, single.loop, single.chance = self.number, 0, self.chance
+        return single
+
     def between(self, low, high, count=None):
         return self.chance.uniform(low, high, count)
 
@@ -98,7 +105,7 @@ class Take:
 
     def lay(self, pieces, seconds=0):
         """Puts sounds at their times, (time, samples) each. In a loop, what hangs over the end goes on at the beginning."""
-        pieces = [(int(at * RATE), piece) for at, piece in pieces]
+        pieces = [(int(max(at, 0) * RATE), piece) for at, piece in pieces]
         count = max([samples(seconds)] + [start + len(piece) for start, piece in pieces])
         round_ = samples(self.loop)
         out = np.zeros(-(-count // round_) * round_ if self.loop else count)
@@ -191,7 +198,7 @@ def biquad(kind, freq, q=0.707, gain=0.0):
 
 def run(x, kind, freq, q=0.707, gain=0.0, step=64):
     """Filters x. Where freq, q or gain is a curve, the filter follows it in steps of 64 samples."""
-    controls = freq, q, gain
+    controls, x = (freq, q, gain), x + 1e-20  # In true silence the filter's memory fades to numbers that slow the processor.
     if all(np.isscalar(c) for c in controls):
         return signal.sosfilt(biquad(kind, *controls), x)
     out, state = np.empty(len(x)), np.zeros((1, 2))
@@ -253,15 +260,6 @@ def touch(x, seconds):
 def through(x, modes):
     """Lets a thing with these modes ring from whatever is done to it."""
     return signal.fftconvolve(x, body(modes))[:len(x)]
-
-
-def loosely(t, modes, share=0.04, strength=0.35):
-    """The same thing hit at another spot: slightly other modes, some of them stronger or weaker."""
-    return [(t.about(freq, share), t.about(fall, 0.2), t.about(loud, strength) * t.pick((-1, 1))) for freq, fall, loud in modes]
-
-
-def struck(modes, contact=0.001):
-    return touch(body(modes), contact)
 
 
 def crowd(t, lowest, highest, turns, tilt=0.0, count=60):
@@ -353,13 +351,6 @@ def slips(t, rate, uneven=0.15):
         if at < len(out):
             out[at] += 1 + t.spread(min(1, 2 * uneven))
     return out
-
-
-# ---- Air ----
-
-def breeze(t, freq, width, seconds=None):
-    """Air that rushes past or through something, strongest around freq, which may be a curve."""
-    return tone(low(t.noise(seconds), 9000), freq, width)
 
 
 # ---- Water ----
