@@ -98,14 +98,14 @@ bow 2 0.15 0.5
 arrow_hit 3 0.1 0.4
 shield 3 0.12 0.45
 throw 2 0.1 0.35
-bucket_fill 2 0.3 0.9
+bucket_fill 3 0.6 1.2
 bucket_empty 2 0.3 0.9
-bucket_fill_lava 2 0.3 1.1
-bucket_empty_lava 2 0.3 1.1
+bucket_fill_lava 2 0.5 1.3
+bucket_empty_lava 2 0.5 1.3
 milk 2 0.3 0.9
 shears 2 0.15 0.5
 dye 1 0.08 0.4
-chest_open 1 0.4 0.7
+chest_open 3 0.5 0.9
 chest_close 2 0.12 0.5
 click 1 0.02 0.09
 page 3 0.15 0.6
@@ -118,7 +118,7 @@ furnace 3 1 1.5
 dive 2 0.3 0.9
 surface 2 0.3 0.9
 fire 1 4 4
-lava 1 6 6
+lava 1 8 8
 water 1 6 6
 underwater 1 10 10
 cave 8 3 6

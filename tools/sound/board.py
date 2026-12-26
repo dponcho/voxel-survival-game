@@ -3,6 +3,7 @@ import base64
 import html
 import json
 import subprocess
+import zlib
 
 import numpy as np
 
@@ -161,13 +162,13 @@ for (const which of ["few", "all"]) $(which).onclick = () => {
   main.className = which;
   for (const id of ["few", "all"]) $(id).setAttribute("aria-pressed", id === which);
 };
-// What does not fit. This browser remembers it.
-const KEY = "cairn-sounds-that-do-not-fit";
+// What does not fit. This browser remembers it until that sound has changed.
+const KEY = "cairn-sounds-that-do-not-fit", as_it_is = name => name + " " + SOUNDS[name].stamp;
 let marked = new Set();
-try { marked = new Set(JSON.parse(localStorage.getItem(KEY) || "[]").filter(name => name in SOUNDS)); } catch {}
+try { const old = JSON.parse(localStorage.getItem(KEY) || "[]"); marked = new Set(Object.keys(SOUNDS).filter(name => old.includes(as_it_is(name)))); } catch {}
 function mark(name) {
   marked.has(name) ? marked.delete(name) : marked.add(name);
-  try { localStorage.setItem(KEY, JSON.stringify([...marked])); } catch {}
+  try { localStorage.setItem(KEY, JSON.stringify([...marked].map(as_it_is))); } catch {}
   show_marks();
 }
 function show_marks() {
@@ -227,6 +228,7 @@ def write_page(path, sounds, doubts):
             for name, label in card.items():
                 recipe, variants = sounds[name]
                 files[name] = {"loop": recipe.loop, "files": [packed(x, rate, recipe.loop) for x, rate in variants]}
+                files[name]["stamp"] = zlib.crc32("".join(files[name]["files"]).encode())  # Tells whether it has changed.
                 waves = "".join(f'<button class="wave{" loop" if recipe.loop else ""}" data-number="{n}" aria-label="{n + 1} alone">{drawn(x, 100 if recipe.loop else BARS)}</button>' for n, (x, _) in enumerate(variants))
                 label = html.escape(label[0].upper() + label[1:] + (" (repeats)" if recipe.loop else ""))
                 rows.append(f'<div class="row{"" if name in doubts else " sure"}" data-name="{name}"><button class="name">{label}</button><button class="wrong">does not fit</button><div class="waves">{waves}</div></div>')

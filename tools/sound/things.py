@@ -2,7 +2,7 @@
 from bench import *  # noqa: F403
 from materials import GLASS, METAL, WOOD, lumps, tumble
 from player import plunge, wash, whoosh
-from surroundings import blup
+from surroundings import gloop
 
 
 @makes(2)
@@ -103,14 +103,28 @@ def pail(t):
     return strike(t, **dict(METAL, contact=.0006), size=.7)
 
 
-@makes(2)
+@makes(3)
 def bucket_fill(t):
-    """Water runs in, and the hollow above it gets smaller and higher."""
-    seconds = .62
-    times = np.sort(seconds * t.chance.beta(1.5, 1.7, 150))
-    run = mix(full(bubbles(t, times, (1.1, 5), .25, .4, 2.6)), .13 * wash(t, seconds, [(0, 1200), (1, 1700)], [(0, 0), (.12, 1), (.75, .7), (1, 0)]))[:samples(seconds)]
-    hollow = tone(run, bend(seconds, (0, 330), (1, t.about(1020))), 240)
-    return mix(run, 1.1 * hollow, .1 * pail(t), .2 * weight(t, .025, 160))
+    """A bucket goes under. Its rim slaps the water, a whole bucketful rushes in over it, the hollow swallows twice, and
+    what is too much runs off again. No single bubbles: they would make it small."""
+    seconds = t.about(1.02, .03)
+    slap = burst(t, .5, {335: (1, .058), 670: (.9, .036), 1340: (.49, .029), 2680: (.28, .022)}, .004)
+    mass = even(band(t.noise(seconds), 310, 5800)) * np.clip(1 + .2 * t.wander(4, seconds), .05, None)
+    path = bend(seconds, (0, 640), (.75, 1190), (1, 1190))
+    rush = even(tone(t.noise(seconds), path, path))
+    swallows = t.lay([(at * seconds + t.spread(.03), t.between(.75, 1) * swallow(t, t.about(.12, .15), 505 * t.between(.85, 1.2))) for at in (.08, .56)])
+    spray = grains(t, np.sort(seconds * t.chance.beta(2.6, 2.8, 260)), (2800, 7000), 1, .4, 2.5, hard=True)
+    rest = shape(even(band(t.noise(.4), 1200, 5000)) * np.clip(1 + .7 * t.wander(60, .4), 0, None), (0, 0), (.05, 1), (.39, 0))
+    water = mix(1.15 * full(slap), .22 * shape(mass, (0, 0), (.06, 1), (.35, .8), (.7, .55), (seconds, 0)),
+                .115 * shape(rush, (0, 0), (.12, .7), (.28, 1), (.54, .5), (seconds, 0)), .12 * swallows, .9 * full(spray), later(.03 * rest, .51 * seconds))
+    return mix(water, .21 * tone(water, 332, 100), .1 * pail(t), .4 * weight(t, .035, 95))  # The bucket rings along a little.
+
+
+def swallow(t, seconds, freq):
+    """Water closes a hollow: a wet breath whose tone climbs, but never a clear one."""
+    path = freq * bend(seconds, (0, 1), (.5, 1.36), (1, 2.15))
+    breath = tone(t.noise(seconds) * np.clip(1 + .27 * t.wander(26, seconds), 0, None), path, .45 * path) + .12 * tone(t.noise(seconds), 2.3 * path, path)
+    return shape(even(breath), (0, 0), (.25 * seconds, 1), (.6 * seconds, .7), (seconds, 0))
 
 
 @makes(2)
@@ -119,25 +133,22 @@ def bucket_empty(t):
     return mix(later(plunge(t, .55, 1.15, .5, 135), .02), .5 * full(low(bubbles(t, t.fading(16, .06), (4, 11), .15, .6, 1.4), 900)), .08 * pail(t))
 
 
-def slush(t, seconds, pitch):
-    """Molten rock moves: thick and slow, in lumps."""
-    count = 6
-    times = np.linspace(.02, .72, count) * seconds + t.spread(.02, count)
-    heaves = t.lay([(at, loud * blup(t, freq, .24, .7)) for at, loud, freq in zip(times, t.between(.5, 1, count), np.geomspace(*pitch, count) * (1 + t.spread(.08, count)))])
-    crust = snaps(t, np.sort(seconds * t.between(0, .8, 26)), (420, 1700), 1.5, -11, wild=2.5)
-    drag = shape(even(tone(t.noise(seconds), bend(seconds, (0, 3 * pitch[0]), (1, 3 * pitch[1])), 420)) * (1 + .5 * t.wander(17, seconds)),
-                 (0, 0), (.3 * seconds, 1), (.7 * seconds, .6), (seconds, 0))
-    return mix(full(heaves), .4 * full(crust), .12 * drag)
+def slush(t, pitch):
+    """Molten rock moves, thick and slow, in a few large lumps."""
+    count = 4
+    heaves = t.lay([(at + t.spread(.02), t.between(.5, 1) * gloop(t, freq * t.about(1, .15), t.about(.9, .15)))
+                    for at, freq in zip(np.linspace(0, .56, count), np.geomspace(*pitch, count))])
+    return mix(full(heaves), .3 * full(snaps(t, np.sort(t.between(0, .75, 26)), (420, 1700), 1.5, -11, wild=2.5)))
 
 
 @makes(2)
 def bucket_fill_lava(t):
-    return mix(slush(t, .75, (105, 210)), .1 * pail(t))
+    return mix(slush(t, (80, 190)), .1 * pail(t))
 
 
 @makes(2)
 def bucket_empty_lava(t):
-    return mix(slush(t, .8, (215, 95)), later(.6 * weight(t, .05, 105), .14))
+    return mix(slush(t, (200, 75)), later(.6 * weight(t, .05, 105), .14))
 
 
 @makes(2)
@@ -171,15 +182,27 @@ def dye(t):
 
 # ---- Chests, paper, berries ----
 
-@makes(1)
+def creak(t, seconds, rate, steps, lowest):
+    """Old wood drags on a pin that sticks and slips. Each slip is a tick that makes the whole board ring. They come so
+    slowly at first, `rate` in a second, that the ear can almost count them, and that is what sounds like creaking; many
+    more would be a buzz, or a crow. The hand pulls once for each of the `steps`, and that many times faster."""
+    n, pulls = samples(seconds), len(steps)
+    ends = np.concatenate([[0], np.sort(np.linspace(0, 1, pulls + 1)[1:-1] + t.spread(.25 / pulls, pulls - 1)), [1]]) * n
+    speed, loud = np.empty(n), np.empty(n)
+    for step, begin, end in zip(steps, ends[:-1].astype(int), ends[1:].astype(int)):
+        done = np.linspace(0, 1, end - begin, endpoint=False)
+        speed[begin:end] = t.about(step, .12) * .9 ** done ** .7  # Each pull loses a little of its speed,
+        loud[begin:end] = t.between(.6, 1) * np.minimum(1, done / .08) * (1 - .75 * done ** 3)  # and gives way at its end.
+    freqs = np.geomspace(lowest, 16.5 * lowest, 34) * (1 + t.spread(.08, 34))
+    board = [(freq, 13 / freq, t.between(.4, 1) * t.pick((-1, 1)) * (lowest / freq) ** .14) for freq in freqs]
+    ticks = slips(t, rate * speed * (1 + .12 * t.wander(14, seconds)), .017)
+    return shape(full(high(through(ticks, board), .7 * lowest)) * np.convolve(loud, np.hanning(400) / 200, "same"), (0, 0), (.02, 1), (.8 * seconds, 1), (seconds, 0))
+
+
+@makes(3)
 def chest_open(t):
-    """The hinge sticks and slips in three short pulls, and the wood of the lid rings along."""
-    seconds = .46
-    rate = 290 * bend(seconds, (0, .5), (.3, 1), (.5, .78), (1, 1.25)) * (1 + .05 * t.wander(18, seconds))
-    wood = [(freq, 5.5 / freq, t.between(.4, 1) * t.pick((-1, 1)) * (600 / freq) ** .5) for freq in np.geomspace(600, 3200, 16) * (1 + t.spread(.08, 16))]
-    pulls = np.clip(.55 + .6 * t.wander(9, seconds), .03, 1.2)
-    creak = full(high(through(slips(t, rate, .2), wood), 480, 2)) * pulls
-    return mix(.85 * strike(t, **WOOD, size=.8), .8 * shape(creak, (0, .1), (.08, .8), (.3, 1), (seconds, 0)), .4 * weight(t, .018, 160))
+    """The latch gives, and the hinge creaks: slowly, slowly, and then the lid swings up."""
+    return mix(.08 * strike(t, **WOOD, size=.8), .04 * weight(t, .018, 160), later(.8 * creak(t, t.about(.75, .06), 18, (1, 1.3, 1.8, 3.2), 256), .03))
 
 
 @makes(2)

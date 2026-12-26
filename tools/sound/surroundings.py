@@ -25,19 +25,24 @@ def fire_out(t):
     return mix(.2 * shape(steam, (0, 0), (.012, 1), (.14, .45), (.49, 0)), .6 * full(snaps(t, t.fading(26, .08), (800, 3000), 1.2, -9, wild=2.6)), .35 * weight(t, .022, 150))
 
 
-def blup(t, freq, seconds=.2, slap=.5):
-    """A thick bubble bursts through something like porridge: its skin gives way, and slaps back. Its tone is rough,
-    because the walls around it are."""
-    path = freq * bend(seconds, (0, .85), (.55, 1.05), (1, 1.8))
-    hollow = sum(loud * tone(t.noise(seconds), times * path, .11 * times * path) for times, loud in ((1, 1), (2.2, .6), (4, .3)))
-    swell = shape(even(hollow) + .45 * np.sin(2 * np.pi * np.cumsum(path) / RATE), (0, 0), (.3 * seconds, 1), (.5 * seconds, .6), (.9 * seconds, .12), (seconds, 0))
-    return mix(swell, later(3.6 * slap * full(burst(t, .12, {260: (1, .016), 600: (.7, .013), 1300: (.25, .009)}, .003)), .5 * seconds))
+def gloop(t, freq, size=1.0):
+    """A heavy bubble in something like porridge. It swells, its skin gives way with a wet smack, the hollow behind it
+    closes with a gulp that climbs, and the mass falls back. A larger `size` takes longer."""
+    swell, gives, falls = .19 * size, .1 * size, .11 * size
+    n = samples(swell + gives + falls)
+    whole, up = n / RATE, t.about(2.4, .2)
+    path = freq * curve(n, (0, .8), (swell, 1), (swell + gives, up), (whole, 1.15 * up)) * (1 + .06 * t.wander(30, whole))
+    turns = 2 * np.pi * np.cumsum(path) / RATE
+    hollow = (np.sin(turns) + .35 * np.sin(2 * turns + .6)) * np.clip(1 + .5 * t.wander(38, whole), 0, None)
+    smack = burst(t, .12, {370: (1, .013), 814: (.7, .009), 1665: (.3, .006)}, .002)
+    return mix(.85 * shape(hollow, (0, 0), (.55 * swell, .28), (swell, .5), (swell + .35 * gives, 1), (swell + gives, .6), (whole, 0)),
+               later(.52 * full(smack), swell), later(.82 * weight(t, .035, max(70, .7 * freq)), swell + gives + .3 * falls))
 
 
 @makes(3)
 def lava_pop(t):
-    spit = snaps(t, .6 * .25 + t.fading(16, .05), (500, 1900), 1.5, -10, wild=2.5)
-    return mix(full(blup(t, t.about(118, .15), t.about(.25, .12), .6)), .22 * full(spit))
+    spit = snaps(t, .19 + t.fading(16, .05), (500, 1900), 1.5, -10, wild=2.5)
+    return mix(full(gloop(t, t.about(135, .2), t.about(.85, .15))), .2 * full(spit))
 
 
 @makes(3)
@@ -98,14 +103,19 @@ def fire(t):
     return flames(t) + crackle(t, 34) + .002 * even(band(t.noise(), 1500, 6000))
 
 
-@makes(1, loop=6)
+@makes(1, loop=8)
 def lava(t):
-    """Slow, thick bubbles over a deep rumble, and a crust that keeps breaking."""
-    once, times = t.once, t.strewn(3.4)
-    slow = t.lay([(at, loud ** 1.6 * blup(once, freq, span)) for at, loud, freq, span in
-                  zip(times, t.between(.15, 1, len(times)), t.octaves(64, 300, len(times)), t.between(.14, .32, len(times)))])
-    rumble = even(band(t.noise(), 32, 90)) * np.clip(.6 + .5 * t.wander(1), .1, None)
-    return full(slow) + .035 * rumble + .05 * full(grains(t, t.strewn(26), (200, 900), 1.2, .8, 3)) + .02 * full(snaps(t, t.strewn(6), (400, 1600), 1.5, -9))
+    """One slow, thick gloop after the other, large ones deep and small ones higher, over a rumble far down. In between
+    the mass turns over, and its crust breaks here and there."""
+    once, times = t.once, t.strewn(2.4)
+    times = np.append(times, times[::3] + t.between(.09, .28, len(times[::3])))  # Many come in pairs.
+    small = t.between(0, 1, len(times))
+    slow = t.lay([(at, t.between(.1, 1) * size ** .5 * gloop(once, freq, size * t.about(1, .15)))
+                  for at, freq, size in zip(times, 55 * 4.45 ** small, 1.6 ** (1 - 2 * small))])
+    rumble = even(band(t.noise(), 34, 101)) * np.clip(.6 + .5 * t.wander(1), .1, None)
+    path = 435 * (1 + .35 * t.wander(1.66))
+    turn = even(tone(t.noise() * np.clip(1 + .8 * t.wander(17), 0, None), path, .5 * path)) * np.clip(.4 + .8 * t.wander(2.2), 0, None) ** 1.5
+    return low(full(slow) + .045 * rumble + .018 * turn + .02 * full(snaps(t, t.strewn(9), (950, 3800), 1.5, -11)), 1700)
 
 
 @makes(1, loop=6)
@@ -228,7 +238,7 @@ def nether_wastes_far(t):
         boom = mix(full(burst(t, 2.2, {50: (.8, .5), 100: (1, .42), 200: (.6, .26), 420: (.3, .16), 850: (.1, .1)}, .03)),
                    .35 * full(grains(t, .35 + t.chance.gamma(2, .22, 90), (260, 1300), 1.5, .8, 3)))
         return echo(t, away(boom, 40), 2.4, 30, 900, .7)[:samples(3.6)]
-    heaves = t.lay([(at, loud * blup(t, freq, span)) for at, loud, freq, span in ((0, 1, 92, .34), (.5, .55, 128, .22), (.82, .85, 78, .4), (1.55, .4, 150, .2), (1.7, .3, 120, .24))])
+    heaves = t.lay([(at, loud * gloop(t, freq, size)) for at, loud, freq, size in ((0, 1, 72, 1.5), (.55, .55, 104, 1.1), (.95, .85, 62, 1.6), (1.7, .4, 125, .9))])
     return echo(t, away(full(heaves), 26), 2.0, 25, 900, .7)[:samples(3.3)]
 
 
@@ -240,14 +250,13 @@ def breathing(t, rounds, seconds):
 
 @makes(1, loop=12)
 def crimson_forest(t):
-    """Warm and damp. Something large breathes in its sleep, and small things tick in the dark."""
+    """Warm and close. Something large breathes in its sleep, and small things tick in the dark."""
     in_, out = breathing(t, 3, 12)
     wide = 1 + .1 * t.wander(1.5)
     air = .55 * even(throat(t.noise(), (430 * wide, 150, 1), (1080 * wide, 260, .35))) * in_ + even(throat(t.noise(), (260 * wide, 100, 1), (640 * wide, 170, .35))) * out
-    damp = even(band(t.noise(), 70, 210)) * (.75 + .25 * t.wander(.5))
+    close = even(band(t.noise(), 70, 210)) * (.75 + .25 * t.wander(.5))
     ticks = snaps(t, np.sort(np.concatenate([start + np.cumsum(t.between(.04, .1, t.chance.randint(2, 6))) for start in t.strewn(.9)])), (800, 2400), 1.6, -12, wild=1.6)
-    ooze = low(bubbles(t, t.strewn(1.4), (5, 14), .4, .6, 1.4), 900)
-    return .55 * damp + .5 * air + 1.6 * echo(t, full(ticks), .9, 6, 1600, .5)[:len(air)] + 1.2 * full(ooze)
+    return .55 * close + .5 * air + 1.6 * echo(t, full(ticks), .9, 6, 1600, .5)[:len(air)]
 
 
 @makes(2, far=True)
@@ -261,14 +270,23 @@ def crimson_forest_far(t):
 
 @makes(1, loop=12)
 def warped_forest(t):
-    """Tones that drift past each other, slightly out of tune, and drops between them."""
+    """Tones that drift past each other, slightly out of tune. A warm breeze moves between the caps, something hollow
+    howls along with it, and now and then small things trill in the distance. Nothing drips: there is no water here."""
     at, out = clock(24), 0
     for freq, loud in ((146.8, .8), (147.25, .7), (220.0, .8), (220.6, .6), (277.2, .3), (329.6, .5), (330.4, .4), (493.9, .22), (494.7, .16)):
         slow = np.clip(.4 + .75 * t.wander(.3), 0, None)
         out = out + loud * slow * np.sin(2 * np.pi * round(freq * 12) / 12 * at + .8 * t.wander(1.2) + t.between(0, 6))
-    air = even(tone(t.noise(), 800 * (1 + .4 * t.wander(.3)), 420)) * np.clip(.4 + .6 * t.wander(.35), 0, None) ** 1.5
-    drip = echo(t, full(low(bubbles(t, t.strewn(.8), (2.4, 6), .25, .4, 1.2), 2400)), 1.8, 10, 1800, 1.0)[:len(air)]
-    return .55 * even(out) + .22 * air + 2.0 * drip + .2 * even(band(t.noise(), 80, 260))
+    path = 350 * (1 + .4 * t.wander(.15))
+    breeze = even(tone(t.noise(), path, .69 * path)) * np.clip(.4 + .7 * t.wander(.2), 0, None) ** 1.5
+    path = 293 * (1 + .225 * t.wander(.35))
+    howl = even(tone(t.noise(), path, 26) + .5 * tone(t.noise(), 2.02 * path, 60)) * np.clip(.35 + .8 * t.wander(.3), 0, None) ** 2
+    trill = even(tone(t.noise(), 1240, 90)) * np.clip(np.sin(2 * np.pi * 27 * at), 0, 1) ** 2 * np.clip(-.35 + 1.2 * t.wander(.7), 0, None)
+    in_, out_ = breathing(t, 3, 12)
+    path = 178 * (1 + .12 * t.wander(1.2))
+    sigh = even(throat(t.noise(), (path, .35 * path, 1), (2.5 * path, .5 * path, .4))) * (.6 * in_ + out_)
+    glass = even(tone(t.noise(), 2490 * (1 + .02 * t.wander(3)), 40)) * np.clip(-.1 + .9 * t.wander(.6), 0, None) ** 2
+    far = echo(t, .6 * howl + .25 * trill, 1.7, 14, 1500, .8)[:len(at)]
+    return .36 * even(out) + .45 * breeze + far + .3 * sigh + .06 * glass + .2 * even(band(t.noise(), 80, 260))
 
 
 @makes(2, far=True)
@@ -309,12 +327,13 @@ def soul_valley_far(t):
 
 @makes(1, loop=12)
 def basalt_deltas(t):
-    """Ash drifts, stones click against each other, and far away the ground bursts open."""
+    """Ash drifts, now and then loose stones slide down a column, and far away the ground bursts open. The stones come
+    in slides and not one by one, because single clicks with an echo sound like drops in a cave."""
     wind = even(tone(t.noise(), 128 * (1 + .22 * t.wander(.25)), 26)) * (.75 + .25 * t.wander(.3))
     ash = grains(t, t.strewn(60), (900, 3600), 1, .7, 3, hard=True)
-    once, times = t.once, np.sort(np.concatenate([start + np.cumsum(t.between(.07, .3, t.chance.randint(1, 5))) for start in t.strewn(.75)]))
-    clicks = t.lay([(at, loud ** 1.5 * strike(once, **BASALT, size=size)) for at, loud, size in zip(times, t.between(.2, 1, len(times)), t.octaves(.8, 1.6, len(times)))])
-    return .22 * wind + .5 * full(ash) + 4.5 * echo(t, full(away(clicks, 12)), 1.2, 12, 1900, .6)[:len(wind)] + 2.4 * far_bursts(t, ((2.7, 1), (3.3, .35), (8.4, .7)))
+    once = t.once
+    slides = t.lay([(at, loud * full(grains(once, once.chance.gamma(2.2, .09, 90), (420, 2600), 1.6, .8, 3, hard=True))) for at, loud in ((1.2, .7), (5.1, 1), (6.6, .5), (10.3, .8))])
+    return .22 * wind + .5 * full(ash) + 2 * echo(t, away(slides, 18), 1.2, 12, 1700, .4)[:len(wind)] + 2.4 * far_bursts(t, ((2.7, 1), (3.3, .35), (8.4, .7)))
 
 
 @makes(2, far=True)

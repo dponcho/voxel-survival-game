@@ -34,6 +34,18 @@ recording is in it, and nothing is taken from Minecraft or any other game. Keep 
 
 ## Judging without ears
 
-An agent cannot listen. Two things helped: spectrograms beside those of real things, and a free
-classifier of sounds (YAMNet) that says what it takes a sound for, best on a whole scene that was
-recorded in the game. Neither says whether something is pleasant. That is for the user to say.
+An agent cannot listen. Three things helped, and none of them goes into the game:
+
+- **A model that links words and sounds** (LAION CLAP) says how well a sound fits a description, such as
+  "a wooden chest creaking open" against "a crow cawing". On 75 real recordings it was right each time, and
+  it agreed with every sound that Daniel turned down. Compare many descriptions, average over many seeds
+  of a recipe, and listen to what fits second best too. A search over the settings of a recipe with it
+  found the creak, the mud, the bucket and the lava.
+- A free classifier of sounds (YAMNet), best on a whole scene that was recorded in the game.
+- Spectrograms beside those of real things.
+
+None of them says whether something is pleasant. That is for the user to say.
+
+What he said so far: a creak needs ticks slow enough to count, about 18 in a second, not a buzz. Bubbles
+make water of everything, so mud and what is large does without them. **Nothing drips or bubbles in the
+Nether but lava**, and there it is thick and slow. Single clicks with an echo sound like drops, too.

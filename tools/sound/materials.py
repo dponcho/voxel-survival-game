@@ -420,24 +420,28 @@ def moss_dig(t):
                .24 * full(rustle(t, t.fading(30, .055), (650, 2700), .018, 1.0)))
 
 
-def suck(t, seconds, start, end):
-    """Mud lets go of something: air finds its way in, and the hollow opens and gets higher."""
-    n = samples(seconds)
-    pull = tone(t.noise(seconds) * (1 + .7 * t.wander(55, seconds)), curve(n, (0, start), (.6 * seconds, 1.25 * start), (seconds, end)), 260)
-    return shape(even(pull), (0, 0), (.3 * seconds, .35), (.75 * seconds, 1), (.95 * seconds, .5), (seconds, 0))
+def squelch(t, seconds, start, end, late):
+    """Wet mud gives way or lets go. It is a rough breath whose two tones slide from `start` to `end`, torn by threads
+    of mud that snap, and loudest at the share `late` of its time. No bubbles: those would make water of it."""
+    freq = bend(seconds, (0, start), (.5, (start * end) ** .5), (1, end))
+    wet = t.noise(seconds) * np.clip(1 + .88 * t.wander(44, seconds) + .53 * t.wander(119, seconds), 0, None) ** 1.6
+    breath = even(tone(wet, freq, .15 * freq) + .82 * tone(wet, 2.38 * freq, .36 * freq))
+    threads = snaps(t, np.sort(seconds * t.chance.beta(2 * late, 2, 60)), (500, 2600), 1.2, -10, wild=2.2)
+    return mix(shape(breath, (0, 0), (.12 * seconds, .5), (late * seconds, 1), (min(.97, late + .25) * seconds, .5), (seconds, 0)), 1.2 * full(threads))
 
 
 @makes(4)
 def mud_step(t):
     """The shoe slaps in, and the mud sucks at it as it comes out again."""
-    slap = mix(foot(t, lambda: sole(t, .5, 420, 1.4, .0014, .6, .016, 165), .062, .25), .5 * full(grains(t, under(t, 60, .055, .006), (380, 2300), .9, .8, 3)))
-    return mix(slap, .055 * suck(t, .19, 340, t.about(760, .12)), .36 * full(bubbles(t, np.sort(t.between(.03, .17, 13)), (1.8, 5.5), .3)))
+    slap = mix(.9 * full(burst(t, .2, {133: (1, .02), 266: (.8, .014), 532: (.5, .009), 1064: (.37, .008)}, .003)), .7 * weight(t, .02, 150))
+    return mix(slap, .115 * squelch(t, .158, 1450, 587, .3), later(.27 * squelch(t, .104, 350, t.about(630, .1), .73), t.about(.07, .1)))
 
 
 @makes(3)
 def mud_dig(t):
-    slap = mix(weight(t, .025, 145), .7 * full(grains(t, t.fading(90, .02), (300, 2200), 1)))
-    return mix(slap, .09 * suck(t, .3, 280, t.about(720, .12)), .45 * full(bubbles(t, np.sort(t.between(.03, .27, 24)), (2, 7), .3)))
+    """A whole lump of it comes loose."""
+    slap = mix(full(burst(t, .3, {112: (1, .028), 224: (.8, .02), 448: (.55, .013), 896: (.35, .011)}, .003)), .6 * weight(t, .027, 135))
+    return mix(slap, .13 * squelch(t, .17, 960, 640, .3), later(.27 * squelch(t, .16, 235, t.about(690, .12), .8), t.about(.13, .12)))
 
 
 @makes(4)
