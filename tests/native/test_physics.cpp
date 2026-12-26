@@ -137,6 +137,7 @@ static void check_rock() {
     room.put(31, 10, 30, WATER_TOP);
     room.pass(1);
     assert(room.at(30, 10, 30) == OBSIDIAN);
+    assert(room.physics.fizzes.size() == 1 && room.physics.fizzes[0].x == 30);
     Room meeting;
     meeting.fill(30, 10, 31, 12, 1, 1, STONE); // A channel with a source at either end.
     meeting.fill(30, 10, 29, 12, 1, 1, STONE);

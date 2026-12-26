@@ -8,6 +8,9 @@ const Settings = preload("res://scripts/settings.gd")
 const Worlds = preload("res://scripts/worlds.gd")
 const Items = preload("res://scripts/items.gd")
 const BagScreen = preload("res://scripts/bag_screen.gd")
+const Sounds = preload("res://scripts/sounds.gd")
+const Ears = preload("res://scripts/ears.gd")
+const Materials = preload("res://scripts/materials.gd")
 const Part = BagScreen.Part
 const NAME := "Cairn é 世界"
 var failures: Array[String] = []
@@ -130,11 +133,15 @@ func _run() -> void:
 		await _wound_checks()
 		await _bow_checks()
 		await _bed_checks()
+		await _sound_checks()
 		await _saving_checks()
 	if failures.is_empty(): await _survival_checks()
 	if failures.is_empty(): await _file_checks()
 	if failures.is_empty(): await _backup_checks()
 	_expect(int(probe.terrain_work().faults) == 0, "The terrain engine reports no faults")
+	# The engine lets go of the last sound a moment after it has ended.
+	await _until(func() -> bool: return Sounds.main.count_voices() == 0, 10, "the last sound fades")
+	await _ticks(10)
 	print("CAIRN_EXPLORE=" + JSON.stringify({"checks": checks, "failures": failures, "passed": failures.is_empty()}))
 	get_tree().quit(0 if failures.is_empty() else 1)
 
@@ -1138,7 +1145,7 @@ func _distance_checks() -> void:
 	_expect(game.view_m == usual * 16, "The player sees as far as the setting says")
 	for chunks: int in [10, 4, usual]:
 		game._pause(true)
-		game.hud.distance.value = chunks
+		game.hud.options.distance.value = chunks
 		game.hud.resume_button.pressed.emit()
 		var gaps := [0]
 		await _until(func() -> bool:
@@ -1153,14 +1160,20 @@ func _distance_checks() -> void:
 	var path := "user://settings-check.cfg"
 	Settings.set_render_distance(99)
 	Settings.set_brightness(85)
+	Settings.set_volume(40, 2)
+	Settings.captions = true
 	Settings.keep(path)
 	Settings.set_render_distance(usual)
 	Settings.set_brightness(50)
+	Settings.set_volume(100, 2)
+	Settings.captions = false
 	Settings.restore(path)
 	DirAccess.remove_absolute(path)
-	_expect(Settings.render_distance == Settings.FARTHEST and Settings.brightness == 85, "The settings are kept within their range and remembered")
+	_expect(Settings.render_distance == Settings.FARTHEST and Settings.brightness == 85 and Settings.volumes == [100, 100, 40, 100, 100, 100] and Settings.captions, "The settings are kept within their range and remembered")
 	Settings.set_render_distance(usual)
 	Settings.set_brightness(50)
+	Settings.set_volume(100, 2)
+	Settings.captions = false
 
 # One region that is too detailed must not stop the rest of the world from updating.
 func _detail_checks() -> void:
@@ -2043,6 +2056,184 @@ func _bed_checks() -> void:
 	_hurry(1)
 
 # A world for survival: no flight, no travel, and whoever dies loses what they carry.
+# ---- Sounds ---------------------------------------------------------------
+
+# The names of all sounds that were played since the last question.
+func _heard() -> Array:
+	var names: Array = Sounds.main.history.map(func(each: Array) -> String: return each[0])
+	Sounds.main.history.clear()
+	return names
+
+func _hears(sound: String, seconds: float = 5) -> bool:
+	return await _until(func() -> bool: return sound in _heard(), seconds, "one hears " + sound)
+
+# Everything has its sound, and there is no sound for nothing.
+func _sound_checks() -> void:
+	await _until(func() -> bool: return not Sounds.main.sounds.is_empty(), 30, "the sounds are read")
+	var needed := {}
+	for sound: String in Sounds.ABOUT: needed[sound] = true
+	for material: String in Materials.OF: if not material.is_empty(): for part: String in ["_step", "_dig"]: needed[material + part] = true
+	for land: String in Ears.NETHER.values(): needed[land + "_far"] = true
+	for voice: String in Ears.VOICES: for what: String in ["_say", "_hurt", "_death", "_step"]:
+		if voice != "smoulder" or what in ["_hurt", "_death"]: needed[Ears.INSTEAD.get(voice + what, voice + what)] = true
+	var missing := needed.keys().filter(func(sound: String) -> bool: return not Sounds.main.sounds.has(sound))
+	var idle: Array = Sounds.main.sounds.keys().filter(func(sound: String) -> bool: return not needed.has(sound))
+	_expect(missing.is_empty() and idle.is_empty(), "Every sound is there and has its use (missing %s, idle %s)" % [missing, idle])
+	_expect(World.BLOCKS.size() == Materials.OF.size() and Materials.OF[World.STONE] == "stone" and Materials.OF[World.TURF] == "turf" and Materials.OF[_number("Oak planks")] == "wood" and Materials.OF[World.WATER].is_empty(), "Every block sounds like something")
+	Sounds.main.keeps_history = true
+	var middle := await _back_home(9)
+	_hurry(4)
+	_nobody()
+	game.world.blocks.minds = false
+	# Digging can be heard stroke by stroke, and louder at the end. What is put down sounds the same.
+	await _look(0.3, -0.8)
+	var first: Vector3i = game.target.position
+	_heard()
+	_mouse(MOUSE_BUTTON_LEFT)
+	await _until(func() -> bool: return not World.BLOCKS[game.world.block_at(first)].solid, 5, "the block breaks")
+	_mouse(MOUSE_BUTTON_LEFT, false)
+	var strokes: Array = Sounds.main.history.filter(func(each: Array) -> bool: return each[0] == "turf_dig" and each[1] == Vector3(first) + Vector3.ONE * 0.5)
+	_expect(strokes.size() >= 4 and strokes.size() <= 6 and strokes[0][2] == 0.25 and strokes[-1][2] == 1.0, "Turf rustles with every stroke, and loudest when it breaks (%s)" % [strokes.map(func(each: Array) -> float: return each[2])])
+	_heard()
+	game.world.blocks.drop(World.SOIL, 1, 0, game.player + Vector3.UP, Vector3.ZERO, 0)
+	_expect(await _hears("pop"), "Something flies into the bag with a small pop")
+	_choose(_number("Oak planks"), 4)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect("wood_dig" in _heard(), "Planks knock when they are put down")
+	# Steps, by what is underfoot: three on five blocks.
+	await _make_lawn(middle, 9)
+	await _look(0, 0)
+	await _ticks(10)
+	_heard()
+	var from := game.player
+	_key(KEY_W, true)
+	await _until(func() -> bool: return game.player.distance_to(from) > 6.5, 5, "the player walks")
+	_key(KEY_W, false)
+	await _ticks(2)
+	var steps := _heard().count("turf_step")
+	_expect(absi(steps - int(game.player.distance_to(from) * 0.6)) <= 1, "Steps on turf (%d)" % steps)
+	_key(KEY_SHIFT, true)
+	_key(KEY_S, true)
+	await _ticks(90)
+	_key(KEY_S, false)
+	_key(KEY_SHIFT, false)
+	_expect(not "turf_step" in _heard(), "Whoever sneaks makes no noise")
+	# Into the water, under it and out again.
+	for x: int in range(-2, 3): for z: int in range(-2, 3): for y: int in range(-3, 0): await _edit(middle + Vector3i(x, y, z), World.WATER_TOP if y == -1 else World.WATER)
+	await _settled()
+	game.player = Vector3(middle) + Vector3(0.5, 1.5, 0.5)
+	_heard()
+	await _until(func() -> bool: return game.head_under != 0, 5, "the player goes under")
+	await _ticks(30)
+	var heard := _heard()
+	_expect(("splash" in heard or "splash_big" in heard) and "dive" in heard and Sounds.main.hums.has("underwater") and Sounds.main.hums["underwater"].loud > 0, "A splash, and then the water closes over the ears")
+	game.player = World.standing_on(middle + Vector3i(5, 0, 0))
+	_expect(await _hears("surface") and await _until(func() -> bool: return Sounds.main.hums["underwater"].loud == 0, 5, "the water falls silent"), "Until the head comes up")
+	await _make_lawn(middle, 9)
+	# Blows and voices, each from where it is.
+	var ahead := Vector3(middle) + Vector3(0.5, 0, -1.9)
+	var cow := _meet("Cow", ahead)
+	_choose(_item("Iron sword"))
+	await _recover()
+	_face(cow)
+	_heard()
+	_hit()
+	await _ticks(2)
+	var near: Array = Sounds.main.history.filter(func(each: Array) -> bool: return each[0] == "cow_hurt" and each[1] != null and Vector3(each[1]).distance_to(ahead) < 1.5)
+	_expect(near.size() == 1 and "blow_sweep" in _heard(), "A good blow while standing still sweeps, and the cow cries out where it stands")
+	_hit()
+	_expect("swing" in _heard(), "A second blow right after it goes through the air")
+	_nobody()
+	# Everything that hurts, and a meal after it.
+	game.survival.on = true
+	await _rest(middle)
+	_heard()
+	_expect(await _fall(Vector3(middle) + Vector3(0.5, 0, 0.5), 10) > 5 and _heard().filter(func(sound: String) -> bool: return sound in ["fall_big", "turf_dig", "hurt"]).size() == 3, "A deep fall ends with a thud, on turf, and hurts")
+	await _rest(middle)
+	_choose(_item("Steak"), 1)
+	_heard()
+	_mouse(MOUSE_BUTTON_RIGHT)
+	await _until(func() -> bool: return _have(_item("Steak")) == 0, 5, "the player eats")
+	_mouse(MOUSE_BUTTON_RIGHT, false)
+	heard = _heard()
+	_expect(heard.count("eat") >= 4 and "burp" in heard, "One hears the player eat (%d)" % heard.count("eat"))
+	game.survival.on = false
+	# A chest, and armour that is put on.
+	await _edit(middle + Vector3i(0, 0, -2), World.CHEST + 3)
+	await _look(0, -0.7)
+	_heard()
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(game.screen != null and "chest_open" in _heard(), "A chest creaks open")
+	game.close_screen()
+	_expect("chest_close" in _heard(), "And falls shut")
+	await _edit(middle + Vector3i(0, 0, -2), World.AIR)
+	_choose(_item("Iron helmet"))
+	await _look(0, 0.5)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(game.bag.worn[0].x == _item("Iron helmet") and "wear_iron" in _heard(), "Iron armour can be heard when it is put on")
+	_clear_away()
+	# Something bursts far away, and is still heard. There are never too many voices at once, and what
+	# is urgent always gets one.
+	game.world.blocks.blast(game.world.terrain, Vector3(middle) + Vector3(30, 60, 0), 3)
+	_expect(await _hears("explosion"), "A blast is heard far away")
+	for n: int in range(200): Sounds.play_at("cow_say", game.player + Vector3(randf_range(-9, 9), 0, randf_range(-9, 9)))
+	for n: int in range(50): Sounds.play("swing")
+	await _ticks(2)
+	Sounds.play_at("smoulder_fuse", game.player + Vector3(6, 0, 0))
+	var fuses: Array = Sounds.main.placed.filter(func(voice: AudioStreamPlayer3D) -> bool: return voice.playing and voice.stream in Sounds.main.sounds["smoulder_fuse"])
+	_expect(Sounds.main.count_voices() <= 24 and fuses.size() == 1, "No more than 24 voices at once, and the urgent one is among them (%d)" % Sounds.main.count_voices())
+	# Running water, lava and fire hum where they are. Lava and water together hiss.
+	Sounds.hush()
+	await _edit(middle + Vector3i(6, -1, 0), _number("Lava") + 1)
+	await _until(func() -> bool: return Sounds.main.hums.has("lava") and Sounds.main.hums["lava"].loud > 0.02, 5, "lava gurgles")
+	_expect(Sounds.main.hums["lava"].player.position.distance_to(Vector3(middle) + Vector3(6.5, -0.5, 0.5)) < 0.1, "One hears where the lava is")
+	_heard()
+	await _edit(middle + Vector3i(6, 0, 0), World.WATER_TOP)
+	_expect(await _hears("fizz"), "Water over it hisses")
+	await _until(func() -> bool: return Sounds.main.hums.has("water") and Sounds.main.hums["water"].loud > 0.2, 10, "water runs")
+	# What the captions say, and from where.
+	Settings.captions = true
+	Sounds.main.captions.clear()
+	await _look(0, 0)
+	Sounds.play_at("zombie_say", game.player + Vector3(8, 0, 0))
+	Sounds.play_at("zombie_say", game.player + Vector3(7, 0, 0))
+	Sounds.play_at("skeleton_say", game.player + Vector3(100, 0, 0))
+	_expect(Sounds.main.captions.size() == 1 and Sounds.main.captions[0].words == "A zombie moans" and Sounds.main.captions[0].place == game.player + Vector3(7, 0, 0), "Captions name what is near enough to be heard, once")
+	Settings.captions = false
+	Sounds.main.captions.clear()
+	# The sliders, and silence during a pause.
+	Settings.set_volume(25, 2)
+	Sounds.follow_settings()
+	_expect(is_equal_approx(AudioServer.get_bus_volume_linear(AudioServer.get_bus_index("Monsters")), 0.25), "Monsters can be turned down")
+	Settings.set_volume(100, 2)
+	Sounds.follow_settings()
+	game._pause(true)
+	_heard()
+	Sounds.play_at("cow_say", game.player + Vector3(2, 0, 0))
+	await _ticks(3)
+	var speaks := func(voice: Node) -> bool: return voice.playing and not voice.stream_paused
+	_expect(not (Sounds.main.placed + Sounds.main.own).any(speaks) and not Sounds.main.hums.values().any(func(one: Sounds.Hum) -> bool: return speaks.call(one.player)), "Nothing is heard during a pause")
+	_press("Resume")
+	await _ticks(2)
+	_expect("click" in _heard() and speaks.call(Sounds.main.hums["water"].player), "Except for the buttons, and it goes on afterwards")
+	await _make_lawn(middle, 9)
+	# Every part of the Nether hums in its own way, and the dark stirs after some time.
+	await _go(CairnWorld.NETHER, "Soul sand valley")
+	await _until(func() -> bool: return Sounds.main.hums.has("soul_valley") and Sounds.main.hums["soul_valley"].loud > 0.2, 10, "the soul sand valley hums")
+	game.ears.gloom = 0.999
+	_heard()
+	game.travel(CairnWorld.OVERWORLD)
+	await _until(func() -> bool: return not game.hud.loading, 60, "back at the start")
+	_expect(Sounds.main.hums["soul_valley"].loud == 0 and not Sounds.main.hums["soul_valley"].player.playing, "And falls silent when the player leaves")
+	game.player = World.standing_on(Vector3i(middle.x, 20, middle.z))
+	game.ears.gloom = 0.999
+	_expect(await _hears("cave", 60), "Something stirs in the dark")
+	Sounds.main.keeps_history = false
+	Sounds.main.history.clear()
+	game.world.blocks.minds = true
+	await _back_home()
+	_hurry(1)
+
 func _survival_checks() -> void:
 	if is_instance_valid(get_parent().session): await _leave()
 	_press("Play")

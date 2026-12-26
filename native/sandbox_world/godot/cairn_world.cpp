@@ -436,7 +436,10 @@ void CairnWorld::settle(Object *object) {
 
 // Returns whether it has looked how light it is somewhere.
 bool CairnWorld::tend_drops(Land &land) {
-    for (const cairn::Physics::Loose &l : physics->loose) harvest(Vector3i(l.cell.x, l.cell.y, l.cell.z), l.block, cairn::AIR);
+    for (const cairn::Physics::Loose &l : physics->loose) {
+        harvest(Vector3i(l.cell.x, l.cell.y, l.cell.z), l.block, cairn::AIR);
+        noises.note(cairn::Noise::BREAKS, l.block, l.cell.x + 0.5, l.cell.y + 0.5, l.cell.z + 0.5);
+    }
     physics->loose.clear();
     cairn::Drops::Drop *oldest = nullptr;
     for (cairn::Drops::Drop &d : drops.all) {

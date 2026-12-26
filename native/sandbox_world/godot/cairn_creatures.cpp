@@ -37,6 +37,8 @@ void CairnWorld::bind_creatures() {
     ClassDB::bind_method(D_METHOD("take_attacks"), &CairnWorld::take_attacks);
     ClassDB::bind_method(D_METHOD("take_ruins"), &CairnWorld::take_ruins);
     ClassDB::bind_method(D_METHOD("blast", "terrain", "position", "power"), &CairnWorld::blast);
+    ClassDB::bind_method(D_METHOD("take_noises"), &CairnWorld::take_noises);
+    ClassDB::bind_method(D_METHOD("get_murmurs", "origin"), &CairnWorld::get_murmurs);
     ClassDB::bind_method(D_METHOD("sweep", "position"), &CairnWorld::sweep);
     ClassDB::bind_method(D_METHOD("is_crowded", "box", "hunters_only"), &CairnWorld::is_crowded, DEFVAL(false));
     ClassDB::bind_method(D_METHOD("show_creatures", "origin", "eye", "ahead"), &CairnWorld::show_creatures);
@@ -66,6 +68,12 @@ void CairnWorld::bind_creatures() {
     ClassDB::bind_integer_constant("CairnWorld", StringName(), "BLOW_CRITICAL", Creatures::WAS_CRITICAL);
     ClassDB::bind_integer_constant("CairnWorld", StringName(), "BLOW_SWEPT", Creatures::HAS_SWEPT);
     ClassDB::bind_integer_constant("CairnWorld", StringName(), "BLOW_SHOVED", Creatures::HAS_SHOVED);
+    // What there is to hear.
+    using cairn::Noise;
+    static constexpr const char *NAMES[] = { "NOISE_SAYS", "NOISE_HURTS", "NOISE_DIES", "NOISE_STEPS", "NOISE_SHOOTS", "NOISE_HISSES", "NOISE_LAYS", "NOISE_FALLS", "NOISE_SPLASHES", "NOISE_GOES_OUT",
+        "NOISE_BREAKS", "NOISE_STICKS", "NOISE_BURSTS", "NOISE_FIZZES", "NOISE_POPS" };
+    static_assert(std::size(NAMES) == size_t(Noise::COUNT));
+    for (size_t n = 0; n < std::size(NAMES); ++n) ClassDB::bind_integer_constant("CairnWorld", StringName(), NAMES[n], int64_t(n));
 }
 
 Array CairnWorld::list_creatures() {
@@ -112,7 +120,7 @@ cairn::Creatures::Stage CairnWorld::stage_for(Land &land) {
         const double from[3] = { c.x, c.y + c.eyes() - 0.1, c.z };
         shots.shoot(cairn::ARROW, from, way, 1.6, 14 - 4 * difficulty, cairn::ARROW_POINTS + 0.11f * float(difficulty), false, false, c.number, dice);
     };
-    return { land, player, drops, chips, dice, land.bounds.position.y, darkness, difficulty, sees_sky, shoot_at, attacks, bursts };
+    return { land, player, drops, chips, dice, land.bounds.position.y, darkness, difficulty, sees_sky, shoot_at, attacks, bursts, noises };
 }
 
 void CairnWorld::live(Land &land) {
@@ -137,11 +145,17 @@ void CairnWorld::live(Land &land) {
     const std::vector<cairn::Burst> now = std::move(bursts);
     bursts.clear();
     for (const cairn::Burst &b : now) tear_open(land, b);
+    for (const cairn::Physics::Cell &c : physics->fizzes) noises.note(cairn::Noise::FIZZES, cairn::LAVA, c.x + 0.5, c.y + 0.5, c.z + 0.5);
+    physics->fizzes.clear();
+    if (!player.is_there) return;
+    const auto get = [&land](int x, int y, int z) { const uint16_t b = land.get(x, y, z); return b == Land::UNKNOWN ? uint16_t(cairn::AIR) : b; };
+    murmurs.listen(get, player.x, player.y + player.eyes, player.z, noises);
 }
 
 // Everybody near is hurt first, and then the blocks go. What is in chests and furnaces is for
 // the game to spill (see take_ruins).
 void CairnWorld::tear_open(Land &land, const cairn::Burst &at) {
+    noises.note(cairn::Noise::BURSTS, cairn::AIR, at.x, at.y, at.z, at.power);
     Creatures::Stage stage = stage_for(land);
     cairn::Blast::strike(stage, creatures, at);
     const std::vector<cairn::Blast::Cell> cells = cairn::Blast::find(land, at, dice);
@@ -299,6 +313,17 @@ Array CairnWorld::take_ruins() {
     ruins.clear();
     return result;
 }
+Array CairnWorld::take_noises() {
+    Array result;
+    for (const cairn::Noises::Note &n : noises.all) result.push_back(varray(int(n.what), n.kind, n.onto, n.young, Vector3(n.x, n.y, n.z), n.strength));
+    noises.all.clear();
+    return result;
+}
+PackedFloat32Array CairnWorld::get_murmurs(Vector3i origin) const {
+    PackedFloat32Array result;
+    for (const cairn::Murmurs::Murmur &m : murmurs.heard) for (const double number : { double(m.loud), m.x - origin.x, m.y - origin.y, m.z - origin.z }) result.push_back(float(number));
+    return result;
+}
 bool CairnWorld::is_crowded(AABB box, bool hunters_only) const {
     const Vector3 end = box.get_end();
     const cairn::Box around{ { box.position.x, box.position.y, box.position.z }, { end.x, end.y, end.z } };
@@ -406,4 +431,6 @@ void CairnWorld::leave_creatures() {
     herds.put_to_sleep(creatures);
     player.is_there = false;
     attacks.clear();
+    noises.all.clear();
+    murmurs.forget();
 }

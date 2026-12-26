@@ -18,6 +18,7 @@ struct Land : Physics::Ground {
     Player player;
     std::vector<Attack> attacks;
     std::vector<Burst> bursts;
+    Noises noises;
     LightFinder finder;
     std::map<std::tuple<int, int, int>, std::vector<uint16_t>> cubes;
     std::map<std::pair<int, int>, std::array<int16_t, 256>> lines;
@@ -60,7 +61,7 @@ struct Land : Physics::Ground {
     std::array<int, 2> light(int x, int y, int z) {
         return finder.find([&](int i, int j, int k) { return get(i, j, k); }, [&](int i, int j, int k) { return j >= top(i, k); }, x, y, z);
     }
-    Creatures::Stage stage() { return { *this, player, drops, chips, dice, WORLD_BOTTOM, darkness, difficulty, [this](int x, int y, int z) { return y >= top(x, z); }, [](const Creature &, const double (&)[3]) {}, attacks, bursts }; }
+    Creatures::Stage stage() { return { *this, player, drops, chips, dice, WORLD_BOTTOM, darkness, difficulty, [this](int x, int y, int z) { return y >= top(x, z); }, [](const Creature &, const double (&)[3]) {}, attacks, bursts, noises }; }
     Herds::Country country() {
         return { Dimension(world.dimension), world.seed, [this](int x, int y, int z) { return world.biome(x, y, z); }, [this](int x, int z) { return top(x, z); }, [this](int x, int y, int z) { return light(x, y, z); }, {} };
     }

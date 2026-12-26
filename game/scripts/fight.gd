@@ -6,6 +6,7 @@ extends RefCounted
 const Items = preload("res://scripts/items.gd")
 const World = preload("res://scripts/explore_world.gd")
 const Bag = preload("res://scripts/bag.gd")
+const Sounds = preload("res://scripts/sounds.gd")
 const TICKS := 20.0
 const REACH := 3.0 # Of a blow. What is a little farther away gets in the way of mining all the same.
 const STANDS_BELOW := 3.33 # Only somebody slower than this sweeps with their sword.
@@ -82,6 +83,7 @@ func _strike() -> void:
 	if game.grounded and Vector2(game.motion.x, game.motion.z).length() < STANDS_BELOW: how |= CairnWorld.HOW_STANDS
 	var blocks: CairnWorld = game.world.blocks
 	var outcome := blocks.strike(game.world.terrain, ahead, item, CairnItems.recovered(item, rested), how, game.camera.rotation.y)
+	game.ears.blow(outcome)
 	if outcome & CairnWorld.BLOW_SWEPT: blocks.sweep(game.player + Vector3.UP * 0.9 + Vector3.FORWARD.rotated(Vector3.UP, game.camera.rotation.y))
 	if outcome & CairnWorld.BLOW_SHOVED: resting = RESTING_SECONDS
 	if not outcome & CairnWorld.BLOW_HURT: return
@@ -141,6 +143,7 @@ func use_on(slot: int) -> bool:
 	var item: int = game.bag.slots[slot].x
 	var outcome: int = game.world.blocks.use_on(game.world.terrain, ahead, item) if item != 0 else 0
 	if outcome == 0: return false
+	Sounds.play({1: "shears", 2: "dye"}.get(outcome, "milk"))
 	if outcome == 1: game.wear_out(slot, 1)
 	elif outcome == 2: game.bag.use(slot)
 	else: game.turn_into(outcome, slot)
@@ -159,6 +162,7 @@ func use(slot: int) -> bool:
 		at = slot
 	elif item in THROWS:
 		_send(item, THROWN, false)
+		Sounds.play("throw")
 		game.bag.use(slot)
 		game.hand.strike()
 		game.place_pause = game.NEXT_PLACE_SECONDS
@@ -167,6 +171,7 @@ func use(slot: int) -> bool:
 		var before: Vector3i = game.bag.worn[piece]
 		game.bag.worn[piece] = game.bag.slots[slot]
 		game.bag.slots[slot] = before
+		game.ears.dress(item)
 		game.placing = false
 		game.hand.strike()
 	else: return false
@@ -177,6 +182,7 @@ func _loose() -> void:
 	var arrow: int = game.bag.find(ARROW)
 	if part < LEAST_DRAWN or arrow < 0: return
 	_send(ARROW, SHOT * part, part >= 1)
+	Sounds.play("bow", 1, 0.8 + 0.25 * part)
 	game.bag.use(arrow)
 	game.wear_out(at, 1)
 
@@ -195,6 +201,7 @@ func suffer() -> void:
 		if not game.survival.on or game.survival.is_dead(): continue
 		if blow[4]: # The shield was in the way.
 			if raised >= 0: game.wear_out(at, CairnItems.shield_wear(blow[1]))
+			Sounds.play("shield")
 			continue
 		var hurts: bool = by != CairnLife.UNHURT and game.survival.life.hurt(by, blow[1])
 		if hurts: game.survival.lean(blow[2])

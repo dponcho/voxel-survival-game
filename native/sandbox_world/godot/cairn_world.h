@@ -131,6 +131,14 @@ public:
     Array take_ruins();
     // Something bursts at a place.
     void blast(Object *terrain, Vector3 position, double power);
+    // What could be heard since the last question, apart from the player's own doings: for each
+    // one of NOISE_, the number of the species or block, the block it steps on, whether it is
+    // young, where it was, and how strong (see core/noises.h).
+    Array take_noises();
+    // What murmurs around the player all the time: for water that runs, open lava and fire, one
+    // after the other, how loud it is from 0 to 1, and the middle of where it comes from.
+    PackedFloat32Array get_murmurs(Vector3i origin) const;
+
     // An arc before the eyes of somebody who sweeps.
     void sweep(Vector3 position) { chips.arc(position.x, position.y, position.z); }
     // Whether somebody is in a box, and whether a hunter is.
@@ -285,6 +293,8 @@ private:
     int darkness = 0, difficulty = cairn::NORMAL;
     std::vector<cairn::Attack> attacks;
     std::vector<cairn::Burst> bursts;
+    cairn::Noises noises;
+    cairn::Murmurs murmurs;
     struct Ruin { Vector3i cell; uint16_t block; };
     std::vector<Ruin> ruins;
 };

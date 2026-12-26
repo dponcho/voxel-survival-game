@@ -1,6 +1,7 @@
 #pragma once
 #include "chips.h"
 #include "drops.h"
+#include "noises.h"
 #include "paths.h"
 #include "rays.h"
 #include "recipes.h"
@@ -86,6 +87,11 @@ struct Creature {
     bool to_the_left = false, backwards = false;
     int fuse = 0;                // Of a smoulder.
     bool swells = false;
+
+    // What can be heard of it.
+    int quiet = 0;               // Ticks since it could have said something. Below 0 it stays silent.
+    float walked = 0;            // The part of a step that it has gone.
+    bool is_wet = true;          // It is in water, or nobody has looked yet.
 
     // For the picture, now and a tick ago.
     struct Pose { double x, y, z; float body, head, nod, stride, swing; };
@@ -191,6 +197,7 @@ public:
         std::function<void(const Creature &, const double (&way)[3])> shoot;
         std::vector<Attack> &attacks;
         std::vector<Burst> &bursts;
+        Noises &noises;
         int looks = LOOKS_AT_ONCE; // For ways, which are left in this tick. A last search may take more.
     };
 
@@ -208,18 +215,14 @@ public:
         c.egg_in = 6000 + dice.roll(6000);
         c.next_way = dice.roll(10);
         c.colour = species == SHEEP ? natural_colour(dice) : uint8_t(dice.roll(4));
-        c.before = c.pose();
-        all.push_back(std::move(c));
-        return all.back();
+        return welcome(std::move(c));
     }
     // Somebody comes back who has been here before.
     Creature &join(Creature &&c) {
         c.number = ++counted;
-        c.before = c.pose();
         c.idle = 0;
         c.light_age = 1 << 20;
-        all.push_back(std::move(c));
-        return all.back();
+        return welcome(std::move(c));
     }
     Creature *find(uint32_t number) {
         const auto found = std::find_if(all.begin(), all.end(), [number](const Creature &c) { return c.number == number; });
@@ -261,6 +264,7 @@ public:
             if (anew) shove(c, SHOVE, c.x - from[0], c.z - from[2]);
         }
         if (c.health <= 0) die(s, c);
+        else if (anew) speak(s, c, Noise::HURTS);
         return true;
     }
     static void shove(Creature &c, double strength, double x, double z) {
@@ -304,6 +308,13 @@ public:
     std::vector<Creature> all;
 
 private:
+    Creature &welcome(Creature &&c) {
+        c.before = c.pose();
+        c.quiet = -int(c.number * 37 % 160); // A herd does not begin to speak all at once.
+        all.push_back(std::move(c));
+        return all.back();
+    }
+
     // What it does with its legs in this tick: where they push it, and how hard.
     struct Steps { double ahead = 0, aside = 0, speed = 0; bool jumps = false; };
     static double speed_of(const Creature &c) { return c.type().speed * (c.young > 0 && c.type().hunts ? 1.5 : 1); }
@@ -341,8 +352,12 @@ private:
         }
         const auto get = [&s](int i, int j, int k) { const uint16_t b = s.ground.get(i, j, k); return b == Ground::UNKNOWN ? uint16_t(AIR) : b; };
         c.felt = feel(get, c.x, c.y, c.z, c.eyes(), c.grounded, c.wide(), c.high());
+        const bool was_wet = c.is_wet;
+        c.is_wet = (c.felt & IN_WATER) != 0;
+        if (c.is_wet && !was_wet) hear(s, c, Noise::SPLASHES, float(std::min(1.0, std::sqrt((c.speed[0] * c.speed[0] + c.speed[2] * c.speed[2]) * 0.2 + c.speed[1] * c.speed[1]) * 0.2)));
         suffer(s, c);
         if (c.dying > 0) return true;
+        if (has_minds && c.species != SMOULDER && s.noises.dice.roll(1000) < c.quiet++) speak(s, c, Noise::SAYS); // Smoulders come in silence.
         const double from_player = s.player.is_there ? away(c, s.player) : 1e9;
         if (++c.idle > 0 && from_player < 32 * 32) c.idle = 0;
         c.rests = std::max(c.rests - 1, 0);
@@ -371,7 +386,10 @@ private:
         }
         if (feels(IN_LAVA)) { c.burns = Life::LAVA_LASTS; hurt(s, c, Harm::LAVA, 4); }
         if (feels(IN_FIRE | IN_SOUL_FIRE)) { c.burns = std::max(c.burns, Life::FIRE_LASTS); hurt(s, c, Harm::FLAMES, feels(IN_SOUL_FIRE) ? 2.0f : 1.0f); }
-        if (feels(IN_WATER | IN_POWDER)) c.burns = 0;
+        if (feels(IN_WATER | IN_POWDER)) {
+            if (c.burns > 0) hear(s, c, Noise::GOES_OUT);
+            c.burns = 0;
+        }
         if (c.burns > 0) {
             if (c.burns % 20 == 0 && !feels(IN_LAVA)) hurt(s, c, Harm::BURNING, 1);
             --c.burns;
@@ -387,8 +405,15 @@ private:
         c.way.clear();
         c.fuse = c.draws = 0;
         c.swells = false;
+        speak(s, c, Noise::DIES);
         const auto about = [&s](double middle, double reach) { return middle + reach * (s.dice.roll(2001) - 1000) / 1000.0; };
         loot(c, s.dice, [&](const Stack &what) { s.drops.add(what, c.x, c.y + 0.25, c.z, about(0, 0.1), 0.2, about(0, 0.1), Drops::POPS); });
+    }
+    static void hear(Stage &s, const Creature &c, Noise what, float strength = 1, uint16_t onto = AIR) { s.noises.note(what, c.species, c.x, c.y + c.high() / 2, c.z, strength, c.young > 0, onto); }
+    // With its voice. Then it stays silent for a while.
+    static void speak(Stage &s, Creature &c, Noise what) {
+        c.quiet = c.type().hunts ? -80 : -120;
+        hear(s, c, what);
     }
     static void sparks(Stage &s, const Creature &c, int count) { s.chips.sparks(c.x, c.y + c.high() * 0.6, c.z, c.wide(), c.high(), count, s.dice); }
 
@@ -433,6 +458,7 @@ private:
         if (c.species == CHICKEN && c.young == 0 && --c.egg_in <= 0) {
             c.egg_in = 6000 + s.dice.roll(6000);
             s.drops.add({ EGG, 1, 0 }, c.x, c.y + 0.25, c.z, 0, 0.2, 0, Drops::POPS);
+            hear(s, c, Noise::LAYS);
         }
         if (c.scared > 0 || c.burns > 0) {
             c.eats = 0;
@@ -465,6 +491,7 @@ private:
         const bool grass = block_at(s, c.x, c.y + 0.1, c.z) == GRASS;
         const int y = int(std::floor(grass ? c.y + 0.1 : c.y - 0.5));
         if (!s.ground.set(x, y, z, grass ? uint16_t(AIR) : uint16_t(SOIL))) { ++c.eats; return; } // It takes another bite in the next tick.
+        s.noises.note(Noise::BREAKS, grass ? uint16_t(GRASS) : uint16_t(TURF), x + 0.5, y + 0.5, z + 0.5);
         c.shorn = false;
         if (c.young > 0) c.young = std::max(c.young - 1200, 1);
     }
@@ -494,6 +521,7 @@ private:
         }
         if (c.species == SMOULDER) {
             c.swells = c.angry && visible && from_player < (c.swells ? 49 : 9);
+            if (c.swells && c.fuse == 0) hear(s, c, Noise::HISSES);
             c.fuse = std::max(c.fuse + (c.swells ? 1 : -1), 0);
             if (c.fuse >= Creature::FUSE) {
                 s.bursts.push_back({ c.x, c.y, c.z, 3, Harm::BURST });
@@ -588,6 +616,7 @@ private:
                 // Aimed a little too high, because arrows fall.
                 const double from_y = c.y + c.eyes() - 0.1, x = s.player.x - c.x, y = s.player.y + s.player.high / 3 - from_y, z = s.player.z - c.z;
                 s.shoot(c, { x, y + std::sqrt(x * x + z * z) * 0.2, z });
+                hear(s, c, Noise::SHOOTS);
             }
         } else if (--c.next_shot <= 0 && c.seen >= -60) c.draws = 1;
     }
@@ -675,8 +704,16 @@ private:
             if (c.species == CHICKEN && !c.grounded && c.speed[1] < 0) c.speed[1] *= 0.6;
         }
         const double x = c.x - c.before.x, z = c.z - c.before.z;
-        c.swing += (float(std::min(std::sqrt(x * x + z * z) * 4, 1.0)) - c.swing) * 0.4f;
+        const double went = std::sqrt(x * x + z * z);
+        c.swing += (float(std::min(went * 4, 1.0)) - c.swing) * 0.4f;
         c.stride += c.swing;
+        // Three steps on five blocks. Whoever is in the air has to come down first.
+        c.walked += float(went) * 0.6f;
+        if (c.walked <= 1 || c.dying > 0) return;
+        const uint16_t onto = block_at(s, c.x, c.y - 0.2, c.z);
+        if (onto == AIR || onto == Ground::UNKNOWN) return;
+        c.walked -= std::floor(c.walked);
+        if (!wet && !molten) hear(s, c, Noise::STEPS, 1, onto);
     }
     static void jump(Creature &c) {
         c.speed[1] = 0.42;
@@ -723,7 +760,8 @@ private:
         if (!c.grounded) return;
         if (c.fallen > 3 && c.species != CHICKEN) {
             const uint16_t onto = block_at(s, c.x, c.y - 0.2, c.z);
-            hurt(s, c, onto == STALAGMITE_TIP ? Harm::SPIKE : Harm::FALL, float(Life::cost_of_fall(c.fallen, onto)));
+            const float points = float(Life::cost_of_fall(c.fallen, onto));
+            if (hurt(s, c, onto == STALAGMITE_TIP ? Harm::SPIKE : Harm::FALL, points) && points > 0) hear(s, c, Noise::FALLS, points, onto);
         }
         c.fallen = 0;
     }

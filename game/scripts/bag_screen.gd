@@ -11,6 +11,7 @@ const Bag = preload("res://scripts/bag.gd")
 const Menu = preload("res://scripts/explore_menu.gd")
 const Store = preload("res://scripts/store.gd")
 const Art = preload("res://scripts/explore_art.gd")
+const Sounds = preload("res://scripts/sounds.gd")
 enum Kind { BAG, TABLE, FURNACE, CHEST }
 enum Part { HAND, PACK, GRID, RESULT, STORE, INPUT, FUEL, OUTPUT, ARMOUR, OTHER }
 const NOTHING := Items.NOTHING
@@ -44,6 +45,7 @@ static var only_possible := false # The recipe book hides what the player cannot
 
 var game: Node3D
 var bag: Bag
+var wore: Array # The armour the player had on before the last click.
 var kind: Kind
 var stores: Array = [] # Of the furnace or the chest. A wide chest has two.
 var places: Array[Place] = []
@@ -65,6 +67,7 @@ var top_row := 0
 func _init(of: Node3D, what: Kind, opened: Array = []) -> void:
 	game = of
 	bag = game.bag
+	wore = bag.worn.duplicate()
 	kind = what
 	stores = opened
 
@@ -350,6 +353,8 @@ func _finish_spreading() -> void:
 func _changed() -> void:
 	ghost.clear()
 	for store: Store in stores: game.world.touch(store)
+	for piece: int in range(wore.size()): if bag.worn[piece] != wore[piece] and bag.worn[piece].y > 0: game.ears.dress(bag.worn[piece].x)
+	wore = bag.worn.duplicate()
 	if bag.held.y == 0: bag.settle()
 	_refresh()
 
@@ -390,7 +395,9 @@ func _refresh() -> void:
 	_scroll(0)
 
 func _scroll(rows: int) -> void:
+	var before := top_row
 	if book.has_point(pointer) or rows == 0: top_row = clampi(top_row + rows, 0, maxi(ceili(listed.size() / float(BOOK.x)) - BOOK.y, 0))
+	if rows != 0 and top_row != before: Sounds.play("page")
 	queue_redraw()
 
 func _book_cell(index: int) -> Rect2:

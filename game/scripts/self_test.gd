@@ -15,6 +15,8 @@ static func run(parent: Node, build_info: Dictionary) -> Dictionary:
 	await parent.get_tree().process_frame
 	if ProjectSettings.get_setting("rendering/renderer/rendering_method") != "gl_compatibility":
 		errors.append("The Compatibility renderer is not selected")
+	var sounds: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://sound/sounds.json"))
+	if not sounds is Dictionary or not sounds.keys().all(func(sound: String) -> bool: return FileAccess.file_exists("res://sound/%s_%d.qoa" % [sound, sounds[sound].count])): errors.append("Sounds are missing")
 	var path := "user://startup-probe.tmp"
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null: errors.append("The data folder is not writable")

@@ -14,3 +14,4 @@ TESTING.md -text
 *.tscn text eol=lf
 *.cfg text eol=lf
 *.cairn binary
+*.qoa binary

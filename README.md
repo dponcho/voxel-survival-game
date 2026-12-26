@@ -27,7 +27,7 @@ and travel to any place, and a button on the pause screen lets you try survival 
 | Swap what is in your two hands | F |
 | Open the bag, put on armour and craft by hand | E |
 | Throw one away, or the whole stack | Q, or Ctrl with Q |
-| Change the difficulty, the render distance or the brightness, or leave. In creative also travel to a biome, another world or any coordinates, skip to an hour of the day, and try survival | Esc |
+| Change the difficulty, open the options or leave. In creative also travel to a biome, another world or any coordinates, skip to an hour of the day, and try survival | Esc |
 
 **Staying alive** works as in Java Edition. You have ten hearts, and ten loaves for how well fed
 you are. Falls of more than three blocks, stalagmites, deep water, lava, fire, magma, cacti,
@@ -72,6 +72,16 @@ you like. Cairn keeps up to three backups of each, one for about every day you p
 version of the game finds your worlds again. What you have seen of a world stays as it was,
 and only land that nobody has seen yet can turn out differently.
 
+**Ores** lie where they do in Java Edition 1.19: iron above all high up in the mountains and
+around height 16, diamonds and redstone at the very bottom, copper around 48, gold below zero
+and in badlands, emeralds in the mountains. Now and then a great vein of copper or iron winds
+through the rock for a hundred blocks and more.
+
+**Listen**: every creature has its voice and its steps, and what is behind you or around the
+corner can be heard before you see it. A smoulder hisses for a second and a half before it
+bursts. The options have sliders for how loud everything is, and captions that say in words
+what can be heard and from which side.
+
 **Render distance** goes from 4 to 24 chunks of 16 blocks. Six is the usual setting.
 Farther looks much better and costs more speed. Forests cost more than plains.
 
@@ -99,6 +109,7 @@ Start with [docs/NEXT_TASK.md](docs/NEXT_TASK.md) and [AGENTS.md](AGENTS.md).
 | [PERFORMANCE.md](PERFORMANCE.md) | How fast it must be, and how that is judged |
 | [TESTING.md](TESTING.md) | What has to be checked |
 | [docs/ART.md](docs/ART.md) | How the pictures are made, and how to change them |
+| [docs/SOUND.md](docs/SOUND.md) | How the sounds are made, and how to change them |
 | [docs/MISSING_RECIPES.md](docs/MISSING_RECIPES.md) | Which recipes of Java Edition are still missing |
 
 Engine and toolchain sources are pinned by hash in `build/dependencies.lock.json`.

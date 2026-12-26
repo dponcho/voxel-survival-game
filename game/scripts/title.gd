@@ -8,6 +8,7 @@ const PerformanceCheck = preload("res://scripts/performance_check.gd")
 const Settings = preload("res://scripts/settings.gd")
 const WorldMenu = preload("res://scripts/world_menu.gd")
 const Worlds = preload("res://scripts/worlds.gd")
+const Sounds = preload("res://scripts/sounds.gd")
 var home: Menu
 var worlds: WorldMenu
 var session: Node
@@ -31,6 +32,7 @@ func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	for option: String in options:
 		if option.begins_with("--render-distance="): Settings.set_render_distance(float(option.get_slice("=", 1)))
+	add_child(Sounds.new())
 	home = Menu.new()
 	home.build = "Build " + Worlds.build
 	add_child(home)

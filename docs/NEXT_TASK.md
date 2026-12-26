@@ -1,6 +1,6 @@
 # Next task
 
-Updated 2026-12-25 on branch `playable-world`.
+Updated 2026-12-26 on branch `playable-world`.
 
 ## Where things stand
 
@@ -8,11 +8,16 @@ Updated 2026-12-25 on branch `playable-world`.
   and five each in the Nether and the End. The user asked for them on 2026-12-22.
 - **The world is generated the way Java Edition does it since 1.18:** slow fields for
   temperature, humidity, distance from the sea, erosion and rivers decide the shape of the
-  land and its biome. This is version 5 of the generator, which added powder snow.
+  land and its biome. This is version 6 of the generator, which brought the ores of Java Edition.
 - **Underground** there are tunnels and ravines that open to the surface every 50 to 100
-  blocks, wide halls with pillars and ponds, lava at the bottom, deepslate, geodes, eight
-  ores and lumps of other rock. Next to water caves stay closed, so that nothing in new land
-  has to run before the player touches it.
+  blocks, wide halls with pillars and ponds, lava at the bottom, deepslate, geodes, ores and
+  lumps of other rock. Next to water caves stay closed, so that nothing in new land has to
+  run before the player touches it.
+- **Ores lie as in Java Edition 1.19**, which the user asked for on 2026-12-26: the same number of
+  veins, heights, sizes and biomes for every kind, the great veins of copper and iron, and the ores
+  of the Nether. `test_ores.cpp` holds them to a simulation of Java Edition's rules. Only land that
+  nobody has seen yet has them. See
+  [ARCHITECTURE.md, section 5](../ARCHITECTURE.md#5-deterministic-generation).
 - **Worlds are saved.** The user chose this on 2026-12-22. Play leads to a list of worlds with
   names, seeds, backups and deleting. Everything the player does reaches one SQLite file
   within about a second. As in Java Edition the file keeps every column that was ever loaded,
@@ -49,6 +54,12 @@ Updated 2026-12-25 on branch `playable-world`.
 - **A separate agent is to polish the looks** of all blocks and creatures; the user asked for a guide
   for it on 2026-12-25: [ART.md](ART.md). It works on a branch of its own. Until that is merged, add
   new pictures, but leave the existing ones to it.
+- **There are sounds**, which the user asked for on 2026-12-26: for every block, creature and thing the
+  player does, for water, lava, fire, caves and the Nether, with sliders and captions under Options.
+  When and how loud follows Java Edition; the sounds themselves are synthesised by `tools/sound`. They
+  were judged by measuring and by a classifier of sounds, because the agent that made them cannot hear.
+  **Nobody has listened to them yet**, so the user's ears decide. [SOUND.md](SOUND.md) says how to change
+  them. There is no music, and nobody has asked for any.
 - **Water and lava run, sand and gravel fall**, by Java Edition's rules. The code is in
   `core/physics.h`.
 - **There is light:** day and night, dark caves, torches, and everything that shines. See
@@ -79,13 +90,12 @@ Updated 2026-12-25 on branch `playable-world`.
   always respond while they move. Two things explain that: Windows holds back touchpads while
   keys are down (its setting "Touchpad sensitivity: Most sensitive" ends that), and a click that
   was over within one tick broke no grass, which then kept hiding the creature behind it. The
-  second is fixed. Every blow at a creature under the crosshair and within 3 blocks landed in a
-  test with a moving player.
+  second is fixed. On 2026-12-26 they wrote that attacking works much better now.
 
 ## Next
 
-This order was sent to the user on 2026-12-22, and they have followed it so far. Creatures were
-the last step they asked for.
+This order was sent to the user on 2026-12-22, and they have followed it so far. After creatures
+they asked for ores and sounds.
 
 1. **Structures and portals:** villages, mineshafts, strongholds, temples, monuments, Nether
    fortresses and bastions, End cities and ancient cities. They come late because they are
@@ -94,11 +104,8 @@ the last step they asked for.
    way to the End.
 2. **A living world:** weather, farming with feeding and breeding, fire that spreads, leaves
    that wither once their trunk is gone.
-3. **The finish for 1.0:** sounds, settings and keys. Creative still needs a page with all
-   blocks, blocks that do not run out, and instant mining.
-
-**Sounds** could come first instead. Since there are monsters one misses them most: nobody hears
-what comes from behind, and a smoulder only warns by swelling and glowing.
+3. **The finish for 1.0:** settings and keys. Creative still needs a page with all blocks, blocks
+   that do not run out, and instant mining.
 
 A **building set** can come at any time: stairs, slabs, walls, fences, doors, trapdoors,
 ladders and signs. 175 of the 432 missing recipes wait for it. They need shapes that bump and
@@ -113,14 +120,12 @@ slow computer.
 
 ## Waiting for the user
 
-- Whether left clicks respond now while moving, with the touchpad set to "Most sensitive".
-- Whether ores should be exactly those of Java Edition. Today iron lies from Y -40 to 100 with
-  most at 16; there it also lies down to -64 and, most of all, in mountains around 232. Coal
-  above 190, gold in badlands and the height of emeralds differ as well (`core/ores.h`).
+- How the sounds are: which ones do not fit what they stand for, and which are too loud, too soft or
+  annoying after an hour.
 - Whether the nights are fair on Normal, and how the creatures look and move.
 - One more performance check at 14 chunks in a window of the usual size. It would tell what
   creatures cost.
-- Sounds next, or structures?
+- What comes next: structures and portals, stairs and doors, or farming and weather?
 - How mining, crafting and the bag feel compared with Java Edition.
 - How the new world looks and feels, and which biomes need work.
 - Whether biomes should be larger. Rivers and mountains have about Java Edition's size, but

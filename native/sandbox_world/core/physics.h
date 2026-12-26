@@ -137,6 +137,7 @@ public:
     // What came loose, and where. Whoever looks after the world makes something of it.
     struct Loose { uint16_t block; Cell cell; };
     std::vector<Loose> loose;
+    std::vector<Cell> fizzes; // Where lava has met water, for whoever wants to hear it.
     // Places that something was planned for, but that are not loaded any more. Whoever loads
     // them again has to see to it.
     struct Left { Cell cell; bool is_liquid; };
@@ -192,7 +193,10 @@ private:
         switch (p.what) {
             case HARDENS: {
                 const uint16_t rock = is_lava(block) ? rock_from(ground, p.x, p.y, p.z, block) : uint16_t(AIR);
-                return rock == AIR || change(ground, p.x, p.y, p.z, rock);
+                if (rock == AIR) return true;
+                if (!change(ground, p.x, p.y, p.z, rock)) return false;
+                fizzes.push_back({ p.x, p.y, p.z });
+                return true;
             }
             case WATER_RUNS: return liquid_in(block) != Liquid::WATER || run(ground, p, block, Liquid::WATER);
             case LAVA_RUNS: return liquid_in(block) != Liquid::LAVA || run(ground, p, block, Liquid::LAVA);
@@ -330,7 +334,11 @@ private:
         return true;
     }
     bool pour(Ground &ground, int x, int y, int z, Liquid kind, uint16_t there) {
-        if (kind == Liquid::LAVA && is_water(there)) return change(ground, x, y, z, STONE);
+        if (kind == Liquid::LAVA && is_water(there)) {
+            if (!change(ground, x, y, z, STONE)) return false;
+            fizzes.push_back({ x, y, z });
+            return true;
+        }
         const uint16_t level = level_at(ground, x, y, z, kind);
         if (level == AIR) return true;
         if (!change(ground, x, y, z, level)) return false;

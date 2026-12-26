@@ -19,6 +19,8 @@ struct Field : Physics::Ground {
     Player player;
     std::vector<Attack> attacks, all_attacks;
     std::vector<Burst> bursts;
+    Noises noises;
+    std::vector<Noises::Note> heard;
     int darkness = 11, difficulty = NORMAL;
 
     Field() {
@@ -45,7 +47,7 @@ struct Field : Physics::Ground {
                 const double from[3] = { c.x, c.y + c.eyes() - 0.1, c.z };
                 shots.shoot(ARROW, from, way, 1.6, 14 - 4 * difficulty, 2 + 0.11f * float(difficulty), false, false, c.number, dice);
             },
-            attacks, bursts };
+            attacks, bursts, noises };
         return s;
     }
     Creature &put(Species species, double x, double z, double y = FLOOR) {
@@ -68,6 +70,8 @@ struct Field : Physics::Ground {
             chips.tick(*this);
             for (const Attack &a : attacks) if (a.by != Harm::UNHURT) all_attacks.push_back(a);
             attacks.clear();
+            heard.insert(heard.end(), noises.all.begin(), noises.all.end());
+            noises.all.clear();
             for (Creature &c : creatures.all) { c.sun = sees_sky(int(std::floor(c.x)), int(std::floor(c.y + 0.1)), int(std::floor(c.z))) ? 15 : 0; }
         }
     }
@@ -594,7 +598,96 @@ static void check_figures() {
     std::cout << "At most " << boxes << " boxes for one creature" << std::endl;
 }
 
+// What can be heard of them, and of the land around somebody.
+static void check_noises() {
+    const auto count = [](const Field &f, Noise what) { return std::count_if(f.heard.begin(), f.heard.end(), [what](const Noises::Note &n) { return n.what == what; }); };
+    // By Java Edition's rule cows say something about every 160 ticks, monsters every 120, and smoulders never.
+    for (const auto &[species, ticks] : { std::pair<Species, int>{ COW, 160 }, { SPIDER, 120 }, { SMOULDER, 0 } }) {
+        Field f;
+        f.player.is_there = f.player.is_prey = false;
+        f.put(species, 48.5, 48.5);
+        f.pass(24000);
+        assert(ticks == 0 ? count(f, Noise::SAYS) == 0 : std::abs(count(f, Noise::SAYS) - 24000.0 / ticks) < 24000.0 / ticks * 0.2);
+        for (const Noises::Note &n : f.heard) assert(n.kind == species && !n.young && std::abs(n.x - 48.5) < 48);
+    }
+    // Three steps on five blocks, and what it steps on is known.
+    {
+        Field f;
+        Creature &zombie = f.put(ZOMBIE, 30.5, 48.5);
+        zombie.angry = true;
+        double gone = 0;
+        for (int n = 0; n < 100; ++n) {
+            const double x = f.creatures.all[0].x, z = f.creatures.all[0].z;
+            f.pass(1);
+            gone += std::hypot(f.creatures.all[0].x - x, f.creatures.all[0].z - z);
+        }
+        assert(gone > 8 && std::abs(count(f, Noise::STEPS) - gone * 0.6) <= 1.5);
+        for (const Noises::Note &n : f.heard) if (n.what == Noise::STEPS) assert(n.onto == TURF);
+    }
+    // A blow hurts once, and the last one is something else.
+    {
+        Field f;
+        const uint32_t number = f.put(PIG, 50.5, 48.5).number;
+        Creatures::Stage s = f.stage();
+        f.creatures.strike(s, number, { IRON_SWORD, 1, false, false, false }, 0);
+        f.creatures.strike(s, number, { IRON_SWORD, 1, false, false, false }, 0);
+        f.pass(20);
+        assert(count(f, Noise::HURTS) == 1 && count(f, Noise::DIES) == 0);
+        f.creatures.strike(s, number, { IRON_SWORD, 1, false, false, false }, 0);
+        f.pass(1);
+        assert(count(f, Noise::HURTS) == 1 && count(f, Noise::DIES) == 1);
+    }
+    // A smoulder hisses once before it bursts.
+    {
+        Field f;
+        f.put(SMOULDER, 50.5, 48.5).angry = true;
+        f.pass(60);
+        assert(f.burst == 1 && count(f, Noise::HISSES) == 1);
+    }
+    // Arrows stick, and a skeleton can be heard shooting them.
+    {
+        Field f;
+        f.put(SKELETON, 48.5, 40.5);
+        f.pass(400);
+        assert(count(f, Noise::SHOOTS) > 2 && count(f, Noise::STICKS) > 0 && count(f, Noise::STICKS) <= count(f, Noise::SHOOTS));
+    }
+    // Whoever falls deep hits the ground hard, and into water with a splash.
+    {
+        Field f;
+        f.creatures.has_minds = false;
+        f.put(COW, 20.5, 20.5, Field::FLOOR + 8);
+        f.fill(60, Field::FLOOR - 4, 60, 5, 4, 5, WATER);
+        f.put(COW, 62.5, 62.5, Field::FLOOR + 6);
+        f.pass(60);
+        const auto splash = std::find_if(f.heard.begin(), f.heard.end(), [](const Noises::Note &n) { return n.what == Noise::SPLASHES; });
+        assert(count(f, Noise::FALLS) == 1 && splash != f.heard.end() && splash->x > 60 && splash->strength > 0.1f && splash->strength < 1);
+    }
+    // A brook to the east, lava below and nothing that burns.
+    {
+        Field f;
+        Murmurs murmurs;
+        const auto get = [&f](int x, int y, int z) { const uint16_t b = f.get(x, y, z); return b == Field::UNKNOWN ? uint16_t(AIR) : b; };
+        const auto listen = [&](int ticks = 20) { for (int n = 0; n < ticks; ++n) murmurs.listen(get, 48.5, Field::FLOOR + 1.6, 48.5, f.noises); };
+        listen();
+        for (const Murmurs::Murmur &m : murmurs.heard) assert(m.loud == 0);
+        f.fill(53, Field::FLOOR - 1, 44, 1, 1, 9, WATER_4);
+        f.fill(48, Field::FLOOR - 1, 48, 1, 1, 1, LAVA_TOP);
+        listen();
+        const Murmurs::Murmur &water = murmurs.heard[Murmurs::WATER_RUNS], &lava = murmurs.heard[Murmurs::LAVA_BOILS];
+        assert(water.loud > 0.5 && water.loud < 1 && std::abs(water.x - 53.5) < 1e-6 && std::abs(water.z - 48.5) < 0.01);
+        assert(lava.loud > 0.05 && lava.loud < 0.3 && lava.y < Field::FLOOR && murmurs.heard[Murmurs::FIRE_BURNS].loud == 0);
+        listen(5000);
+        assert(std::any_of(f.noises.all.begin(), f.noises.all.end(), [](const Noises::Note &n) { return n.what == Noise::POPS && n.x == 48.5; }));
+        // Still water makes no noise, and neither does lava under a stone.
+        f.fill(53, Field::FLOOR - 1, 44, 1, 1, 9, WATER_TOP);
+        f.fill(48, Field::FLOOR, 48, 1, 1, 1, STONE);
+        listen();
+        assert(water.loud == 0 && lava.loud == 0);
+    }
+}
+
 int main() {
+    check_noises();
     check_figures();
     check_crowds();
     check_speeds();

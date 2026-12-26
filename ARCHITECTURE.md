@@ -101,7 +101,7 @@ Generation passes:
 5. Enumerate feature anchors in neighbouring macro cells that can intersect this chunk. Clip their contributions locally; resolve overlaps using stable feature priority and ID.
 6. Apply saved edits and state after base generation. A restored edit is never overwritten by a late generator result.
 
-As built (generator version 5), the code is in `native/sandbox_world/core/`:
+As built (generator version 6), the code is in `native/sandbox_world/core/`:
 
 | File | What it decides |
 | --- | --- |
@@ -109,14 +109,17 @@ As built (generator version 5), the code is in `native/sandbox_world/core/`:
 | `blocks.h` | Every block: name, shape, what colours it, pictures, how hard it is and which tool it needs |
 | `biomes.h` | Every biome of Java Edition 1.19 with its colours, the five climate fields, and the tables that turn a climate into a biome |
 | `overworld.h` | The height and roughness of the land by the same climate, ground cover, powder snow, plants, where caves and ravines run, and the search for places |
-| `caves.h`, `ores.h` | Halls and ponds, the biomes of caves and what grows in them; ores and lumps of other rock |
+| `caves.h` | Halls and ponds, the biomes of caves and what grows in them |
+| `ores.h` | Veins of ore, lumps of other rock and great veins, with the numbers of Java Edition 1.19 |
 | `features.h` | Trees, giant mushrooms, bamboo, cacti, sugar cane, boulders and ice spikes |
 | `nether.h`, `the_end.h` | The other two worlds |
 | `world.h` | One interface to all three, and the checksum that Linux and Windows compare |
 
 The overworld works in squares of 16 × 16 columns. Climate and the noise behind lumps and overhangs are worked out on a coarse grid and blended. A square holds its heights, biomes, caves and features, and boxes of blocks are cut from it. It never depends on which box asked first. Features that reach into a box come from the squares around it, always in the same order; where two meet, wood wins over leaves and leaves over vines. The terrain worker and the main thread each keep their own recent squares, so neither waits for the other. A cave or ravine that would break through next to water is left closed there, the ground around a pond is levelled, and no tunnel cuts into it. That dates from before water could flow. It is still right: nothing in new land has to run before the player touches it.
 
-To add a biome: give it a line in `CAIRN_BIOMES`, a place in the tables of `BiomePicker`, its ground in `skin_block`, its trees in `growth_of` and its plants in `small_plant`. Caves have `cave_climate` and `dress_hollow` instead, and the other two worlds `nether_biome` and `end_biome`. To add a block: a line at the end of `CAIRN_BLOCKS`, a picture in the file of its family in `tools/art/blocks/`, what it leaves in `harvest()` if that is not itself, and recipes. To add another thing to carry: a line at the end of `CAIRN_THINGS` in `items.h` and a picture in `tools/art/draw_items.py`. Then run `python3 tools/art/art.py all`, which redraws every sheet in the right order. Hearts, loaves, bubbles, flames and ice come from `draw_gauges.py`.
+**Ores** lie as in Java Edition 1.19. `OVERWORLD_LODES` and `NETHER_LODES` hold what its data files say about each kind of vein: how many there are in a square, at which heights, how large they are, in which biomes, and how many of their blocks are missing next to the open air. A vein is a string of balls along a slanting line. Which cells it fills is worked out once, for 16 heights in one number, and kept for the squares worked on lately (`VeinCache`, 13 MB for 32 × 32 squares), because a piece of land needs the veins of nine squares. Small veins are measured in 1/1024 of a block: a quarter of all veins of size 4 have no block at all, and a coarser measure would halve the emeralds. Great veins are where two fields are both near zero, and a third one says how rich they are; the noise is spread exactly like that of Java Edition. `test_ores.cpp` compares shapes and amounts with a simulation of Java Edition's rules, height by height, and all of this makes a column of land a third slower to build (0.55 ms instead of 0.40 in the cloud).
+
+To add a biome: give it a line in `CAIRN_BIOMES`, a place in the tables of `BiomePicker`, its ground in `skin_block`, its trees in `growth_of` and its plants in `small_plant`. Caves have `cave_climate` and `dress_hollow` instead, and the other two worlds `nether_biome` and `end_biome`. To add a block: a line at the end of `CAIRN_BLOCKS`, a picture in the file of its family in `tools/art/blocks/`, a word of its name in `materials.gd` unless it sounds like stone, what it leaves in `harvest()` if that is not itself, and recipes. To add another thing to carry: a line at the end of `CAIRN_THINGS` in `items.h` and a picture in `tools/art/draw_items.py`. Then run `python3 tools/art/art.py all`, which redraws every sheet in the right order. Hearts, loaves, bubbles, flames and ice come from `draw_gauges.py`.
 
 Spawn selection is a bounded deterministic search with a safe fallback. Validate essential resources, standing clearance and access to a refuge-sized area. Generation must not recursively load neighbouring chunks or read live scene state.
 
@@ -209,12 +212,15 @@ Use a 60 Hz fixed player/movement tick with presentation interpolation. The rest
 | `core/herds.h` | Who comes, who goes, and who sleeps while the player is far away |
 | `core/shots.h`, `core/blast.h` | Arrows, eggs and snowballs; what a burst tears apart and whom it hurts |
 | `core/figures.h` | What creatures look like, and how they are drawn |
+| `core/noises.h` | What can be heard of the world, and what hums around the player |
 | `game/scripts/bag.gd`, `store.gd` | What the player carries; what is in a chest, or in a furnace and its fire |
 | `game/scripts/bag_screen.gd` | Everything that opens with slots, with the rules of the mouse and the recipe book |
 | `game/scripts/things.gd`, `hand.gd` | Shows what lies around, and what the player holds or their bare arm |
 | `game/scripts/survival.gd`, `veil.gd` | Tells the rules of survival what the player does, and eats; shows flames, ice, darkness and red over the view |
 | `game/scripts/fight.gd` | The player's arm, bow, shield and armour, what they hit, and what hits them |
 | `game/scripts/rest.gd` | Beds: sleeping, and where the player comes back to |
+| `game/scripts/ears.gd`, `materials.gd` | When something is to be heard, and what each block sounds like |
+| `game/scripts/sounds.gd` | The voices that play it, volume and captions |
 
 **What lies around** belongs to `CairnWorld` and moves with the same 20 ticks a second as falling sand: things fall, slide, float on water and drift with it, join others of their kind, burn in lava and disappear after five minutes. Where nothing is loaded they wait and do not get older. What a block leaves appears in the same moment as the block goes, so every handover to the file has either the one or the other. The same holds between bag, chest and ground.
 
@@ -230,7 +236,9 @@ How the land slows somebody down works in both kinds of worlds: bushes, powder s
 
 **Blows** go through `CairnWorld.strike()`, and whatever hits the player comes back in a list from `take_attacks()`. How strong either is stands in `core/combat.h`. A burst first hurts everybody around, then takes the blocks away through the usual door, and tells the game which chests and furnaces were among them (`take_ruins()`), so that what was in them falls out in the same step.
 
-**To add a creature:** a line at the end of `Species` and `SPECIES` (the numbers are saved), its habits in `graze()` or `hunt()`, what it leaves in `loot()`, where it lives in `herds.h`, its boxes in `figures.h` with a drawing for each in `tools/art/creatures/`, and its checks in `test_creatures.cpp`. A new way to hurt the player is an entry at the end of `Harm`, and a line in `CAUSES`.
+**To add a creature:** a line at the end of `Species` and `SPECIES` (the numbers are saved), its habits in `graze()` or `hunt()`, what it leaves in `loot()`, where it lives in `herds.h`, its boxes in `figures.h` with a drawing for each in `tools/art/creatures/`, its voice in `VOICES` of `ears.gd`, and its checks in `test_creatures.cpp`. A new way to hurt the player is an entry at the end of `Harm`, and a line in `CAUSES`.
+
+**Sounds** come about in two places. What the world does by itself, the rules in `core/` note down (`Noises`): a creature moans, is hurt or sets a foot down, an arrow sticks, lava meets water. `CairnWorld.take_noises()` hands the notes over in every tick. What the player does calls `ears.gd` directly. That script knows when Java Edition plays something, how loud and how high, and `sounds.gd` plays it: it picks a variant, varies the pitch, and gives it one of 12 voices for sounds that come from somewhere or 6 for those right at the player. If all are in use, the one that matters least makes room, and never a warning such as the hiss of a smoulder. With what hums all the time (water, lava, fire, the air of the Nether, being under water) that makes 24 voices at most. Water, lava and fire hum from the middle of what there is within 12 blocks: `Murmurs` looks at a fifth of them in every tick, and does not see still water at all. Something with a loudness of 1 fades out evenly over 16 blocks, and something louder over so many times more. The files are in `game/sound`, all equally loud, and `ABOUT` in `sounds.gd` mixes them. All of them are synthesised by `tools/sound`; see [docs/SOUND.md](docs/SOUND.md).
 
 **Chests and furnaces** are blocks whose contents lie in a table by their place (`stores` in `explore_world.gd`). A furnace burns only while its place is loaded, and is looked at only while it has something to do. To show its fire it changes its own block through the usual door, which also lights up the place around it.
 

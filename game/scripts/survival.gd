@@ -5,6 +5,7 @@ extends RefCounted
 # second. What it means for the game when somebody dies is in explore.gd.
 const Items = preload("res://scripts/items.gd")
 const World = preload("res://scripts/explore_world.gd")
+const Sounds = preload("res://scripts/sounds.gd")
 const TICKS := 20.0
 const TILT_SECONDS := 0.5 # So long the view leans over after a hit,
 const TILT := deg_to_rad(14) # and that far.
@@ -14,6 +15,7 @@ const LEAST_MOVE := 0.003 # In one tick. Thorns leave alone who stays still.
 const EATING_PACE := 0.2 # Of the usual speed.
 const NEXT_BITE_SECONDS := 0.2
 static var CHORUS := Items.find("Chorus fruit")
+static var MILK := Items.find("Milk bucket")
 static var POWDER := World.BLOCKS.find_custom(func(block: Dictionary) -> bool: return block.name == "Powder snow")
 
 var game: Node3D
@@ -44,7 +46,9 @@ func follow(step: Vector3, delta: float) -> void:
 	else: fallen += maxf(-step.y, 0)
 	if touches(CairnLife.IN_LAVA): fallen *= pow(0.5, delta * TICKS)
 	if not game.grounded: return
-	if on and fallen > 1: life.land(fallen, game.world.block_at(Vector3i((game.player + Vector3.DOWN * 0.2).floor())))
+	if on and fallen > 1:
+		var before := life.get_health()
+		if life.land(fallen, game.world.block_at(Vector3i((game.player + Vector3.DOWN * 0.2).floor()))): game.ears.land(before - life.get_health())
 	fallen = 0
 
 # What the way there cost. Walking costs nothing.
@@ -74,6 +78,7 @@ func live(delta: float) -> void:
 		hits = life.get_hits()
 		hit_ago = 0
 		leans = -leans
+		game.ears.hurt(life.get_harm())
 	elif hit_ago > LOST_SECONDS: had = life.get_health()
 
 # The view leans away from where a blow came from.
@@ -92,6 +97,7 @@ func _dress() -> void:
 		if about.is_empty(): continue
 		if game.bag.wear_out(piece, worn):
 			game.notice("Your %s broke" % str(about.name).to_lower(), 3)
+			Sounds.play("tool_break")
 			continue
 		armour += about.covers
 		toughness += about.toughness
@@ -115,7 +121,9 @@ func _melt() -> void:
 	for x: int in range(from.x, to.x + 1): for y: int in range(from.y, to.y + 1): for z: int in range(from.z, to.z + 1):
 		var cell := Vector3i(x, y, z)
 		if game.world.block_at(cell) != POWDER: continue
-		if game.world.blocks.try_edit(game.world.terrain, cell, POWDER, World.AIR) == CairnWorld.EDIT_DONE: game.world.blocks.burst(game.world.terrain, cell, POWDER)
+		if game.world.blocks.try_edit(game.world.terrain, cell, POWDER, World.AIR) == CairnWorld.EDIT_DONE:
+			game.world.blocks.burst(game.world.terrain, cell, POWDER)
+			game.ears.block(cell, POWDER)
 
 # ---- Eating ---------------------------------------------------------------
 
@@ -137,8 +145,11 @@ func _chew() -> void:
 		return
 	bites += 1
 	var about: Dictionary = Items.THINGS[meal - Items.FIRST]
-	if bites >= 7 and (about.eaten_in - bites) % 4 == 0: game.world.blocks.crumble(game.world.terrain, meal, game.camera.transform)
+	if bites >= 7 and (about.eaten_in - bites) % 4 == 0:
+		game.world.blocks.crumble(game.world.terrain, meal, game.camera.transform)
+		Sounds.play("drink" if meal == MILK else "eat", 1.2 if bites % 8 < 4 else 0.8)
 	if bites < about.eaten_in: return
+	Sounds.play("burp")
 	life.eat(meal, randi_range(0, 99))
 	if about.leaves != 0: game.turn_into(about.leaves, meal_at)
 	else: game.bag.use(meal_at)

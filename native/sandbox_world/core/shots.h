@@ -108,12 +108,14 @@ private:
             const bool blocked = s.player.shields(at);
             if (points > 0 || !blocked) s.attacks.push_back({ Harm::ARROW, points, { shot.x, shot.y, shot.z }, { fast > 0 ? way[0] / fast * SHOVE : 0, SHOVE, fast > 0 ? way[2] / fast * SHOVE : 0 }, blocked });
             if (blocked && shot.item == ARROW) return bounce(shot);
+            if (points > 0) sticks(s, shot);
             return splash(s, shot, first, way);
         }
         if (hit != nullptr) {
             // A hit throws it away from whoever shot.
             const double back[3] = { shot.x - way[0] * 4, shot.y, shot.z - way[2] * 4 };
             if (!creatures.hurt(s, *hit, Harm::ARROW, points, back, shot.by_player) && shot.item == ARROW) return bounce(shot);
+            sticks(s, shot);
             return splash(s, shot, first, way);
         }
         if (wall.happens()) {
@@ -128,6 +130,7 @@ private:
             shot.age = 0;
             shot.in = wall.block;
             for (int a = 0; a < 3; ++a) { shot.cell[a] = wall.cell[a]; shot.speed[a] = way[a] * back; }
+            sticks(s, shot);
             return true;
         }
         shot.x += way[0];
@@ -140,6 +143,7 @@ private:
         point(shot);
         return true;
     }
+    static void sticks(Stage &s, const Shot &shot) { if (shot.item == ARROW) s.noises.note(Noise::STICKS, shot.in, shot.x, shot.y, shot.z); }
     static bool bounce(Shot &shot) {
         for (double &speed : shot.speed) speed *= -0.1;
         shot.critical = false;

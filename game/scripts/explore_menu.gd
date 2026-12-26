@@ -5,11 +5,14 @@ signal play
 signal check
 
 const Settings = preload("res://scripts/settings.gd")
+const Sounds = preload("res://scripts/sounds.gd")
+const Options = preload("res://scripts/options.gd")
 const INK := Color("11252f")
 const SUN := Color("ffcf82")
 const SNOW := Color("f7f3e5")
 const PALE := Color("b3ccd0")
 var start: Button
+var options := Options.new()
 var build := ""
 
 func _ready() -> void:
@@ -17,8 +20,14 @@ func _ready() -> void:
 	start = button(self, "Play", Vector2(92, 344), true)
 	start.pressed.connect(func() -> void: play.emit())
 	button(self, "Performance check", Vector2(92, 412)).pressed.connect(func() -> void: check.emit())
-	distance_slider(self, Vector2(92, 480), func() -> void: pass)
+	var choose := button(self, "Options", Vector2(92, 480))
 	button(self, "Quit", Vector2(92, 548)).pressed.connect(func() -> void: get_tree().quit())
+	options.covers = true
+	add_child(options)
+	choose.pressed.connect(options.open)
+	options.back.connect(func() -> void:
+		options.hide()
+		choose.grab_focus())
 	start.grab_focus()
 
 static func button(parent: Control, caption: String, pos: Vector2, primary: bool = false) -> Button:
@@ -42,6 +51,7 @@ static func button(parent: Control, caption: String, pos: Vector2, primary: bool
 		item.add_theme_color_override("font_" + state + "_color", INK if primary else SNOW)
 	item.add_theme_color_override("font_color", INK if primary else SNOW)
 	item.add_theme_color_override("font_disabled_color", Color("6f8f98"))
+	item.pressed.connect(Sounds.play.bind("click"))
 	parent.add_child(item)
 	return item
 
@@ -52,6 +62,14 @@ static func distance_slider(parent: Control, pos: Vector2, changed: Callable) ->
 static func brightness_slider(parent: Control, pos: Vector2, changed: Callable) -> HSlider:
 	return _slider(parent, pos, Vector3i(0, 100, 5), Settings.set_brightness, changed,
 		func() -> int: return Settings.brightness, func(percent: int) -> String: return "Brightness: %s" % {0: "Moody", 100: "Bright"}.get(percent, "%d%%" % percent))
+
+# How loud one group of sounds is. Once it is let go, one hears it.
+static func volume_slider(parent: Control, pos: Vector2, which: int) -> HSlider:
+	const EXAMPLES: Array[String] = ["click", "stone_dig", "zombie_say", "cow_say", "eat", "cave"]
+	var item := _slider(parent, pos, Vector3i(0, 100, 5), Settings.set_volume.bind(which), Sounds.follow_settings,
+		func() -> int: return Settings.volumes[which], func(percent: int) -> String: return "%s: %s" % [Settings.VOLUMES[which], "%d%%" % percent if percent > 0 else "Off"])
+	item.drag_ended.connect(func(changed: bool) -> void: if changed: Sounds.try_out(EXAMPLES[which]))
+	return item
 
 # A slider with its value inside, as in Java Edition's options. "values" are the lowest
 # and the highest one and the step between them.
@@ -114,9 +132,8 @@ func _draw() -> void:
 		draw_rect(Rect2(stone.position, Vector2(15, 44)), Color("ac7457"))
 	draw_colored_polygon(PackedVector2Array([Vector2(0,0), Vector2(490,0), Vector2(585,570),
 			Vector2(1280,570), Vector2(1280,720), Vector2(0,720)]), INK)
-	draw_string(font, Vector2(92, 144), "P L A Y A B L E    /    1 1", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, SUN)
+	draw_string(font, Vector2(92, 144), "P L A Y A B L E    /    1 2", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, SUN)
 	draw_string(font, Vector2(86, 243), "CAIRN", HORIZONTAL_ALIGNMENT_LEFT, -1, 96, SNOW)
 	draw_string(font, Vector2(92, 292), "Roam the wilds. Dig in. Build. Stay alive.", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, SNOW)
-	draw_string(font, Vector2(92, 629), "Seeing farther needs a faster computer. The performance check shows what this one can do.", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, PALE)
-	draw_string(font, Vector2(92, 655), "Your worlds are saved on this computer.", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, PALE)
+	draw_string(font, Vector2(92, 642), "Your worlds are saved on this computer.", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, PALE)
 	draw_string(font, Vector2(92, 684), build, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("6f8f98"))

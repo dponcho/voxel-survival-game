@@ -18,6 +18,8 @@ const Art = preload("res://scripts/explore_art.gd")
 const Veil = preload("res://scripts/veil.gd")
 const Fight = preload("res://scripts/fight.gd")
 const Bag = preload("res://scripts/bag.gd")
+const Options = preload("res://scripts/options.gd")
+const Sounds = preload("res://scripts/sounds.gd")
 const HOURS := {"Morning": 6.5, "Noon": 12.0, "Evening": 17.8, "Night": 22.0}
 const DIFFICULTIES: Array[String] = ["Peaceful", "Easy", "Normal", "Hard"] # By their numbers in core/combat.h.
 const PANEL := Color("10242eef")
@@ -44,7 +46,7 @@ var gauges := ImageTexture.create_from_image(Art.read_picture("gauges"))
 var resume_button: Button
 var exit_button: Button
 var give_up_button: Button
-var distance: HSlider
+var options := Options.new()
 var pause_page := Control.new()
 var pause_top := 316.0 # Where its first button is.
 var travel_page: Control
@@ -64,7 +66,7 @@ func _ready() -> void:
 	veil = Veil.new(game)
 	add_child(veil)
 	add_child(pause_page)
-	pause_top = 222 if game.creative else 282
+	pause_top = 222 if game.creative else 262
 	var at := Vector2(495, pause_top)
 	resume_button = Menu.button(pause_page, "Resume", at, true)
 	if game.creative:
@@ -81,10 +83,16 @@ func _ready() -> void:
 		difficulty_requested.emit()
 		_name_mode())
 	_name_mode()
-	distance = Menu.distance_slider(pause_page, at + Vector2(0, 68), func() -> void: distance_changed.emit())
-	Menu.brightness_slider(pause_page, at + Vector2(0, 136), func() -> void: brightness_changed.emit())
+	Menu.button(pause_page, "Options", at + Vector2(0, 68)).pressed.connect(func() -> void:
+		pause_page.hide()
+		options.open()
+		queue_redraw())
+	add_child(options)
+	options.back.connect(func() -> void: set_paused(true))
+	options.distance_changed.connect(func() -> void: distance_changed.emit())
+	options.brightness_changed.connect(func() -> void: brightness_changed.emit())
 	var leave := "Leave" if game.save == null else "Save and leave"
-	exit_button = Menu.button(pause_page, leave, at + Vector2(0, 204))
+	exit_button = Menu.button(pause_page, leave, at + Vector2(0, 136))
 	resume_button.pressed.connect(func() -> void: resume.emit())
 	exit_button.pressed.connect(func() -> void: exit_requested.emit())
 	add_child(death_page)
@@ -130,6 +138,7 @@ func set_paused(value: bool) -> void:
 	paused = value
 	pause_page.visible = value
 	if value: _name_mode()
+	options.hide()
 	if travel_page != null: travel_page.hide()
 	if value: resume_button.grab_focus()
 	queue_redraw()
@@ -215,7 +224,7 @@ func _draw() -> void:
 		if travel_page != null and travel_page.visible:
 			_line("Travel", 62, 32)
 			_line("Takes you to the nearest place of each kind.", 96, 17)
-		else:
+		elif not options.visible:
 			_line("Paused", pause_top - 78, 38)
 			_line("This world is gone when you leave." if game.save == null else "%s   /   %s world   /   Seed %d" % [game.title, "Creative" if game.creative else "Survival", game.save.get_world_seed()], pause_top - 41, 17)
 		return
@@ -287,7 +296,23 @@ func _draw_play() -> void:
 		draw_rect(OTHER_SLOT, PANEL)
 		game.art.draw_stack(self, OTHER_SLOT, game.bag.slots[Bag.OTHER])
 	draw_rect(Rect2(0, 666, 1280, 54), PANEL)
+	_draw_captions()
 	_line("WASD  Move    Ctrl  Sprint    Space  Jump%s    Shift  Sneak    Left  Hit, mine    Right  Place, use%s    1–9  Select    F  Other hand    Q  Drop    E  Bag    Esc  Menu" % (["", ", eat"] if game.survival.on else [", twice to fly", ""]), 699, 15)
+
+# What can be heard, in words, with an arrow to the side it comes from unless that is ahead.
+func _draw_captions() -> void:
+	if Sounds.main == null: return
+	var font := ThemeDB.fallback_font
+	var top := 570.0
+	for n: int in range(Sounds.main.captions.size() - 1, -1, -1):
+		var note: Dictionary = Sounds.main.captions[n]
+		var from: Vector3 = game.camera.global_transform.affine_inverse() * note.place
+		var ahead := -from.normalized().z > 0.5
+		var words: String = ("" if ahead or from.x > 0 else "<  ") + note.words + ("" if ahead or from.x <= 0 else "  >")
+		var width := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 24
+		draw_rect(Rect2(1268 - width, top, width, 26), PANEL)
+		draw_string(font, Vector2(1280 - width, top + 18), words, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(LIGHT, 1 - 0.6 * note.age / Sounds.CAPTION_SECONDS))
+		top -= 28
 
 # How far the arm has recovered from a blow, or how far a bow is drawn. Under a heavy weapon
 # that is ready there is a small mark, as soon as somebody is in reach.
