@@ -223,6 +223,49 @@ def chest_close(t):
                later(.22 * strike(t, **METAL, size=.5), t.between(.02, .035)))
 
 
+# ---- Doors, trapdoors and gates ----
+
+def latch(t, size=.5):
+    """A small bolt of iron slips out of its hole, or back into it."""
+    return mix(strike(t, **METAL, size=size), later(.6 * strike(t, **METAL, size=.8 * size), t.between(.025, .04)))
+
+
+@makes(3)
+def door_open(t):
+    """The latch clicks, and the door swings on a dry hinge: the creak climbs while it gets faster."""
+    return mix(.14 * latch(t), .1 * weight(t, .014, 170), later(.7 * creak(t, t.about(.42, .08), 27, (1, 1.7, 2.8), 300), .05))
+
+
+@makes(3)
+def door_close(t):
+    """A last bit of creak, and the whole board falls into its frame. The latch follows."""
+    return mix(.4 * creak(t, .16, 42, (1.6, 1), 300), later(mix(.9 * strike(t, **WOOD, size=1.5), .9 * weight(t, .03, 105)), .13), later(.2 * latch(t), .15))
+
+
+@makes(2)
+def trapdoor_open(t):
+    """Small and light: a short squeak, and it knocks against its stop."""
+    return mix(.55 * creak(t, t.about(.24, .1), 34, (1, 2.2), 410), later(.5 * strike(t, **WOOD, size=.75), .21), .06 * latch(t, .4))
+
+
+@makes(2)
+def trapdoor_close(t):
+    """It drops flat into its opening and rattles once."""
+    return mix(strike(t, **WOOD, size=.85), .6 * weight(t, .02, 150), later(.3 * strike(t, **WOOD, size=.7), t.between(.06, .08)))
+
+
+@makes(2)
+def gate_open(t):
+    """A wooden bar is lifted, and two light wings swing."""
+    return mix(.5 * strike(t, **WOOD, size=.6), later(.5 * creak(t, t.about(.32, .1), 30, (1, 1.5, 2.3), 360), .05), later(.18 * strike(t, **WOOD, size=.8), .33))
+
+
+@makes(2)
+def gate_close(t):
+    """The wings meet one after the other, and the bar falls."""
+    return mix(.7 * strike(t, **WOOD, size=.8), later(.6 * strike(t, **WOOD, size=.7), t.between(.05, .07)), later(.45 * strike(t, **WOOD, size=.5), t.between(.12, .15)), .3 * weight(t, .016, 160))
+
+
 @makes(3)
 def page(t):
     """Paper lifts, flutters over, and lies down."""

@@ -17,11 +17,11 @@ and travel to any place, and a button on the pause screen lets you try survival 
 | Walk and look | W A S D and the mouse |
 | Sprint | Ctrl with W |
 | Jump, and keep hopping up a slope; swim up | Space, held down |
-| Climb vines | Walk against them or hold Space; Shift holds on |
+| Climb vines and ladders | Walk against them or hold Space; Shift holds on |
 | Fly, and stop flying (creative) | Space twice; then Space rises and Shift sinks |
 | Mine, block after block | Left mouse button, held down |
 | Hit a creature | Left mouse button, once for every blow |
-| Place, block after block; open a crafting table, a furnace or a chest; use a bucket; eat; pick berries; draw a bow; raise a shield; shear a sheep; sleep in a bed | Right mouse button, held down |
+| Place, block after block; open a crafting table, a furnace, a chest or a door; use a bucket; eat; pick berries; draw a bow; raise a shield; shear a sheep; sleep in a bed | Right mouse button, held down |
 | Lean out over an edge without falling, to build there | Shift, held down |
 | Choose what is in your hand | 1 to 9 or the mouse wheel. The middle button takes what you look at, if you have it |
 | Swap what is in your two hands | F |
@@ -61,6 +61,13 @@ a pickaxe, iron ore one of stone and diamonds one of iron. Tools wear out.
 In the bag the left button takes a stack or puts it down, and the right one takes half or
 puts down one. Hold either and drag to spread a stack out. Shift with a click sends it to the
 other side.
+
+**Houses** are built from more than cubes: stairs, slabs, fences, walls, doors, gates, trapdoors,
+ladders, iron bars and glass panes, by Java Edition's rules. Stairs lead away from you, and hang
+upside down if you aim at the upper half of a side or at a ceiling; at corners they join. A slab takes
+the half you aim at, and a second one fills the block. You walk up both without jumping. A door has its
+hinge on the side you aim at, and two beside each other open to both sides. Logs and pillars lie along
+the way you put them. Iron doors do not open by hand.
 
 **To the Nether** leads a portal, as in Java Edition: a frame of obsidian around two by three free
 blocks or more, lit with flint and steel. Obsidian forms where water meets a source of lava, and

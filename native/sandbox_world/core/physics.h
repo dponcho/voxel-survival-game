@@ -1,5 +1,6 @@
 #pragma once
 #include "blocks.h"
+#include "touch.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -115,10 +116,16 @@ public:
 
     // What the blocks around it do for a block: whether it stays where it is.
     static bool is_held(Ground &ground, int x, int y, int z, uint16_t block) {
-        const auto carries = [&](int dx, int dy, int dz) { const uint16_t b = ground.get(x + dx, y + dy, z + dz); return b == Ground::UNKNOWN || is_solid(b); };
+        // Whether the block over there has something firm on the face that looks this way (see bears()).
+        const auto carries = [&](int dx, int dy, int dz, int face) { const uint16_t b = ground.get(x + dx, y + dy, z + dz); return b == Ground::UNKNOWN || bears(b, face); };
         if (const int side = clings_to(block); side >= 0) {
-            if (carries(SIDES[side].x, 0, SIDES[side].z)) return true;
-            return trails(block) && (carries(0, 1, 0) || trails(ground.get(x, y + 1, z))); // Vines also hang down from a block or from each other.
+            if (carries(SIDES[side].x, 0, SIDES[side].z, 2 + (side ^ 1))) return true;
+            return trails(block) && (carries(0, 1, 0, 1) || trails(ground.get(x, y + 1, z))); // Vines also hang down from a block or from each other.
+        }
+        if (is_door(block)) { // One half needs the other, and the lower one stands on something.
+            const bool upper = is_upper_door(block);
+            const uint16_t other = ground.get(x, y + (upper ? -1 : 1), z);
+            return (other == Ground::UNKNOWN || other == other_door_half(block)) && (upper || carries(0, -1, 0, 0));
         }
         if (is_portal(block)) { // The film needs its frame, or more of itself, on every side.
             const bool along_x = block == PORTAL_X;
@@ -131,13 +138,13 @@ public:
             const uint16_t other = ground.get(x + way * side.x, y, z + way * side.z);
             return other == Ground::UNKNOWN || other == other_bed_half(block);
         }
-        if (hangs(block)) return carries(0, 1, 0) || hangs(ground.get(x, y + 1, z));
+        if (hangs(block)) return carries(0, 1, 0, 1) || hangs(ground.get(x, y + 1, z));
         if (!needs_ground(block)) return true;
         const uint16_t below = ground.get(x, y - 1, z);
-        if (carries(0, -1, 0) || (below == block && stacks(block)) || (is_water(below) && floats(block))) return true;
+        if (carries(0, -1, 0, 0) || (below == block && stacks(block)) || (is_water(below) && floats(block))) return true;
         if (shape_of(block) != Shape::BRANCH) return false;
         // A branch can also hold on to one beside it that has something below.
-        return std::any_of(std::begin(SIDES), std::end(SIDES), [&](const Cell &side) { return shape_of(ground.get(x + side.x, y, z + side.z)) == Shape::BRANCH && carries(side.x, -1, side.z); });
+        return std::any_of(std::begin(SIDES), std::end(SIDES), [&](const Cell &side) { return shape_of(ground.get(x + side.x, y, z + side.z)) == Shape::BRANCH && carries(side.x, -1, side.z, 0); });
     }
     std::vector<Falling> falling;
     // What came loose, and where. Whoever looks after the world makes something of it.
@@ -243,7 +250,8 @@ private:
                 f.y = cell;
                 if (below == Ground::UNKNOWN) { f.speed = 0; return true; }
                 const uint16_t here = ground.get(f.x, cell, f.z);
-                if (is_loose(here)) return !change(ground, f.x, cell, f.z, is_powder(f.block) && is_water(here) ? set_powder(f.block) : f.block);
+                // What lands on something lower than its cell breaks.
+                if (is_loose(here) && (is_cube(below) || !is_solid(below) || box_of(below).to[1] >= 1)) return !change(ground, f.x, cell, f.z, is_powder(f.block) && is_water(here) ? set_powder(f.block) : f.block);
                 give(f.block, f.x, cell, f.z); // There is no room, so it breaks.
                 return false;
             }
@@ -260,7 +268,7 @@ private:
     // Whether a liquid can be where this block is now, and does not have to go around it.
     static bool holds(uint16_t block) {
         const Shape s = shape_of(block);
-        return block != Ground::UNKNOWN && !is_solid(block) && s != Shape::WATER_PLANT && s != Shape::PORTAL && block != SUGAR_CANE;
+        return block != Ground::UNKNOWN && !is_solid(block) && s != Shape::WATER_PLANT && s != Shape::PORTAL && s != Shape::FENCE_GATE && block != SUGAR_CANE;
     }
     // Whether it takes the place of this block. Water does not push water away.
     static bool enters(Liquid kind, uint16_t block, bool from_above) {

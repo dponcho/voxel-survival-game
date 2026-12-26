@@ -111,6 +111,7 @@ func _run() -> void:
 		await _chest_checks()
 		await _furnace_checks()
 		await _bucket_checks()
+		await _building_checks()
 		await _random_checks()
 		await _teleport_checks()
 		await _walking_checks()
@@ -274,7 +275,7 @@ func _placing_checks() -> void:
 	# Stand on the surface again, at a corner where four regions meet, and build there.
 	var spawn := game.world.spawn_point()
 	var corner := Vector3(floorf(spawn.x / 32) * 32, 0, floorf(spawn.z / 32) * 32)
-	corner.y = game.world.tool.raycast(corner + Vector3(1.6, 200, 1.6), Vector3.DOWN, 200, CairnMesher.TOUCH_WALK).position.y + 1
+	corner.y = game.world.find_wall(corner + Vector3(1.6, 200, 1.6), Vector3.DOWN * 200)[0].y + 1
 	game.player = corner + Vector3(1.6, 0.05, 1.6)
 	await _settled()
 	await _until(func() -> bool: return game.grounded or game.in_water, 10, "the player lands")
@@ -287,7 +288,7 @@ func _placing_checks() -> void:
 	probe.finish_edit_trace()
 	var events: Array = probe.take_edit_events()
 	_expect(events.size() == 1 and events[0].outcome == "shown" and events[0].regions.size() >= 4, "A block at a region corner redraws every region it touches")
-	var fall := game.mover.get_motion(Vector3(cell) + Vector3(0.5, 3, 0.5), Vector3.DOWN * 3, game.BODY, game.world.terrain)
+	var fall := game.world.blocks.move_body(game.world.terrain, Vector3(cell) + Vector3(0.5, 3, 0.5), Vector3.DOWN * 3, false)
 	_expect(absf(fall.y + 2) < 0.05, "The placed block holds the player up")
 
 # Build out over a drop and straight up, the way Java Edition players do.
@@ -393,6 +394,151 @@ func _go(dimension: CairnWorld.Dimension, biome: String = "") -> bool:
 	_expect(game.travel(dimension, number), "There is a way to %s" % (biome if number >= 0 else game.SKIES[dimension].name))
 	await _ticks(2)
 	return await _until(func() -> bool: return not game.hud.loading, 60, "arriving in " + biome)
+
+# ---- What houses are built from ---------------------------------------------
+
+func _aim(point: Vector3) -> void:
+	var way := point - game.camera.position
+	await _look(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
+
+# The player puts one of these down, or uses it, at a point.
+func _use_at(point: Vector3, item: String = "", count: int = 1) -> void:
+	if not item.is_empty(): _choose(_item(item), count)
+	await _aim(point)
+	await _click(MOUSE_BUTTON_RIGHT)
+
+func _name_at(cell: Vector3i) -> String:
+	return World.BLOCKS[game.world.block_at(cell)].name
+
+# Walks this way for so many ticks and returns where the player is then.
+func _walk(way: Vector3i, ticks: int, jumps: bool = false) -> Vector3:
+	await _look(atan2(-way.x, -way.z), -0.2)
+	_key(KEY_W, true)
+	if jumps: _key(KEY_SPACE, true)
+	await _ticks(ticks)
+	_key(KEY_W, false)
+	if jumps: _key(KEY_SPACE, false)
+	await _ticks(2)
+	return game.player
+
+# Half blocks, stairs, doors, fences and the rest, placed with the mouse and walked on.
+func _building_checks() -> void:
+	var middle := await _back_home(8)
+	Sounds.main.history.clear()
+	Sounds.main.keeps_history = true
+	var here := Vector3(middle)
+	# Two slabs on each other fill a block.
+	var at := middle + Vector3i(0, 0, -2)
+	await _use_at(here + Vector3(0.5, 0, -1.5), "Oak slab", 5)
+	_expect(_name_at(at) == "Oak slab" and not World.BLOCKS[game.world.block_at(at)].full and _have(_item("Oak slab")) == 4, "A slab takes the lower half of its cell")
+	_expect(game.target != null and game.target.position == at and absf(game.target.point.y - middle.y - 0.5) < 0.01 or game.target_block == game.world.block_at(at), "And can be aimed at where it is")
+	await _use_at(here + Vector3(0.5, 0.5, -1.5))
+	_expect(_name_at(at) == "Oak slab" and World.BLOCKS[game.world.block_at(at)].full and _have(_item("Oak slab")) == 3, "The second one fills it up")
+	await _use_at(here + Vector3(0.5, 0.75, -1))
+	_expect(World.BLOCKS[game.world.block_at(at + Vector3i.BACK)].box.position.y == 0.5, "At the upper half of a side it takes the upper half")
+	_clear_away()
+	await _mine(at, game.world.block_at(at), _item("Stone axe"))
+	_expect(_lying(_item("Oak slab")) == 2, "Two slabs on each other are two again")
+	await _edit(at + Vector3i.BACK, World.AIR)
+	# Stairs lead away from the player, who walks up without a jump.
+	_clear_away()
+	await _use_at(here + Vector3(0.5, 0, -1.5), "Oak stairs", 5)
+	var stairs := game.world.block_at(at)
+	_expect(World.BLOCKS[stairs].name == "Oak stairs" and World.BLOCKS[stairs].form == 2, "Stairs lead away from the player")
+	_expect(game.target != null and game.target.position == at and game.marker.visible and game.marker.mesh.surface_get_array_len(0) == 18 * 4, "The outline follows their steps")
+	for n: int in range(1, 4): for y: int in range(n + 1): await _edit(at + Vector3i(0, y, -n), stairs if y == n else World.STONE)
+	var lag := 0.0
+	await _look(0, -0.2)
+	_key(KEY_W, true)
+	for tick: int in range(70):
+		await _ticks(1)
+		lag = maxf(lag, game.eye_lag)
+	_key(KEY_W, false)
+	_expect(game.player.y > middle.y + 2.9 and lag > 0.1 and lag < 0.9, "The player walks up a flight of stairs (%.1f blocks), and the view follows smoothly" % (game.player.y - middle.y))
+	for n: int in range(4): for y: int in range(n + 1): await _edit(at + Vector3i(0, y, -n), World.AIR)
+	# Corners join by themselves.
+	await _edit(at, stairs)
+	var straight := game.world.blocks.outline(game.world.terrain, at)
+	await _edit(at + Vector3i.FORWARD, stairs - 2)
+	_expect(straight.size() == 2 * 18 and game.world.blocks.outline(game.world.terrain, at) != straight, "Stairs go around corners")
+	await _edit(at, World.AIR)
+	await _edit(at + Vector3i.FORWARD, World.AIR)
+	# A wall with a door in it.
+	for x: int in range(-3, 4): for y: int in range(3): if x != 0 or y == 2: await _edit(at + Vector3i(x, y, 0), World.STONE)
+	await _stand_on(middle + Vector3i.DOWN)
+	_clear_away()
+	await _use_at(here + Vector3(0.7, 0, -1.4), "Oak door", 2)
+	var door := game.world.block_at(at)
+	_expect(World.BLOCKS[door].is_door and game.world.block_at(at + Vector3i.UP) == door + World.DOOR_HALF and _have(_item("Oak door")) == 1, "A door fills two blocks")
+	_expect((await _walk(Vector3i.FORWARD, 40)).z > at.z + 1, "Closed, it stops the player")
+	await _stand_on(middle + Vector3i.DOWN)
+	await _use_at(here + Vector3(0.5, 1.4, -1.1))
+	_expect(World.BLOCKS[game.world.block_at(at)].open and World.BLOCKS[game.world.block_at(at + Vector3i.UP)].open and "door_open" in _heard() and _have(_item("Oak door")) == 1, "A hand opens both halves at once, and that is heard")
+	_expect((await _walk(Vector3i.FORWARD, 50)).z < at.z - 0.5, "Then the player gets through")
+	await _look(PI, -0.6)
+	await _aim(Vector3(at) + Vector3(0.1 if World.BLOCKS[game.world.block_at(at)].box.position.x < 0.5 else 0.9, 0.5, 0.3))
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(game.world.block_at(at) == door and "door_close" in _heard(), "And shuts it behind them")
+	_clear_away()
+	await _mine(at + Vector3i.UP, door + World.DOOR_HALF)
+	await _still()
+	_expect(game.world.block_at(at) == World.AIR and _lying(_item("Oak door")) == 1, "Without one half the other falls out, and it is one door")
+	await _stand_on(middle + Vector3i.DOWN)
+	_clear_away()
+	await _use_at(here + Vector3(0.7, 0, -1.4), "Iron door", 1)
+	var iron := game.world.block_at(at)
+	await _use_at(here + Vector3(0.5, 1.4, -1.1))
+	_expect(World.BLOCKS[iron].is_door and game.world.block_at(at) == iron, "Hands do not open iron")
+	for x: int in range(-3, 4): for y: int in range(3): await _edit(at + Vector3i(x, y, 0), World.AIR)
+	await _still()
+	# Nobody jumps over a fence, but its gate opens, away from the player.
+	for x: int in range(-8, 9): if x != 0: await _edit(at + Vector3i(x, 0, 0), _number("Oak fence"))
+	await _stand_on(middle + Vector3i.DOWN)
+	_clear_away()
+	await _use_at(here + Vector3(0.5, 0, -1.5), "Oak fence gate", 1)
+	_expect((await _walk(Vector3i.FORWARD, 90, true)).z > at.z + 0.5, "Nobody jumps over a fence")
+	await _stand_on(middle + Vector3i.DOWN)
+	await _use_at(here + Vector3(0.5, 0.8, -1.5))
+	_expect(World.BLOCKS[game.world.block_at(at)].open and World.BLOCKS[game.world.block_at(at)].form == 6 and "gate_open" in _heard(), "Its gate opens away from the player")
+	_expect((await _walk(Vector3i.FORWARD, 50)).z < at.z - 0.5, "Who walks through")
+	for x: int in range(-8, 9): await _edit(at + Vector3i(x, 0, 0), World.AIR)
+	# Up a ladder, and through a trapdoor above it.
+	await _stand_on(middle + Vector3i.DOWN)
+	_clear_away()
+	for y: int in range(5): await _edit(at + Vector3i(0, y, 0), World.STONE)
+	for y: int in range(4):
+		await _edit(at + Vector3i(0, y, 1), _number("Ladder") + 2)
+	_expect(game.world.has_support(at + Vector3i(0, 1, 1), _number("Ladder") + 2), "A ladder holds on to a wall")
+	await _use_at(Vector3(at) + Vector3(0.5, 4.45, 1), "Oak trapdoor", 1)
+	var lid := at + Vector3i(0, 4, 1)
+	_expect(_name_at(lid) == "Oak trapdoor" and not World.BLOCKS[game.world.block_at(lid)].open, "A trapdoor hangs on the wall it was put to")
+	await _look(0, 0)
+	_key(KEY_W, true)
+	await _ticks(150)
+	_expect(game.player.y > middle.y + 1.5 and game.player.y < middle.y + 2.4, "The player climbs a ladder, up to the closed trapdoor")
+	game.world.blocks.open_by_hand(game.world.terrain, lid, 3)
+	await _ticks(100)
+	_key(KEY_W, false)
+	_expect(game.player.y > middle.y + 4.5, "And through it once it is open")
+	for y: int in range(5):
+		await _edit(at + Vector3i(0, y, 1), World.AIR)
+		await _edit(at + Vector3i(0, y, 0), World.AIR)
+	await _still()
+	# A trunk lies along the way it was put, and what is walled in by nothing solid can stand right beside the player.
+	await _stand_on(middle + Vector3i.DOWN)
+	_clear_away()
+	await _edit(at, World.STONE)
+	await _use_at(Vector3(at) + Vector3(0.5, 0.5, 1), "Oak wood", 1)
+	_expect(_name_at(at + Vector3i.BACK) == "Oak wood" and game.world.block_at(at + Vector3i.BACK) != World.WOOD, "A trunk put against a wall lies")
+	await _edit(at + Vector3i.BACK, World.AIR)
+	game.player = here + Vector3(0.5, 0.05, -0.45)
+	await _ticks(5)
+	await _use_at(Vector3(at) + Vector3(0.5, 0.4, 1), "Ladder", 1)
+	_expect(_name_at(at + Vector3i.BACK) == "Ladder", "A ladder needs no more room than it takes")
+	await _use_at(Vector3(at) + Vector3(0.5, 0.9, 1), "Stone", 1)
+	Sounds.main.keeps_history = false
+	await _edit(at + Vector3i.BACK, World.AIR)
+	await _edit(at, World.AIR)
 
 # ---- Portals ----------------------------------------------------------------
 
@@ -1061,7 +1207,7 @@ func _light_checks() -> void:
 	# A torch lights up regions that it does not stand in, and leaves no trace when it is gone.
 	var corner := Vector3i(floori(middle.x / 32.0) * 32, 0, floori(middle.z / 32.0) * 32)
 	var torch := corner + Vector3i(8, 0, 8)
-	torch.y = game.world.tool.raycast(Vector3(torch.x + 0.5, 200, torch.z + 0.5), Vector3.DOWN, 200, CairnMesher.TOUCH_WALK).position.y + 1
+	torch.y = game.world.find_wall(Vector3(torch.x + 0.5, 200, torch.z + 0.5), Vector3.DOWN * 200)[0].y + 1
 	var near := torch + Vector3i(-12, 0, 0)
 	var far := torch + Vector3i(-44, 0, 0)
 	await _settled()
@@ -1151,8 +1297,7 @@ func _travel_checks() -> void:
 		_expect(game.world.blocks.dimension == dimension and game.world.block_at(mark) != World.STONE, "It is a world of its own")
 		_expect(game.in_water == false and World.BLOCKS[game.world.block_at(Vector3i(game.player.floor()) + Vector3i.DOWN)].solid, "The player arrives on solid ground")
 		_expect(int(probe.missing_terrain(game.world.terrain, game.camera).missing) == 0, "Nothing is missing there")
-		var ahead := game.world.tool.raycast(game.camera.position, -game.camera.basis.z, 4, CairnMesher.TOUCH_WALK)
-		_expect(ahead == null, "The player does not arrive facing a wall")
+		_expect(game.world.find_wall(game.camera.position, -game.camera.basis.z * 4).is_empty(), "The player does not arrive facing a wall")
 	game.player = Vector3(3000, 20, 3000) # Far out, where the End has no ground.
 	game._sync_pose()
 	await _until(func() -> bool: return game.player.x < 1000, 60, "falling into the void ends")
@@ -1268,9 +1413,9 @@ func _detail_checks() -> void:
 	_expect(refused == CairnWorld.EDIT_TOO_DETAILED, "An over-detailed region is refused")
 	_expect(placed == 16384 / 6, "It is refused exactly at the limit (%d blocks)" % placed)
 	await _settled()
-	var ground := game.world.tool.raycast(game.player + Vector3(2, 3, 2), Vector3.DOWN, 40, CairnMesher.TOUCH_WALK)
+	var ground := game.world.find_wall(game.player + Vector3(2, 3, 2), Vector3.DOWN * 40)
 	probe.start_edit_trace()
-	_expect(ground != null and await _mine(ground.position, game.world.block_at(ground.position)) == CairnWorld.EDIT_DONE, "Mining still works afterwards")
+	_expect(not ground.is_empty() and await _mine(ground[0], ground[4]) == CairnWorld.EDIT_DONE, "Mining still works afterwards")
 	await _settled()
 	_expect(int(probe.edit_trace().shown) >= 1, "Terrain still updates afterwards")
 	probe.finish_edit_trace()

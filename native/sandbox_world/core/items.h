@@ -233,12 +233,13 @@ struct Dice {
     uint32_t state;
     int roll(int sides) { return int((state = state * 1664525u + 1013904223u) >> 8) % sides; }
 };
+constexpr uint16_t BY_ITSELF = 0xFFFE; // Nobody has broken it. It has lost its hold.
 // Calls give(item, count) for everything that a block leaves when it is broken with
-// something in the hand, or by itself if "held" is AIR and it has lost its hold. These are
+// something in the hand, or by itself. These are
 // the rules of Java Edition without enchantments, for what there is in the game so far.
 template <class Give>
 void harvest(uint16_t block, uint16_t held, Dice &dice, Give &&give) {
-    if (!gets_through(held, block)) return;
+    if (held != BY_ITSELF && !gets_through(held, block)) return;
     const bool cut = tool_of(held) == Tool::SHEARS;
     const auto some = [&dice](int least, int most) { return least + dice.roll(most - least + 1); };
     if (is_leaves(block)) {
@@ -291,9 +292,10 @@ void harvest(uint16_t block, uint16_t held, Dice &dice, Give &&give) {
         // These need an enchantment.
         case ICE: case PACKED_ICE: case BLUE_ICE: case GLASS: case MUSHROOM_STEM: case BEE_NEST: case SCULK: case SCULK_VEIN: case SCULK_SENSOR: case SCULK_SHRIEKER: case SCULK_CATALYST:
         case BLUE_CORAL: case PINK_CORAL: case PURPLE_CORAL: case RED_CORAL: case YELLOW_CORAL: case BLUE_FAN: case PINK_FAN: case PURPLE_FAN: case RED_FAN: case YELLOW_FAN:
+        case GLASS_PANE:
             return;
-        // Only one half of a bed leaves one.
-        default: if (item_of(block) != AIR && (!is_bed(block) || is_bed_head(block))) give(item_of(block), 1);
+        // Only one half of a bed or a door leaves one. Two slabs on each other are two.
+        default: if (item_of(block) != AIR && (!is_bed(block) || is_bed_head(block)) && !is_upper_door(block)) give(item_of(block), is_both_slabs(block) ? 2 : 1);
     }
 }
 } // namespace cairn

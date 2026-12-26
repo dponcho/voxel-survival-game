@@ -33,7 +33,7 @@ func share() -> float:
 # The player uses a bed.
 func use(cell: Vector3i, block: int) -> void:
 	var world: World = game.world
-	var other: Vector3i = world.other_half_of_bed(cell, block)
+	var other: Vector3i = world.place_of_half(cell, block)
 	var lies: int = World.BLOCKS[block].bed
 	if world.blocks.dimension != CairnWorld.OVERWORLD:
 		for half: Vector3i in [cell, other]: world.remove(half)
@@ -83,7 +83,7 @@ func find_footing() -> Variant:
 	var world: World = game.world
 	var block := world.block_at(foot)
 	if not World.is_bed(block): return null
-	var halves: Array[Vector3i] = [foot, world.other_half_of_bed(foot, block)]
+	var halves: Array[Vector3i] = [foot, world.place_of_half(foot, block)]
 	for rise: int in [0, -1, 1]:
 		for reach: int in [1, 2]:
 			for half: Vector3i in halves:

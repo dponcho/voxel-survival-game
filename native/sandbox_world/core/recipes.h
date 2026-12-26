@@ -8,7 +8,7 @@ namespace cairn {
 // are those of Java Edition 1.19 for everything there is in the game so far.
 
 // Where a recipe takes any of several things.
-enum Kind : uint16_t { ANY_PLANKS = 0xF000, ANY_ROCK, ANY_COAL, ANY_MOSS, ANY_OAK, ANY_BIRCH, ANY_SPRUCE, ANY_JUNGLE, ANY_ACACIA, ANY_DARK_OAK, ANY_MANGROVE, ANY_CRIMSON, ANY_WARPED };
+enum Kind : uint16_t { ANY_PLANKS = 0xF000, ANY_ROCK, ANY_COAL, ANY_MOSS, ROUGH_SANDSTONE, ANY_SANDSTONE, ROUGH_RED_SANDSTONE, ANY_RED_SANDSTONE, ANY_QUARTZ, ANY_PURPUR, ANY_OAK, ANY_BIRCH, ANY_SPRUCE, ANY_JUNGLE, ANY_ACACIA, ANY_DARK_OAK, ANY_MANGROVE, ANY_CRIMSON, ANY_WARPED };
 // The logs in the order in which blocks with bark on all sides have their numbers. Planks can be made from either.
 inline constexpr uint16_t LOGS[] = { OAK_WOOD, BIRCH_WOOD, SPRUCE_WOOD, JUNGLE_WOOD, ACACIA_WOOD, DARK_OAK_WOOD, MANGROVE_WOOD, CRIMSON_STEM, WARPED_STEM };
 static_assert(ANY_WARPED - ANY_OAK == WARPED_BARK - OAK_BARK && std::size(LOGS) == WARPED_BARK - OAK_BARK + 1);
@@ -19,6 +19,12 @@ constexpr bool fits(uint16_t wanted, uint16_t item) {
         case ANY_ROCK: return item == COBBLE || item == COBBLED_DEEPSLATE || item == BLACKSTONE;
         case ANY_COAL: return item == COAL || item == CHARCOAL;
         case ANY_MOSS: return item == VINE_WEST || item == MOSS;
+        case ROUGH_SANDSTONE: return item == SANDSTONE || item == CHISELED_SANDSTONE;
+        case ANY_SANDSTONE: return item == SANDSTONE || item == CHISELED_SANDSTONE || item == CUT_SANDSTONE;
+        case ROUGH_RED_SANDSTONE: return item == RED_SANDSTONE || item == CHISELED_RED_SANDSTONE;
+        case ANY_RED_SANDSTONE: return item == RED_SANDSTONE || item == CHISELED_RED_SANDSTONE || item == CUT_RED_SANDSTONE;
+        case ANY_QUARTZ: return item == QUARTZ_BLOCK || item == CHISELED_QUARTZ || item == QUARTZ_PILLAR;
+        case ANY_PURPUR: return item == PURPUR || item == PURPUR_PILLAR;
         default: return wanted >= ANY_OAK ? item == LOGS[wanted - ANY_OAK] || item == OAK_BARK + wanted - ANY_OAK : item == wanted;
     }
 }
@@ -30,6 +36,10 @@ constexpr const char *name_of(uint16_t wanted) {
         case ANY_ROCK: return "Cobblestone";
         case ANY_COAL: return "Coal or charcoal";
         case ANY_MOSS: return "Vines or moss";
+        case ROUGH_SANDSTONE: case ANY_SANDSTONE: return "Sandstone";
+        case ROUGH_RED_SANDSTONE: case ANY_RED_SANDSTONE: return "Red sandstone";
+        case ANY_QUARTZ: return "Block of quartz";
+        case ANY_PURPUR: return "Purpur";
         default: return is_thing(wanted) ? THINGS[wanted - FIRST_THING].name : BLOCKS[wanted >= ANY_OAK ? LOGS[wanted - ANY_OAK] : wanted].name;
     }
 }
@@ -57,6 +67,12 @@ struct Recipe {
 #define CAIRN_DYED_TERRACOTTA(X, id, name, picture) { id##_TERRACOTTA, 8, "AAA/ABA/AAA", { TERRACOTTA, id##_DYE } },
 #define CAIRN_POWDER_RECIPE(X, id, name, picture) { id##_POWDER, 8, "+ABBBBCCCC", { id##_DYE, SAND, GRAVEL } },
 #define CAIRN_BARK_RECIPE(wood, log) { wood##_BARK, 3, "AA/AA", { log } }
+// What houses are built from.
+#define CAIRN_JOINERY(X, wood, name, picture) \
+    { wood##_DOOR_LEFT_WEST, 3, "AA/AA/AA", { wood##_PLANKS } }, { wood##_TRAPDOOR_WEST, 2, "AAA/AAA", { wood##_PLANKS } }, { wood##_FENCE, 3, "ABA/ABA", { wood##_PLANKS, STICK } }, \
+    { wood##_GATE_WEST, 1, "ABA/ABA", { STICK, wood##_PLANKS } }, { wood##_STAIRS_WEST, 4, "A../AA./AAA", { wood##_PLANKS } }, { wood##_SLAB, 6, "AAA", { wood##_PLANKS } },
+#define CAIRN_CUT_FROM(id, whole) { id##_STAIRS_WEST, 4, "A../AA./AAA", { whole } }, { id##_SLAB, 6, "AAA", { whole } }
+#define CAIRN_WALL_FROM(id, whole) { id##_WALL, 6, "AAA/AAA", { whole } }
 // In the order in which the recipe book shows them.
 inline constexpr Recipe RECIPES[] = {
     { OAK_PLANKS, 4, "A", { ANY_OAK } },
@@ -93,6 +109,12 @@ inline constexpr Recipe RECIPES[] = {
     CAIRN_ARMOUR(IRON_INGOT, IRON_HELMET, IRON_CHESTPLATE, IRON_LEGGINGS, IRON_BOOTS),
     CAIRN_ARMOUR(GOLD_INGOT, GOLDEN_HELMET, GOLDEN_CHESTPLATE, GOLDEN_LEGGINGS, GOLDEN_BOOTS),
     CAIRN_ARMOUR(DIAMOND, DIAMOND_HELMET, DIAMOND_CHESTPLATE, DIAMOND_LEGGINGS, DIAMOND_BOOTS),
+    CAIRN_WOODS(CAIRN_JOINERY, _)
+    { LADDER_WEST, 3, "A.A/AAA/A.A", { STICK } },
+    { GLASS_PANE, 16, "AAA/AAA", { GLASS } },
+    { IRON_BARS, 16, "AAA/AAA", { IRON_INGOT } },
+    { IRON_DOOR_LEFT_WEST, 3, "AA/AA/AA", { IRON_INGOT } },
+    { IRON_TRAPDOOR_WEST, 1, "AA/AA", { IRON_INGOT } },
     { STONE_BRICKS, 4, "AA/AA", { STONE } },
     { MOSSY_STONE_BRICKS, 1, "+AB", { STONE_BRICKS, ANY_MOSS } },
     { MOSSY_COBBLE, 1, "+AB", { COBBLE, ANY_MOSS } },
@@ -120,6 +142,28 @@ inline constexpr Recipe RECIPES[] = {
     { QUARTZ_PILLAR, 2, "A/A", { QUARTZ_BLOCK } },
     { PURPUR, 4, "AA/AA", { POPPED_FRUIT } },
     { CUT_COPPER, 4, "AA/AA", { COPPER_BLOCK } },
+    CAIRN_CUT_FROM(STONE, STONE), CAIRN_CUT_FROM(COBBLE, COBBLE), CAIRN_CUT_FROM(MOSSY_COBBLE, MOSSY_COBBLE), CAIRN_CUT_FROM(STONE_BRICK, STONE_BRICKS), CAIRN_CUT_FROM(MOSSY_STONE_BRICK, MOSSY_STONE_BRICKS),
+    CAIRN_CUT_FROM(GRANITE, GRANITE), CAIRN_CUT_FROM(POLISHED_GRANITE, POLISHED_GRANITE), CAIRN_CUT_FROM(DIORITE, DIORITE), CAIRN_CUT_FROM(POLISHED_DIORITE, POLISHED_DIORITE), CAIRN_CUT_FROM(ANDESITE, ANDESITE),
+    CAIRN_CUT_FROM(POLISHED_ANDESITE, POLISHED_ANDESITE), CAIRN_CUT_FROM(COBBLED_DEEPSLATE, COBBLED_DEEPSLATE), CAIRN_CUT_FROM(POLISHED_DEEPSLATE, POLISHED_DEEPSLATE), CAIRN_CUT_FROM(DEEPSLATE_BRICK, DEEPSLATE_BRICKS), CAIRN_CUT_FROM(DEEPSLATE_TILE, DEEPSLATE_TILES),
+    CAIRN_CUT_FROM(BRICK, BRICKS), CAIRN_CUT_FROM(SMOOTH_SANDSTONE, SMOOTH_SANDSTONE), CAIRN_CUT_FROM(SMOOTH_RED_SANDSTONE, SMOOTH_RED_SANDSTONE), CAIRN_CUT_FROM(NETHER_BRICK, NETHER_BRICKS), CAIRN_CUT_FROM(BLACKSTONE, BLACKSTONE),
+    CAIRN_CUT_FROM(POLISHED_BLACKSTONE, POLISHED_BLACKSTONE), CAIRN_CUT_FROM(BLACKSTONE_BRICK, BLACKSTONE_BRICKS), CAIRN_CUT_FROM(END_STONE_BRICK, END_STONE_BRICKS), CAIRN_CUT_FROM(PURPUR, ANY_PURPUR), CAIRN_CUT_FROM(QUARTZ, ANY_QUARTZ),
+    CAIRN_CUT_FROM(SMOOTH_QUARTZ, SMOOTH_QUARTZ), CAIRN_CUT_FROM(CUT_COPPER, CUT_COPPER),
+    { SANDSTONE_STAIRS_WEST, 4, "A../AA./AAA", { ANY_SANDSTONE } }, { SANDSTONE_SLAB, 6, "AAA", { ROUGH_SANDSTONE } }, { CUT_SANDSTONE_SLAB, 6, "AAA", { CUT_SANDSTONE } },
+    { RED_SANDSTONE_STAIRS_WEST, 4, "A../AA./AAA", { ANY_RED_SANDSTONE } }, { RED_SANDSTONE_SLAB, 6, "AAA", { ROUGH_RED_SANDSTONE } }, { CUT_RED_SANDSTONE_SLAB, 6, "AAA", { CUT_RED_SANDSTONE } },
+    { SMOOTH_STONE_SLAB, 6, "AAA", { SMOOTH_STONE } },
+    CAIRN_WALL_FROM(COBBLE, COBBLE), CAIRN_WALL_FROM(MOSSY_COBBLE, MOSSY_COBBLE), CAIRN_WALL_FROM(STONE_BRICK, STONE_BRICKS), CAIRN_WALL_FROM(MOSSY_STONE_BRICK, MOSSY_STONE_BRICKS), CAIRN_WALL_FROM(GRANITE, GRANITE),
+    CAIRN_WALL_FROM(DIORITE, DIORITE), CAIRN_WALL_FROM(ANDESITE, ANDESITE), CAIRN_WALL_FROM(COBBLED_DEEPSLATE, COBBLED_DEEPSLATE), CAIRN_WALL_FROM(POLISHED_DEEPSLATE, POLISHED_DEEPSLATE), CAIRN_WALL_FROM(DEEPSLATE_BRICK, DEEPSLATE_BRICKS),
+    CAIRN_WALL_FROM(DEEPSLATE_TILE, DEEPSLATE_TILES), CAIRN_WALL_FROM(BRICK, BRICKS), CAIRN_WALL_FROM(SANDSTONE, SANDSTONE), CAIRN_WALL_FROM(RED_SANDSTONE, RED_SANDSTONE), CAIRN_WALL_FROM(NETHER_BRICK, NETHER_BRICKS),
+    CAIRN_WALL_FROM(BLACKSTONE, BLACKSTONE), CAIRN_WALL_FROM(POLISHED_BLACKSTONE, POLISHED_BLACKSTONE), CAIRN_WALL_FROM(BLACKSTONE_BRICK, BLACKSTONE_BRICKS), CAIRN_WALL_FROM(END_STONE_BRICK, END_STONE_BRICKS),
+    { NETHER_BRICK_FENCE, 6, "ABA/ABA", { NETHER_BRICKS, NETHER_BRICK } },
+    { CHISELED_STONE_BRICKS, 1, "A/A", { STONE_BRICK_SLAB } },
+    { CHISELED_SANDSTONE, 1, "A/A", { SANDSTONE_SLAB } },
+    { CHISELED_RED_SANDSTONE, 1, "A/A", { RED_SANDSTONE_SLAB } },
+    { CHISELED_QUARTZ, 1, "A/A", { QUARTZ_SLAB } },
+    { CHISELED_DEEPSLATE, 1, "A/A", { COBBLED_DEEPSLATE_SLAB } },
+    { CHISELED_BLACKSTONE, 1, "A/A", { POLISHED_BLACKSTONE_SLAB } },
+    { CHISELED_NETHER_BRICKS, 1, "A/A", { NETHER_BRICK_SLAB } },
+    { PURPUR_PILLAR, 1, "A/A", { PURPUR_SLAB } },
     { DRIPSTONE, 1, "AA/AA", { STALAGMITE_TIP } },
     { GLOWSTONE, 1, "AA/AA", { GLOWSTONE_DUST } },
     { AMETHYST, 1, "AA/AA", { AMETHYST_SHARD } },
@@ -203,6 +247,9 @@ inline constexpr Recipe RECIPES[] = {
 #undef CAIRN_DYED_TERRACOTTA
 #undef CAIRN_POWDER_RECIPE
 #undef CAIRN_BARK_RECIPE
+#undef CAIRN_JOINERY
+#undef CAIRN_CUT_FROM
+#undef CAIRN_WALL_FROM
 constexpr int RECIPE_COUNT = int(std::size(RECIPES));
 
 // A recipe spread out over its smallest grid, with zeros for empty places.
@@ -286,6 +333,10 @@ constexpr uint16_t smelts_into(uint16_t item) {
         case SANDSTONE: return SMOOTH_SANDSTONE;
         case RED_SANDSTONE: return SMOOTH_RED_SANDSTONE;
         case STONE_BRICKS: return CRACKED_STONE_BRICKS;
+        case DEEPSLATE_BRICKS: return CRACKED_DEEPSLATE_BRICKS;
+        case DEEPSLATE_TILES: return CRACKED_DEEPSLATE_TILES;
+        case NETHER_BRICKS: return CRACKED_NETHER_BRICKS;
+        case BLACKSTONE_BRICKS: return CRACKED_BLACKSTONE_BRICKS;
         case BASALT: return SMOOTH_BASALT;
         case QUARTZ_BLOCK: return SMOOTH_QUARTZ;
         case CLAY: return TERRACOTTA;
@@ -310,12 +361,14 @@ constexpr int burns_for(uint16_t item) {
     if (make_of(item).grade == Grade::WOOD && item <= WOODEN_SWORD) return 200;
     if (is_wool(item) || is_carpet(item)) return is_wool(item) ? 100 : 67;
     if (item >= OAK_BARK && item <= MANGROVE_BARK) return 300;
+    // Everything made of wood that grows in the overworld.
+    if (item >= FIRST_FORMS && item < CRIMSON_STAIRS_WEST) return shape_of(item) == Shape::SLAB ? 150 : is_door(item) ? 200 : 300;
     switch (item) {
         case LAVA_BUCKET: return 20000;
         case COAL_BLOCK: return 16000;
         case KELP_BLOCK: return 4000;
         case COAL: case CHARCOAL: return 1600;
-        case CRAFTING_TABLE: case CHEST_WEST: case MANGROVE_ROOTS: case BOOKSHELF: case A_BOW: return 300;
+        case CRAFTING_TABLE: case CHEST_WEST: case LADDER_WEST: case MANGROVE_ROOTS: case BOOKSHELF: case A_BOW: return 300;
         case STICK: case BOWL: case DEAD_BUSH: case AZALEA: case FLOWERING_AZALEA: case PROPAGULE: return 100;
         case BAMBOO: return 50;
         default: return 0;

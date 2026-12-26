@@ -15,6 +15,15 @@ enum class Shape : uint8_t {
     CACTUS,     // A solid cube, a little narrower than its cell.
     LATTICE,    // A solid cube with holes in its picture. It hides nothing.
     SLAB,       // The lower half of a cube, solid.
+    UPPER_SLAB, // The upper half.
+    STAIRS,     // Half a cube with a step on it, right way up or upside down. Joins others around corners.
+    FENCE,      // A post with rails to what stands beside it. Bodies meet it as if it were one and a half blocks high.
+    WALL,       // The same, thicker.
+    PANE,       // The same, thin and no higher than its cell: glass or iron bars.
+    FENCE_GATE, // A piece of fence that opens.
+    DOOR,       // Half of a door: a thin board at one side of its cell.
+    TRAPDOOR,   // A thin board above the ground, under the ceiling or, open, at a side.
+    LADDER,     // A thin board at a side to climb up on.
     STALK,      // A thin, solid post. Blocks above each other are drawn as one.
     SPIKE,      // Two crossed pictures around a thin, solid middle.
     BRANCH,     // A thick, solid post that reaches out to its own kind and to the ground.
@@ -65,6 +74,77 @@ constexpr int COLOURS = 16;
     X(id##_NORTH, name, BED, PLAIN, top, side, "bed_legs", 20, NONE, ANY) X(id##_SOUTH, name, BED, PLAIN, top, side, "bed_legs", 20, NONE, ANY)
 #define CAIRN_BED(X, id, name, picture) \
     CAIRN_BED_PART(X, id##_BED_FOOT, name " bed", picture "_bed_foot", picture "_bed_side") CAIRN_BED_PART(X, id##_BED_HEAD, name " bed", picture "_bed_head", picture "_bed_side")
+
+// ---- What houses are built from. All forms of a thing follow each other and have the same
+// name; the first is what one carries, and form_of() counts from it.
+#define CAIRN_FOUR(X, id, name, shape, top, side, bottom, hardness, tool, grade) \
+    X(id##_WEST, name, shape, PLAIN, top, side, bottom, hardness, tool, grade) X(id##_EAST, name, shape, PLAIN, top, side, bottom, hardness, tool, grade) \
+    X(id##_NORTH, name, shape, PLAIN, top, side, bottom, hardness, tool, grade) X(id##_SOUTH, name, shape, PLAIN, top, side, bottom, hardness, tool, grade)
+// The side is the one with the step, which is as high as the cell. The last four hang upside down.
+#define CAIRN_STAIRS(X, id, name, top, side, hardness, tool, grade) \
+    CAIRN_FOUR(X, id##_STAIRS, name " stairs", STAIRS, top, side, top, hardness, tool, grade) CAIRN_FOUR(X, id##_STAIRS_HUNG, name " stairs", STAIRS, top, side, top, hardness, tool, grade)
+#define CAIRN_SLAB(X, id, name, top, side, hardness, tool, grade) \
+    X(id##_SLAB, name " slab", SLAB, PLAIN, top, side, top, hardness, tool, grade) X(id##_SLAB_HUNG, name " slab", UPPER_SLAB, PLAIN, top, side, top, hardness, tool, grade) \
+    X(id##_SLAB_BOTH, name " slab", CUBE, PLAIN, top, side, top, hardness, tool, grade)
+// The side is the one to which its two wings turn when it opens. The last four are open.
+#define CAIRN_GATE(X, id, name, picture, hardness) \
+    CAIRN_FOUR(X, id##_GATE, name " fence gate", FENCE_GATE, picture, picture, picture, hardness, AXE, ANY) CAIRN_FOUR(X, id##_GATE_OPEN, name " fence gate", FENCE_GATE, picture, picture, picture, hardness, AXE, ANY)
+// The side is the one where the closed door stands. Somebody in front of it there sees its hinge on
+// the left or on the right. An open door has turned around its hinge, away from them.
+// The picture for the top shows all of it, for the hand.
+#define CAIRN_DOOR_HALF(X, id, name, whole, half, hardness, tool, grade) \
+    CAIRN_FOUR(X, id##_LEFT, name, DOOR, whole, half, half, hardness, tool, grade) CAIRN_FOUR(X, id##_RIGHT, name, DOOR, whole, half, half, hardness, tool, grade) \
+    CAIRN_FOUR(X, id##_LEFT_OPEN, name, DOOR, whole, half, half, hardness, tool, grade) CAIRN_FOUR(X, id##_RIGHT_OPEN, name, DOOR, whole, half, half, hardness, tool, grade)
+#define CAIRN_DOOR(X, id, name, picture, hardness, tool, grade) \
+    CAIRN_DOOR_HALF(X, id##_DOOR, name " door", picture "_door", picture "_door_lower", hardness, tool, grade) CAIRN_DOOR_HALF(X, id##_DOOR_UPPER, name " door", picture "_door", picture "_door_upper", hardness, tool, grade)
+// The side is the one with the hinge, where it stands when it is open. Four lie on the ground,
+// four are open there, and then the same under the ceiling.
+#define CAIRN_TRAPDOOR(X, id, name, picture, hardness, tool, grade) \
+    CAIRN_FOUR(X, id##_TRAPDOOR, name " trapdoor", TRAPDOOR, picture, picture, picture, hardness, tool, grade) CAIRN_FOUR(X, id##_TRAPDOOR_OPEN, name " trapdoor", TRAPDOOR, picture, picture, picture, hardness, tool, grade) \
+    CAIRN_FOUR(X, id##_TRAPDOOR_HUNG, name " trapdoor", TRAPDOOR, picture, picture, picture, hardness, tool, grade) CAIRN_FOUR(X, id##_TRAPDOOR_HUNG_OPEN, name " trapdoor", TRAPDOOR, picture, picture, picture, hardness, tool, grade)
+#define CAIRN_FENCE(X, id, name, picture, hardness, tool, grade) X(id##_FENCE, name " fence", FENCE, PLAIN, picture, picture, picture, hardness, tool, grade)
+#define CAIRN_WALL(X, id, name, top, side, hardness, tool, grade) X(id##_WALL, name " wall", WALL, PLAIN, top, side, top, hardness, tool, grade)
+// The kinds of wood, and everything that is made of planks.
+#define CAIRN_WOODS(FORM, X) \
+    FORM(X, OAK, "Oak", "oak") FORM(X, BIRCH, "Birch", "birch") FORM(X, SPRUCE, "Spruce", "spruce") FORM(X, JUNGLE, "Jungle", "jungle") FORM(X, ACACIA, "Acacia", "acacia") \
+    FORM(X, DARK_OAK, "Dark oak", "dark_oak") FORM(X, MANGROVE, "Mangrove", "mangrove") FORM(X, CRIMSON, "Crimson", "crimson") FORM(X, WARPED, "Warped", "warped")
+#define CAIRN_WOODEN(X, id, name, picture) \
+    CAIRN_STAIRS(X, id, name, picture "_planks", picture "_planks", 200, AXE, ANY) CAIRN_SLAB(X, id, name, picture "_planks", picture "_planks", 200, AXE, ANY) \
+    CAIRN_FENCE(X, id, name, picture "_planks", 200, AXE, ANY) CAIRN_GATE(X, id, name, picture "_planks", 200) \
+    CAIRN_DOOR(X, id, name, picture, 300, AXE, ANY) CAIRN_TRAPDOOR(X, id, name, picture "_trapdoor", 300, AXE, ANY)
+// What stairs and slabs are cut from: the pictures of its top and its side, and how hard stairs and slabs are.
+#define CAIRN_STONES(FORM, X) \
+    FORM(X, STONE, "Stone", "stone", "stone", 150, 200, WOOD) FORM(X, COBBLE, "Cobblestone", "cobble", "cobble", 200, 200, WOOD) FORM(X, MOSSY_COBBLE, "Mossy cobblestone", "mossy_cobble", "mossy_cobble", 200, 200, WOOD) \
+    FORM(X, STONE_BRICK, "Stone brick", "stone_bricks", "stone_bricks", 150, 200, WOOD) FORM(X, MOSSY_STONE_BRICK, "Mossy stone brick", "mossy_stone_bricks", "mossy_stone_bricks", 150, 150, WOOD) \
+    FORM(X, GRANITE, "Granite", "granite", "granite", 150, 150, WOOD) FORM(X, POLISHED_GRANITE, "Polished granite", "polished_granite", "polished_granite", 150, 150, WOOD) \
+    FORM(X, DIORITE, "Diorite", "diorite", "diorite", 150, 150, WOOD) FORM(X, POLISHED_DIORITE, "Polished diorite", "polished_diorite", "polished_diorite", 150, 150, WOOD) \
+    FORM(X, ANDESITE, "Andesite", "andesite", "andesite", 150, 150, WOOD) FORM(X, POLISHED_ANDESITE, "Polished andesite", "polished_andesite", "polished_andesite", 150, 150, WOOD) \
+    FORM(X, COBBLED_DEEPSLATE, "Cobbled deepslate", "cobbled_deepslate", "cobbled_deepslate", 350, 350, WOOD) FORM(X, POLISHED_DEEPSLATE, "Polished deepslate", "polished_deepslate", "polished_deepslate", 350, 350, WOOD) \
+    FORM(X, DEEPSLATE_BRICK, "Deepslate brick", "deepslate_bricks", "deepslate_bricks", 350, 350, WOOD) FORM(X, DEEPSLATE_TILE, "Deepslate tile", "deepslate_tiles", "deepslate_tiles", 350, 350, WOOD) \
+    FORM(X, BRICK, "Brick", "bricks", "bricks", 200, 200, WOOD) FORM(X, SANDSTONE, "Sandstone", "sandstone_top", "sandstone_side", 80, 200, WOOD) FORM(X, SMOOTH_SANDSTONE, "Smooth sandstone", "sandstone_top", "sandstone_top", 200, 200, WOOD) \
+    FORM(X, RED_SANDSTONE, "Red sandstone", "red_sandstone_top", "red_sandstone_side", 80, 200, WOOD) FORM(X, SMOOTH_RED_SANDSTONE, "Smooth red sandstone", "red_sandstone_top", "red_sandstone_top", 200, 200, WOOD) \
+    FORM(X, NETHER_BRICK, "Nether brick", "nether_bricks", "nether_bricks", 200, 200, WOOD) FORM(X, BLACKSTONE, "Blackstone", "blackstone", "blackstone", 150, 200, WOOD) \
+    FORM(X, POLISHED_BLACKSTONE, "Polished blackstone", "polished_blackstone", "polished_blackstone", 200, 200, WOOD) FORM(X, BLACKSTONE_BRICK, "Blackstone brick", "blackstone_bricks", "blackstone_bricks", 150, 200, WOOD) \
+    FORM(X, END_STONE_BRICK, "End stone brick", "end_stone_bricks", "end_stone_bricks", 300, 300, WOOD) FORM(X, PURPUR, "Purpur", "purpur", "purpur", 150, 200, WOOD) \
+    FORM(X, QUARTZ, "Quartz", "quartz_top", "quartz_side", 80, 200, WOOD) FORM(X, SMOOTH_QUARTZ, "Smooth quartz", "quartz_top", "quartz_top", 200, 200, WOOD) FORM(X, CUT_COPPER, "Cut copper", "cut_copper", "cut_copper", 300, 300, STONE)
+#define CAIRN_CUT(X, id, name, top, side, stairs, slab, grade) CAIRN_STAIRS(X, id, name, top, side, stairs, PICKAXE, grade) CAIRN_SLAB(X, id, name, top, side, slab, PICKAXE, grade)
+#define CAIRN_WALLS(FORM, X) \
+    FORM(X, COBBLE, "Cobblestone", "cobble", "cobble", 200) FORM(X, MOSSY_COBBLE, "Mossy cobblestone", "mossy_cobble", "mossy_cobble", 200) FORM(X, STONE_BRICK, "Stone brick", "stone_bricks", "stone_bricks", 150) \
+    FORM(X, MOSSY_STONE_BRICK, "Mossy stone brick", "mossy_stone_bricks", "mossy_stone_bricks", 150) FORM(X, GRANITE, "Granite", "granite", "granite", 150) FORM(X, DIORITE, "Diorite", "diorite", "diorite", 150) \
+    FORM(X, ANDESITE, "Andesite", "andesite", "andesite", 150) FORM(X, COBBLED_DEEPSLATE, "Cobbled deepslate", "cobbled_deepslate", "cobbled_deepslate", 350) FORM(X, POLISHED_DEEPSLATE, "Polished deepslate", "polished_deepslate", "polished_deepslate", 350) \
+    FORM(X, DEEPSLATE_BRICK, "Deepslate brick", "deepslate_bricks", "deepslate_bricks", 350) FORM(X, DEEPSLATE_TILE, "Deepslate tile", "deepslate_tiles", "deepslate_tiles", 350) FORM(X, BRICK, "Brick", "bricks", "bricks", 200) \
+    FORM(X, SANDSTONE, "Sandstone", "sandstone_top", "sandstone_side", 80) FORM(X, RED_SANDSTONE, "Red sandstone", "red_sandstone_top", "red_sandstone_side", 80) FORM(X, NETHER_BRICK, "Nether brick", "nether_bricks", "nether_bricks", 200) \
+    FORM(X, BLACKSTONE, "Blackstone", "blackstone", "blackstone", 150) FORM(X, POLISHED_BLACKSTONE, "Polished blackstone", "polished_blackstone", "polished_blackstone", 200) \
+    FORM(X, BLACKSTONE_BRICK, "Blackstone brick", "blackstone_bricks", "blackstone_bricks", 150) FORM(X, END_STONE_BRICK, "End stone brick", "end_stone_bricks", "end_stone_bricks", 300)
+#define CAIRN_STONE_WALL(X, id, name, top, side, hardness) CAIRN_WALL(X, id, name, top, side, hardness, PICKAXE, WOOD)
+// Trunks and pillars that lie along X or along Z. Those that stand are farther up in the list.
+#define CAIRN_LYING(FORM, X) \
+    FORM(X, OAK_WOOD, "Oak wood", "oak_end", "oak_bark", 200, AXE, ANY) FORM(X, BIRCH_WOOD, "Birch wood", "birch_end", "birch_bark", 200, AXE, ANY) FORM(X, SPRUCE_WOOD, "Spruce wood", "spruce_end", "spruce_bark", 200, AXE, ANY) \
+    FORM(X, JUNGLE_WOOD, "Jungle wood", "jungle_end", "jungle_bark", 200, AXE, ANY) FORM(X, ACACIA_WOOD, "Acacia wood", "acacia_end", "acacia_bark", 200, AXE, ANY) FORM(X, DARK_OAK_WOOD, "Dark oak wood", "dark_oak_end", "dark_oak_bark", 200, AXE, ANY) \
+    FORM(X, MANGROVE_WOOD, "Mangrove wood", "mangrove_end", "mangrove_bark", 200, AXE, ANY) FORM(X, CRIMSON_STEM, "Crimson stem", "crimson_stem_end", "crimson_stem_side", 200, AXE, ANY) FORM(X, WARPED_STEM, "Warped stem", "warped_stem_end", "warped_stem_side", 200, AXE, ANY) \
+    FORM(X, BASALT, "Basalt", "basalt_top", "basalt_side", 125, PICKAXE, WOOD) FORM(X, POLISHED_BASALT, "Polished basalt", "polished_basalt_top", "polished_basalt_side", 125, PICKAXE, WOOD) \
+    FORM(X, BONE, "Bone block", "bone_top", "bone_side", 200, PICKAXE, WOOD) FORM(X, QUARTZ_PILLAR, "Quartz pillar", "quartz_pillar_top", "quartz_pillar_side", 80, PICKAXE, WOOD) FORM(X, PURPUR_PILLAR, "Purpur pillar", "purpur_pillar_top", "purpur_pillar_side", 150, PICKAXE, WOOD)
+#define CAIRN_LAID(X, id, name, end, side, hardness, tool, grade) X(id##_X, name, CUBE, PLAIN, end, side, end, hardness, tool, grade) X(id##_Z, name, CUBE, PLAIN, end, side, end, hardness, tool, grade)
 
 // Every block, in order of its number: name in code, name in the game, shape, tint,
 // pictures in art/blocks.png for the top, the sides and the bottom (or for the front, if it
@@ -369,7 +449,30 @@ constexpr int COLOURS = 16;
     X(QUARTZ_PILLAR, "Quartz pillar", CUBE, PLAIN, "quartz_pillar_top", "quartz_pillar_side", "quartz_pillar_top", 80, PICKAXE, WOOD) \
     /* What fills a frame of obsidian. Its film runs along X or along Z. */ \
     X(PORTAL_X, "Nether portal", PORTAL, PLAIN, "", "", "", -1, NONE, ANY) \
-    X(PORTAL_Z, "Nether portal", PORTAL, PLAIN, "", "", "", -1, NONE, ANY)
+    X(PORTAL_Z, "Nether portal", PORTAL, PLAIN, "", "", "", -1, NONE, ANY) \
+    CAIRN_WOODS(CAIRN_WOODEN, X) \
+    CAIRN_STONES(CAIRN_CUT, X) \
+    CAIRN_SLAB(X, SMOOTH_STONE, "Smooth stone", "smooth_stone", "smooth_stone_slab", 200, PICKAXE, WOOD) \
+    CAIRN_SLAB(X, CUT_SANDSTONE, "Cut sandstone", "sandstone_top", "cut_sandstone", 200, PICKAXE, WOOD) CAIRN_SLAB(X, CUT_RED_SANDSTONE, "Cut red sandstone", "red_sandstone_top", "cut_red_sandstone", 200, PICKAXE, WOOD) \
+    CAIRN_WALLS(CAIRN_STONE_WALL, X) \
+    CAIRN_FENCE(X, NETHER_BRICK, "Nether brick", "nether_bricks", 200, PICKAXE, WOOD) \
+    CAIRN_DOOR(X, IRON, "Iron", "iron", 500, PICKAXE, WOOD) CAIRN_TRAPDOOR(X, IRON, "Iron", "iron_trapdoor", 500, PICKAXE, WOOD) \
+    X(IRON_BARS, "Iron bars", PANE, PLAIN, "iron_bars", "iron_bars", "iron_bars_edge", 500, PICKAXE, WOOD) \
+    X(GLASS_PANE, "Glass pane", PANE, PLAIN, "glass", "glass", "glass_edge", 30, NONE, ANY) \
+    CAIRN_FOUR(X, LADDER, "Ladder", LADDER, "ladder", "ladder", "ladder", 40, AXE, ANY) \
+    X(PURPUR_PILLAR, "Purpur pillar", CUBE, PLAIN, "purpur_pillar_top", "purpur_pillar_side", "purpur_pillar_top", 150, PICKAXE, WOOD) \
+    CAIRN_LYING(CAIRN_LAID, X) \
+    X(CHISELED_STONE_BRICKS, "Chiseled stone bricks", CUBE, PLAIN, "chiseled_stone_bricks", "chiseled_stone_bricks", "chiseled_stone_bricks", 150, PICKAXE, WOOD) \
+    X(CHISELED_SANDSTONE, "Chiseled sandstone", CUBE, PLAIN, "sandstone_top", "chiseled_sandstone", "sandstone_top", 80, PICKAXE, WOOD) \
+    X(CHISELED_RED_SANDSTONE, "Chiseled red sandstone", CUBE, PLAIN, "red_sandstone_top", "chiseled_red_sandstone", "red_sandstone_top", 80, PICKAXE, WOOD) \
+    X(CHISELED_QUARTZ, "Chiseled quartz block", CUBE, PLAIN, "chiseled_quartz_top", "chiseled_quartz_side", "chiseled_quartz_top", 80, PICKAXE, WOOD) \
+    X(CHISELED_DEEPSLATE, "Chiseled deepslate", CUBE, PLAIN, "chiseled_deepslate", "chiseled_deepslate", "chiseled_deepslate", 350, PICKAXE, WOOD) \
+    X(CHISELED_BLACKSTONE, "Chiseled polished blackstone", CUBE, PLAIN, "chiseled_blackstone", "chiseled_blackstone", "chiseled_blackstone", 150, PICKAXE, WOOD) \
+    X(CHISELED_NETHER_BRICKS, "Chiseled nether bricks", CUBE, PLAIN, "chiseled_nether_bricks", "chiseled_nether_bricks", "chiseled_nether_bricks", 200, PICKAXE, WOOD) \
+    X(CRACKED_DEEPSLATE_BRICKS, "Cracked deepslate bricks", CUBE, PLAIN, "cracked_deepslate_bricks", "cracked_deepslate_bricks", "cracked_deepslate_bricks", 350, PICKAXE, WOOD) \
+    X(CRACKED_DEEPSLATE_TILES, "Cracked deepslate tiles", CUBE, PLAIN, "cracked_deepslate_tiles", "cracked_deepslate_tiles", "cracked_deepslate_tiles", 350, PICKAXE, WOOD) \
+    X(CRACKED_NETHER_BRICKS, "Cracked nether bricks", CUBE, PLAIN, "cracked_nether_bricks", "cracked_nether_bricks", "cracked_nether_bricks", 200, PICKAXE, WOOD) \
+    X(CRACKED_BLACKSTONE_BRICKS, "Cracked blackstone bricks", CUBE, PLAIN, "cracked_blackstone_bricks", "cracked_blackstone_bricks", "cracked_blackstone_bricks", 150, PICKAXE, WOOD)
 
 // Numbers are for good once a world has been saved: add new blocks at the end.
 enum Block : uint16_t {
@@ -395,8 +498,69 @@ inline constexpr BlockType BLOCKS[BLOCK_COUNT] = {
 
 constexpr Shape shape_of(uint16_t block) { return block < BLOCK_COUNT ? BLOCKS[block].shape : Shape::CUBE; }
 constexpr bool is_cube(uint16_t block) { return shape_of(block) == Shape::CUBE; }
+
+// ---- Forms. What came after the portals follows one rule: all forms of a thing stand in the
+// list one after the other under the same name. Everything before that has rules of its own.
+constexpr uint16_t FIRST_FORMS = PORTAL_Z + 1;
+struct Forms { uint16_t first[BLOCK_COUNT]; };
+inline constexpr Forms FORMS = [] {
+    Forms table{};
+    for (int b = 0; b < BLOCK_COUNT; ++b) {
+        table.first[b] = uint16_t(b);
+        if (b <= FIRST_FORMS) continue;
+        const char *one = BLOCKS[b].name, *other = BLOCKS[b - 1].name;
+        while (*one != 0 && *one == *other) { ++one; ++other; }
+        if (*one == *other) table.first[b] = table.first[b - 1];
+    }
+    // What lies belongs to what stands.
+    #define CAIRN_BELONGS(X, id, ...) table.first[id##_X] = table.first[id##_Z] = id;
+    CAIRN_LYING(CAIRN_BELONGS, _)
+    #undef CAIRN_BELONGS
+    return table;
+}();
+constexpr uint16_t first_form(uint16_t block) { return block < BLOCK_COUNT ? FORMS.first[block] : block; }
+// Which of them it is, counted from the first. Only for shapes that came after the portals.
+constexpr int form_of(uint16_t block) { return block >= FIRST_FORMS && block < BLOCK_COUNT ? block - FORMS.first[block] : 0; }
+// The number of its icon. What came before the forms has one for every block, and the rest one for each thing.
+constexpr int icon_of(uint16_t block) {
+    const uint16_t first = first_form(block);
+    if (first < FIRST_FORMS) return first;
+    int number = FIRST_FORMS;
+    for (int b = FIRST_FORMS; b < first; ++b) number += FORMS.first[b] == b;
+    return number;
+}
+// The side in the names of forms: 0 for west, then east, north and south.
+constexpr int side_of(uint16_t block) { return form_of(block) & 3; }
+// Slabs that came after the portals: the lower one, the upper one, and both on each other.
+constexpr bool is_slab(uint16_t block) { return block >= FIRST_FORMS && BLOCKS[FORMS.first[block]].shape == Shape::SLAB; }
+constexpr bool is_both_slabs(uint16_t block) { return is_slab(block) && is_cube(block); }
+constexpr bool is_stairs(uint16_t block) { return shape_of(block) == Shape::STAIRS; }
+constexpr bool is_door(uint16_t block) { return shape_of(block) == Shape::DOOR; }
+constexpr bool is_upper_door(uint16_t block) { return is_door(block) && form_of(block) >= 16; }
+// The other half of a door in the same position.
+constexpr uint16_t other_door_half(uint16_t block) { return uint16_t(is_upper_door(block) ? block - 16 : block + 16); }
+constexpr bool hangs_upside_down(uint16_t block) { return shape_of(block) == Shape::UPPER_SLAB || (is_stairs(block) && form_of(block) >= 4) || (shape_of(block) == Shape::TRAPDOOR && form_of(block) >= 8); }
+// Doors, trapdoors and gates can be open.
+constexpr bool opens(uint16_t block) { const Shape s = shape_of(block); return s == Shape::DOOR || s == Shape::TRAPDOOR || s == Shape::FENCE_GATE; }
+constexpr int open_bit(uint16_t block) { return shape_of(block) == Shape::DOOR ? 8 : 4; }
+constexpr bool is_open(uint16_t block) { return opens(block) && (form_of(block) & open_bit(block)) != 0; }
+constexpr uint16_t with_open(uint16_t block, bool open) { return uint16_t(!opens(block) || is_open(block) == open ? block : open ? block + open_bit(block) : block - open_bit(block)); }
+// Bodies meet these half a block higher than they look.
+constexpr bool is_tall(uint16_t block) { const Shape s = shape_of(block); return s == Shape::FENCE || s == Shape::WALL || (s == Shape::FENCE_GATE && !is_open(block)); }
+// Hands do not open iron.
+constexpr bool opens_by_hand(uint16_t block) { return opens(block) && BLOCKS[block].tool != Tool::PICKAXE; }
+// The way a trunk or pillar lies: 0 if it stands, 1 along X and 2 along Z.
+constexpr int lies(uint16_t block) { return block >= OAK_WOOD_X && block <= PURPUR_PILLAR_Z ? 1 + (block - OAK_WOOD_X) % 2 : 0; }
+constexpr uint16_t laid(uint16_t block, int way) {
+    if (way == 0 || block >= BLOCK_COUNT) return first_form(block);
+    for (uint16_t b = OAK_WOOD_X; b < PURPUR_PILLAR_Z; b = uint16_t(b + 2)) if (FORMS.first[b] == block) return uint16_t(b + way - 1);
+    return block;
+}
+
 constexpr bool is_solid(uint16_t block) {
     switch (shape_of(block)) {
+        case Shape::UPPER_SLAB: case Shape::STAIRS: case Shape::FENCE: case Shape::WALL: case Shape::PANE: case Shape::DOOR: case Shape::TRAPDOOR: case Shape::LADDER: return true;
+        case Shape::FENCE_GATE: return !is_open(block);
         case Shape::CUBE: case Shape::CACTUS: case Shape::LATTICE: case Shape::SLAB: case Shape::STALK: case Shape::SPIKE: case Shape::BRANCH: case Shape::POD: case Shape::CHEST: case Shape::BED: return true;
         default: return false;
     }
@@ -422,7 +586,7 @@ constexpr bool is_heavy(uint16_t block) { return block == SAND || block == RED_S
 // The side of its cell that something clings to: 0 for west, then east, north and
 // south. The blocks for the four sides have numbers in this order. Others give -1.
 constexpr int clings_to(uint16_t block) {
-    for (const uint16_t first : { VINE_WEST, LICHEN_WEST, COCOA_WEST, TORCH_WEST }) if (block >= first && block < first + 4) return block - first;
+    for (const uint16_t first : { VINE_WEST, LICHEN_WEST, COCOA_WEST, TORCH_WEST, LADDER_WEST }) if (block >= first && block < first + 4) return block - first;
     return -1;
 }
 // The side of its cell that the front of a block is on, in the same order. -1 if it has none.
@@ -458,6 +622,34 @@ constexpr bool needs_ground(uint16_t block) {
 }
 // Fire goes out after a while, but not on these.
 constexpr bool burns_forever(uint16_t ground) { return ground == NETHER_ROCK || ground == MAGMA || ground == BEDROCK || ground == 0xFFFF; } // The last is what is not loaded.
+// The faces of its cell that a block closes for good, one bit for each: up, down, east, west,
+// south and north. Neither light nor eyes get through them. "in_light" also counts the high
+// side of stairs, which is open only where two of them meet around an outer corner.
+constexpr int closed_faces(uint16_t block, bool in_light) {
+    constexpr int ON[4] = { 1 << 3, 1 << 2, 1 << 5, 1 << 4 };
+    switch (shape_of(block)) {
+        case Shape::CUBE: return in_light ? 0 : 0b111111; // How much light a cube takes away stands in light.h.
+        case Shape::SLAB: return 0b10;
+        case Shape::UPPER_SLAB: return 0b01;
+        case Shape::STAIRS: return (hangs_upside_down(block) ? 0b01 : 0b10) | (in_light ? ON[side_of(block)] : 0);
+        default: return 0;
+    }
+}
+// Whether something can stand on a block, hang from it or cling to it: at its upper side (0), its lower
+// side (1), or its west, east, north or south side (2 to 5).
+constexpr bool bears(uint16_t block, int face) {
+    if (!is_solid(block)) return false;
+    switch (shape_of(block)) {
+        case Shape::SLAB: return face == 1;
+        case Shape::UPPER_SLAB: return face == 0;
+        case Shape::STAIRS: return face < 2 ? face == int(!hangs_upside_down(block)) : side_of(block) == face - 2;
+        case Shape::FENCE: case Shape::WALL: case Shape::PANE: return face < 2;
+        case Shape::FENCE_GATE: return face == 0;
+        case Shape::DOOR: case Shape::LADDER: return false;
+        case Shape::TRAPDOOR: return !is_open(block) && face == int(!hangs_upside_down(block));
+        default: return true;
+    }
+}
 // Plants that also stand on their own kind, and those that float on water.
 constexpr bool stacks(uint16_t block) { return block == SUGAR_CANE || block == KELP || block == TWISTING_VINES; }
 constexpr bool floats(uint16_t block) { return block == LILY_PAD; }
@@ -495,7 +687,7 @@ constexpr uint16_t item_of(uint16_t block) {
         case STALAGMITE: case STALACTITE: case STALACTITE_TIP: return STALAGMITE_TIP;
         case DEEP_COAL_ORE: case DEEP_COPPER_ORE: case DEEP_IRON_ORE: case DEEP_GOLD_ORE: case DEEP_REDSTONE_ORE: case DEEP_LAPIS_ORE:
         case DEEP_DIAMOND_ORE: case DEEP_EMERALD_ORE: return uint16_t(block - 1);
-        default: return block;
+        default: return first_form(block);
     }
 }
 } // namespace cairn

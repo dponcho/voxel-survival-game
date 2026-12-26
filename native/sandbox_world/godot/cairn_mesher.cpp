@@ -4,10 +4,8 @@
 #include "region_blocks.h"
 #include "../core/items.h"
 #include "../core/light.h"
-#include "../core/touch.h"
 #include "core/object/class_db.h"
 #include "modules/voxel/meshers/blocky/voxel_blocky_library.h"
-#include "modules/voxel/meshers/blocky/voxel_blocky_model_cube.h"
 #include "modules/voxel/meshers/blocky/voxel_blocky_model_empty.h"
 
 using cairn::FaceCorner;
@@ -22,36 +20,22 @@ void CairnMesher::_bind_methods() {
     ClassDB::bind_static_method("CairnMesher", D_METHOD("make_flat", "number", "picture", "tint"), &CairnMesher::make_flat, DEFVAL(0));
     ClassDB::bind_static_method("CairnMesher", D_METHOD("get_item_picture", "item"), &CairnMesher::get_item_picture);
     ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "materials"), "set_materials", "get_materials");
-    BIND_ENUM_CONSTANT(TOUCH_WALK);
-    BIND_ENUM_CONSTANT(TOUCH_AIM);
 }
 
-Ref<zylann::voxel::VoxelBlockyLibraryBase> CairnMesher::touch_shapes() {
+// The engine's mesher asks for one, but nobody looks anything up in it.
+Ref<zylann::voxel::VoxelBlockyLibraryBase> CairnMesher::empty_library() {
     Ref<zylann::voxel::VoxelBlockyLibrary> library;
     library.instantiate();
     library->set_bake_tangents(false);
-    for (int b = 0; b < cairn::BLOCK_COUNT; ++b) {
-        const Shape shape = cairn::shape_of(uint16_t(b));
-        if (shape == Shape::NONE || shape == Shape::LIQUID || shape == Shape::WATER_PLANT || shape == Shape::PORTAL) {
-            Ref<zylann::voxel::VoxelBlockyModelEmpty> nothing;
-            nothing.instantiate();
-            library->add_model(nothing);
-            continue;
-        }
-        const cairn::Box room = cairn::box_of(uint16_t(b));
-        const AABB box(Vector3(room.from[0], room.from[1], room.from[2]), Vector3(room.to[0] - room.from[0], room.to[1] - room.from[1], room.to[2] - room.from[2]));
-        Ref<zylann::voxel::VoxelBlockyModelCube> model;
-        model.instantiate();
-        model->set_collision_aabbs(zylann::Span<const AABB>(&box, 1));
-        model->set_collision_mask(cairn::is_solid(uint16_t(b)) ? TOUCH_WALK | TOUCH_AIM : TOUCH_AIM);
-        library->add_model(model);
-    }
+    Ref<zylann::voxel::VoxelBlockyModelEmpty> nothing;
+    nothing.instantiate();
+    library->add_model(nothing);
     library->bake();
     return library;
 }
 
 void CairnMesher::set_materials(const TypedArray<Material> &value) {
-    if (get_library().is_null()) set_library(touch_shapes());
+    if (get_library().is_null()) set_library(empty_library());
     for (int i = 0; i < cairn::MATERIALS; ++i) materials[i] = i < value.size() ? Ref<Material>(value[i]) : Ref<Material>();
 }
 TypedArray<Material> CairnMesher::get_materials() const {
@@ -161,11 +145,27 @@ Ref<ArrayMesh> CairnMesher::make_block(int block, Vector2i light, Vector3i cell)
     return make_mesh(block, light, cell, cairn::Surroundings(), Vector3());
 }
 
+Ref<ArrayMesh> CairnMesher::make_block_among(const uint16_t (&around)[27], Vector3i cell) {
+    using cairn::detail::step_to;
+    const Vector3i origin = zylann::math::floordiv(cell, cairn::REGION) * cairn::REGION, at = cell - origin;
+    std::vector<uint16_t> blocks(cairn::REGION_CELLS, cairn::AIR);
+    for (int n = 0; n < 27; ++n) blocks[size_t(step_to(at.x + n / 9, at.y + n % 3, at.z + n / 3 % 3))] = around[n];
+    cairn::Surroundings place;
+    place.height = origin.y;
+    Upload upload;
+    cairn::mesh_region(blocks.data(), nullptr, place, cairn::hash_cell(1, origin.x, origin.z), [&](cairn::Material, const FaceCorner (&corners)[4]) {
+        FaceCorner moved[4];
+        for (int i = 0; i < 4; ++i) { moved[i] = corners[i]; moved[i].x -= float(at.x); moved[i].y -= float(at.y); moved[i].z -= float(at.z); }
+        upload.add(moved);
+    }, step_to(at.x + 1, at.y + 1, at.z + 1));
+    return to_mesh(upload);
+}
+
 int CairnMesher::get_item_picture(int item) {
     if (cairn::is_thing(uint16_t(item))) return cairn::tiles().count + item - cairn::FIRST_THING;
     ERR_FAIL_INDEX_V(item, int(cairn::BLOCK_COUNT), -1);
     switch (cairn::shape_of(uint16_t(item))) {
-        case Shape::CUBE: case Shape::CACTUS: case Shape::LATTICE: case Shape::SLAB: case Shape::BRANCH: case Shape::POD: case Shape::CHEST: case Shape::POWDER: case Shape::BED: return -1;
+        case Shape::CUBE: case Shape::CACTUS: case Shape::LATTICE: case Shape::SLAB: case Shape::STAIRS: case Shape::FENCE: case Shape::WALL: case Shape::FENCE_GATE: case Shape::TRAPDOOR: case Shape::BRANCH: case Shape::POD: case Shape::CHEST: case Shape::POWDER: case Shape::BED: return -1;
         case Shape::COVER: if (cairn::BLOCKS[item].side[0] != 0) return -1; break;
         default: break;
     }
@@ -181,6 +181,8 @@ Ref<ArrayMesh> CairnMesher::make_item(int item, const Ref<Image> &picture) {
         for (int kind = 0; kind < 3; ++kind) for (auto &colour : plain.colours[kind]) for (int part = 0; part < 3; ++part) colour[part] = TINTS[kind + 1][part];
         // Both halves of a bed, which is then as wide as a block is.
         if (cairn::is_bed(uint16_t(item))) return make_mesh(item, Vector2i(), Vector3i(1, 0, 0), plain, Vector3(0, -0.4, -0.5), cairn::other_bed_half(uint16_t(item)), 0.6f);
+        // Two pieces of a fence or a wall, with what joins them.
+        if (const Shape shape = cairn::shape_of(uint16_t(item)); shape == Shape::FENCE || shape == Shape::WALL) return make_mesh(item, Vector2i(), Vector3i(1, 0, 0), plain, Vector3(0, -0.5, -0.5), item, 0.7f);
         return make_mesh(item, Vector2i(), Vector3i(), plain, Vector3(-0.5, -0.5, -0.5));
     }
     return make_flat(number, picture, is_block ? int(cairn::BLOCKS[item].tint) : 0);

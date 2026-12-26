@@ -64,6 +64,10 @@ Updated 2026-12-26 on branch `playable-world`.
 - **Portals lead to the Nether and back**, by Java Edition's rules, since 2026-12-26. The user asked for
   structures and portals on that day. The code is in `core/portals.h` and `portals.gd`. The way to the End
   comes with the strongholds. Travel stays on the pause screen of creative worlds.
+- **Houses can be built** since 2026-12-26, because the structures need the same parts: stairs, slabs,
+  fences, walls, doors, gates, trapdoors, ladders, bars, panes, chiselled and cracked stone, and logs
+  that lie. The rules are in `core/building.h`, the shapes in `core/touch.h`. Iron doors wait for
+  redstone, and there is no water in half blocks.
 - **Water and lava run, sand and gravel fall**, by Java Edition's rules. The code is in
   `core/physics.h`.
 - **There is light:** day and night, dark caves, torches, and everything that shines. See
@@ -71,7 +75,7 @@ Updated 2026-12-26 on branch `playable-world`.
   2026-12-23 the user called it beautiful.
 - **There is crafting:** 36 slots with stacks, drops that pop out and fly to the player,
   cracks and flying pieces, tools of five kinds that wear out and decide what a block leaves,
-  the 2 × 2 and 3 × 3 grids with a recipe book and 287 recipes, furnaces, chests and buckets. See
+  the 2 × 2 and 3 × 3 grids with a recipe book and 435 recipes, furnaces, chests and buckets. See
   [ARCHITECTURE.md, section 8](../ARCHITECTURE.md#8-collision-and-simulation). The user asked
   for it on 2026-12-23 and played it on 2026-12-24. What still differs from Java Edition is at
   the end of [JAVA_CORE_REFERENCE.md](JAVA_CORE_REFERENCE.md#implemented-so-far).
@@ -111,11 +115,6 @@ they asked for ores and sounds.
 3. **The finish for 1.0:** settings and keys. Creative still needs a page with all blocks, blocks
    that do not run out, and instant mining.
 
-A **building set** can come at any time: stairs, slabs, walls, fences, doors, trapdoors,
-ladders and signs. 175 of the 431 missing recipes wait for it. They need shapes that bump and
-light by halves of a block, and a state for each block (`core/touch.h`, `core/light.h`). Logs
-that lie on their side belong to it.
-
 Small things that are missing: springs, hay, and vines in caves that bear new
 berries. Squid, for ink and with it black and grey dye. Monsters that wear or hold something,
 endermen, slimes and what lives in the Nether. Leather boots that walk on powder snow. A setting
@@ -129,7 +128,7 @@ slow computer.
 - Whether the nights are fair on Normal, and how the creatures look and move.
 - One more performance check at 14 chunks in a window of the usual size. It would tell what
   creatures cost.
-- What comes next: structures and portals, stairs and doors, or farming and weather?
+- How building with stairs, slabs, doors and fences feels compared with Java Edition.
 - How mining, crafting and the bag feel compared with Java Edition.
 - How the new world looks and feels, and which biomes need work.
 - Whether biomes should be larger. Rivers and mountains have about Java Edition's size, but

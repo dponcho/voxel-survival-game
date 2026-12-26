@@ -16,6 +16,7 @@ const ACROSS := 40 # So wide that they lie in several columns of the file.
 const LAYERS := 3
 const HEIGHT := 60 # Above the player, where nothing grows. The player never moves.
 const EXHIBIT := Vector3i(0, 10, 0) # From the corner of the stones.
+const YARD := Vector3i(0, 20, 0) # The same, for what houses are built from.
 const CHESTS: Array[Vector3i] = [Vector3i(-2, 1, -2), Vector3i(ACROSS + 1, 1, ACROSS + 1)] # The same.
 const COUNTER_SLOT := 35
 const FLOCK := Vector3i(ACROSS / 2, 10, 2) # Where the first sheep stands, also from the corner.
@@ -54,6 +55,7 @@ func _run() -> void:
 	if not finishing and game.world.block_at(corner + EXHIBIT) != World.WOOD:
 		await _build(corner + EXHIBIT)
 		await _build_portal(corner + EXHIBIT + Vector3i(36, 1, 3))
+		await _build_yard(corner + YARD)
 		for chest: Vector3i in CHESTS: await _put(corner + chest, World.CHEST)
 		for number: int in range(SHEEP):
 			var under := corner + FLOCK + Vector3i(number % 6 * 2, 0, number / 6 * 2)
@@ -69,6 +71,7 @@ func _run() -> void:
 		"land": _sum_up(), "message": game.hud.message, "exhibit": _sum_up_exhibit(corner + EXHIBIT), "chest": _describe_chest(corner + EXHIBIT),
 		"day": int(game.day_seconds / game.Heavens.DAY_SECONDS), "torches": game.bag.count(World.TORCH),
 		"sheep": game.world.blocks.count_all(2, COLOUR), "plates": game.bag.count(plate) + _count_lying(plate), "portals": _count_portals(),
+		"house": _sum_up_yard(corner + YARD),
 		"missing": game.probe.missing_terrain(game.world.terrain, game.camera).missing})
 	if finishing:
 		title.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
@@ -195,6 +198,25 @@ func _build(at: Vector3i) -> void:
 func _build_portal(at: Vector3i) -> void:
 	for i: int in range(-1, 3): for j: int in range(-1, 4): if i in [-1, 2] or j in [-1, 3]: await _put(at + Vector3i(0, j, i), Items.find("Obsidian"))
 	game.portals.known[0].append(game.world.blocks.light_portal(game.world.terrain, at))
+
+# Everything that houses are built from, in all its forms: doors that stand on the ground, some of
+# them open, ladders around a post, and above them whatever holds in the air by itself.
+func _build_yard(at: Vector3i) -> void:
+	var forms := range(_number("Oak stairs"), Items.BLOCKS.size()).filter(func(block: int) -> bool: return not Items.BLOCKS[block].is_door and Items.BLOCKS[block].name != "Ladder")
+	for index: int in range(forms.size()): await _put(at + Vector3i(index % 16, 4 + index / 256, index / 16 % 16), forms[index])
+	for x: int in range(9): for z: int in range(9): await _put(at + Vector3i(x, 0, z), World.STONE)
+	for number: int in range(16):
+		var cell := at + Vector3i(1 + number % 4 * 2, 1, 1 + number / 4 * 2)
+		var aside := 0.1 if number / 4 % 2 == 0 else 0.9
+		while game.world.place(cell, Items.find("Iron door" if number == 5 else "Oak door"), Vector3i.DOWN, number % 4, false, Vector3(cell) + Vector3(aside, 0, aside)) == CairnWorld.EDIT_BUSY: await get_tree().process_frame
+		if number >= 8: game.world.blocks.open_by_hand(game.world.terrain, cell, 0)
+	await _put(at + Vector3i(12, 1, 4), World.STONE)
+	for side: int in range(4): await _put(at + Vector3i(12, 1, 4) - World.SIDES[side], _number("Ladder") + side)
+
+func _sum_up_yard(at: Vector3i) -> String:
+	var blocks := PackedInt32Array()
+	for x: int in range(-1, 17): for z: int in range(-1, 17): for y: int in range(0, 9): blocks.append(game.world.block_at(at + Vector3i(x, y, z)))
+	return _checksum(blocks)
 
 # Those that the world remembers and that are there.
 func _count_portals() -> int:

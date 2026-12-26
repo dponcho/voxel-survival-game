@@ -21,7 +21,7 @@ from build_support import ROOT, REPORTS, read_json, write_json
 # Worlds that earlier versions of the game saved in this check, and what they contain.
 FIXTURES = ROOT / "tests/fixtures"
 # What the game says about its world that never changes in this check.
-KEPT = ["land", "exhibit", "chest", "day", "torches", "sheep", "plates", "portals"]
+KEPT = ["land", "exhibit", "chest", "day", "torches", "sheep", "plates", "portals", "house"]
 # Health and hunger, as long as the player is alive and while they lie dead.
 LIVES = ([13, 11], [0, 11])
 

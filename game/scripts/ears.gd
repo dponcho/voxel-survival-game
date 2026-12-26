@@ -81,6 +81,7 @@ func follow(step: Vector3, delta: float) -> void:
 		return
 	var feet := Vector3i((game.player + Vector3.DOWN * 0.2).floor())
 	var onto: int = game.world.block_at(feet)
+	if onto == World.AIR and World.BLOCKS[game.world.block_at(feet + Vector3i.DOWN)].tall: onto = game.world.block_at(feet + Vector3i.DOWN)
 	var inside: int = game.world.block_at(Vector3i((game.player + Vector3.UP * 0.05).floor()))
 	# Snow and moss that lie on the ground are what the foot gets into.
 	if climbs or (inside != onto and Materials.OF[inside] in ["snow", "moss", "sculk", "cloth"]): onto = inside
@@ -113,6 +114,10 @@ func open_lid(cell: Vector3i) -> void:
 
 func shut_lid() -> void:
 	Sounds.play_at("chest_close", lid)
+
+# A door, a trapdoor or a gate that was like this has been opened or shut.
+func swing(cell: Vector3i, number: int) -> void:
+	Sounds.play_at("%s_%s" % [World.BLOCKS[number].opens, "close" if World.BLOCKS[number].open else "open"], _middle(cell))
 
 # A piece of armour is put on.
 func dress(item: int) -> void:

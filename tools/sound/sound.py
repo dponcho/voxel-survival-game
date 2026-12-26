@@ -108,6 +108,12 @@ dye 1 0.08 0.4
 strike_flint 3 0.2 0.8
 chest_open 3 0.5 0.9
 chest_close 2 0.12 0.5
+door_open 3 0.3 0.7
+door_close 3 0.2 0.6
+trapdoor_open 2 0.2 0.5
+trapdoor_close 2 0.1 0.4
+gate_open 2 0.25 0.6
+gate_close 2 0.15 0.45
 click 1 0.02 0.09
 page 3 0.15 0.6
 berries 2 0.1 0.4

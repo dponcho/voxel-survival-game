@@ -218,6 +218,7 @@ class Land {
 public:
     using Cube = std::vector<uint16_t>; // 32 along each side, in the generator's order: up first, then X, then Z.
     explicit Land(World *w) : world(w) {}
+    void clear() { cubes.clear(); around.clear(); }
     void set(int x, int y, int z, int block) { cube(floor_div(x, REGION), floor_div(y, REGION), floor_div(z, REGION))[size_t(place(x & 31, y & 31, z & 31))] = uint16_t(block); }
     int get(int x, int y, int z) { return cube(floor_div(x, REGION), floor_div(y, REGION), floor_div(z, REGION))[size_t(place(x & 31, y & 31, z & 31))]; }
     uint8_t light_at(int x, int y, int z) { // Sunlight and lamplight from 0 to 15, one after the other.
@@ -393,7 +394,53 @@ static void render(Land &land, std::vector<Faces> &regions, const std::vector<Cr
     for (auto f = regions.rbegin(); f != regions.rend(); ++f) if (in_view(*f)) draw(*f, CLEAR);
 }
 
-// ---- What art.py asks for: preview SHEETS OUT WIDTH HEIGHT NIGHT AIR ZENITH land|stand ... ----
+// Looks at everything between two corners from far away with a narrow view, so that it fills the picture.
+static void look_at_all(V3 low, V3 high, double yaw, double pitch) {
+    look_from({}, yaw, pitch, 6);
+    double least[2] = { 1e9, 1e9 }, most[2] = { -1e9, -1e9 };
+    for (const double x : { low.x, high.x }) for (const double y : { low.y, high.y }) for (const double z : { low.z, high.z }) {
+        const double on[2] = { dot({ x, y, z }, right_of), dot({ x, y, z }, up_of) };
+        for (int a = 0; a < 2; ++a) { least[a] = std::min(least[a], on[a]); most[a] = std::max(most[a], on[a]); }
+    }
+    const double away = std::max((most[0] - least[0]) * 1.04 * zoom / W, (most[1] - least[1]) * 1.04 * zoom / H);
+    eye = right_of * ((least[0] + most[0]) / 2) + up_of * ((least[1] + most[1]) / 2) + ahead * (dot((low + high) * 0.5, ahead) - away);
+}
+// Icons of 32 x 32 pixels, from the corner between south and east, half as steep as a wall is high.
+static int draw_icons(const std::vector<int> &wanted, const char *out) {
+    constexpr int SIDE = 32, ACROSS = 16;
+    constexpr double PIXELS = 19.8, FAR_OFF = 200;
+    const int rows = (int(wanted.size()) + ACROSS - 1) / ACROSS;
+    std::vector<uint8_t> sheet(size_t(rows * SIDE * ACROSS * SIDE * 4), 0);
+    W = H = SIDE;
+    Land land(nullptr);
+    for (size_t n = 0; n < wanted.size(); ++n) {
+        const uint16_t block = uint16_t(wanted[n]);
+        const bool two = shape_of(block) == Shape::FENCE || shape_of(block) == Shape::WALL; // These are known by what joins them.
+        land.clear();
+        for (int i = 0; i < (two ? 2 : 1); ++i) land.set(8 + i, 8, 8, block);
+        depth.assign(size_t(W * H), 0);
+        screen.assign(size_t(3 * W * H), 0);
+        ahead = { -0.6123724, -0.5, -0.6123724 };
+        right_of = { 0.7071068, 0, -0.7071068 };
+        up_of = { -0.3535534, 0.8660254, -0.3535534 };
+        zoom = PIXELS * FAR_OFF;
+        eye = V3{ two ? 9.0 : 8.5, 8.5, 8.5 } - ahead * FAR_OFF;
+        const Faces faces = land.mesh(0, 0, 0, PLAINS);
+        for (const Material material : { SOLID, CUTOUT }) draw(faces, material);
+        for (int y = 0; y < SIDE; ++y) for (int x = 0; x < SIDE; ++x) if (depth[size_t(y * W + x)] > 0) {
+            uint8_t *to = &sheet[size_t(4 * ((int(n) / ACROSS * SIDE + y) * ACROSS * SIDE + int(n) % ACROSS * SIDE + x))];
+            for (int c = 0; c < 3; ++c) to[c] = uint8_t(std::clamp(screen[size_t(3 * (y * W + x) + c)], 0.0f, 1.0f) * 255 + 0.5f);
+            to[3] = 255;
+        }
+    }
+    FILE *file = std::fopen(out, "wb");
+    if (!file) return 2;
+    std::fwrite(sheet.data(), 1, sheet.size(), file);
+    std::fclose(file);
+    return 0;
+}
+
+// ---- What art.py asks for: preview SHEETS OUT WIDTH HEIGHT NIGHT AIR ZENITH land|stand|scene|icons ... ----
 
 int main(int count, char **words) {
     int next = 1;
@@ -416,7 +463,38 @@ int main(int count, char **words) {
     std::vector<Creature> creatures;
     std::unique_ptr<World> world;
     std::unique_ptr<Land> land;
-    if (what == "land") {
+    if (what == "icons") {
+        std::vector<int> wanted;
+        while (next < count) wanted.push_back(int(number()));
+        has_sky = false;
+        air_from = 1e6;
+        air_to = 2e6;
+        return draw_icons(wanted, out.c_str());
+    }
+    if (what == "scene") {
+        // Blocks from a file, each with its place, seen from outside or from the place given last.
+        land = std::make_unique<Land>(nullptr);
+        const int biome = int(number());
+        const double yaw = number() * 3.14159265358979 / 180, pitch = number() * 3.14159265358979 / 180;
+        FILE *file = std::fopen(word().c_str(), "r");
+        if (!file) return 2;
+        V3 low{ 1e9, 1e9, 1e9 }, high{ -1e9, -1e9, -1e9 };
+        for (int x, y, z, block; std::fscanf(file, "%d %d %d %d", &x, &y, &z, &block) == 4;) {
+            land->set(x, y, z, block);
+            low = { std::min(low.x, double(x)), std::min(low.y, double(y)), std::min(low.z, double(z)) };
+            high = { std::max(high.x, x + 1.0), std::max(high.y, y + 1.0), std::max(high.z, z + 1.0) };
+        }
+        std::fclose(file);
+        has_sky = false;
+        air_from = 1e6;
+        air_to = 2e6;
+        if (next < count) {
+            const V3 from{ number(), number(), number() };
+            look_from(from, yaw, pitch, 75);
+        } else look_at_all(low, high, yaw, pitch);
+        const auto region = [](double at) { return floor_div(int(std::floor(at)), REGION); };
+        for (int z = region(low.z); z <= region(high.z); ++z) for (int x = region(low.x); x <= region(high.x); ++x) for (int y = region(low.y); y <= region(high.y); ++y) regions.push_back(land->mesh(x, y, z, biome));
+    } else if (what == "land") {
         const Biome biome = Biome(int(number()));
         const int near_x = int(number()), near_z = int(number()), view_m = int(number());
         const bool chooses = number() != 0;

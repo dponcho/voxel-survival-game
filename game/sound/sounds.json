@@ -143,6 +143,12 @@
   "strike_flint": {"count": 3, "seconds": 0.54, "loop": false},
   "chest_open": {"count": 3, "seconds": 0.743, "loop": false},
   "chest_close": {"count": 2, "seconds": 0.174, "loop": false},
+  "door_open": {"count": 3, "seconds": 0.478, "loop": false},
+  "door_close": {"count": 3, "seconds": 0.358, "loop": false},
+  "trapdoor_open": {"count": 2, "seconds": 0.329, "loop": false},
+  "trapdoor_close": {"count": 2, "seconds": 0.17, "loop": false},
+  "gate_open": {"count": 2, "seconds": 0.434, "loop": false},
+  "gate_close": {"count": 2, "seconds": 0.205, "loop": false},
   "page": {"count": 3, "seconds": 0.347, "loop": false},
   "berries": {"count": 2, "seconds": 0.22, "loop": false}
 }

@@ -182,7 +182,7 @@ def preview_of(since=None):
     return program
 
 
-def picture_of(wide, high, words, since=None, night=False, air="5c6876", zenith="5c6876"):
+def drawn_by_preview(wide, high, words, since, night, air, zenith):
     program = preview_of(since)
     with tempfile.TemporaryDirectory() as folder:
         sheets, out = Path(folder) / "sheets", Path(folder) / "out"
@@ -192,7 +192,19 @@ def picture_of(wide, high, words, since=None, night=False, air="5c6876", zenith=
         result = subprocess.run([str(program), str(sheets), str(out), str(wide), str(high), str(int(night)), air, zenith, *map(str, words)], capture_output=True, text=True)
         if result.returncode != 0:
             sys.exit(f"The preview fails ({result.returncode}): {result.stderr.strip()}")
-        return Image.frombytes("RGB", (wide, high), out.read_bytes()), result.stdout.strip()
+        return out.read_bytes(), result.stdout.strip()
+
+
+def picture_of(wide, high, words, since=None, night=False, air="5c6876", zenith="5c6876"):
+    drawn, says = drawn_by_preview(wide, high, words, since, night, air, zenith)
+    return Image.frombytes("RGB", (wide, high), drawn), says
+
+
+def icons_of(numbers):
+    """The icons of blocks that are more than a cube, drawn as the game would draw the blocks themselves."""
+    drawn, _ = drawn_by_preview(ICON, ICON, ["icons", *numbers], None, False, "000000", "000000")
+    sheet = Image.frombytes("RGBA", (PER_ROW * ICON, -(-len(numbers) // PER_ROW) * ICON), drawn)
+    return [cell(sheet, place, ICON) for place in range(len(numbers))]
 
 
 GROUND = {"CACTUS": "SAND", "WATER_PLANT": "SAND", "SPIKE": "DRIPSTONE", "SLAB": "SCULK", "TORCH": "OAK_PLANKS", "CHEST": "OAK_PLANKS", "BED": "OAK_PLANKS"}

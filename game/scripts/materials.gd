@@ -6,7 +6,7 @@ const World = preload("res://scripts/explore_world.gd")
 # Blocks with one of these words in their name. What comes later in the list counts more, and
 # whatever is not in it sounds like stone.
 const WORDS := [
-	["wood", ["wood", "planks", "bark", "Crafting table", "Chest", "Bookshelf", " bed", "Torch", "Bee nest", "Cocoa", "Pumpkin", "Melon", "Chorus", "Crimson stem", "Warped stem", "Mangrove roots"]],
+	["wood", ["Oak ", "Birch ", "Spruce ", "Jungle ", "Acacia ", "Dark oak ", "Mangrove ", "Crimson ", "Warped ", "wood", "planks", "bark", "Crafting table", "Chest", "Bookshelf", " bed", "Torch", "Bee nest", "Cocoa", "Pumpkin", "Melon", "Chorus", "Crimson stem", "Warped stem", "Mangrove roots"]],
 	["leaves", ["leaves", "zalea", "dried kelp", "berry bush"]],
 	["plant", ["Grass", "Fern", "fern", "Dead bush", "Dandelion", "Poppy", "orchid", "Allium", "bluet", "tulip", "daisy", "mushroom", "Sugar cane", "Tall grass", "Sunflower", "Lilac", "Rose bush", "Peony", "Lily", "vines", "Vines", "Hanging roots",
 		"Glow berries", "Spore blossom", "dripleaf", "Crimson roots", "Warped roots", "sprouts", " fungus", "Seagrass", "Kelp", "Cornflower", "propagule"]],
@@ -29,12 +29,14 @@ const WORDS := [
 	["copper", ["Block of copper", "Cut copper"]],
 	["deepslate", ["eepslate"]],
 	["netherrack", ["Nether rock", "Quartz ore", "Nether gold ore", "Magma"]],
-	["nether_brick", ["Nether bricks", "Ancient debris"]],
+	["nether_brick", ["Nether brick", "nether bricks", "Ancient debris"]],
 	["basalt", ["asalt"]],
 	["bone", ["Bone"]],
 	["crystal", ["Amethyst"]],
 	["sculk", ["Sculk"]],
 	["coral", [" coral"]],
+	["wood", ["Ladder"]],
+	["metal", ["Iron bars", "Iron door", "Iron trapdoor"]],
 	["", ["Air", "Fire", "Soul fire"]],
 ]
 static var OF: Array[String] = _sort() # The material of each block, by its number. Empty where nothing is to be heard.

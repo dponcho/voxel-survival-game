@@ -323,7 +323,8 @@ private:
     static uint16_t block_at(Stage &s, double x, double y, double z) { return s.ground.get(int(std::floor(x)), int(std::floor(y)), int(std::floor(z))); }
     static Paths::Cell cell_of(const Creature &c) {
         const double shift = c.wide() > 1 ? c.wide() / 2 : 0; // The corner of what a wide one takes up.
-        return { int(std::floor(c.x - shift + (shift > 0 ? 0.2 : 0))), int(std::floor(c.y + 0.1)), int(std::floor(c.z - shift + (shift > 0 ? 0.2 : 0))) };
+        // Whoever stands on half a block is in the cell above it.
+        return { int(std::floor(c.x - shift + (shift > 0 ? 0.2 : 0))), int(std::floor(c.y + (c.grounded ? 0.5 : 0.1))), int(std::floor(c.z - shift + (shift > 0 ? 0.2 : 0))) };
     }
     static Paths::Walker walker_of(const Creature &c) { return { c.wide() > 1 ? 2 : 1, int(std::ceil(c.high())), 3 }; }
     static double light_on(const Stage &s, const Creature &c) { return std::max(int(c.sun) - s.darkness, int(c.lamp)); }
@@ -366,7 +367,7 @@ private:
         if (has_minds && c.type().hunts) {
             if (!hunt(s, c, steps, from_player)) return false;
         } else if (has_minds) graze(s, c);
-        walk(c, steps);
+        walk(s, c, steps);
         if ((c.felt & (IN_WATER | IN_LAVA)) && c.species != ZOMBIE && c.species != SKELETON && s.dice.roll(10) < 8) steps.jumps = true; // It keeps its head up.
         travel(s, c, steps);
         look(s, c, from_player);
@@ -574,7 +575,7 @@ private:
         c.headed_for[2] = p.z;
         c.next_way = 4 + s.dice.roll(7) + (from_player > 1024 ? 10 : from_player > 256 ? 5 : 0);
         // Whoever jumps comes down again.
-        Paths::Cell to{ int(std::floor(p.x)), int(std::floor(p.y + 0.1)), int(std::floor(p.z)) };
+        Paths::Cell to{ int(std::floor(p.x)), int(std::floor(p.y + 0.5)), int(std::floor(p.z)) };
         for (int down = 0; down < 4 && Paths::is_free(s.ground.get(to.x, to.y - 1, to.z)); ++down) --to.y;
         if (!go(s, c, to, 0, 1, LOOKS_FOR_PLAYER)) c.next_way += 15;
         // The last bit leads right to them.
@@ -623,7 +624,7 @@ private:
     }
 
     // Along its way, from cell to cell.
-    static void walk(Creature &c, Steps &steps) {
+    static void walk(Stage &s, Creature &c, Steps &steps) {
         const double wide = c.wide(), close = wide > 0.75 ? wide / 2 : 0.75 - wide / 2, middle = wide > 1 ? 1 : 0.5;
         while (c.next < c.way.size()) {
             const Paths::Cell &to = c.way[c.next];
@@ -632,7 +633,10 @@ private:
         }
         if (c.next >= c.way.size()) { c.way.clear(); return; }
         const Paths::Cell &to = c.way[c.next];
-        const double x = to.x + middle - c.x, y = to.y - c.y, z = to.z + middle - c.z;
+        // Low things need no jump.
+        const uint16_t ground = s.ground.get(to.x, to.y - 1, to.z);
+        const double low = ground != Ground::UNKNOWN && Paths::carries(ground) ? 1 - std::min(box_of(ground).to[1], 1.0) : 0;
+        const double x = to.x + middle - c.x, y = to.y - low - c.y, z = to.z + middle - c.z;
         c.yaw = turn_to(c.yaw, towards(x, z), 1.5707963f);
         steps.ahead = steps.speed = speed_of(c) * c.pace;
         if (y > 0.6 && x * x + z * z < std::max(1.0, wide)) steps.jumps = true;
@@ -729,26 +733,8 @@ private:
     template <class Get>
     void move(Stage &s, Creature &c, const Get &get) {
         double way[3] = { c.speed[0], c.speed[1], c.speed[2] };
-        const Box body = c.box();
-        slide(get, body, way);
+        slide_and_step(get, c.box(), way, c.grounded);
         const auto stops = [&](int a) { return std::abs(way[a] - c.speed[a]) > 1e-9; };
-        // Up onto something low, such as a slab.
-        if ((stops(0) || stops(2)) && (c.grounded || (stops(1) && c.speed[1] < 0))) {
-            double up[3] = { 0, 0.6, 0 }, on[3] = { c.speed[0], 0, c.speed[2] };
-            slide(get, body, up);
-            Box higher = body;
-            higher.from[1] += up[1];
-            higher.to[1] += up[1];
-            slide(get, higher, on);
-            if (on[0] * on[0] + on[2] * on[2] > way[0] * way[0] + way[2] * way[2] + 1e-9) {
-                for (int a = 0; a < 3; a += 2) { higher.from[a] += on[a]; higher.to[a] += on[a]; }
-                double down[3] = { 0, -up[1] + std::min(c.speed[1], 0.0), 0 };
-                slide(get, higher, down);
-                way[0] = on[0];
-                way[1] = up[1] + down[1];
-                way[2] = on[2];
-            }
-        }
         c.x += way[0];
         c.y += way[1];
         c.z += way[2];

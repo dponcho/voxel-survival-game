@@ -73,6 +73,10 @@ static void check_harvest() {
     within(DEAD_BUSH, AIR, STICK, 1);
     // Only one half of a bed leaves the bed, or there would be two.
     assert(gets(RED_BED_HEAD_NORTH, AIR) == (Found{ { RED_BED_FOOT_WEST, 1 } }) && gets(RED_BED_FOOT_NORTH, AIR).empty() && gets(BOOKSHELF, AIR) == (Found{ { BOOK, 3 } }) && gets(LIME_CARPET, AIR) == (Found{ { LIME_CARPET, 1 } }));
+    // The same goes for doors, two slabs on each other are two, and whatever form something has, it is the same thing.
+    assert(gets(OAK_DOOR_UPPER_LEFT_WEST, AIR).empty() && gets(OAK_DOOR_RIGHT_OPEN_SOUTH, AIR) == (Found{ { OAK_DOOR_LEFT_WEST, 1 } }) && gets(BIRCH_SLAB_BOTH, AIR) == (Found{ { BIRCH_SLAB, 2 } }) && gets(BIRCH_SLAB_HUNG, AIR) == (Found{ { BIRCH_SLAB, 1 } }));
+    assert(gets(STONE_STAIRS_HUNG_EAST, STONE_PICKAXE) == (Found{ { STONE_STAIRS_WEST, 1 } }) && gets(STONE_STAIRS_EAST, AIR).empty() && gets(OAK_WOOD_X, AIR) == (Found{ { OAK_WOOD, 1 } }) && gets(LADDER_SOUTH, AIR) == (Found{ { LADDER_WEST, 1 } }));
+    assert(gets(GLASS_PANE, DIAMOND_PICKAXE).empty() && gets(IRON_BARS, WOODEN_PICKAXE) == (Found{ { IRON_BARS, 1 } }) && gets(IRON_DOOR_LEFT_WEST, AIR).empty() && gets(IRON_DOOR_LEFT_WEST, BY_ITSELF) == (Found{ { IRON_DOOR_LEFT_WEST, 1 } }) && gets(SNOW_COVER, BY_ITSELF).empty());
     const Found stones = gets(GRAVEL, AIR, 20000);
     assert(stones.size() == 2 && stones.at(FLINT) > 1800 && stones.at(FLINT) < 2200 && stones.at(FLINT) + stones.at(GRAVEL) == 20000);
 }
@@ -185,6 +189,8 @@ static void check_furnace() {
     assert(smelts_into(RAW_IRON) == IRON_INGOT && smelts_into(SAND) == GLASS && smelts_into(OAK_WOOD) == CHARCOAL && smelts_into(CRIMSON_STEM) == AIR && smelts_into(STICK) == AIR);
     assert(burns_for(COAL) == 1600 && burns_for(OAK_PLANKS) == 300 && burns_for(WARPED_PLANKS) == 0 && burns_for(WOODEN_HOE) == 200 && burns_for(STONE_HOE) == 0 && burns_for(GOLDEN_HOE) == 0 &&
             burns_for(STICK) == 100 && burns_for(BOWL) == 100 && smelts_into(KELP) == DRIED_KELP && burns_for(LAVA_BUCKET) == 20000 && burns_for(STONE) == 0 && burns_for(AIR) == 0);
+    assert(burns_for(OAK_STAIRS_WEST) == 300 && burns_for(BIRCH_SLAB) == 150 && burns_for(MANGROVE_DOOR_LEFT_WEST) == 200 && burns_for(SPRUCE_FENCE) == 300 && burns_for(OAK_TRAPDOOR_WEST) == 300 && burns_for(CRIMSON_DOOR_LEFT_WEST) == 0 && burns_for(WARPED_SLAB) == 0 &&
+            burns_for(LADDER_WEST) == 300 && burns_for(STONE_SLAB) == 0 && smelts_into(NETHER_BRICKS) == CRACKED_NETHER_BRICKS && smelts_into(CHISELED_STONE_BRICKS) == AIR);
     for (int item = 0; item < AFTER_THINGS; ++item) if (smelts_into(uint16_t(item)) != AIR) assert(is_item(uint16_t(item)) && is_item(smelts_into(uint16_t(item))));
 }
 

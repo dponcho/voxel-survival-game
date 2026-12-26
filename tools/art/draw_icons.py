@@ -1,18 +1,32 @@
 #!/usr/bin/env python3
 """Draws game/art/icons.png: a small picture of everything one can carry, for the screen.
-First come all blocks, then what is no block.
+First come the blocks, then what is no block. What houses are built from has many forms of
+each thing in the list of blocks, and only the first of them gets an icon.
 
 Reads the lists in native/sandbox_world/core and the pictures in game/art/blocks.png and
-game/art/items.png. Run it again after changing any of them. Needs Pillow.
+game/art/items.png. Run it again after changing any of them. Needs Pillow and a C++ compiler.
 """
 from PIL import Image
 
+import art
 import lists
 
 ROOT = lists.ROOT
 TILE, ICON, ACROSS = 16, 32, 16
 TINTS = {"PLAIN": (255, 255, 255), "GRASS": (143, 187, 88), "LEAVES": (88, 156, 56), "WATER": (63, 116, 212)}
-FLAT = ("PLANT", "WATER_PLANT", "TALL_PLANT", "VINE", "HANGING", "SPIKE", "PAD", "TORCH")
+FLAT = ("PLANT", "WATER_PLANT", "TALL_PLANT", "VINE", "HANGING", "SPIKE", "PAD", "TORCH", "PANE", "DOOR", "LADDER")
+BUILT = ("STAIRS", "FENCE", "WALL", "FENCE_GATE", "TRAPDOOR")  # The game's own code gives them their shape.
+FORMS_AFTER = "PORTAL_Z"  # Up to this one, every block has a place for its icon.
+
+
+def carried(blocks):
+    """The numbers of the blocks that have an icon, in the order of their icons, as icon_of() in blocks.h counts them."""
+    codes, names, found = [row[0] for row in blocks], set(), []
+    for number, row in enumerate(blocks):
+        if number <= codes.index(FORMS_AFTER) or row[1] not in names:
+            found.append(number)
+        names.add(row[1])
+    return found
 
 
 def tinted(tile, tint, cutout):
@@ -97,7 +111,12 @@ def bed(head, foot, side, legs):
 
 def main():
     sheet = Image.open(ROOT / "game/art/blocks.png").convert("RGBA")
-    blocks = [(row[0], *row[2:]) for row in lists.blocks()]
+    rows = lists.blocks()
+    blocks, shown = [(row[0], *row[2:]) for row in rows], carried(rows)
+    built = [number for number in shown if blocks[number][1] in BUILT]
+    # Stairs lead away, and gates and fences run from left to right.
+    turned = {"STAIRS": 2, "FENCE_GATE": 2, "TRAPDOOR": 2}
+    models = dict(zip(built, art.icons_of([number + turned.get(blocks[number][1], 0) for number in built])))
     numbers = {}
     for block in blocks:
         for name in block[3:]:
@@ -111,9 +130,13 @@ def main():
 
     things = Image.open(ROOT / "game/art/items.png").convert("RGBA")
     count = len(lists.things())
-    result = Image.new("RGBA", (ACROSS * ICON, -(-(len(blocks) + count) // ACROSS) * ICON))
-    for number, (name, shape, tint, top, side, bottom) in enumerate(blocks):
+    result = Image.new("RGBA", (ACROSS * ICON, -(-(len(shown) + count) // ACROSS) * ICON))
+    for place, number in enumerate(shown):
+        name, shape, tint, top, side, bottom = blocks[number]
         if shape in ("NONE", "PORTAL"):  # Nobody can carry these.
+            continue
+        if number in models:
+            result.paste(models[number], (place % ACROSS * ICON, place // ACROSS * ICON))
             continue
         flat = shape in FLAT or (shape == "COVER" and not side)
         first = tile(top, tint, flat or shape == "LATTICE")
@@ -134,14 +157,14 @@ def main():
                 front = tile("chest_side", tint, False)
                 front.paste(tile("chest_latch", tint, False).crop((7, 5, 9, 9)), (7, 5))
             icon = cube(first, tile(side, tint, shape == "LATTICE"), missing, {"BRANCH": 0.75, "POD": 0.6, "CHEST": 0.9}.get(shape, 1.0), front)
-        result.paste(icon, (number % ACROSS * ICON, number // ACROSS * ICON))
+        result.paste(icon, (place % ACROSS * ICON, place // ACROSS * ICON))
     for n in range(count):
         box = (n % ACROSS * TILE, n // ACROSS * TILE)
         icon = things.crop((*box, box[0] + TILE, box[1] + TILE)).resize((ICON, ICON), Image.NEAREST)
-        number = len(blocks) + n
-        result.paste(icon, (number % ACROSS * ICON, number // ACROSS * ICON))
+        place = len(shown) + n
+        result.paste(icon, (place % ACROSS * ICON, place // ACROSS * ICON))
     result.save(ROOT / "game/art/icons.png")
-    print(f"{len(blocks)} blocks, {len(numbers)} pictures, {count} things")
+    print(f"{len(shown)} blocks, {len(numbers)} pictures, {count} things")
 
 
 if __name__ == "__main__":

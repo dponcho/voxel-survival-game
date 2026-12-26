@@ -125,7 +125,7 @@ constexpr bool joins_branch(uint16_t beside, int face) { return beside == CHORUS
 
 // Whether a face of block "b" can be seen through the cell beside it.
 constexpr bool face_shows(uint16_t b, uint16_t beside, int face) {
-    if (is_cube(beside)) return false;
+    if (closed_faces(beside, false) >> (face ^ 1) & 1) return false;
     if (is_water(b)) return !is_water(beside) && beside != MANGROVE_ROOTS;
     if (is_lava(b)) return !is_lava(beside);
     if (b == beside && (shape_of(b) == Shape::LATTICE || shape_of(b) == Shape::POWDER)) return false; // One bush, tangle of roots or drift of snow.
@@ -137,7 +137,7 @@ constexpr bool face_shows(uint16_t b, uint16_t beside, int face) {
 // same with a byte for each, sunlight in the upper half of it and lamplight in the lower.
 // Without it all is dark, and every block has faces of its own.
 template <class Add>
-void mesh_region(const uint16_t *blocks, const uint8_t *light, const Surroundings &place, uint32_t position_seed, Add &&add) {
+void mesh_region(const uint16_t *blocks, const uint8_t *light, const Surroundings &place, uint32_t position_seed, Add &&add, int only = -1) {
     using namespace detail;
     const TileTable &tile = tiles();
     struct Glow { int sun, lamp; }; // In quarters of a level.
@@ -178,14 +178,17 @@ void mesh_region(const uint16_t *blocks, const uint8_t *light, const Surrounding
     const auto add_side = [&](Material material, int x, int y, int z, uint16_t b, int face, float inset, float low, float high) {
         const FaceShape &f = FACES[face];
         const int at = step_to(x, y, z), out = step_to(f.out[0], f.out[1], f.out[2]);
-        const int front = front_of(b);
-        const int number = face == 0 || (face == 1 && front >= 0) ? tile.top[b] : face == 1 || (front >= 0 && face == FACE_ON[front]) ? tile.bottom[b] : tile.side[b];
+        const int front = front_of(b), along = lies(b);
+        const bool is_end = along == 1 ? face == 2 || face == 3 : along == 2 && face > 3;
+        const int number = along > 0 ? (is_end ? tile.top[b] : tile.side[b]) : face == 0 || (face == 1 && front >= 0) ? tile.top[b] : face == 1 || (front >= 0 && face == FACE_ON[front]) ? tile.bottom[b] : tile.side[b];
         const uint32_t roll = hash_cell(position_seed + uint32_t(face), x, y + place.height, z);
-        const int turn = (face < 2 ? any_way_round(b) : any_way_up(b)) ? int(roll >> 7 & 3) : 0;
+        // Bark runs along a trunk that lies.
+        const int turn = along > 0 ? int(!is_end && !(along == 2 && face < 2)) : (face < 2 ? any_way_round(b) : any_way_up(b)) ? int(roll >> 7 & 3) : 0;
         const Tint tint = BLOCKS[b].tint;
         // A face on the edge of its cell is lit from the next one, any other from its own.
         const bool flush = face == 0 ? high == 1 : face == 1 ? low == 0 : inset == 0;
         const int from = flush && !is_cube(blocks[at + out]) ? at + out : at;
+        const int before = flush || b < FIRST_FORMS ? at + out : at; // What stands beside this cell casts the shadows.
         FaceCorner corners[4];
         for (int i = 0; i < 4; ++i) {
             const int *p = f.corners[i];
@@ -203,10 +206,10 @@ void mesh_region(const uint16_t *blocks, const uint8_t *light, const Surrounding
             if (!glows(b) && material == SOLID && inset == 0) {
                 int along[2];
                 ways_along(f, p, along);
-                const bool one = is_cube(blocks[at + out + along[0]]), other = is_cube(blocks[at + out + along[1]]);
-                const int around = one && other ? 3 : int(one) + int(other) + int(is_cube(blocks[at + out + along[0] + along[1]]));
+                const bool one = is_cube(blocks[before + along[0]]), other = is_cube(blocks[before + along[1]]);
+                const int around = one && other ? 3 : int(one) + int(other) + int(is_cube(blocks[before + along[0] + along[1]]));
                 c.shade = multiply(c.shade, CORNER_SHADE[around]);
-                if (flush && from != at) put_glow(c, glow_at_corner(from, along[0], along[1]));
+                if (flush ? from != at : before == at) put_glow(c, glow_at_corner(from, along[0], along[1]));
             }
         }
         // The renderer splits a face from its first to its third corner. Turned so that
@@ -303,6 +306,180 @@ void mesh_region(const uint16_t *blocks, const uint8_t *light, const Surrounding
                 colour(c, Tint::PLAIN, x - 1, z - 1);
                 c.shade = 255;
                 put_glow(c, glow_in(step_to(x, y, z)));
+            }
+            add(CUTOUT, corners);
+        }
+    };
+    // Part of something that is built from boxes. Every face shows the part of its picture that lies
+    // at its place in the cell. "numbers" are its pictures: above and below, at the sides, and at the
+    // ends of a thin board, if those are narrower than "edge". A face at the edge of the cell is lit
+    // like that of a cube, and any other one from inside the cell. Of something "clear" one sees the
+    // far side through the near one, so the same picture lies on both.
+    struct Paint { int top, side, end; float edge; bool clear; };
+    const auto add_part = [&](Material material, int x, int y, int z, const Box &box, const Paint &paint, int hidden) {
+        const int at = step_to(x, y, z);
+        const uint16_t b = blocks[at];
+        for (int face = 0; face < 6; ++face) if (!(hidden >> face & 1)) {
+            const FaceShape &f = FACES[face];
+            const int axis = f.out[0] != 0 ? 0 : f.out[1] != 0 ? 1 : 2, out = at + step_to(f.out[0], f.out[1], f.out[2]);
+            const bool flush = f.out[axis] > 0 ? box.to[axis] >= 1 : box.from[axis] <= 0;
+            if (flush && (!face_shows(b, blocks[out], face) || (b == blocks[out] && shape_of(b) == Shape::PANE))) continue;
+            const bool from_outside = flush && !is_cube(blocks[out]);
+            Glow glow[4];
+            uint8_t shades[4];
+            for (int i = 0; i < 4; ++i) {
+                shades[i] = shade_of(face);
+                glow[i] = glow_in(from_outside ? out : at);
+                if (!from_outside) continue;
+                int along[2];
+                ways_along(f, f.corners[i], along);
+                const bool one = is_cube(blocks[out + along[0]]), other = is_cube(blocks[out + along[1]]);
+                shades[i] = multiply(shades[i], CORNER_SHADE[one && other ? 3 : int(one) + int(other) + int(is_cube(blocks[out + along[0] + along[1]]))]);
+                glow[i] = glow_at_corner(out, along[0], along[1]);
+            }
+            const float wide = float(axis == 0 ? box.to[2] - box.from[2] : box.to[0] - box.from[0]);
+            const bool is_end = face > 1 && wide < paint.edge;
+            FaceCorner corners[4];
+            for (int i = 0; i < 4; ++i) {
+                const int *p = f.corners[i];
+                FaceCorner &c = corners[i];
+                const float place_in[3] = { float(p[0] ? box.to[0] : box.from[0]), float(p[1] ? box.to[1] : box.from[1]), float(p[2] ? box.to[2] : box.from[2]) };
+                c.x = float(x - 1) + place_in[0];
+                c.y = float(y - 1) + place_in[1];
+                c.z = float(z - 1) + place_in[2];
+                // Where that is on the whole face, from its first corner to the right and down.
+                const int across = axis == 0 ? 2 : 0;
+                const float u = f.corners[1][across] > f.corners[0][across] ? place_in[across] : 1 - place_in[across];
+                const float v = face < 2 ? (f.corners[3][2] > f.corners[0][2] ? place_in[2] : 1 - place_in[2]) : 1 - place_in[1];
+                picture(c, paint.clear ? place_in[across] : u, v, face < 2 ? paint.top : is_end ? paint.end : paint.side);
+                colour(c, Tint::PLAIN, x - 1 + p[0], z - 1 + p[2]);
+                // In between, the light of the four corners of the cell's face blends.
+                const float weights[4] = { (1 - u) * (1 - v), u * (1 - v), u * v, (1 - u) * v };
+                float shade = 0, sun = 0, lamp = 0;
+                for (int k = 0; k < 4; ++k) { shade += weights[k] * shades[k]; sun += weights[k] * float(glow[k].sun); lamp += weights[k] * float(glow[k].lamp); }
+                c.shade = uint8_t(shade + 0.5f);
+                c.sun = uint8_t(sun + 0.5f);
+                c.lamp = uint8_t(lamp + 0.5f);
+            }
+            add(material, corners);
+        }
+    };
+    const auto add_stairs = [&](int x, int y, int z, uint16_t b) {
+        const auto get = [&](int i, int j, int k) { return blocks[step_to(i, j, k)]; };
+        const bool hung = hangs_upside_down(b);
+        const Paint paint{ tile.top[b], tile.side[b], 0, 0, false };
+        Boxes boxes;
+        boxes_of(get, x, y, z, b, false, boxes);
+        // The faces between its parts are hidden: those that lie on the wide half, and around an inner
+        // corner the one of the last quarter that leans on the row beside it.
+        for (int n = 0; n < boxes.count; ++n) add_part(SOLID, x, y, z, boxes.list[n], paint, n == 0 ? 0 : (hung ? 0b01 : 0b10) | (n == 1 ? 0 : boxes.list[n].from[2] == 0.5 ? 1 << 5 : 1 << 4));
+    };
+    // Bars from the middle of the cell to some of its sides, or right through it.
+    const auto add_arms = [&](Material material, int x, int y, int z, int arms, double half, double low, double high, double middle, const Paint &paint) {
+        for (int axis = 0; axis < 2; ++axis) {
+            const int both = arms >> 2 * axis & 3, across = axis == 0 ? 2 : 0, along = 2 - across;
+            if (both == 0) continue;
+            for (int part = 0; part < (middle > 0 ? 2 : 1); ++part) {
+                if (middle > 0 && !(both >> part & 1)) continue;
+                Box box{ { 0, low, 0 }, { 0, high, 0 } };
+                box.from[across] = 0.5 - half;
+                box.to[across] = 0.5 + half;
+                box.from[along] = middle > 0 ? (part == 0 ? 0 : 0.5 + middle) : both & 1 ? 0 : 0.5 - half;
+                box.to[along] = middle > 0 ? (part == 0 ? 0.5 - middle : 1) : both & 2 ? 1 : 0.5 + half;
+                // Next to the post one does not see its end.
+                add_part(material, x, y, z, box, paint, middle > 0 ? 1 << (axis == 0 ? (part == 0 ? 2 : 3) : (part == 0 ? 4 : 5)) : 0);
+            }
+        }
+    };
+    const auto add_fence = [&](int x, int y, int z, uint16_t b) {
+        const auto get = [&](int i, int j, int k) { return blocks[step_to(i, j, k)]; };
+        const Paint paint{ tile.top[b], tile.side[b], 0, 0, false };
+        const int arms = arms_of(get, x, y, z, b);
+        if (shape_of(b) == Shape::WALL) {
+            const bool post = has_post(get, x, y, z, arms);
+            if (post) add_part(SOLID, x, y, z, { { 0.25, 0, 0.25 }, { 0.75, 1, 0.75 } }, paint, 0);
+            const bool under = closed_faces(blocks[step_to(x, y + 1, z)], false) & 2, wall_above = shape_of(blocks[step_to(x, y + 1, z)]) == Shape::WALL;
+            add_arms(SOLID, x, y, z, arms, 0.1875, 0, under || wall_above ? 1 : 0.875, post ? 0.25 : 0, paint);
+            return;
+        }
+        add_part(SOLID, x, y, z, { { 0.375, 0, 0.375 }, { 0.625, 1, 0.625 } }, paint, 0);
+        for (const double low : { 0.375, 0.75 }) add_arms(SOLID, x, y, z, arms, 0.0625, low, low + 0.1875, 0.125, paint);
+    };
+    const auto add_pane = [&](int x, int y, int z, uint16_t b) {
+        const auto get = [&](int i, int j, int k) { return blocks[step_to(i, j, k)]; };
+        const Paint paint{ tile.bottom[b], tile.side[b], tile.bottom[b], 0.2f, true };
+        const int arms = arms_of(get, x, y, z, b);
+        if (arms == 0) return add_part(CUTOUT, x, y, z, { { 0.4375, 0, 0.4375 }, { 0.5625, 1, 0.5625 } }, paint, 0);
+        // Where one runs right through, the other joins it in the middle.
+        add_arms(CUTOUT, x, y, z, arms, 0.0625, 0, 1, 0, paint);
+    };
+    const auto add_gate = [&](int x, int y, int z, uint16_t b) {
+        const Paint paint{ tile.top[b], tile.side[b], 0, 0, false };
+        const int side = side_of(b), way = side < 2 ? 0 : 2, across = 2 - way; // It opens along "way".
+        // Between two walls it hangs a little lower.
+        bool low = false;
+        for (const int d : { -1, 1 }) low = low || shape_of(blocks[step_to(x + (across == 0 ? d : 0), y, z + (across == 0 ? 0 : d))]) == Shape::WALL;
+        const double down = low ? 0.1875 : 0;
+        const auto put = [&](double a0, double y0, double w0, double a1, double y1, double w1) { // Across, up, and along the way.
+            Box box{ { 0, y0 - down, 0 }, { 0, y1 - down, 0 } };
+            box.from[across] = a0;
+            box.to[across] = a1;
+            box.from[way] = w0;
+            box.to[way] = w1;
+            add_part(SOLID, x, y, z, box, paint, 0);
+        };
+        constexpr double P = 0.0625;
+        for (const double a : { 0.0, 14 * P }) put(a, 5 * P, 7 * P, a + 2 * P, 1, 9 * P);
+        if (!is_open(b)) {
+            put(6 * P, 6 * P, 7 * P, 10 * P, 15 * P, 9 * P);
+            for (const double y0 : { 6 * P, 12 * P }) { put(2 * P, y0, 7 * P, 6 * P, y0 + 3 * P, 9 * P); put(10 * P, y0, 7 * P, 14 * P, y0 + 3 * P, 9 * P); }
+            return;
+        }
+        const bool up = side & 1;
+        for (const double a : { 0.0, 14 * P }) {
+            const double near_by = up ? 9 * P : 3 * P, tip = up ? 13 * P : P;
+            put(a, 6 * P, tip, a + 2 * P, 15 * P, tip + 2 * P);
+            for (const double y0 : { 6 * P, 12 * P }) put(a, y0, near_by, a + 2 * P, y0 + 3 * P, near_by + 4 * P);
+        }
+    };
+    // Doors, trapdoors and ladders. The picture of a door is seen from the side where it stands closed,
+    // with its hinge on the left.
+    const auto add_board = [&](int x, int y, int z, uint16_t b) {
+        const int number = tile.side[b];
+        const Box box = box_of(b);
+        const bool door = shape_of(b) == Shape::DOOR, flat = box.to[0] - box.from[0] == 1 && box.to[2] - box.from[2] == 1;
+        const int stands = flat ? -1 : door ? stands_at(b) : shape_of(b) == Shape::LADDER ? clings_to(b) : side_of(b);
+        const int at = step_to(x, y, z);
+        const Glow glow = glow_in(at);
+        // Which corner column of the cell the hinge is in: seen from outside at the side where it stands now.
+        bool mirrored = false;
+        if (door) mirrored = is_open(b) ? (form_of(b) & 4) == 0 : (form_of(b) & 4) != 0;
+        for (int face = 0; face < 6; ++face) {
+            const FaceShape &f = FACES[face];
+            const int axis = f.out[0] != 0 ? 0 : f.out[1] != 0 ? 1 : 2, out = at + step_to(f.out[0], f.out[1], f.out[2]);
+            const bool flush = f.out[axis] > 0 ? box.to[axis] >= 1 : box.from[axis] <= 0;
+            if (flush && !face_shows(b, blocks[out], face)) continue;
+            if (door && face < 2 && face == int(is_upper_door(b)) && shape_of(blocks[out]) == Shape::DOOR) continue; // Between its two halves.
+            const bool front = !flat && face == FACE_ON[stands], back = !flat && face == FACE_ON[stands ^ 1];
+            const bool broad = flat ? face < 2 : front || back;
+            FaceCorner corners[4];
+            for (int i = 0; i < 4; ++i) {
+                const int *p = f.corners[i];
+                FaceCorner &c = corners[i];
+                const float in[3] = { float(p[0] ? box.to[0] : box.from[0]), float(p[1] ? box.to[1] : box.from[1]), float(p[2] ? box.to[2] : box.from[2]) };
+                c.x = float(x - 1) + in[0];
+                c.y = float(y - 1) + in[1];
+                c.z = float(z - 1) + in[2];
+                const int across = axis == 0 ? 2 : 0;
+                float u = f.corners[1][across] > f.corners[0][across] ? in[across] : 1 - in[across], v = axis == 1 ? in[2] : 1 - in[1];
+                if (broad && (front ? mirrored : back && !mirrored) && door) u = 1 - u;
+                // The narrow sides show the outermost pixels of the picture.
+                if (!broad && !flat) { if (axis == 1) { if (stands < 2) u = 0.5f / 16; else v = 0.5f / 16; } else u = 0.5f / 16 + 1.0f / 16 * float(i == 1 || i == 2); }
+                if (!broad && flat) v = 0.5f / 16 + 1.0f / 16 * float(i >= 2);
+                picture(c, u, v, number);
+                colour(c, Tint::PLAIN, x - 1, z - 1);
+                c.shade = shade_of(face);
+                put_glow(c, flush && !is_cube(blocks[out]) ? glow_in(out) : glow);
             }
             add(CUTOUT, corners);
         }
@@ -474,6 +651,7 @@ void mesh_region(const uint16_t *blocks, const uint8_t *light, const Surrounding
             const uint16_t b = column[y];
             if (b == AIR || b >= BLOCK_COUNT) continue;
             const int at = step_to(x, y, z);
+            if (only >= 0 && at != only) continue;
             const BlockType &type = BLOCKS[b];
             switch (type.shape) {
                 case Shape::CUBE: case Shape::POWDER:
@@ -560,9 +738,22 @@ void mesh_region(const uint16_t *blocks, const uint8_t *light, const Surrounding
                 case Shape::SLAB:
                     for (int face = 0; face < 6; ++face) {
                         const FaceShape &f = FACES[face];
-                        if (face == 0 || face_shows(b, blocks[at + step_to(f.out[0], f.out[1], f.out[2])], face)) add_side(SOLID, x, y, z, b, face, 0, 0, 0.5f);
+                        const uint16_t beside = blocks[at + step_to(f.out[0], f.out[1], f.out[2])];
+                        if (face == 0 || (face_shows(b, beside, face) && (face == 1 || beside != b || b < FIRST_FORMS))) add_side(SOLID, x, y, z, b, face, 0, 0, 0.5f);
                     }
                     break;
+                case Shape::UPPER_SLAB:
+                    for (int face = 0; face < 6; ++face) {
+                        const FaceShape &f = FACES[face];
+                        const uint16_t beside = blocks[at + step_to(f.out[0], f.out[1], f.out[2])];
+                        if (face == 1 || (face_shows(b, beside, face) && (face == 0 || beside != b))) add_side(SOLID, x, y, z, b, face, 0, 0.5f, 1);
+                    }
+                    break;
+                case Shape::STAIRS: add_stairs(x, y, z, b); break;
+                case Shape::FENCE: case Shape::WALL: add_fence(x, y, z, b); break;
+                case Shape::PANE: add_pane(x, y, z, b); break;
+                case Shape::FENCE_GATE: add_gate(x, y, z, b); break;
+                case Shape::DOOR: case Shape::TRAPDOOR: case Shape::LADDER: add_board(x, y, z, b); break;
                 case Shape::COVER:
                     if (b == LILY_PAD || b == SCULK_VEIN || b == LICHEN || b == LICHEN_ABOVE) {
                         add_flat(CUTOUT, x, z, 1, float(y - 1) + (b == LILY_PAD ? -0.08f : b == LICHEN_ABOVE ? 0.98f : 0.02f), tile.top[b], type.tint, glow_in(at));

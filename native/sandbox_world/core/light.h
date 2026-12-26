@@ -10,6 +10,8 @@ namespace cairn {
 // straight down from the sky without getting weaker, and lamplight comes from blocks that
 // shine. From cell to cell both lose one, or more in what is not quite clear.
 //
+// Half blocks and stairs close whole sides of their cells, and no light gets through those.
+//
 // Nothing about light is kept. It follows from the blocks within 15 steps and from how
 // far down the sky reaches, so whoever draws a region works it out anew.
 constexpr int BRIGHTEST = 15;
@@ -39,7 +41,10 @@ constexpr int shines(uint16_t block) {
     }
 }
 // Whether putting one block in place of another can change any light.
-constexpr bool changes_light(uint16_t before, uint16_t after) { return dims(before) != dims(after) || shines(before) != shines(after); }
+constexpr bool changes_light(uint16_t before, uint16_t after) { return dims(before) != dims(after) || shines(before) != shines(after) || closed_faces(before, true) != closed_faces(after, true); }
+// What a block does to the light that falls straight down: 0 if it lets all of it through, 1 if
+// it closes only the lower side of its cell, and 2 if its own cell gets no more of it either.
+constexpr int shelters(uint16_t block) { return dims(block) > 0 ? 2 : (closed_faces(block, true) & 0b01) ? 2 : (closed_faces(block, true) & 0b10) ? 1 : 0; }
 
 // The light in a cube of blocks that reaches 16 beyond what is asked for on every side,
 // in which cells follow each other upwards, then along X, then Z.
@@ -51,11 +56,23 @@ public:
     // "open_from" says for each column, X first, from which cell up nothing at all is
     // between it and the sky. It may lie outside of the cube.
     void work_out(const uint16_t *blocks, const int *open_from) {
-        static const std::array<uint8_t, BLOCK_COUNT> traits = [] {
-            std::array<uint8_t, BLOCK_COUNT> t{};
-            for (int b = 0; b < BLOCK_COUNT; ++b) t[size_t(b)] = uint8_t(dims(uint16_t(b)) | shines(uint16_t(b)) << 4);
+        // What each block takes away and how it shines. A number above that belongs to the sides that it closes.
+        struct Traits { std::array<uint16_t, BLOCK_COUNT> of{}; std::array<uint8_t, 16> closed{}; };
+        static const Traits known = [] {
+            Traits t;
+            size_t kinds = 1;
+            for (int b = 0; b < BLOCK_COUNT; ++b) {
+                size_t kind = 0;
+                if (const uint8_t closed = uint8_t(closed_faces(uint16_t(b), true)); closed != 0) {
+                    for (kind = 1; kind < kinds && t.closed[kind] != closed; ++kind) {}
+                    if (kind == kinds && kinds < t.closed.size()) t.closed[kinds++] = closed;
+                }
+                t.of[size_t(b)] = uint16_t(dims(uint16_t(b)) | shines(uint16_t(b)) << 4 | kind << 8);
+            }
             return t;
         }();
+        const auto &traits = known.of;
+        closed = known.closed.data();
         clear.resize(CELLS);
         sun.assign(CELLS, 0);
         lamps.assign(CELLS, 0);
@@ -67,9 +84,9 @@ public:
             const uint16_t *column = blocks + at(x, 0, z);
             if (edge) { std::fill_n(takes, SIDE, uint8_t(BRIGHTEST)); continue; }
             for (int y = 1; y < SIDE - 1; ++y) {
-                const uint8_t t = traits[std::min<size_t>(column[y], BLOCK_COUNT - 1)];
-                takes[y] = t & 15;
-                if (t >> 4) { lamps[size_t(at(x, y, z))] = t >> 4; queues[t >> 4].push_back(at(x, y, z)); }
+                const uint16_t t = traits[std::min<size_t>(column[y], BLOCK_COUNT - 1)];
+                takes[y] = uint8_t(t >> 8 ? 15 + (t >> 8) : t & 15);
+                if (const int own = t >> 4 & 15; own > 0) { lamps[size_t(at(x, y, z))] = uint8_t(own); queues[own].push_back(at(x, y, z)); }
             }
             takes[0] = takes[SIDE - 1] = BRIGHTEST;
         }
@@ -82,7 +99,7 @@ public:
     uint8_t both(int x, int y, int z) const { return uint8_t(sunlight(x, y, z) << 4 | lamplight(x, y, z)); } // For the mesher.
 
 private:
-    static constexpr int WAYS[6] = { 1, -1, SIDE, -SIDE, SIDE * SIDE, -SIDE * SIDE };
+    static constexpr int WAYS[6] = { 1, -1, SIDE, -SIDE, SIDE * SIDE, -SIDE * SIDE }; // In the order of the faces of a block.
 
     void shine_down(const int *open_from) {
         for (int z = 1; z < SIDE - 1; ++z) for (int x = 1; x < SIDE - 1; ++x) {
@@ -102,10 +119,12 @@ private:
             for (size_t i = 0; i < queue.size() && level > 1; ++i) {
                 const int32_t cell = queue[i];
                 if (light[size_t(cell)] != level) continue; // It turned out brighter.
-                for (const int way : WAYS) {
-                    const size_t beside = size_t(cell + way);
-                    const int left = level - std::max<int>(clear[beside], 1);
-                    if (left <= light[beside]) continue;
+                const int shut = clear[size_t(cell)] > BRIGHTEST ? closed[clear[size_t(cell)] - BRIGHTEST] : 0;
+                for (int way = 0; way < 6; ++way) {
+                    if (shut >> way & 1) continue;
+                    const size_t beside = size_t(cell + WAYS[way]);
+                    const int takes = clear[beside], left = level - (takes > BRIGHTEST ? 1 : std::max(takes, 1));
+                    if (left <= light[beside] || (takes > BRIGHTEST && (closed[takes - BRIGHTEST] >> (way ^ 1) & 1))) continue;
                     light[beside] = uint8_t(left);
                     queues[left].push_back(int32_t(beside));
                 }
@@ -114,7 +133,8 @@ private:
         }
     }
 
-    std::vector<uint8_t> clear, sun, lamps; // What each cell takes away, and both kinds of light in it.
+    std::vector<uint8_t> clear, sun, lamps; // What each cell takes away or, beyond that, which sides it closes, and both kinds of light in it.
+    const uint8_t *closed = nullptr;        // Those sides.
     std::vector<int32_t> queues[BRIGHTEST + 1];
 };
 
@@ -127,26 +147,32 @@ public:
     template <class Get, class Open>
     std::array<int, 2> find(const Get &get, const Open &is_open, int x, int y, int z) {
         cost.assign(size_t(SIDE) * SIDE * SIDE, 255);
+        blocks.resize(cost.size());
         for (std::vector<int32_t> &cells : found) cells.clear();
         int sun = 0, lamp = 0;
-        constexpr int32_t MIDDLE = REACH + SIDE * (REACH + SIDE * REACH), WAYS[6] = { -1, 1, -SIDE, SIDE, -SIDE * SIDE, SIDE * SIDE };
+        constexpr int32_t MIDDLE = REACH + SIDE * (REACH + SIDE * REACH), WAYS[6] = { 1, -1, SIDE, -SIDE, SIDE * SIDE, -SIDE * SIDE }; // In the order of the faces of a block.
         found[0].push_back(MIDDLE);
         cost[size_t(MIDDLE)] = 0;
+        blocks[size_t(MIDDLE)] = get(x, y, z);
         for (int lost = 0; lost < REACH && (REACH - lost > sun || REACH - lost > lamp); ++lost) for (size_t i = 0; i < found[lost].size(); ++i) {
             const int32_t cell = found[lost][i];
             if (cost[size_t(cell)] != lost) continue; // There is a shorter way.
             const int up = cell % SIDE - REACH + y, at_x = cell / SIDE % SIDE - REACH + x, at_z = cell / (SIDE * SIDE) - REACH + z;
-            const uint16_t block = get(at_x, up, at_z);
+            const uint16_t block = blocks[size_t(cell)];
             if (block >= BLOCK_COUNT) continue;
             lamp = std::max(lamp, shines(block) - lost);
             if (REACH - lost > sun && is_open(at_x, up, at_z)) sun = REACH - lost;
             const int next = lost + std::max(dims(block), 1);
             if (next > REACH) continue;
-            for (const int32_t way : WAYS) {
-                uint8_t &beside = cost[size_t(cell + way)];
-                if (beside <= next) continue;
+            const int shut = closed_faces(block, true);
+            for (int way = 0; way < 6; ++way) {
+                uint8_t &beside = cost[size_t(cell + WAYS[way])];
+                if (beside <= next || (shut >> way & 1)) continue;
+                uint16_t &there = blocks[size_t(cell + WAYS[way])];
+                if (const int32_t to = cell + WAYS[way]; beside == 255) there = get(to / SIDE % SIDE - REACH + x, to % SIDE - REACH + y, to / (SIDE * SIDE) - REACH + z);
+                if (closed_faces(there, true) >> (way ^ 1) & 1) continue;
                 beside = uint8_t(next);
-                found[next].push_back(cell + way);
+                found[next].push_back(cell + WAYS[way]);
             }
         }
         return { sun, lamp };
@@ -155,6 +181,7 @@ public:
 private:
     static constexpr int REACH = BRIGHTEST, SIDE = 2 * REACH + 1;
     std::vector<uint8_t> cost;
+    std::vector<uint16_t> blocks;
     std::vector<int32_t> found[REACH + 1]; // By what light loses on its way here from there.
 };
 } // namespace cairn

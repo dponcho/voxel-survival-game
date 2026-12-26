@@ -1,0 +1,17 @@
+{
+  "stones": 600,
+  "moves": 39,
+  "life": [
+    13,
+    11
+  ],
+  "land": "327815469a9072ab",
+  "exhibit": "9d857a43eb964a4a",
+  "chest": "c77241cc5dd132f1",
+  "day": 4,
+  "torches": 0,
+  "sheep": 12,
+  "plates": 1,
+  "portals": 1,
+  "house": "d1ec104af8e35c79"
+}

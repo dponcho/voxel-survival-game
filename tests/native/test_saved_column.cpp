@@ -73,8 +73,8 @@ static void check_format() {
     const auto spell = [](const char *const *codes, int from, int to, Bytes &names) {
         for (int n = from; n < to; ++n) for (const char *c = codes[n]; ; ++c) { names.push_back(uint8_t(*c)); if (*c == 0) break; }
     };
-    // The blocks and places of save format 1, the blocks that came with format 2, and the blocks and things of formats 3, 4, 5 and 6.
-    Bytes names, added, crafted, eaten, bred, passed;
+    // The blocks and places of save format 1, the blocks that came with format 2, the blocks and things of formats 3, 4, 5 and 6, and the blocks of format 7.
+    Bytes names, added, crafted, eaten, bred, passed, built;
     spell(CODES, 0, 191, names);
     spell(PLACES, 0, 62, names);
     spell(CODES, 191, 213, added);
@@ -86,10 +86,11 @@ static void check_format() {
     spell(THING_CODES, 60, FLINT_AND_STEEL - FIRST_THING, bred);
     spell(CODES, PORTAL_X, PORTAL_Z + 1, passed);
     spell(THING_CODES, FLINT_AND_STEEL - FIRST_THING, FLINT_AND_STEEL - FIRST_THING + 1, passed);
-    std::cout << PORTAL_X << " blocks and " << FLINT_AND_STEEL - FIRST_THING << " things before format 6, bred 0x" << std::hex << checksum(bred) << ", passed 0x" << checksum(passed) << std::dec << std::endl;
+    spell(CODES, PORTAL_Z + 1, CRACKED_BLACKSTONE_BRICKS + 1, built);
+    std::cout << PORTAL_X << " blocks and " << FLINT_AND_STEEL - FIRST_THING << " things before format 6, bred 0x" << std::hex << checksum(bred) << ", passed 0x" << checksum(passed) << ", built 0x" << checksum(built) << std::dec << std::endl;
     std::cout << std::hex << "Format 0x" << checksum(packed) << ", names 0x" << checksum(names) << ", added 0x" << checksum(added) << ", crafted 0x" << checksum(crafted) << ", eaten 0x" << checksum(eaten) << std::dec << std::endl;
     assert(checksum(packed) == 0x691045b2cba2c5e4u && checksum(names) == 0xff7444ce4ec78d16u && checksum(added) == 0x6daa4dca8838c974u && checksum(crafted) == 0x859826d511d02da6u && checksum(eaten) == 0xe012d1b7713beebdu);
-    assert(checksum(bred) == 0x9ede42338ef7e8e7u && checksum(passed) == 0x60f0608bdbd40b26u);
+    assert(checksum(bred) == 0x9ede42338ef7e8e7u && checksum(passed) == 0x60f0608bdbd40b26u && checksum(built) == 0xfdf1b40c1e8ff66fu);
 }
 
 // Whole columns of all three worlds, as they are and with changes.

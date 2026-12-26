@@ -15,6 +15,7 @@ const Survival = preload("res://scripts/survival.gd")
 const Fight = preload("res://scripts/fight.gd")
 const Rest = preload("res://scripts/rest.gd")
 const Portals = preload("res://scripts/portals.gd")
+const Aim = preload("res://scripts/aim.gd")
 const Ears = preload("res://scripts/ears.gd")
 const Sounds = preload("res://scripts/sounds.gd")
 const BODY := AABB(Vector3(-0.3, 0, -0.3), Vector3(0.6, 1.8, 0.6))
@@ -29,6 +30,7 @@ const SNEAK_SHARE := 0.3 # Of the walking speed.
 const EYE_M := 1.62
 const SNEAK_EYE_M := 1.27
 const LEDGE_M := 0.6 # Sneaking does not step off anything higher.
+const LAG := Vector2(14, 1.5) # Who steps up onto something sees that a moment later: the share of it that is made up for in a second, and the least in metres.
 const NEXT_BLOCK_SECONDS := 0.25 # The pause between blocks while the mining button stays down.
 const NEXT_PLACE_SECONDS := 0.2 # The same for placing.
 const VIEW_DEGREES := 75.0 # From the lower edge of the screen to the upper one,
@@ -102,6 +104,7 @@ var touched: Array = [{}, {}, {}] # and which of them may differ from what the f
 var probe := CairnProbe.new()
 var player: Vector3
 var eye_m := EYE_M
+var eye_lag := 0.0 # So much lower is the view after a step up.
 var vertical := 0.0
 var grounded := false
 var pushing := false # The last step ended at something that stood in the way.
@@ -138,7 +141,6 @@ var sample_screen: BagScreen
 var hud := Hud.new()
 var slot := 0
 var closing := false
-var mover := VoxelBoxMover.new()
 
 # What the player wants to do. The keyboard and mouse fill these in, unless a
 # test or the performance check is steering.
@@ -161,7 +163,7 @@ var air_m := Vector2.ZERO # from where on it hides things and from where on it h
 var gloom := 0.0 # From 0 near daylight to 1 where none of it gets.
 var eye_light := Vector2i(15, 0) # Sunlight at noon and lamplight where the player's eyes are.
 var light_age := INF
-var target: VoxelRaycastResult
+var target: Aim
 var target_block := 0
 var mining_cell := Vector3i.ZERO
 var mining_with := 0 # What was in the hand when the player began.
@@ -179,7 +181,6 @@ var day_seconds := 0.0 # Since the first morning of this world.
 var sky := Heavens.new()
 
 func _ready() -> void:
-	mover.set_collision_mask(CairnMesher.TOUCH_WALK)
 	var surroundings := WorldEnvironment.new()
 	env.background_mode = Environment.BG_COLOR
 	surroundings.environment = env
@@ -284,6 +285,7 @@ func _start_loading() -> void:
 	flying = false
 	grounded = false
 	pushing = false
+	eye_lag = 0
 	survival.fallen = 0
 	fight.forget()
 	rest.get_up()
@@ -436,7 +438,7 @@ func _catch_up(delta: float) -> void:
 
 func _sync_pose() -> void:
 	if rest.is_down(): camera.transform = rest.pose()
-	else: camera.position = player + Vector3.UP * eye_m
+	else: camera.position = player + Vector3.UP * (eye_m - eye_lag)
 	world.viewer.position = player
 	var around := _liquid_at(camera.position)
 	var cell := Vector3i(camera.position.floor())
@@ -743,10 +745,12 @@ func _physics_process(delta: float) -> void:
 	message_seconds -= delta
 	if message_seconds <= 0: hud.message = ""
 	marker.visible = target != null and screen == null
-	if target != null:
-		var box: AABB = World.BLOCKS[target_block].box
-		marker.transform = Transform3D(Basis.from_scale(box.size), Vector3(target.position) + box.position)
+	if marker.visible: _show_outline()
 	hud.refresh()
+
+func _show_outline() -> void:
+	marker.position = Vector3(target.position)
+	marker.mesh = art.outline_of(target_block, world.blocks.outline(world.terrain, target.position) if World.BLOCKS[target_block].joins else PackedVector3Array())
 
 # What the player aims at: a block, or a creature before it.
 func look_ahead() -> void:
@@ -827,8 +831,8 @@ func _face_the_open() -> void:
 		var way := Vector3.FORWARD.rotated(Vector3.UP, yaw + turn * PI / 8)
 		var open := 0.0
 		for rise: float in [-0.1, 0.0, 0.15]:
-			var hit := world.tool.raycast(camera.position, (way + Vector3.UP * rise).normalized(), 64, CairnMesher.TOUCH_WALK)
-			open += 64.0 if hit == null else hit.distance
+			var hit := world.find_wall(camera.position, (way + Vector3.UP * rise).normalized() * 64)
+			open += 64.0 if hit.is_empty() else 64.0 * hit[3]
 		if open > widest + 1:
 			widest = open
 			camera.rotation = Vector3(-0.1, wrapf(yaw + turn * PI / 8, -PI, PI), 0)
@@ -881,8 +885,10 @@ func _move(delta: float) -> void:
 		blocked_moves += 1
 		notice("Waiting for terrain" if world.bounds.grow(-2).has_point(player) else "That is the edge of the world")
 		return
-	var actual: Vector3 = mover.get_motion(player, step, BODY, world.terrain)
+	var actual := world.blocks.move_body(world.terrain, player, step, grounded)
 	player += actual
+	eye_lag = move_toward(eye_lag, 0, maxf(eye_lag * LAG.x, LAG.y) * delta)
+	if actual.y > maxf(step.y, 0) + 0.001: eye_lag += actual.y
 	motion = actual / delta
 	grounded = step.y < 0 and actual.y > step.y + 0.0001
 	if absf(actual.y - step.y) > 0.0001: vertical = 0
@@ -916,10 +922,10 @@ func _stay_on_ledge(motion: Vector3) -> Vector3:
 	return motion if _has_ground(motion) else Vector3.ZERO
 
 func _has_ground(step: Vector3) -> bool:
-	return mover.get_motion(player + step, Vector3.DOWN * LEDGE_M, BODY, world.terrain).y > 0.01 - LEDGE_M
+	return world.blocks.move_body(world.terrain, player + step, Vector3.DOWN * LEDGE_M, false).y > 0.01 - LEDGE_M
 
 # The block under the crosshair, or null if there is none within reach.
-func aim() -> VoxelRaycastResult:
+func aim() -> Aim:
 	var origin := camera.position
 	var direction := -camera.basis.z.normalized()
 	# Check the whole line first, so that missing terrain cannot pass for air.
@@ -928,16 +934,7 @@ func aim() -> VoxelRaycastResult:
 	var area := AABB(low, origin.max(end).floor() + Vector3.ONE - low).intersection(world.bounds)
 	if not area.has_volume() or not world.is_loaded(area) or not world.terrain.is_area_meshed(area):
 		return null
-	# Whoever has their eyes inside of a block has that one before them. A ray does not see
-	# the block that it begins in, so this one begins just behind it.
-	var here := Vector3i(origin.floor())
-	if World.BLOCKS[world.block_at(here)].full or world.block_at(here) == Survival.POWDER:
-		var back := INF
-		for axis: int in range(3):
-			if absf(direction[axis]) > 0.0001: back = minf(back, (origin[axis] - here[axis] if direction[axis] > 0 else here[axis] + 1 - origin[axis]) / absf(direction[axis]))
-		origin -= direction * (back + 0.01)
-	var hit := world.tool.raycast(origin, direction, REACH)
-	return hit if hit != null and hit.distance >= 0 and hit.distance <= REACH else null
+	return Aim.from(world.blocks.look(world.terrain, origin, direction * REACH), REACH)
 
 func _stop_mining() -> void:
 	mining = false
@@ -998,7 +995,7 @@ func _show_cracks() -> void:
 	if stage < 0: return
 	if cracked != [target_block, mining_cell]:
 		cracked = [target_block, mining_cell]
-		cracks.mesh = CairnMesher.make_block(target_block, Vector2i.ZERO, mining_cell)
+		cracks.mesh = world.blocks.make_shape(world.terrain, mining_cell)
 		cracks.position = Vector3(mining_cell)
 	art.cracks.set_shader_parameter("stage", float(stage))
 
@@ -1051,16 +1048,22 @@ func _use(at: int) -> int:
 	if block != 0:
 		# Grass and the like give way, but not to more of the same.
 		var cell := Vector3i.ZERO
-		if target != null: cell = target.position if World.BLOCKS[target_block].loose and World.BLOCKS[target_block].item != item else target.previous_position
-		var against := target.position - cell if target != null else Vector3i.DOWN
-		var form := world.form_for(cell, block, against, _side_to_me())
+		var against := Vector3i.DOWN
+		var point := Vector3.INF
+		if target != null:
+			# A slab also gives way, to the other half of its cell.
+			var gives_way: bool = World.BLOCKS[target_block].loose and World.BLOCKS[target_block].item != item or CairnWorld.takes_in(target_block, block, target.previous_position - target.position, target.point.y - target.position.y)
+			cell = target.position if gives_way else target.previous_position
+			against = target.position - target.previous_position
+			point = target.point
+		var form := world.form_for(cell, block, against, _side_to_me(), point)
 		if target == null: place_refusal = "Aim at a nearby block"
 		elif cell != target.position and (cell - target.position).length_squared() != 1: place_refusal = "Aim at the side of a block"
 		elif not world.has_support(cell, form): place_refusal = "That only grows on soil" if block == World.BUSH else "That needs a block %s it" % ("beside" if World.BLOCKS[block].clings_to >= 0 else "above" if World.BLOCKS[block].hangs else "below")
-		elif World.is_bed(form) and not World.BLOCKS[world.block_at(World.other_half_of_bed(cell, form))].loose: place_refusal = "A bed needs room for two blocks"
+		elif World.is_half(form) and not World.BLOCKS[world.block_at(World.place_of_half(cell, form))].loose: place_refusal = "A %s needs room for two blocks" % ("bed" if World.is_bed(form) else "door")
 		else: place_refusal = _who_is_in_the_way(cell, form)
 		if place_refusal.is_empty():
-			var result := world.place(cell, block, against, _side_to_me(), sneaking)
+			var result := world.place(cell, block, against, _side_to_me(), sneaking, point)
 			if result == CairnWorld.EDIT_BUSY: return AGAIN
 			place_refusal = World.explain(result)
 			if result == CairnWorld.EDIT_DONE:
@@ -1080,13 +1083,11 @@ func _use(at: int) -> int:
 
 # Nobody gets walled in by something solid. Empty if there is room.
 func _who_is_in_the_way(cell: Vector3i, form: int) -> String:
-	if not World.BLOCKS[form].solid: return ""
 	var cells: Array[Vector3i] = [cell]
-	if World.is_bed(form): cells.append(World.other_half_of_bed(cell, form))
+	if World.is_half(form): cells.append(World.place_of_half(cell, form))
 	for each: Vector3i in cells:
-		var room := AABB(Vector3(each), Vector3.ONE) if not World.is_bed(form) else AABB(Vector3(each) + World.BLOCKS[form].box.position, World.BLOCKS[form].box.size)
-		if AABB(player + BODY.position, BODY.size).intersects(room): return "You are standing there"
-		if world.blocks.is_crowded(room): return "Somebody is standing there"
+		var who := world.blocks.who_is_in_the_way(world.terrain, each, form, AABB(player + BODY.position, BODY.size))
+		if who > 0: return "You are standing there" if who == 1 else "Somebody is standing there"
 	return ""
 
 func strike_with(at: int) -> void:
@@ -1107,6 +1108,9 @@ func _open_target() -> bool:
 		if opened.is_empty(): notice("Something lies on the lid")
 		else: open_screen(BagScreen.Kind.FURNACE if World.is_furnace(target_block) else BagScreen.Kind.CHEST, opened)
 	elif World.is_bed(target_block): rest.use(target.position, target_block)
+	elif World.BLOCKS[target_block].by_hand:
+		if not world.blocks.open_by_hand(world.terrain, target.position, _side_to_me()): return false
+		ears.swing(target.position, target_block)
 	else: return false
 	hand.strike()
 	return true

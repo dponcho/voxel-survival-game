@@ -35,7 +35,7 @@ enum Feeling : int {
 constexpr int VOID_BEGINS = 64; // So many blocks below the lowest one.
 
 constexpr bool is_climbed(uint16_t block) {
-    return trails(block) || block == CAVE_VINES || block == GLOW_BERRIES || block == WEEPING_VINES || block == TWISTING_VINES;
+    return trails(block) || shape_of(block) == Shape::LADDER || block == CAVE_VINES || block == GLOW_BERRIES || block == WEEPING_VINES || block == TWISTING_VINES;
 }
 constexpr bool is_berry_bush(uint16_t block) { return block == SWEET_BERRIES || block == BERRY_BUSH; }
 // Who has their eyes in one of these cannot breathe. Leaves let air through.
@@ -75,6 +75,8 @@ int feel(const Get &get, double x, double y, double z, double eyes, bool firmly,
     const uint16_t at_feet = get(cell(x), cell(y + HAIR), cell(z));
     if (at_feet == POWDER_SNOW) found |= SINKS_IN_POWDER;
     if (is_climbed(at_feet)) found |= CLIMBS;
+    // A trapdoor that stands open over a ladder leads on up.
+    if (shape_of(at_feet) == Shape::TRAPDOOR && is_open(at_feet) && shape_of(get(cell(x), cell(y + HAIR) - 1, cell(z))) == Shape::LADDER && clings_to(get(cell(x), cell(y + HAIR) - 1, cell(z))) == side_of(at_feet)) found |= CLIMBS;
     if (firmly && get(cell(x), cell(y - 0.2), cell(z)) == MAGMA) found |= ON_MAGMA;
     // The eyes count as being in the water a little before it closes over them.
     const double breath = y + eyes - 1 / 9.0;

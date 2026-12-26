@@ -132,9 +132,9 @@ func _steer() -> void:
 	if PHASES[index].has("glide"):
 		# Keep the full speed over any ground, which walking cannot do uphill.
 		var step := Vector3.FORWARD.rotated(Vector3.UP, game.camera.rotation.y) * game.speed / Engine.physics_ticks_per_second
-		var ground := game.world.tool.raycast(game.player + step + Vector3.UP * 24, Vector3.DOWN, 48, CairnMesher.TOUCH_WALK)
+		var ground := game.world.find_wall(game.player + step + Vector3.UP * 24, Vector3.DOWN * 48)
 		game.player += step
-		if ground != null: game.player.y = move_toward(game.player.y, ground.position.y + 1.05, 0.2)
+		if not ground.is_empty(): game.player.y = move_toward(game.player.y, ground[0].y + 1.05, 0.2)
 		game.vertical = 0
 	else:
 		# Walk forward, hop up steps, and go round whatever is in front.
@@ -159,13 +159,12 @@ func _edit() -> void:
 		borrowed_block = 0
 	else:
 		var side := (game.camera.basis.x * 1.6 + Vector3.DOWN).normalized()
-		var hit := game.world.tool.raycast(game.camera.position, side, 8.0, CairnMesher.TOUCH_WALK)
-		if hit == null: return
-		var block: int = game.world.tool.get_voxel(hit.position)
-		result = game.world.mine(hit.position, block)
+		var hit := game.world.find_wall(game.camera.position, side * 8)
+		if hit.is_empty(): return
+		result = game.world.mine(hit[0], hit[4])
 		if result == CairnWorld.EDIT_DONE:
-			borrowed = hit.position
-			borrowed_block = block
+			borrowed = hit[0]
+			borrowed_block = hit[4]
 	tally["edits" if result == CairnWorld.EDIT_DONE else "refused_edits"] += 1
 
 func _sample() -> void:

@@ -40,6 +40,7 @@ static var FEEDS_BUSHES: Array = ["Turf", "Snowy turf", "Soil", "Coarse soil", "
 static var FURNACE := Items.find("Furnace")
 static var CHEST := Items.find("Chest")
 const TO_THE_RIGHT: Array[int] = [3, 2, 0, 1] # Of somebody who looks at a front on each side.
+const DOOR_HALF := 16 # The upper halves of doors have numbers so much higher.
 
 var terrain := VoxelTerrain.new()
 var blocks: CairnWorld
@@ -138,12 +139,12 @@ func _left_by(cell: Vector3i, block: int) -> int:
 
 # Puts a block that the player carries into the world, or changes nothing and says why. The
 # player pays for it. "against" leads to the block they aimed at, and "facing" is the side
-# on which they stand, counted as in SIDES. A chest joins one beside it that looks the same
-# way, unless it is to stay alone.
-func place(cell: Vector3i, item: int, against: Vector3i = Vector3i.DOWN, facing: int = 3, alone: bool = false) -> CairnWorld.EditResult:
+# on which they stand, counted as in SIDES. "point" is where exactly they aimed: slabs and
+# stairs go by that. A chest joins one beside it that looks the same way, unless it is to stay alone.
+func place(cell: Vector3i, item: int, against: Vector3i = Vector3i.DOWN, facing: int = 3, alone: bool = false, point: Vector3 = Vector3.INF) -> CairnWorld.EditResult:
 	var before := block_at(cell)
-	if not BLOCKS[before].loose: return CairnWorld.EDIT_CHANGED
-	var form := form_for(cell, item, against, facing)
+	var form := form_for(cell, item, against, facing, point)
+	if not BLOCKS[before].loose and not is_filled_up(before, form): return CairnWorld.EDIT_CHANGED
 	var beside := cell
 	if item == CHEST and not alone:
 		for half: int in [1, 2]: # The left one, and then the right one.
@@ -152,12 +153,12 @@ func place(cell: Vector3i, item: int, against: Vector3i = Vector3i.DOWN, facing:
 				form = CHEST + 4 * half + facing
 				beside = other
 	if form == before: return CairnWorld.EDIT_CHANGED
-	if is_bed(form):
-		# The other half comes first. If the bed does not fit, nothing of it stays.
-		beside = other_half_of_bed(cell, form)
+	if is_half(form):
+		# The other half comes first. If the bed or the door does not fit, nothing of it stays.
+		beside = place_of_half(cell, form)
 		var there := block_at(beside)
-		if not BLOCKS[there].loose or not is_loaded(AABB(Vector3(beside), Vector3.ONE)): return CairnWorld.EDIT_CHANGED
-		var first := blocks.try_edit(terrain, beside, there, form + 4) as CairnWorld.EditResult
+		if not BLOCKS[there].loose or not is_loaded(AABB(Vector3(beside), Vector3.ONE)) or not bounds.has_point(beside): return CairnWorld.EDIT_CHANGED
+		var first := blocks.try_edit(terrain, beside, there, form + (4 if is_bed(form) else DOOR_HALF)) as CairnWorld.EditResult
 		if first != CairnWorld.EDIT_DONE: return first
 		var second := _insist(cell, form)
 		if second != CairnWorld.EDIT_DONE: _insist(beside, there)
@@ -178,6 +179,10 @@ func pick(cell: Vector3i, block: int) -> CairnWorld.EditResult:
 	if result == CairnWorld.EDIT_DONE:
 		blocks.drop(BERRIES if block == RIPE_BUSH else GLOW_BERRIES, randi_range(2, 3) if block == RIPE_BUSH else 1, 0, Vector3(cell) + Vector3(randf_range(0.3, 0.7), randf_range(0.3, 0.7), randf_range(0.3, 0.7)), Vector3(randf_range(-0.05, 0.05), 0.2, randf_range(-0.05, 0.05)), 10)
 	return result
+
+# The first solid block from a point on, along a line. Empty if there is none (see CairnWorld.look).
+func find_wall(from: Vector3, way: Vector3) -> Array:
+	return blocks.look(terrain, from, way, true)
 
 # Whether somebody fits into this cell and the one above, with nothing solid or wet in them.
 func has_room(cell: Vector3i) -> bool:
@@ -209,15 +214,24 @@ func _insist(cell: Vector3i, after: int) -> CairnWorld.EditResult:
 		if result == CairnWorld.EDIT_BUSY: OS.delay_usec(50)
 	return result
 
-# ---- Beds -----------------------------------------------------------------
+# ---- Beds, doors and slabs ------------------------------------------------
 
 static func is_bed(block: int) -> bool:
 	return BLOCKS[block].bed >= 0
 
+# Whether it is half of something that stands in two cells.
+static func is_half(block: int) -> bool:
+	return is_bed(block) or BLOCKS[block].is_door
+
 # Where its other half is, or belongs.
-static func other_half_of_bed(cell: Vector3i, block: int) -> Vector3i:
+static func place_of_half(cell: Vector3i, block: int) -> Vector3i:
+	if BLOCKS[block].is_door: return cell + (Vector3i.UP if BLOCKS[block].form < DOOR_HALF else Vector3i.DOWN)
 	var lies: int = BLOCKS[block].bed
 	return cell + SIDES[lies % 4] * (1 if lies < 4 else -1)
+
+# Whether the second of two slabs has come to the first.
+static func is_filled_up(before: int, after: int) -> bool:
+	return BLOCKS[before].is_slab and BLOCKS[after].full and not BLOCKS[before].full and BLOCKS[before].item == BLOCKS[after].item
 
 # ---- Chests and furnaces --------------------------------------------------
 
@@ -311,14 +325,18 @@ static func read_stores(save: CairnSave, dimension: CairnWorld.Dimension) -> Dic
 	return found
 
 # Some blocks need ground below them, some a block to hang from and some a wall. Berries only
-# grow on soil. Elsewhere the player would rather eat them. The halves of a bed hold each other.
+# grow on soil. Elsewhere the player would rather eat them. The halves of a bed hold each other,
+# and a door stands on whatever a torch can stand on.
 func has_support(cell: Vector3i, block: int) -> bool:
+	if BLOCKS[block].is_door: block = TORCH
 	return is_bed(block) or blocks.has_support(terrain, cell, block) and (block != BUSH or block_at(cell + Vector3i.DOWN) in FEEDS_BUSHES)
 
 # What a block looks like in this place. A stalagmite put under a ceiling hangs, cocoa
 # turns to the first side where there is something to cling to, a torch leans on the wall
-# that the player aimed at, and what has a front turns it to them.
-func form_for(cell: Vector3i, block: int, against: Vector3i = Vector3i.DOWN, facing: int = 3) -> int:
+# that the player aimed at, and what has a front turns it to them. What houses are built from
+# has rules of its own (see core/building.h).
+func form_for(cell: Vector3i, block: int, against: Vector3i = Vector3i.DOWN, facing: int = 3, point: Vector3 = Vector3.INF) -> int:
+	if BLOCKS[block].is_built: return blocks.form_placed(terrain, cell, block, -against, point if point != Vector3.INF else Vector3(cell) + Vector3(0.5, 0, 0.5), facing)
 	if BLOCKS[block].front >= 0: return block - BLOCKS[block].front + facing
 	if is_bed(block): return block + (facing ^ 1) # The head is on the far side.
 	if block == TORCH:

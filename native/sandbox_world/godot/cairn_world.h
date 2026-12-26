@@ -13,6 +13,7 @@
 #include "../core/world.h"
 #include "cairn_save.h"
 #include "modules/voxel/generators/voxel_generator.h"
+#include "scene/resources/mesh.h"
 #include <atomic>
 #include <memory>
 #include <mutex>
@@ -177,6 +178,27 @@ public:
     bool has_portal(Object *terrain, const Array &portal);
     // Builds one as near to a place as possible. The land around it has to be loaded.
     Array raise_portal(Object *terrain, Vector3i near_position, bool along_x);
+
+    // ---- The player's body and hands (see godot/cairn_touch.cpp) ----
+
+    // How far a body whose feet are here gets on its way before something stops it. Whoever stands
+    // on the ground, or comes down to it on this way, steps up onto slabs and stairs.
+    Vector3 move_body(Object *terrain, Vector3 feet, Vector3 step, bool on_ground);
+    // The first block on a line: its cell, the side that the line meets as the way out of it,
+    // the point there, how far along the line that is from 0 to 1, and the block. Empty if there is none.
+    Array look(Object *terrain, Vector3 from, Vector3 way, bool solid_only);
+    // The edges of a block in its place, as pairs of corners from the lowest corner of its cell, and its faces.
+    PackedVector3Array outline(Object *terrain, Vector3i position);
+    Ref<ArrayMesh> make_shape(Object *terrain, Vector3i position);
+    // The form that a block of a house takes there (see core/building.h). "side" leads out of the
+    // block that the player aimed at, "point" is where, and "facing" is the side of the cell that looks at them.
+    int form_placed(Object *terrain, Vector3i position, int block, Vector3i side, Vector3 point, int facing);
+    static bool takes_in(int there, int slab, Vector3i side, double height);
+    // Whether a block would meet the player's body there (1), somebody else (2), or nobody (0).
+    int who_is_in_the_way(Object *terrain, Vector3i position, int block, AABB body);
+    // Opens or shuts a door, a trapdoor or a gate. False if hands cannot do that.
+    bool open_by_hand(Object *terrain, Vector3i position, int facing);
+
     // How light it is in a loaded cell: sunlight at noon first, then lamplight, from 0 to 15.
     Vector2i get_light(Object *terrain, Vector3i position);
     // Everything that a body feels whose feet are here, as CairnLife.Feeling. "eyes_m" says how
@@ -226,7 +248,7 @@ private:
     // Works out how far the sky reaches down in a square that is about to be loaded.
     void look_up(int square_x, int square_z, cairn::World &generator, std::mutex *generator_mutex);
     // After a change that makes some place lighter or darker.
-    void relight(Land &land, Vector3i position, uint16_t block);
+    void relight(Land &land, Vector3i position);
     void wake_arrivals(Land &land);
     // Bushes without berries in a cube that has been loaded begin to wait for new ones.
     void notice_bushes(Land &land);
@@ -237,6 +259,7 @@ private:
     bool tend_drops(Land &land);
     // One tick of all creatures and of what flies, and the light on one of them.
     static void bind_creatures();
+    static void bind_touch();
     cairn::Creatures::Stage stage_for(Land &land);
     void live(Land &land);
     void tear_open(Land &land, const cairn::Burst &at);

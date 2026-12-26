@@ -11,7 +11,7 @@ namespace cairn {
 constexpr int16_t NO_SKY = 32000; // Higher than any world.
 
 // For every column of a square of 16 x 16, along X first: from which height up nothing at
-// all takes light away.
+// all takes light away. The lowest of these cells may close its own lower side.
 using Skyline = int16_t[CUBE * CUBE];
 
 // Finds it from the cubes of a square, given from the top one down. Stops asking for more
@@ -24,9 +24,9 @@ void look_for_sky(int bottom, int cubes, Read read, Skyline &open_from) {
     for (int number = cubes - 1, left = CUBE * CUBE; number >= 0 && left > 0; --number) {
         read(number, blocks);
         for (int column = 0; column < CUBE * CUBE; ++column) if (!found[column])
-            for (int y = CUBE - 1; y >= 0; --y) if (dims(blocks[column * CUBE + y]) > 0) {
+            for (int y = CUBE - 1; y >= 0; --y) if (const int closes = shelters(blocks[column * CUBE + y]); closes > 0) {
                 found[column] = true;
-                open_from[column] = int16_t(bottom + number * CUBE + y + 1);
+                open_from[column] = int16_t(bottom + number * CUBE + y + closes - 1);
                 --left;
                 break;
             }

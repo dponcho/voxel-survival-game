@@ -36,8 +36,12 @@ CALLED = {
     "purpur": "purpur_block", "blackstone_bricks": "polished_blackstone_bricks", "cocoa_west": "cocoa_beans", "lapis": "lapis_lazuli", "berries": "sweet_berries", "glowing_berries": "glow_berries", "a_bone": "bone",
     "bone": "bone_block", "raw_beef": "beef", "steak": "cooked_beef", "raw_pork": "porkchop", "cooked_pork": "cooked_porkchop", "raw_mutton": "mutton", "raw_chicken": "chicken", "a_bow": "bow", "a_shield": "shield",
     "leather_cap": "leather_helmet", "leather_tunic": "leather_chestplate", "leather_trousers": "leather_leggings", "popped_fruit": "popped_chorus_fruit", "crimson_bark": "crimson_hyphae", "warped_bark": "warped_hyphae",
+    "ladder_west": "ladder", "chiseled_quartz": "chiseled_quartz_block", "chiseled_blackstone": "chiseled_polished_blackstone", "cracked_blackstone_bricks": "cracked_polished_blackstone_bricks",
     **{f"{wood}_wood": f"{wood}_log" for wood in WOODS[:7]}, **{f"{wood}_bark": f"{wood}_wood" for wood in WOODS[:7]},
 }
+# The same for everything with one of these in its name. Of what has several forms it means the first.
+ENDINGS = [(r"_bed_foot_west$", "_bed"), (r"_powder$", "_concrete_powder"), (r"_(stairs|trapdoor)_west$", r"_\1"), (r"_gate_west$", "_fence_gate"), (r"_door_left_west$", "_door"),
+           (r"^(mossy_)?cobble_(stairs|slab|wall)", r"\1cobblestone_\2"), (r"^blackstone_brick_(stairs|slab|wall)", r"polished_blackstone_brick_\1")]
 # These are no things to carry in Cairn.
 NOTHING = {"air", "water", "lava", "fire", "soul_fire", "sweet_berries", "glow_berries"}
 
@@ -47,10 +51,10 @@ NOTHING = {"air", "water", "lava", "fire", "soul_fire", "sweet_berries", "glow_b
 GROUPS = [
     ("Copper that ages", "In Java Edition copper turns green over time, and wax from honeycombs stops that.",
      [r"waxed_(.*)", r"((?:exposed|weathered|oxidized)_cut_copper(?:_slab|_stairs)?)", r"lightning_rod"]),
-    ("Shapes of blocks", "Everything for these is there. They need shapes that Cairn cannot draw or walk on yet: half blocks, steps and thin walls.",
-     [r"(.*)_slab", r"(.*)_stairs", r"(.*)_wall", r"chiseled_(.*)", r"purpur_pillar"]),
-    ("Doors, fences and things on walls", "Thin and moving parts. Everything for most of these is there.",
-     [r"(.*)_fence", r"(.*)_fence_gate", r"(?!iron)(.*)_door", r"(?!iron)(.*)_trapdoor", r"(.*)_sign", r"ladder", r"scaffolding", r"iron_bars", r"chain", r"glass_pane", r"item_frame", r"glow_item_frame", r"painting", r"flower_pot", r"armor_stand"]),
+    ("Slabs, stairs and walls", "The blocks that these are cut from are missing.",
+     [r"(.*)_slab", r"(.*)_stairs", r"(.*)_wall"]),
+    ("Things on walls and tables", "Small things with a shape of their own. Everything for most of these is there.",
+     [r"(.*)_sign", r"scaffolding", r"chain", r"item_frame", r"glow_item_frame", r"painting", r"flower_pot", r"armor_stand"]),
     ("Light and fire", "Lamps, candles, and ways to light a fire.",
      [r"lantern", r"soul_lantern", r"campfire", r"soul_campfire", r"soul_torch", r"jack_o_lantern", r"candle", r"(.*)_candle", r"end_rod", r"fire_charge", r"tnt"]),
     ("Workshops and stores", "Blocks with a page of their own, or that hold something.",
@@ -64,7 +68,7 @@ GROUPS = [
     ("Things from the Nether, the End and the sea", "They wait for creatures and places that do not exist yet: blazes, endermen, slimes, fortresses and monuments.",
      [r"prismarine", r"prismarine_bricks", r"dark_prismarine", r"sea_lantern", r"red_nether_bricks", r"netherite_ingot", r"netherite_block", r"blaze_powder", r"magma_cream", r"ender_eye", r"end_crystal", r"slime_block", r"slime_ball", r"crossbow", r"spectral_arrow", r"firework_rocket"]),
     ("Redstone, after 1.0", "Everything that switches, moves or measures. The design leaves automation for later than version 1.0.",
-     [r"(.*)_button", r"(.*)_pressure_plate", r"lever", r"redstone_torch", r"repeater", r"comparator", r"observer", r"piston", r"sticky_piston", r"dispenser", r"dropper", r"hopper", r"hopper_minecart", r"furnace_minecart", r"tnt_minecart", r"daylight_detector", r"redstone_lamp", r"note_block", r"target", r"trapped_chest", r"tripwire_hook", r"powered_rail", r"detector_rail", r"activator_rail", r"iron_door", r"iron_trapdoor"]),
+     [r"(.*)_button", r"(.*)_pressure_plate", r"lever", r"redstone_torch", r"repeater", r"comparator", r"observer", r"piston", r"sticky_piston", r"dispenser", r"dropper", r"hopper", r"hopper_minecart", r"furnace_minecart", r"tnt_minecart", r"daylight_detector", r"redstone_lamp", r"note_block", r"target", r"trapped_chest", r"tripwire_hook", r"powered_rail", r"detector_rail", r"activator_rail"]),
     ("Enchanting and brewing, after 1.0", "The design leaves these for later than version 1.0 as well.",
      [r"enchanting_table", r"brewing_stand", r"fermented_spider_eye"]),
     ("Other ways to something that is there already", "Cairn has these things, and makes them in another way or finds them. Only the ways named here are missing.",
@@ -79,7 +83,9 @@ def read_cairn():
     for code, name, number in rows:
         if code in NOTHING and number < FIRST_THING:
             continue
-        java = CALLED.get(code) or re.sub(r"_bed_foot_west$", "_bed", re.sub(r"_powder$", "_concrete_powder", code))
+        java = CALLED.get(code) or code
+        for pattern, instead in ENDINGS:
+            java = re.sub(pattern, instead, java)
         found.setdefault(java.replace("grey", "gray"), (number, name))
     return found
 
@@ -241,8 +247,7 @@ planks, wool or dye will do where no kind is named.
 ## What is not on this list
 
 Some things are made in other ways, which Cairn lacks as well: baked potatoes, cooked fish and rabbit,
-glazed terracotta in 16 colours, cracked deepslate, nether and blackstone bricks and netherite scrap in a
-furnace, everything at a stonecutter, netherite tools and armour at a smithing table, and patterns at a
+glazed terracotta in 16 colours and netherite scrap in a furnace, everything at a stonecutter, netherite tools and armour at a smithing table, and patterns at a
 loom. In Java Edition a crafting grid can also dye leather armour, copy maps, books and banners, fill
 firework stars, tip arrows and mix strange stews. Joining two worn tools into a better one works in Cairn.
 """

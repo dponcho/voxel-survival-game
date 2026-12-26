@@ -9,6 +9,13 @@ namespace cairn {
 // How well a block withstands that.
 constexpr float resistance_of(uint16_t block) {
     if (block == AIR || is_portal(block)) return 0;
+    if (lies(block)) return resistance_of(first_form(block));
+    if (block >= FIRST_FORMS) {
+        const BlockType &type = BLOCKS[block];
+        if (first_form(block) == END_STONE_BRICK_STAIRS_WEST || first_form(block) == END_STONE_BRICK_SLAB || block == END_STONE_BRICK_WALL) return 9;
+        if (type.tool == Tool::AXE) return shape_of(block) == Shape::LADDER ? 0.4f : 3;
+        return type.tool != Tool::PICKAXE || type.hardness < 100 ? float(type.hardness) / 100 : opens(block) ? 5 : 6;
+    }
     if (liquid_in(block) != Liquid::NONE) return 100;
     switch (block) {
         case BEDROCK: return 3600000;

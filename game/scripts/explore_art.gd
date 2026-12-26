@@ -23,6 +23,7 @@ var icons: ImageTexture # One per item, for the screen.
 var layers: Array[Image] = [] # The pictures of the blocks, then of what is no block, then the specks, and at last the bows.
 var meshes := {} # What items look like, by their numbers, as soon as one was needed.
 var bows: Array[Mesh] = [] # How far a bow is drawn.
+var outlines := {} # Of the blocks that the player has aimed at, by their edges, and for most of them also by their numbers.
 
 func _init() -> void:
 	_read_layers("blocks", CairnWorld.list_tiles().size())
@@ -100,7 +101,7 @@ static func make_material(shader: String) -> ShaderMaterial:
 	return material
 
 static func icon_region(item: int) -> Rect2:
-	var number := item if Items.is_block(item) else Items.BLOCKS.size() + item - Items.FIRST
+	var number: int = Items.BLOCKS[item].icon if Items.is_block(item) else Items.BLOCKS[-1].icon + 1 + item - Items.FIRST
 	return Rect2(number % ACROSS * ICON, number / ACROSS * ICON, ICON, ICON)
 
 # A stack in a slot on the screen: its icon, how many there are, and how worn a tool is.
@@ -155,25 +156,43 @@ static func _shrink(tile: Image) -> Image:
 		for i: int in range(size): data[start + strongest[i] * 4 + 3] = 255 if i < roundi(size * share / float(TILE * TILE)) else 0
 	return Image.create_from_data(TILE, TILE, true, Image.FORMAT_RGBA8, data)
 
-# The edges of a block, each a strip of two triangles that the shader spreads out. It is
-# made of the same things as the terrain, and drawn after everything else in the world.
-static func outline() -> MeshInstance3D:
+# The mesh for the outline of a block. "edges" are those of one that joins others beside it, as
+# pairs of corners. Without them it looks the same everywhere.
+func outline_of(block: int, edges: PackedVector3Array = PackedVector3Array()) -> Mesh:
+	var key: Variant = block if edges.is_empty() else edges
+	if not outlines.has(key):
+		if outlines.size() > 500: outlines.clear()
+		outlines[key] = make_outline(edges_of(Items.BLOCKS[block].box) if edges.is_empty() else edges)
+	return outlines[key]
+
+static func edges_of(box: AABB) -> PackedVector3Array:
+	var edges := PackedVector3Array()
+	for axis: int in range(3):
+		for corner: int in range(4):
+			var from := box.position
+			from[(axis + 1) % 3] += box.size[(axis + 1) % 3] * (corner & 1)
+			from[(axis + 2) % 3] += box.size[(axis + 2) % 3] * (corner >> 1)
+			var to := from
+			to[axis] += box.size[axis]
+			edges.append_array([from, to])
+	return edges
+
+# Every edge is a strip of two triangles that the shader spreads out. All are a little away from
+# the middle of the block, so that they do not sink into its faces.
+static func make_outline(edges: PackedVector3Array) -> ArrayMesh:
 	var vertices := PackedVector3Array()
 	var ways := PackedVector2Array()
 	var colours := PackedColorArray()
 	var indices := PackedInt32Array()
-	for axis: int in range(3):
-		for a: float in [-0.002, 1.002]:
-			for b: float in [-0.002, 1.002]:
-				var corner := Vector3.ZERO
-				corner[(axis + 1) % 3] = a
-				corner[(axis + 2) % 3] = b
-				for index: int in [0, 1, 2, 0, 2, 3]: indices.push_back(vertices.size() + index)
-				for item: Array in [[-0.002, 1, 1], [-0.002, -1, 1], [1.002, 1, -1], [1.002, -1, -1]]:
-					corner[axis] = item[0]
-					vertices.push_back(corner)
-					ways.push_back(Vector2(item[1], item[2] * (axis + 1)))
-					colours.push_back(Color.WHITE)
+	var middle := Vector3.ONE / 2
+	for edge: int in range(0, edges.size(), 2):
+		var ends := [middle + (edges[edge] - middle) * 1.004, middle + (edges[edge + 1] - middle) * 1.004]
+		var axis: int = (ends[1] - ends[0]).max_axis_index()
+		for index: int in [0, 1, 2, 0, 2, 3]: indices.push_back(vertices.size() + index)
+		for item: Array in [[0, 1, 1], [0, -1, 1], [1, 1, -1], [1, -1, -1]]:
+			vertices.push_back(ends[item[0]])
+			ways.push_back(Vector2(item[1], item[2] * (axis + 1)))
+			colours.push_back(Color.WHITE)
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -182,10 +201,15 @@ static func outline() -> MeshInstance3D:
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var strips := ArrayMesh.new()
 	strips.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return strips
+
+# The outline of the block that the player aims at. It is made of the same things as the
+# terrain, and drawn after everything else in the world.
+static func outline() -> MeshInstance3D:
 	var ink := make_material("outline")
 	ink.render_priority = Material.RENDER_PRIORITY_MAX
 	var result := MeshInstance3D.new()
-	result.mesh = strips
+	result.mesh = make_outline(edges_of(AABB(Vector3.ZERO, Vector3.ONE)))
 	result.material_override = ink
 	result.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	result.hide()

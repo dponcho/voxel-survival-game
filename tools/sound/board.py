@@ -36,6 +36,7 @@ CARDS = {
     },
     "Around you": {
         "Chest": "chest_open opens, chest_close shuts",
+        "Doors and gates": "door_open a door, door_close shuts, trapdoor_open a trapdoor, trapdoor_close shuts, gate_open a gate, gate_close shuts",
         "Buckets": "bucket_fill water in, bucket_empty water out, bucket_fill_lava lava in, bucket_empty_lava lava out, milk milk",
         "Sheep and bushes": "shears shears, dye dye, berries berries",
         "Water": "water runs, underwater from below",

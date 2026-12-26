@@ -236,7 +236,7 @@ private:
         else if (guest.species == ZOMBIE) one.young = NEVER_GROWS;
     }
     // Nobody appears on leaves, glass or bedrock.
-    static bool carries(uint16_t block) { return is_cube(block) && !is_leaves(block) && block != BEDROCK && block != ICE && !Paths::hurts(block); }
+    static bool carries(uint16_t block) { return (is_cube(block) || (hangs_upside_down(block) && shape_of(block) != Shape::TRAPDOOR)) && !is_leaves(block) && block != BEDROCK && block != ICE && !Paths::hurts(block); }
     static bool is_dark(Stage &s, const Country &land, const std::array<int, 2> &light) {
         if (land.dimension == NETHER) return light[1] <= 7;
         return light[1] == 0 && light[0] <= s.dice.roll(32) && std::max(light[0] - s.darkness, 0) <= s.dice.roll(8);

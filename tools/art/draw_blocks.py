@@ -22,7 +22,7 @@ SHEET = ROOT / "game/art/blocks.png"
 PER_ROW = 16
 # The shapes with gaps in their pictures. A lily pad is a cover, while snow and moss
 # count as the blocks they are first. Bamboo is a solid post with leaves around it.
-PLANTS = {"PLANT", "WATER_PLANT", "TALL_PLANT", "VINE", "COVER", "LATTICE", "SPIKE", "HANGING", "PAD", "TORCH"}
+PLANTS = {"PLANT", "WATER_PLANT", "TALL_PLANT", "VINE", "COVER", "LATTICE", "SPIKE", "HANGING", "PAD", "TORCH", "PANE", "DOOR", "TRAPDOOR", "LADDER"}
 LOOSE_LEAVES = {"bamboo_leaves"}
 
 

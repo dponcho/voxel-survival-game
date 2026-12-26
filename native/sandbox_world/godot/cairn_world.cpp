@@ -77,6 +77,7 @@ void CairnWorld::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_ground", "eye", "away_m", "directions"), &CairnWorld::get_ground);
     ClassDB::bind_method(D_METHOD("get_world_bounds"), &CairnWorld::get_world_bounds);
     bind_creatures();
+    bind_touch();
     ClassDB::bind_static_method("CairnWorld", D_METHOD("list_blocks"), &CairnWorld::list_blocks);
     ClassDB::bind_static_method("CairnWorld", D_METHOD("list_tiles"), &CairnWorld::list_tiles);
     ClassDB::bind_static_method("CairnWorld", D_METHOD("list_biomes"), &CairnWorld::list_biomes);
@@ -140,6 +141,16 @@ Array CairnWorld::list_blocks() {
         d["hangs"] = cairn::hangs(uint16_t(b));
         d["clings_to"] = cairn::clings_to(uint16_t(b));
         d["item"] = cairn::carried_as(uint16_t(b)); // The number under which it is carried.
+        d["icon"] = cairn::icon_of(uint16_t(b));
+        d["form"] = cairn::form_of(uint16_t(b));
+        d["is_built"] = b >= cairn::FIRST_FORMS || cairn::laid(uint16_t(b), 1) != b; // Which form it takes stands in core/building.h.
+        d["is_slab"] = cairn::is_slab(uint16_t(b));
+        d["is_door"] = cairn::is_door(uint16_t(b));
+        d["opens"] = type.shape == cairn::Shape::DOOR ? "door" : type.shape == cairn::Shape::TRAPDOOR ? "trapdoor" : type.shape == cairn::Shape::FENCE_GATE ? "gate" : "";
+        d["by_hand"] = cairn::opens_by_hand(uint16_t(b));
+        d["open"] = cairn::is_open(uint16_t(b));
+        d["tall"] = cairn::is_tall(uint16_t(b));
+        d["joins"] = type.shape == cairn::Shape::STAIRS || type.shape == cairn::Shape::FENCE || type.shape == cairn::Shape::WALL || type.shape == cairn::Shape::PANE; // Its shape depends on what is beside it.
         d["front"] = cairn::front_of(uint16_t(b));
         d["source"] = type.shape == cairn::Shape::LIQUID && cairn::is_source(uint16_t(b)); // A bucket can take it up.
         const cairn::Box room = cairn::box_of(uint16_t(b));
@@ -259,12 +270,12 @@ CairnWorld::EditResult CairnWorld::write(Land &land, Vector3i position, uint16_t
     land.terrain.post_edit_voxel(position);
     cairn::by_hand = false;
     if (by_player) cairn::edit_visibility.end(cairn::now_usec());
-    if (cairn::changes_light(before, block)) relight(land, position, block);
+    if (cairn::changes_light(before, block)) relight(land, position);
     if (block == cairn::BERRY_BUSH) growing.add(position.x, position.y, position.z, dice);
     return EDIT_DONE;
 }
 
-void CairnWorld::relight(Land &land, Vector3i at, uint16_t block) {
+void CairnWorld::relight(Land &land, Vector3i at) {
     int low = at.y, high = at.y;
     const auto find_height = [&] {
         std::lock_guard<std::mutex> lock(sky_mutex);
@@ -274,18 +285,19 @@ void CairnWorld::relight(Land &land, Vector3i at, uint16_t block) {
     const int from = find_height();
     if (from != cairn::NO_SKY) {
         int now = from;
-        if (cairn::dims(block) > 0) now = MAX(from, at.y + 1);
-        else if (at.y + 1 == from) {
-            // The sky reaches farther down now, to the next block that is not clear.
-            uint16_t below = cairn::AIR;
-            for (now = at.y; now > land.bounds.position.y; --now) {
-                below = land.get(at.x, now - 1, at.z);
-                if (below == Land::UNKNOWN || cairn::dims(below) > 0) break;
+        if (at.y >= from - 1) {
+            // The sky reaches down to the first block from here that keeps something away.
+            uint16_t here = cairn::AIR;
+            int y = MAX(at.y, from);
+            for (; y >= land.bounds.position.y; --y) {
+                here = land.get(at.x, y, at.z);
+                if (here == Land::UNKNOWN || cairn::shelters(here) > 0) break;
             }
-            if (below == Land::UNKNOWN) {
+            now = y + (here == Land::UNKNOWN ? 0 : MAX(cairn::shelters(here), 1) - 1);
+            if (here == Land::UNKNOWN) {
                 look_up(cairn::floor_div(at.x, cairn::CUBE), cairn::floor_div(at.z, cairn::CUBE), *main_world, nullptr);
                 now = find_height();
-            }
+            } else if (y < land.bounds.position.y) now = land.bounds.position.y;
         }
         if (now != from) {
             std::lock_guard<std::mutex> lock(sky_mutex);
@@ -441,7 +453,7 @@ void CairnWorld::settle(Object *object) {
 // Returns whether it has looked how light it is somewhere.
 bool CairnWorld::tend_drops(Land &land) {
     for (const cairn::Physics::Loose &l : physics->loose) {
-        harvest(Vector3i(l.cell.x, l.cell.y, l.cell.z), l.block, cairn::AIR);
+        harvest(Vector3i(l.cell.x, l.cell.y, l.cell.z), l.block, cairn::BY_ITSELF);
         noises.note(cairn::Noise::BREAKS, l.block, l.cell.x + 0.5, l.cell.y + 0.5, l.cell.z + 0.5);
     }
     physics->loose.clear();

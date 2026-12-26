@@ -1,7 +1,7 @@
 # Crafting recipes of Java Edition that Cairn does not have yet
 
-Java Edition 1.19 has recipes for 667 things. Cairn makes 236 of them today, each exactly as
-there, and 431 are missing. The last group is about more ways to make some of the 236. The user wants
+Java Edition 1.19 has recipes for 667 things. Cairn makes 384 of them today, each exactly as
+there, and 283 are missing. The last group is about more ways to make some of the 384. The user wants
 almost all recipes in the end. This list is made by `tools/missing_recipes.py`, which also checks that
 Cairn has every recipe that it has all the parts for. Run it again after adding recipes.
 
@@ -9,8 +9,8 @@ Cairn has every recipe that it has all the parts for. Run it again after adding 
 between them: A is the first thing under **Needs**, B the second, and a dot is an empty place. Any kind of
 planks, wool or dye will do where no kind is named.
 
-- [Shapes of blocks](#shapes-of-blocks-119): 119
-- [Doors, fences and things on walls](#doors-fences-and-things-on-walls-56): 56
+- [Slabs, stairs and walls](#slabs-stairs-and-walls-13): 13
+- [Things on walls and tables](#things-on-walls-and-tables-16): 16
 - [Light and fire](#light-and-fire-26): 26
 - [Workshops and stores](#workshops-and-stores-20): 20
 - [Coloured glass and banners](#coloured-glass-and-banners-53): 53
@@ -18,67 +18,29 @@ planks, wool or dye will do where no kind is named.
 - [Farming, food and bees](#farming-food-and-bees-25): 25
 - [Getting around](#getting-around-26): 26
 - [Things from the Nether, the End and the sea](#things-from-the-nether-the-end-and-the-sea-16): 16
-- [Redstone, after 1.0](#redstone-after-10-48): 48
+- [Redstone, after 1.0](#redstone-after-10-46): 46
 - [Enchanting and brewing, after 1.0](#enchanting-and-brewing-after-10-3): 3
 - [Other ways to something that is there already](#other-ways-to-something-that-is-there-already-24): 24
 
-## Shapes of blocks: 119
+## Slabs, stairs and walls: 13
 
-Everything for these is there. They need shapes that Cairn cannot draw or walk on yet: half blocks, steps and thin walls.
-
-| What | Gives | Needs | Grid |
-|---|---|---|---|
-| Slab, 33 kinds: andesite, blackstone, brick, cobbled deepslate, cobblestone, cut copper, cut red sandstone, cut sandstone, dark prismarine, deepslate brick, deepslate tile, diorite, end stone brick, granite, mossy cobble, mossy stone brick, mud brick, nether brick, polished andesite, polished blackstone, polished blackstone brick, polished deepslate, polished diorite, polished granite, prismarine, prismarine brick, red nether brick, smooth quartz, smooth red sandstone, smooth sandstone, smooth stone, stone, stone brick | 6 | 3 of the material | `AAA` |
-| Slab, 9 kinds: acacia, birch, crimson, dark oak, jungle, mangrove, oak, spruce, warped | 6 | 3 planks | `AAA` |
-| Sandstone slab | 6 | 3 of the material | `AAA` |
-|  | 6 | 3 chiselled sandstone | `AAA` |
-| Quartz slab | 6 | 3 chiselled quartz blocks | `AAA` |
-|  | 6 | 3 of the material | `AAA` |
-|  | 6 | 3 quartz pillars | `AAA` |
-| Red sandstone slab | 6 | 3 of the material | `AAA` |
-|  | 6 | 3 chiselled red sandstone | `AAA` |
-| Purpur slab | 6 | 3 of the material | `AAA` |
-|  | 6 | 3 purpur pillars | `AAA` |
-| Stairs, 30 kinds: andesite, blackstone, brick, cobbled deepslate, cobblestone, cut copper, dark prismarine, deepslate brick, deepslate tile, diorite, end stone brick, granite, mossy cobble, mossy stone brick, mud brick, nether brick, polished andesite, polished blackstone, polished blackstone brick, polished deepslate, polished diorite, polished granite, prismarine, prismarine brick, red nether brick, smooth quartz, smooth red sandstone, smooth sandstone, stone, stone brick | 4 | 6 of the material | `A../AA./AAA` |
-| Purpur stairs | 4 | 6 of the material | `A../AA./AAA` |
-|  | 4 | 6 purpur pillars | `A../AA./AAA` |
-| Sandstone stairs | 4 | 6 of the material | `A../AA./AAA` |
-|  | 4 | 6 chiselled sandstone | `A../AA./AAA` |
-|  | 4 | 6 cut sandstone | `A../AA./AAA` |
-| Stairs, 9 kinds: acacia, birch, crimson, dark oak, jungle, mangrove, oak, spruce, warped | 4 | 6 planks | `A../AA./AAA` |
-| Quartz stairs | 4 | 6 chiselled quartz blocks | `A../AA./AAA` |
-|  | 4 | 6 of the material | `A../AA./AAA` |
-|  | 4 | 6 quartz pillars | `A../AA./AAA` |
-| Red sandstone stairs | 4 | 6 of the material | `A../AA./AAA` |
-|  | 4 | 6 chiselled red sandstone | `A../AA./AAA` |
-|  | 4 | 6 cut red sandstone | `A../AA./AAA` |
-| Wall, 22 kinds: andesite, blackstone, brick, cobbled deepslate, cobblestone, deepslate brick, deepslate tile, diorite, end stone brick, granite, mossy cobble, mossy stone brick, mud brick, nether brick, polished blackstone, polished blackstone brick, polished deepslate, prismarine, red nether brick, red sandstone, sandstone, stone brick | 6 | 6 of the material | `AAA/AAA` |
-| Chiselled sandstone | 1 | 2 sandstone slabs | `A/A` |
-| Chiselled stone bricks | 1 | 2 stone brick slabs | `A/A` |
-| Chiselled deepslate | 1 | 2 cobbled deepslate slabs | `A/A` |
-| Chiselled nether bricks | 1 | 2 nether brick slabs | `A/A` |
-| Chiselled quartz block | 1 | 2 quartz slabs | `A/A` |
-| Chiselled red sandstone | 1 | 2 red sandstone slabs | `A/A` |
-| Chiselled polished blackstone | 1 | 2 polished blackstone slabs | `A/A` |
-| Purpur pillar | 1 | 2 purpur slabs | `A/A` |
-
-## Doors, fences and things on walls: 56
-
-Thin and moving parts. Everything for most of these is there.
+The blocks that these are cut from are missing.
 
 | What | Gives | Needs | Grid |
 |---|---|---|---|
-| Fence, 9 kinds: acacia, birch, crimson, dark oak, jungle, mangrove, oak, spruce, warped | 3 | 4 planks, 2 sticks | `ABA/ABA` |
-| Nether brick fence | 6 | 6 of the material | `AAA/AAA` |
-| Fence gate, 9 kinds: acacia, birch, crimson, dark oak, jungle, mangrove, oak, spruce, warped | 1 | 4 sticks, 2 planks | `ABA/ABA` |
-| Door, 9 kinds: acacia, birch, crimson, dark oak, jungle, mangrove, oak, spruce, warped | 3 | 6 planks | `AA/AA/AA` |
-| Trapdoor, 9 kinds: acacia, birch, crimson, dark oak, jungle, mangrove, oak, spruce, warped | 2 | 6 planks | `AAA/AAA` |
+| Slab, 5 kinds: dark prismarine, mud brick, prismarine, prismarine brick, red nether brick | 6 | 3 of the material | `AAA` |
+| Stairs, 5 kinds: dark prismarine, mud brick, prismarine, prismarine brick, red nether brick | 4 | 6 of the material | `A../AA./AAA` |
+| Wall, 3 kinds: mud brick, prismarine, red nether brick | 6 | 6 of the material | `AAA/AAA` |
+
+## Things on walls and tables: 16
+
+Small things with a shape of their own. Everything for most of these is there.
+
+| What | Gives | Needs | Grid |
+|---|---|---|---|
 | Sign, 9 kinds: acacia, birch, crimson, dark oak, jungle, mangrove, oak, spruce, warped | 3 | 6 planks, 1 stick | `AAA/AAA/.B.` |
-| Ladder | 3 | 7 sticks | `A.A/AAA/A.A` |
 | Scaffolding | 6 | 6 bamboo, 1 string | `ABA/A.A/A.A` |
-| Iron bars | 16 | 6 iron ingots | `AAA/AAA` |
 | Chain | 1 | 2 iron nuggets, 1 iron ingot | `A/B/A` |
-| Glass pane | 16 | 6 glass | `AAA/AAA` |
 | Item frame | 1 | 8 sticks, 1 leather | `AAA/ABA/AAA` |
 | Glow item frame | 1 | 1 item frame, 1 glow ink sac | any order |
 | Painting | 1 | 8 sticks, 1 wool | `AAA/ABA/AAA` |
@@ -137,7 +99,7 @@ Blocks with a page of their own, or that hold something.
 | Ender chest | 1 | 8 obsidian, 1 ender eye | `AAA/ABA/AAA` |
 | Shulker box | 1 | 2 shulker shells, 1 chest | `A/B/A` |
 | Jukebox | 1 | 8 planks, 1 diamond | `AAA/ABA/AAA` |
-| Lodestone | 1 | 8 chiselled stone bricks, 1 netherite ingot | `AAA/ABA/AAA` |
+| Lodestone | 1 | 8 chiseled stone bricks, 1 netherite ingot | `AAA/ABA/AAA` |
 | Respawn anchor | 1 | 6 crying obsidian, 3 glowstone | `AAA/BBB/AAA` |
 | Beacon | 1 | 5 glass, 1 nether star, 3 obsidian | `AAA/ABA/CCC` |
 | Conduit | 1 | 8 nautilus shells, 1 heart of the sea | `AAA/ABA/AAA` |
@@ -279,7 +241,7 @@ They wait for creatures and places that do not exist yet: blazes, endermen, slim
 | Spectral arrow | 2 | 4 glowstone dust, 1 arrow | `.A./ABA/.A.` |
 | Firework rocket | 3 | 1 gunpowder, 1 paper | any order |
 
-## Redstone, after 1.0: 48
+## Redstone, after 1.0: 46
 
 Everything that switches, moves or measures. The design leaves automation for later than version 1.0.
 
@@ -313,8 +275,6 @@ Everything that switches, moves or measures. The design leaves automation for la
 | Powered rail | 6 | 6 gold ingots, 1 stick, 1 redstone dust | `A.A/ABA/ACA` |
 | Detector rail | 6 | 6 iron ingots, 1 stone pressure plate, 1 redstone dust | `A.A/ABA/ACA` |
 | Activator rail | 6 | 6 iron ingots, 2 sticks, 1 redstone torch | `ABA/ACA/ABA` |
-| Iron door | 3 | 6 iron ingots | `AA/AA/AA` |
-| Iron trapdoor | 1 | 4 iron ingots | `AA/AA` |
 
 ## Enchanting and brewing, after 1.0: 3
 
@@ -347,7 +307,6 @@ Cairn has these things, and makes them in another way or finds them. Only the wa
 ## What is not on this list
 
 Some things are made in other ways, which Cairn lacks as well: baked potatoes, cooked fish and rabbit,
-glazed terracotta in 16 colours, cracked deepslate, nether and blackstone bricks and netherite scrap in a
-furnace, everything at a stonecutter, netherite tools and armour at a smithing table, and patterns at a
+glazed terracotta in 16 colours and netherite scrap in a furnace, everything at a stonecutter, netherite tools and armour at a smithing table, and patterns at a
 loom. In Java Edition a crafting grid can also dye leather armour, copy maps, books and banners, fill
 firework stars, tip arrows and mix strange stews. Joining two worn tools into a better one works in Cairn.

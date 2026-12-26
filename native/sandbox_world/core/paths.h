@@ -19,8 +19,17 @@ public:
     };
     static constexpr int MOST_NODES = 1400;
 
-    // Whether a body can be in a cell with this block.
-    static constexpr bool is_free(uint16_t block) { return block != Physics::Ground::UNKNOWN && !is_solid(block) && !hurts(block); }
+    // Whether a body can be in a cell with this block. There is room beside an open door, a ladder or a board that stands at a side.
+    static constexpr bool is_free(uint16_t block) {
+        if (block == Physics::Ground::UNKNOWN || hurts(block)) return false;
+        const Shape s = shape_of(block);
+        return !is_solid(block) || s == Shape::LADDER || (is_open(block) && (s == Shape::DOOR || s == Shape::TRAPDOOR));
+    }
+    // Whether it can stand on one. Fences and the like are too high to get onto, and boards at a side carry nobody.
+    static constexpr bool carries(uint16_t block) {
+        const Shape s = shape_of(block);
+        return is_solid(block) && !is_free(block) && s != Shape::FENCE && s != Shape::WALL && s != Shape::FENCE_GATE && s != Shape::PANE && s != Shape::DOOR;
+    }
     static constexpr bool hurts(uint16_t block) {
         return is_lava(block) || block == FIRE || block == SOUL_FIRE || block == CACTUS || block == MAGMA || is_berry_bush(block) || block == POWDER_SNOW;
     }
@@ -34,7 +43,7 @@ public:
         for (int k = 0; k < who.wide; ++k) for (int i = 0; i < who.wide; ++i) {
             const uint16_t below = ground.get(x + i, y - 1, z + k);
             if (hurts(below)) return false;
-            found = found || is_solid(below) || is_water(ground.get(x + i, y, z + k));
+            found = found || carries(below) || is_water(ground.get(x + i, y, z + k));
         }
         return found;
     }
