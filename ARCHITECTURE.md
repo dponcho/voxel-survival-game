@@ -256,7 +256,7 @@ A world is one SQLite file, `worlds/<name>/world.cairn` in the game's data folde
 | `game/scripts/worlds.gd` | Folders, seeds, backups, deleting |
 | `game/scripts/world_menu.gd` | The pages of the menu |
 
-**What is kept.** Every column of 16 × 16 blocks that was ever loaded, from bottom to top, as Java Edition keeps them. A later version of the generator therefore only shapes land that nobody has seen. Beside its blocks a column keeps what the generator knew about it: biomes, the height of the land and the kind of its caves. It takes about 2.3 KB in the file, which makes 9 MB per square kilometre of the overworld.
+**What is kept.** Every column of 16 × 16 blocks that was ever loaded, from bottom to top, as Java Edition keeps them. A later version of the generator therefore only shapes land that nobody has seen. Beside its blocks a column keeps what the generator knew about it: biomes, the height of the land and the kind of its caves. It takes about 4 KB in the file, which makes 16 MB per square kilometre of the overworld. Until version 5 of the generator it was 9 MB, because the rock held far fewer veins.
 
 | Table | Contents |
 | --- | --- |

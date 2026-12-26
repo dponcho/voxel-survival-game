@@ -191,7 +191,7 @@ def save_check(command, name, kills=6):
 
 
 def make_fixture(name, command):
-    """Keeps a small world of this version of the game for all later ones: only the pieces that hold stones."""
+    """Keeps a small world of this version of the game for all later ones: only the land below the stones."""
     with tempfile.TemporaryDirectory(prefix="cairn-save-") as temp, open(os.devnull, "w", encoding="utf-8") as log:
         data = Path(temp)
         game = Game(command, data, log)
@@ -202,7 +202,14 @@ def make_fixture(name, command):
         game.close()
         path = next(data.rglob("world.cairn"))
         world = sqlite3.connect(path)
-        world.execute("DELETE FROM columns WHERE edited = 0")
+        # The game sums up all of that land, and a later generator would build a missing piece in its own way. So a
+        # piece in the middle that happens to hold no stone has to stay too.
+        def place(number):
+            return number >> 40, number >> 20 & 0xFFFFF, number & 0xFFFFF
+        stones = list(zip(*(place(number) for number, in world.execute("SELECT id FROM columns WHERE edited != 0"))))
+        for number, in world.execute("SELECT id FROM columns WHERE edited = 0").fetchall():
+            if not all(min(where) <= at <= max(where) for at, where in zip(place(number), stones)):
+                world.execute("DELETE FROM columns WHERE id = ?", (number,))
         world.commit()
         world.execute("VACUUM")
         world.close()

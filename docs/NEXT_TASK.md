@@ -21,8 +21,9 @@ Updated 2026-12-26 on branch `playable-world`.
 - **Worlds are saved.** The user chose this on 2026-12-22. Play leads to a list of worlds with
   names, seeds, backups and deleting. Everything the player does reaches one SQLite file
   within about a second. As in Java Edition the file keeps every column that was ever loaded,
-  about 9 MB per square kilometre, so the generator may still change: land that was seen stays
-  as it was. **Every such change needs `GENERATOR_VERSION` + 1.** See
+  about 16 MB per square kilometre, so the generator may still change: land that was seen stays
+  as it was. **Every such change needs `GENERATOR_VERSION` + 1**, and `tools/ci/save_check.py` shows
+  in half a minute whether old worlds stayed whole. See
   [ARCHITECTURE.md, section 9](../ARCHITECTURE.md#9-persistence-and-recovery).
 - **A new world is for survival or creative**, and survival comes first on the page. Survival
   worlds have neither flight nor Travel, coordinates and hours; the user said on 2026-12-23
