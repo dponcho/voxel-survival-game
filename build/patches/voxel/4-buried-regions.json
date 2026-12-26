@@ -1,0 +1,20 @@
+[
+  {
+    "path": "util/godot/direct_mesh_instance.h",
+    "why": "Lets the terrain set how far away a region is drawn.",
+    "old": "\tvoid set_interpolated(const bool enabled);",
+    "replacement": "\tvoid set_interpolated(const bool enabled);\n\tRID get_cairn_rid() const {\n\t\treturn _mesh_instance;\n\t}"
+  },
+  {
+    "path": "terrain/voxel_mesh_block.h",
+    "why": "Lets the terrain set how far away a region is drawn.",
+    "old": "\tvoid set_render_layers_mask(int mask);",
+    "replacement": "\tvoid set_render_layers_mask(int mask);\n\n\tRID get_cairn_rid() const {\n\t\treturn _mesh_instance.get_cairn_rid();\n\t}"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "Caves deep under untouched ground cannot be seen from far away. Draw them only nearby.",
+    "old": "\tif (_material_override.is_valid()) {\n\t\tblock->set_material_override(_material_override);\n\t}\n\n\tconst bool gen_collisions",
+    "replacement": "\tcairn::limit_draw_distance(block->get_cairn_rid(), ob.position, get_mesh_block_size(), get_generator().ptr());\n\n\tif (_material_override.is_valid()) {\n\t\tblock->set_material_override(_material_override);\n\t}\n\n\tconst bool gen_collisions"
+  }
+]

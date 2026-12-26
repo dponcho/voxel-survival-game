@@ -1,0 +1,137 @@
+# Next task
+
+Updated 2026-12-26 on branch `playable-world`.
+
+## Where things stand
+
+- **All 62 biomes of Java Edition 1.19 are in:** 52 in the overworld, three of them in caves,
+  and five each in the Nether and the End. The user asked for them on 2026-12-22.
+- **The world is generated the way Java Edition does it since 1.18:** slow fields for
+  temperature, humidity, distance from the sea, erosion and rivers decide the shape of the
+  land and its biome. This is version 6 of the generator, which brought the ores of Java Edition.
+- **Underground** there are tunnels and ravines that open to the surface every 50 to 100
+  blocks, wide halls with pillars and ponds, lava at the bottom, deepslate, geodes, ores and
+  lumps of other rock. Next to water caves stay closed, so that nothing in new land has to
+  run before the player touches it.
+- **Ores lie as in Java Edition 1.19**, which the user asked for on 2026-12-26: the same number of
+  veins, heights, sizes and biomes for every kind, the great veins of copper and iron, and the ores
+  of the Nether. `test_ores.cpp` holds them to a simulation of Java Edition's rules. Only land that
+  nobody has seen yet has them. See
+  [ARCHITECTURE.md, section 5](../ARCHITECTURE.md#5-deterministic-generation).
+- **Worlds are saved.** The user chose this on 2026-12-22. Play leads to a list of worlds with
+  names, seeds, backups and deleting. Everything the player does reaches one SQLite file
+  within about a second. As in Java Edition the file keeps every column that was ever loaded,
+  about 16 MB per square kilometre, so the generator may still change: land that was seen stays
+  as it was. **Every such change needs `GENERATOR_VERSION` + 1**, and `tools/ci/save_check.py` shows
+  in half a minute whether old worlds stayed whole. See
+  [ARCHITECTURE.md, section 9](../ARCHITECTURE.md#9-persistence-and-recovery).
+- **A new world is for survival or creative**, and survival comes first on the page. Survival
+  worlds have neither flight nor Travel, coordinates and hours; the user said on 2026-12-23
+  that coordinates must not be part of survival. Creative worlds have all of it, to look at
+  the world until there are portals, maps and beds, and a button on their pause screen that
+  switches survival on and off. Worlds from before are creative, so nobody lost anything.
+- **Survival is in**, by the rules of Java Edition 1.19 as the Minecraft wiki describes them.
+  The user asked for it on 2026-12-24: falling, drowning, burning, cacti and everything else
+  in the land that can hurt. So there are health, hunger, breath, fire and cold, seven kinds
+  of food, and dying with everything falling out. The code is in `core/survival.h` and
+  `survival.gd`; see [ARCHITECTURE.md, section 8](../ARCHITECTURE.md#8-collision-and-simulation).
+  The table at the end of [JAVA_CORE_REFERENCE.md](JAVA_CORE_REFERENCE.md#implemented-so-far)
+  says what every danger costs. On 2026-12-24 the user wrote that there is enough to eat, so
+  farming does not have to come early.
+- **There are creatures, and one fights as in Java Edition.** The user asked for animals,
+  monsters and armour on 2026-12-24, and for blows that feel as much like Java Edition as
+  possible, "with critical hits and all of that". Cows, pigs, sheep and hens come with new
+  land; zombies, skeletons, spiders and Cairn's own smoulder come out of the dark. An arm has to
+  recover after every blow, and there are critical hits, sweeps, blows out of a sprint, bows,
+  shields, armour, the other hand, four difficulties, and beds to skip the night and come back
+  to. The code is in `core/creatures.h` and the files named beside it in
+  [ARCHITECTURE.md, section 8](../ARCHITECTURE.md#8-collision-and-simulation), `fight.gd` and
+  `rest.gd`. The user played it on 2026-12-25 and finds it pretty solid. What it costs on the
+  laptop is not known.
+- **The user wants almost all recipes of Java Edition in the end** and asked for a list of
+  those that are missing: [MISSING_RECIPES.md](MISSING_RECIPES.md), sorted by what they wait
+  for. `tools/missing_recipes.py` makes it from the data of Java Edition 1.19 and also checks
+  that Cairn has every recipe it has all the parts for. Run it again after adding recipes.
+- **A separate agent is to polish the looks** of all blocks and creatures; the user asked for a guide
+  for it on 2026-12-25: [ART.md](ART.md). It works on a branch of its own. Until that is merged, add
+  new pictures, but leave the existing ones to it.
+- **There are sounds**, which the user asked for on 2026-12-26: for every block, creature and thing the
+  player does, for water, lava, fire, caves and the Nether, with sliders and captions under Options.
+  When and how loud follows Java Edition; the sounds themselves are synthesised by `tools/sound`. They
+  were judged by measuring and by a classifier of sounds, because the agent that made them cannot hear.
+  **Nobody has listened to them yet**, so the user's ears decide. [SOUND.md](SOUND.md) says how to change
+  them. There is no music, and nobody has asked for any.
+- **Water and lava run, sand and gravel fall**, by Java Edition's rules. The code is in
+  `core/physics.h`.
+- **There is light:** day and night, dark caves, torches, and everything that shines. See
+  [ARCHITECTURE.md, section 7](../ARCHITECTURE.md#7-meshing-rendering-and-lighting). On
+  2026-12-23 the user called it beautiful.
+- **There is crafting:** 36 slots with stacks, drops that pop out and fly to the player,
+  cracks and flying pieces, tools of five kinds that wear out and decide what a block leaves,
+  the 2 × 2 and 3 × 3 grids with a recipe book and 286 recipes, furnaces, chests and buckets. See
+  [ARCHITECTURE.md, section 8](../ARCHITECTURE.md#8-collision-and-simulation). The user asked
+  for it on 2026-12-23 and played it on 2026-12-24. What still differs from Java Edition is at
+  the end of [JAVA_CORE_REFERENCE.md](JAVA_CORE_REFERENCE.md#implemented-so-far).
+- **Nothing vanishes from view any more.** Until 2026-12-23 everything drawn after the
+  outline of a block was sometimes missing on the laptop. The outline was made of real lines,
+  and it looks as if Intel's OpenGL driver for the HD 620 now and then stops drawing after
+  those. **Never draw real lines (`PRIMITIVE_LINES`) in the world.** If something like it
+  comes back, try the ANGLE renderer, which Godot itself prefers on this chip.
+- **The laptop runs it well.** At 14 chunks it averaged 85 fps in normal play and 75 in fast
+  travel with light on 2026-12-23, and 83 and 74 with crafting and survival a day later. 17 of
+  4,954 frames were late, the slowest took 49 ms, and the check asked to be run once more. A run
+  in between with 67 and 60 fps was in a maximised window with 1.8 times as many points to draw.
+  In play the user noticed no difference and finds that everything runs smoothly. The numbers
+  are in [PERFORMANCE.md](../PERFORMANCE.md#render-distance). If late frames bother anyone in
+  play, draw every new region once when it arrives: a mesh probably costs most when it is first
+  drawn.
+- **Mouse:** the user found that movement is sometimes not registered and now thinks it is
+  the touchpad: Windows ignores it for a moment after every key press. An earlier build
+  also patches a matching bug of Godot 4.7.2. On 2026-12-25 they wrote that left clicks do not
+  always respond while they move. Two things explain that: Windows holds back touchpads while
+  keys are down (its setting "Touchpad sensitivity: Most sensitive" ends that), and a click that
+  was over within one tick broke no grass, which then kept hiding the creature behind it. The
+  second is fixed. On 2026-12-26 they wrote that attacking works much better now.
+
+## Next
+
+This order was sent to the user on 2026-12-22, and they have followed it so far. After creatures
+they asked for ores and sounds.
+
+1. **Structures and portals:** villages, mineshafts, strongholds, temples, monuments, Nether
+   fortresses and bastions, End cities and ancient cities. They come late because they are
+   built from crafted blocks and full of chests, and villages need villagers. New structures
+   will appear in land the player has not seen yet. With fortresses come blazes, with them the
+   way to the End.
+2. **A living world:** weather, farming with feeding and breeding, fire that spreads, leaves
+   that wither once their trunk is gone.
+3. **The finish for 1.0:** settings and keys. Creative still needs a page with all blocks, blocks
+   that do not run out, and instant mining.
+
+A **building set** can come at any time: stairs, slabs, walls, fences, doors, trapdoors,
+ladders and signs. 175 of the 432 missing recipes wait for it. They need shapes that bump and
+light by halves of a block, and a state for each block (`core/touch.h`, `core/light.h`). Logs
+that lie on their side belong to it.
+
+Small things that are missing: springs, flint and steel, hay, and vines in caves that bear new
+berries. Squid, for ink and with it black and grey dye. Monsters that wear or hold something,
+endermen, slimes and what lives in the Nether. Leather boots that walk on powder snow. A setting
+for the sharpness of the 3D picture (`scaling_3d_scale`) would help whoever plays maximised on a
+slow computer.
+
+## Waiting for the user
+
+- How the sounds are: which ones do not fit what they stand for, and which are too loud, too soft or
+  annoying after an hour.
+- Whether the nights are fair on Normal, and how the creatures look and move.
+- One more performance check at 14 chunks in a window of the usual size. It would tell what
+  creatures cost.
+- What comes next: structures and portals, stairs and doors, or farming and weather?
+- How mining, crafting and the bag feel compared with Java Edition.
+- How the new world looks and feels, and which biomes need work.
+- Whether biomes should be larger. Rivers and mountains have about Java Edition's size, but
+  climate zones are less than half as wide, so that the finite world holds all of them and
+  a walk passes several. The periods in `climate_at()` set this.
+- Multiplayer stays after 1.0. A Mac version has only been discussed.
+
+In Codex, the project's default model for this work is GPT-6.1 Sol Max.

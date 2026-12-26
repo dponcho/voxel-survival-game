@@ -1,4 +1,4 @@
-* text=auto
+* text=auto eol=lf
 AGENTS.md -text
 ARCHITECTURE.md -text
 GAME_DESIGN.md -text
@@ -13,3 +13,5 @@ TESTING.md -text
 *.godot text eol=lf
 *.tscn text eol=lf
 *.cfg text eol=lf
+*.cairn binary
+*.qoa binary

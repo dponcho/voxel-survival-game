@@ -1,6 +1,6 @@
 # Architecture
 
-Design baseline: 2026-09-05. Status: implementation specification, not a tested engine. [GAME_DESIGN.md](GAME_DESIGN.md) owns product scope; [PERFORMANCE.md](PERFORMANCE.md) owns budgets; [TESTING.md](TESTING.md) owns evidence requirements.
+Design baseline: 2026-09-05; gameplay-state requirements clarified 2026-09-26; streaming policy settled 2026-12-21; world height, biomes and mesher changed 2026-12-22; moving liquids, falling blocks, light, items and crafting added 2026-12-23; survival and creatures 2026-12-24. Status: implementation specification; [docs/M1_RESULT.md](docs/M1_RESULT.md) and [docs/NEXT_TASK.md](docs/NEXT_TASK.md) record what exists. [GAME_DESIGN.md](GAME_DESIGN.md) owns product scope; [PERFORMANCE.md](PERFORMANCE.md) owns budgets; [TESTING.md](TESTING.md) owns evidence requirements.
 
 ## 1. Engine decision
 
@@ -30,14 +30,14 @@ Place the six design documents at the repository root. The proposed implementati
 | --- | --- |
 | `game/project.godot`, `game/export_presets.cfg` | Project configuration and checked-in export presets |
 | `game/scenes/`, `game/ui/`, `game/scripts/` | Scene composition, interface and high-level orchestration |
-| `game/content/`, `game/assets/` | Validated content definitions and original/licensed assets |
+| `game/art/`, `tools/art/` | Original pictures and shaders, and the scripts that draw the pictures: a file for each family of blocks in `blocks/` and for each kind of creature in `creatures/`. `art.py` finds, redraws and previews them; see [docs/ART.md](docs/ART.md) |
 | `native/sandbox_world/core/` | Engine-independent generation, commands, persistence model and bounded algorithms |
 | `native/sandbox_world/godot/` | Godot registration, Voxel Tools adapters and render integration |
 | `native/sandbox_world/config.py`, `SCsub` | Custom Godot module build integration |
 | `tests/native/`, `tests/integration/`, `tests/fixtures/` | Executable correctness tests and reference data |
 | `benchmarks/scenarios/`, `benchmarks/baselines/` | Versioned workloads and evidence references |
 | `build/dependencies.lock.json`, `build/config/` | Exact source/toolchain pins and target build options |
-| `build/patches/voxel/` | Minimal, reviewable downstream patches when required |
+| `build/patches/godot/`, `build/patches/voxel/` | Minimal, reviewable downstream patches when required |
 | `tools/ci/` | Idempotent setup, build, test, export, package and verification commands |
 | `.github/workflows/` | Cloud CI, cached engine builds, candidate artifacts and releases |
 
@@ -66,7 +66,7 @@ Use one authoritative voxel store in memory through the terrain backend. Workers
 
 One voxel is one metre. World coordinates use signed integers; persistence keys include the world identity and integer chunk coordinates. Use mathematical floor division for negative coordinates: voxel -1 maps to chunk -1, local coordinate 15 for a 16-voxel chunk. Casting toward zero is incorrect.
 
-The 1.0 world is X/Z [-8192, 8192), Y [-64, 192). Physics/render transforms use the standard single-precision engine build within those bounds. Do not enable double-precision builds or claim unlimited coordinates. Generation uses sufficiently wide integer intermediates so coordinate hashing cannot overflow signed arithmetic.
+The 1.0 overworld is X/Z [-8192, 8192), Y [-64, 320), with the sea's surface at 63. The Nether and the End have the same width and Y [0, 128). Physics/render transforms use the standard single-precision engine build within those bounds. Do not enable double-precision builds or claim unlimited coordinates. Generation uses sufficiently wide integer intermediates so coordinate hashing cannot overflow signed arithmetic.
 
 | Representation | Baseline |
 | --- | --- |
@@ -74,15 +74,15 @@ The 1.0 world is X/Z [-8192, 8192), Y [-64, 192). Physics/render transforms use 
 | Render chunk | 32 × 32 × 32 voxels, comprising 2 × 2 × 2 data chunks |
 | Block type | Unsigned 16-bit ID; zero reserved for air; IDs never silently recycled |
 | State | One byte for bounded orientation/variant state where needed |
-| Light | One byte: 4-bit skylight and 4-bit local emissive intensity |
+| Light | Not stored. 16 levels each of sunlight and lamplight, worked out whenever a region is meshed; see section 7 |
 | Stateful block metadata | Sparse, versioned records for containers, workstations and plants |
-| Mesh neighbourhood | One-voxel halo for face visibility/AO; lighting may request a separately bounded region |
+| Mesh neighbourhood | 16 blocks on every side: light reaches 15 of them, faces and corners need one |
 
 Voxel Tools documents 16³ storage chunks and a choice of 16 or 32 for render block size. Larger render blocks trade fewer draw calls for more expensive edits. Arbitrary render block sizes are not assumed. [VoxelTerrain API](https://voxel-tools.readthedocs.io/en/latest/api/VoxelTerrain/).
 
 Empty and uniform channels remain compressed. Unused channels allocate no dense payload. A fully materialized 16³ chunk at four bytes per voxel has 16 KiB of channel payload; metadata, neighbourhood copies, meshes and allocator overhead are separate budgets.
 
-Start with 96 m visual radius and 128 m data prefetch radius, with integer chunk alignment and a halo. Use one visual viewer and a data-only viewer. Measure the actual union of their requests, including vertical extent and padding. A simple cube bound of 19³ data chunks is 6,859 chunks, or about 107.2 MiB of four-byte payload, before overhead; the resident cap is 8,192 chunks. Do not allocate full-height columns on each horizontal request.
+The usual render distance is 96 m, or six chunks, and the player can choose 4 to 24. Request terrain 16 m beyond it, with a one-block data halo for meshing. One viewer covers both. Measure the actual request, including vertical extent and padding. A simple cube bound of 19³ data chunks is 6,859 chunks, or about 107.2 MiB of four-byte payload, before overhead; the resident cap at six chunks is 8,192 chunks. Do not allocate full-height columns on each horizontal request.
 
 Do not assume `view_distance_vertical_ratio` trims `VoxelTerrain`: its documented support is restricted to a `VoxelLodTerrain` mode. Any anisotropic loading policy for this backend needs explicit native support. [VoxelViewer API](https://voxel-tools.readthedocs.io/en/latest/api/VoxelViewer/).
 
@@ -101,9 +101,29 @@ Generation passes:
 5. Enumerate feature anchors in neighbouring macro cells that can intersect this chunk. Clip their contributions locally; resolve overlaps using stable feature priority and ID.
 6. Apply saved edits and state after base generation. A restored edit is never overwritten by a late generator result.
 
+As built (generator version 6), the code is in `native/sandbox_world/core/`:
+
+| File | What it decides |
+| --- | --- |
+| `noise.h` | Hashes and smooth noise in two and three dimensions, integers only |
+| `blocks.h` | Every block: name, shape, what colours it, pictures, how hard it is and which tool it needs |
+| `biomes.h` | Every biome of Java Edition 1.19 with its colours, the five climate fields, and the tables that turn a climate into a biome |
+| `overworld.h` | The height and roughness of the land by the same climate, ground cover, powder snow, plants, where caves and ravines run, and the search for places |
+| `caves.h` | Halls and ponds, the biomes of caves and what grows in them |
+| `ores.h` | Veins of ore, lumps of other rock and great veins, with the numbers of Java Edition 1.19 |
+| `features.h` | Trees, giant mushrooms, bamboo, cacti, sugar cane, boulders and ice spikes |
+| `nether.h`, `the_end.h` | The other two worlds |
+| `world.h` | One interface to all three, and the checksum that Linux and Windows compare |
+
+The overworld works in squares of 16 × 16 columns. Climate and the noise behind lumps and overhangs are worked out on a coarse grid and blended. A square holds its heights, biomes, caves and features, and boxes of blocks are cut from it. It never depends on which box asked first. Features that reach into a box come from the squares around it, always in the same order; where two meet, wood wins over leaves and leaves over vines. The terrain worker and the main thread each keep their own recent squares, so neither waits for the other. A cave or ravine that would break through next to water is left closed there, the ground around a pond is levelled, and no tunnel cuts into it. That dates from before water could flow. It is still right: nothing in new land has to run before the player touches it.
+
+**Ores** lie as in Java Edition 1.19. `OVERWORLD_LODES` and `NETHER_LODES` hold what its data files say about each kind of vein: how many there are in a square, at which heights, how large they are, in which biomes, and how many of their blocks are missing next to the open air. A vein is a string of balls along a slanting line. Which cells it fills is worked out once, for 16 heights in one number, and kept for the squares worked on lately (`VeinCache`, 13 MB for 32 × 32 squares), because a piece of land needs the veins of nine squares. Small veins are measured in 1/1024 of a block: a quarter of all veins of size 4 have no block at all, and a coarser measure would halve the emeralds. Great veins are where two fields are both near zero, and a third one says how rich they are; the noise is spread exactly like that of Java Edition. `test_ores.cpp` compares shapes and amounts with a simulation of Java Edition's rules, height by height, and all of this makes a column of land a third slower to build (0.55 ms instead of 0.40 in the cloud).
+
+To add a biome: give it a line in `CAIRN_BIOMES`, a place in the tables of `BiomePicker`, its ground in `skin_block`, its trees in `growth_of` and its plants in `small_plant`. Caves have `cave_climate` and `dress_hollow` instead, and the other two worlds `nether_biome` and `end_biome`. To add a block: a line at the end of `CAIRN_BLOCKS`, a picture in the file of its family in `tools/art/blocks/`, a word of its name in `materials.gd` unless it sounds like stone, what it leaves in `harvest()` if that is not itself, and recipes. To add another thing to carry: a line at the end of `CAIRN_THINGS` in `items.h` and a picture in `tools/art/draw_items.py`. Then run `python3 tools/art/art.py all`, which redraws every sheet in the right order. Hearts, loaves, bubbles, flames and ice come from `draw_gauges.py`.
+
 Spawn selection is a bounded deterministic search with a safe fallback. Validate essential resources, standing clearance and access to a refuge-sized area. Generation must not recursively load neighbouring chunks or read live scene state.
 
-Saved worlds pin generator version, content mapping and parameters. Existing worlds retain their generator or undergo an explicit migration with a backup. Updating the engine version alone does not authorize changing world output.
+Saved worlds keep every column that was ever loaded, with the generator version that made it. Any change of what the generator builds, however small, needs a new `GENERATOR_VERSION` in `world.h` in the same commit as the new `REFERENCE_FINGERPRINT`. Land that was seen before stays as it was, and where old and new land meet there can be a step, as in Java Edition.
 
 ## 6. Streaming, scheduling and edits
 
@@ -119,13 +139,19 @@ Voxel Tools exposes thread-count controls and a main-thread task time budget. Th
 | --- | --- | --- |
 | Admitted terrain CPU work | 64 jobs, including active jobs | Drop stale prefetch requests; retain a compact desired-region description |
 | Completed CPU mesh payloads | 16 payloads and 32 MiB, whichever binds first | Stop new distant meshing until uploads drain |
-| Undurable game transactions | 8 MiB or 2 seconds of oldest pending work | Pause new mutations; maintain rendering and show saving status |
-| Lighting work | 65,536 queued cells | Coalesce dirty regions and defer; never lose required invalidations |
-| Fluid work | 4,096 active cells | Keep a bounded dirty-region marker; defer remote propagation |
+| Changed blocks that are not in the file yet | 262,144 blocks | Refuse further changes; the player reads why saving fails |
+| Lighting work | No queue of its own | A region whose light may have changed waits once in the queue of meshes, behind the player's own changes |
+| Blocks that are about to run, fall or come loose | 100,000, and 200 falling at a time; 128 things are done per frame | What does not fit is dropped, or waits its turn if it falls. A liquid goes on when something beside it changes or its land is loaded again |
+| Heaps of things that lie around | 1,024 in each of the three worlds | The oldest disappears, as all do after five minutes |
+| Pieces that fly off blocks | 256 | The oldest disappear. They are only for the eye |
 
 These are project requirements. They are not all stock Voxel Tools settings. M1 must instrument the pinned implementation, identify which internal queues bypass admission, and add minimal native hooks where needed. An unbounded internal queue behind a capped public queue fails this design.
 
 Keep safety data resident around the player, independent of whether a GPU mesh exists. Movement checks a swept readiness volume. If necessary data is missing, halt movement at the last safe boundary and prioritize recovery. Ordinary 6.5 m/s traversal must not routinely hit that boundary; the streaming benchmark checks throughput as well as fps. Teleports and world loads use an explicit loading state until their safety region is ready.
+
+As built, one viewer asks for terrain 16 m beyond the point where fog and the camera's far plane end the view. Those 16 m are the time terrain has to arrive before it can be seen, about 2.5 seconds at 6.5 m/s. At six chunks about 512 render regions and 5,500 data blocks are resident; at 24 chunks, 8,100 and 70,000, most of them air or plain stone. Play starts, and a journey ends, once 128 m around the player are ready; the view then widens to the chosen distance as terrain arrives. A raised render distance is followed the same way, so no gap shows. Data blocks are requested nearest first. Render regions are meshed in this order: those the player just changed, those where water, sand or light has changed, then missing ones from the nearest outwards. Every region touched by a change is meant to appear in the next frame, all at once, so that no hole shows at a border. Behind the loading screen more work is admitted at once.
+
+Limits on terrain work pace it and never stop it. Every frame may finish at least one upload and one release however long they take, and no counter or error state may suspend terrain updates. Going over a limit is counted and reported.
 
 Edits are validated commands: reach, inventory, collision, bounds, readiness and complexity admission. A successful command assigns a revision, changes voxel/inventory state consistently, marks affected border meshes and lighting, and queues its persistence payload. Coalesce repeated edits to the same chunk. Main-thread reads/edits must not wait behind a long worker-held spatial lock; use short snapshots, retry/try-lock paths or narrowly scoped native adaptation where required.
 
@@ -133,48 +159,130 @@ Never discard unsaved state during eviction. Once its complete transaction is du
 
 ## 7. Meshing, rendering and lighting
 
-Start with `VoxelTerrain`, `VoxelMesherBlocky`, shared `VoxelBlockyLibrary` resources, hidden-face removal and frustum culling. **The stock blocky mesher does not do greedy meshing.** Its vertex ambient occlusion is useful, but it is not the game's full sunlight/emissive-light system. [Blocky meshing](https://voxel-tools.readthedocs.io/en/latest/blocky_terrain/).
+Terrain uses `VoxelTerrain` with hidden-face removal and frustum culling. Since 2026-12-22 the project builds its own meshes in `core/block_mesh.h`: cubes, water and lava with sloping surfaces, crossed plants, flat covers, vines, torches and cacti. Each corner carries a picture, the colour of its biome, a shade from the direction of the face and the blocks around the corner, and its sunlight and lamplight. `CairnMesher` still derives from the stock `VoxelMesherBlocky`, because Voxel Tools looks up there which blocks stop the player and which can be aimed at. The stock mesher could not colour blocks by biome or draw water, and left surfaces to be split afterwards. Equal faces are not merged yet, except on open water in even light.
 
-Keep at most three terrain material families: opaque, cutout and water. Empty surfaces create no draw calls. Prefer opaque geometry for leaves and small plants where it remains attractive; keep cutout coverage bounded. Use a minimal atlas shader, no normal maps or real-time shadows on the target preset, and linear/distance fog. Use ordinary frustum/backface/hidden-face culling first; dynamic occluder baking is not part of the initial implementation.
+**Things** outside the terrain use the same corners, pictures and light. `CairnMesher.make_item` makes the mesh of something to carry: many blocks look like themselves, and everything else is cut out of its picture, one pixel thick. The same mesh lies on the ground and in the player's hand. All copies of a kind are drawn in one go, as a `MultiMesh` whose buffer the native code fills. **It needs colours, all white:** without them the Compatibility renderer draws it black. Cracks are the faces of the block itself, drawn once more with one of ten pictures. One layered texture holds the pictures of all blocks and then those of all other things.
 
-The project owns a native light field and the shader/mesh attribute path that consumes it. Implement this explicitly in M2/M5; do not assume the upstream mesher automatically reads a custom light channel. Seed skylight from bounded column summaries, propagate at most 15 intensity levels, and propagate removals as well as additions. Persist/reconstruct boundary conditions so load order cannot leave lighting seams. Changing time of day changes a shader multiplier, not every chunk mesh.
+**Creatures** are put together from boxes, 16 pixels to a block, that hang on one another (`core/figures.h`). The boxes of all creatures, their flames and the arrows that fly are one `MultiMesh` and so one draw call. Each box brings its place and the number of its part, and the shader finds that part's picture on one sheet. How they walk, nod, draw a bow, tumble or swell follows from a few numbers that each creature keeps, so nothing is animated by hand.
 
-If geometry cost fails M1, introduce a native greedy cube-face path. Merge only faces with identical material, orientation, transparency class, tiling semantics and compatible light/AO values. Keep non-cube models on their bounded model path. A large atlas quad needs tile-local repeating coordinates with correct filtering; stretching a single tile across the quad is a visual bug. Test seams and lighting before accepting the optimization.
+Keep at most four terrain material families: opaque, cutout, water and lava. The core block set includes stairs/slabs and bounded water/lava/falling-block behaviour; collision shapes, orientation and fluid/light state must remain data-driven with no node per voxel. Empty surfaces create no draw calls. Prefer opaque geometry for leaves and small plants where it remains attractive; keep cutout coverage bounded. Use minimal unlit shaders over one layered texture, no normal maps or real-time shadows on the target preset, and linear/distance fog. Use ordinary frustum/backface/hidden-face culling first; dynamic occluder baking is not part of the initial implementation.
+
+**Light** follows the rules of Java Edition: two kinds with levels from 0 to 15, sunlight that falls straight down from the sky without getting weaker, and lamplight from blocks that shine. From cell to cell both lose one, or more in what is not quite clear.
+
+| File | What it does |
+| --- | --- |
+| `core/light.h` | How much each block takes away and gives, and the light in a cube of 64³ blocks |
+| `core/skyline.h` | From which height up the sky is open over each column of blocks |
+| `game/art/light.gdshaderinc` | What light looks like at this hour, and how the distance fades into the air |
+| `game/scripts/sky.gd` | The hours of the day, the dome, sun, moon and stars |
+
+Light is never stored. It follows from the blocks within 15 steps and from the skyline, so whoever draws a region works it out anew, together with the faces. That way there can be no seams, nothing has to be taken back when a lamp goes, and the file does not know about it. The skyline of a square is found when its first cube is loaded: from the generator alone if nobody changed anything there, otherwise from the blocks in the file. Later changes keep it up to date.
+
+After a change that matters to light, all regions within 15 blocks, and along the column if the sky now reaches farther down or less far, are put into the queue of meshes. Each of them compares what it would be made from with what the screen shows, and keeps its mesh if that is the same. A corner has the mean of the four cells around it, as in Java Edition's smooth lighting. Night falls in the shader: only the colour of full sunlight changes, and no mesh.
+
+In caves the distance is black, outside it has the colour of the sky. Which of the two a surface fades into depends on the sunlight on it and around the eyes, so that a cave's mouth shows the day outside. Regions deep underground are not drawn beyond 124 m; the dome is black wherever one of those would be seen through the ground.
+
+If geometry cost makes whole frames late, introduce a native greedy cube-face path. Merge only faces with identical material, orientation, transparency class, tiling semantics and compatible light/AO values. Keep non-cube models on their bounded model path. A large atlas quad needs tile-local repeating coordinates with correct filtering; stretching a single tile across the quad is a visual bug. Test seams and lighting before accepting the optimization.
 
 An upload budget is both time- and byte-limited. A per-frame deadline cannot preempt a driver call. Measure worst-case individual uploads; split oversized work into bounded spatial payloads or revise the mesher before they enter the render thread. If the selected stock backend cannot enforce that policy, the native integration is incomplete. Keep the previous mesh until replacement is ready; revision checks prevent stale replacement. Also measure deferred driver work at frame end.
 
-Arbitrary checkerboard constructions can overwhelm any practical geometry budget. Define and enforce a local exposed-face limit before admitting edits, using the same rules in both game modes. Initial limits are in PERFORMANCE.md. Reject a complexity-increasing edit with a clear message if necessary; never silently delete existing geometry. The supported envelope is tested, and out-of-envelope stress must fail gracefully.
+Arbitrary checkerboard constructions can overwhelm any practical geometry budget. Define and enforce a local exposed-face limit before admitting edits, using the same rules in both game modes. Initial limits are in PERFORMANCE.md. `CairnWorld.try_edit` counts the faces an edit would leave in every region it touches and refuses it with a clear message if one would pass the limit; never silently delete existing geometry. The supported envelope is tested, and out-of-envelope stress must fail gracefully.
 
 ## 8. Collision and simulation
 
 Disable classic terrain collision generation. Use `VoxelBoxMover` or a measured project-native swept AABB implementation for terrain contact and voxel raycasts for targeting. Projectiles use swept traces. This avoids maintaining triangle-mesh terrain colliders. Custom stairs/slabs require matching collision boxes and dedicated tests; visual meshes do not define collision implicitly. [Voxel collision API and behaviour](https://voxel-tools.readthedocs.io/en/latest/blocky_terrain/).
 
-Use a 60 Hz fixed player/movement tick with presentation interpolation. AI decisions run at 5 Hz, active creature movement at a bounded rate compatible with 60 Hz collision stepping, and fluids/growth on scheduled work. Do not catch up unlimited missed ticks in one frame. A bounded catch-up cap reports overload; it cannot hide a performance failure by slowing the simulation clock.
+Use a 60 Hz fixed player/movement tick with presentation interpolation. The rest of the world, creatures included, moves 20 times a second as in Java Edition, and growth is scheduled work. Do not catch up unlimited missed ticks in one frame. A bounded catch-up cap reports overload; it cannot hide a performance failure by slowing the simulation clock.
 
-Entities use compact records and a spatial hash. Instantiate presentation nodes only for active nearby actors. Maximum counts, sensing radii and path-search expansions are explicit. Terrain edits invalidate nearby path regions, not a global navigation mesh. Growth/workstation catch-up is a bounded arithmetic update, not one iteration per missed tick.
+**What blocks do by themselves** is in `core/physics.h`, by Java Edition's rules and its 20 ticks a second: water and lava run, look for the way down, dry up and turn each other into rock; sand and gravel fall; plants, vines and torches come loose without their hold. Nothing happens to blocks that were left alone. A change makes a block and the six around it think again a few ticks later, and what they do then is the next change, through the same door as the player's own. So nothing ever scans the world. Falling blocks are no part of the ground until they land, and the file keeps them with the player. It also keeps the cubes of 16³ blocks in which a liquid still had something to do when they were unloaded or the world was saved. There it goes on later. Everywhere else liquids stay exactly as they are, as in Java Edition, even if a nearer way down has opened meanwhile.
+
+**What the player carries** goes by numbers. A block has the same number as in the world, and everything else counts from 4,096. All forms of a block (the sides a furnace can face, the halves of a wide chest) are one item, `item_of()`. A stack is an item, how many of it, and how often a tool was used; in GDScript that is a `Vector3i`.
+
+| File | What it decides |
+| --- | --- |
+| `core/items.h` | All things that are no blocks, stacks, tools; how long a block takes with what is in the hand; what it leaves |
+| `core/recipes.h` | Recipes for the grids, what a furnace makes of something, what burns and for how long |
+| `core/drops.h`, `core/chips.h` | What lies around, and the pieces that fly off a block |
+| `core/touch.h` | The room a block takes up, for the player, the crosshair, things and pieces alike |
+| `core/survival.h` | What a body touches; food; health, hunger, breath, fire and cold, and what every danger costs |
+| `core/growing.h` | When a bush bears new berries |
+| `core/combat.h` | How soon an arm recovers, what a blow costs, critical hits and sweeps, bows, shields, armour, difficulty |
+| `core/creatures.h` | All creatures: how they move, what they have in mind, what hurts them and what they leave |
+| `core/paths.h`, `core/rays.h` | How they find a way, and what is in the way of an eye, a blow or an arrow |
+| `core/herds.h` | Who comes, who goes, and who sleeps while the player is far away |
+| `core/shots.h`, `core/blast.h` | Arrows, eggs and snowballs; what a burst tears apart and whom it hurts |
+| `core/figures.h` | What creatures look like, and how they are drawn |
+| `core/noises.h` | What can be heard of the world, and what hums around the player |
+| `game/scripts/bag.gd`, `store.gd` | What the player carries; what is in a chest, or in a furnace and its fire |
+| `game/scripts/bag_screen.gd` | Everything that opens with slots, with the rules of the mouse and the recipe book |
+| `game/scripts/things.gd`, `hand.gd` | Shows what lies around, and what the player holds or their bare arm |
+| `game/scripts/survival.gd`, `veil.gd` | Tells the rules of survival what the player does, and eats; shows flames, ice, darkness and red over the view |
+| `game/scripts/fight.gd` | The player's arm, bow, shield and armour, what they hit, and what hits them |
+| `game/scripts/rest.gd` | Beds: sleeping, and where the player comes back to |
+| `game/scripts/ears.gd`, `materials.gd` | When something is to be heard, and what each block sounds like |
+| `game/scripts/sounds.gd` | The voices that play it, volume and captions |
+
+**What lies around** belongs to `CairnWorld` and moves with the same 20 ticks a second as falling sand: things fall, slide, float on water and drift with it, join others of their kind, burn in lava and disappear after five minutes. Where nothing is loaded they wait and do not get older. What a block leaves appears in the same moment as the block goes, so every handover to the file has either the one or the other. The same holds between bag, chest and ground.
+
+**What keeps the player alive** is in `core/survival.h`, by Java Edition's rules and its 20 ticks a second. Every step of the player asks `CairnWorld.feel()` once what the body touches: water, lava, fire, magma, cacti, thorns, vines, powder snow, a block around the eyes, the void. The answer is a set of bits. `CairnLife.tick()` gets them 20 times a second and does the rest: damage with its pause after every hit, breath, burning, cold, hunger and healing. A fall is counted in `survival.gd` and ends in `CairnLife.land()`. To add a danger: a bit in `Feeling` if it is something one touches, a line in `tick()`, an entry at the end of `Harm` (its numbers are saved with a dead player), what the player reads in `CAUSES` of `explore_hud.gd`, and a line in `_harm_checks()`.
+
+How the land slows somebody down works in both kinds of worlds: bushes, powder snow, lava, and climbing on vines. Everything else needs `survival.on`. Survival worlds have it for good. In creative worlds the pause screen switches it.
+
+**Dying** closes what is open, turns everything the player carried into heaps on the ground and marks the player as dead, all within one step, so the next handover to the file has all of it. The dead stay where they are, also in a world that is opened again, until the player comes back at the starting place of the overworld. `find_footing()` looks for firm ground there, whatever has been built or dug in the meantime. Whoever has used a bed comes back beside that instead, as long as it is there and has room around it.
+
+**Creatures** belong to `CairnWorld` as well. `core/creatures.h` keeps them in one list, 256 at most in a world, and each of them feels, thinks and moves once in a tick by Java Edition's rules: cows, pigs, sheep, hens, zombies, skeletons and spiders. The fourth monster, the smoulder, is our own, a walking heap of stones with embers inside that swells up beside the player and bursts. No creature is a scene node. Looking for a way costs most, so one search looks at 300 cells at most, and once 300 have been looked at in a tick nobody begins another. Whoever has waited longest is first.
+
+**Who is there** follows Java Edition too (`core/herds.h`), in a smaller circle, because fewer creatures fit into a frame here. There monsters appear within 128 blocks of the player, 70 at most. Here it is between 24 and 72 blocks, and 20 at most, which makes it just as likely to meet one. New land gets its herds of animals once, square by square, also in worlds from before there were any. More than 88 blocks away monsters are gone, and animals sleep until the player is within 72 blocks again. For that every area of 64 × 64 blocks knows its sleepers, and which of its 16 squares have had their herds.
+
+**Blows** go through `CairnWorld.strike()`, and whatever hits the player comes back in a list from `take_attacks()`. How strong either is stands in `core/combat.h`. A burst first hurts everybody around, then takes the blocks away through the usual door, and tells the game which chests and furnaces were among them (`take_ruins()`), so that what was in them falls out in the same step.
+
+**To add a creature:** a line at the end of `Species` and `SPECIES` (the numbers are saved), its habits in `graze()` or `hunt()`, what it leaves in `loot()`, where it lives in `herds.h`, its boxes in `figures.h` with a drawing for each in `tools/art/creatures/`, its voice in `VOICES` of `ears.gd`, and its checks in `test_creatures.cpp`. A new way to hurt the player is an entry at the end of `Harm`, and a line in `CAUSES`.
+
+**Sounds** come about in two places. What the world does by itself, the rules in `core/` note down (`Noises`): a creature moans, is hurt or sets a foot down, an arrow sticks, lava meets water. `CairnWorld.take_noises()` hands the notes over in every tick. What the player does calls `ears.gd` directly. That script knows when Java Edition plays something, how loud and how high, and `sounds.gd` plays it: it picks a variant, varies the pitch, and gives it one of 12 voices for sounds that come from somewhere or 6 for those right at the player. If all are in use, the one that matters least makes room, and never a warning such as the hiss of a smoulder. With what hums all the time (water, lava, fire, the air of the Nether, being under water) that makes 24 voices at most. Water, lava and fire hum from the middle of what there is within 12 blocks: `Murmurs` looks at a fifth of them in every tick, and does not see still water at all. Something with a loudness of 1 fades out evenly over 16 blocks, and something louder over so many times more. The files are in `game/sound`, all equally loud, and `ABOUT` in `sounds.gd` mixes them. All of them are synthesised by `tools/sound`; see [docs/SOUND.md](docs/SOUND.md).
+
+**Chests and furnaces** are blocks whose contents lie in a table by their place (`stores` in `explore_world.gd`). A furnace burns only while its place is loaded, and is looked at only while it has something to do. To show its fire it changes its own block through the usual door, which also lights up the place around it.
+
+Maximum counts, sensing radii and path-search expansions stay explicit. There is no navigation mesh that an edit would have to update: a way is found from the blocks as they are. Growth/workstation catch-up is a bounded arithmetic update, not one iteration per missed tick.
 
 ## 9. Persistence and recovery
 
-Use a project-owned native `WorldStore` backed by SQLite, with one writer and bounded readers. The upstream `VoxelStreamSQLite` is a useful reference for block storage, but its public API does not promise an atomic transaction spanning terrain, inventory and player state. The shipped game needs an explicit `VoxelStream` adapter/transaction coordinator; a separate player JSON file beside an independently saved terrain database is insufficient. [VoxelStreamSQLite API](https://voxel-tools.readthedocs.io/en/latest/api/VoxelStreamSQLite/).
+A world is one SQLite file, `worlds/<name>/world.cairn` in the game's data folder, with its backups beside it. It lies outside the game's own folder, so a new build finds it again.
 
-Compile a pinned SQLite implementation once, with deliberate ownership of its linkage. Avoid conflicting duplicate amalgamations between native modules. Use WAL mode with `synchronous=FULL`; perform checkpoints on the disk worker. Verify the actual filesystem/runtime behaviour in crash tests rather than assuming a save call is durable. [SQLite transactions](https://www.sqlite.org/transactional.html), [WAL](https://www.sqlite.org/wal.html).
-
-Logical schema:
-
-| Record | Contents |
+| File | What it does |
 | --- | --- |
-| `world_meta` | UUID, format version, generator/content identities, bounds, clock and creation metadata |
-| `transactions` | Monotonic sequence, simulation tick, complete mutation payload, version and checksum |
-| `chunk_snapshots` | Chunk coordinate, incorporated transaction sequence, compressed block/state payload and checksum |
-| `state_snapshots` | Player, inventory, entities, containers and progression at an identified sequence |
+| `native/sandbox_world/godot/cairn_save.*` | Reads and writes the file, on a thread of its own |
+| `native/sandbox_world/core/saved_column.h` | The bytes of one column of blocks |
+| `native/sandbox_world/core/changes.h`, `edit_store.h` | Changed blocks that the file does not have yet |
+| `game/scripts/worlds.gd` | Folders, seeds, backups, deleting |
+| `game/scripts/world_menu.gd` | The pages of the menu |
 
-Journal authoritative after-values and explicit IDs, including all sides of inventory/world changes. Replaying must not call a recipe RNG or generation function to rediscover an outcome. Commit coupled state changes atomically. A block removed and its item awarded are one logical transaction. Snapshots are acceleration data; transactions after their incorporated sequence remain recoverable. Prune journal prefixes only after every affected snapshot and the pruning watermark are committed consistently.
+**What is kept.** Every column of 16 × 16 blocks that was ever loaded, from bottom to top, as Java Edition keeps them. A later version of the generator therefore only shapes land that nobody has seen. Beside its blocks a column keeps what the generator knew about it: biomes, the height of the land and the kind of its caves. It takes about 4 KB in the file, which makes 16 MB per square kilometre of the overworld. Until version 5 of the generator it was 9 MB, because the rock held far fewer veins.
 
-Target a durable batch at least once per second in active play. Distinguish visible changes from durable changes in diagnostics. The 2-second/8-MiB pending ceiling pauses new mutations if the writer stalls. Save and Quit waits asynchronously for a barrier covering all accepted commands and the final player state, then closes cleanly. On failure, keep the session recoverable and show the problem rather than claiming success.
+| Table | Contents |
+| --- | --- |
+| `world` | Name and value: the world's name, seed, whether it is for survival or creative, when it was made and last played, all generator versions that shaped it, the last build that wrote it, and the player as JSON: which world, place, view, flying, falling and how far already, health, hunger, breath, fire and cold, where they died last, where their bed is, the 36 slots, armour and the other hand, the time of day, the difficulty, blocks on their way down, where liquids are still running, and what lies around, which creatures are awake and which arrows are stuck in each of the three worlds |
+| `columns` | Id (which world, z, x), the generator version that made it, one bit for every cube of 16³ the player changed, and the blocks: a palette for each cube, packed cells, zstd, with length and checksum |
+| `stores` | Id (which world, y, z, x) and what is in the chest or furnace there: JSON, zstd, with length and checksum. Empty ones are not listed |
+| `creatures` | Id (which world, z, x) of an area of 64 × 64 blocks, which of its 16 squares have had their first herds, and who sleeps there: JSON, zstd, with length and checksum |
 
-Backups use a consistent database snapshot, not a casual copy of the main file while WAL is active. Keep three rotating checkpoints; expose restore in the game. World-format migrations create a backup, validate the result and preserve the original if interrupted. Unsupported future formats open read-only for metadata or are refused; they are never rewritten automatically.
+**One transaction.** About a second after a change, and every 15 seconds otherwise, the game hands over all changed blocks, the state of the player, the contents of every chest and furnace that has changed and every area where somebody fell asleep or woke up, all of the same moment. They reach the file together or not at all, so nothing can be lost or doubled on its way between the land, the ground, the bag and a chest. The journal (WAL with `synchronous=FULL`) is on the disk before a handover counts as written. No block is mined without its item in the same transaction, and that has to stay so: whatever comes later and belongs together goes into this same handover, never into a file of its own.
 
-Default saves use a stable `user://` game-data directory independent of build version. Portable-data mode resolves a writable `data/` beside the executable through the application path service; this is game functionality, not Godot editor self-contained mode. Use a per-world lock to prevent two processes writing the same world. Treat disk-full, permissions, corrupt payloads and unavailable paths as tested states.
+**Nobody waits.** `CairnSave::write` only swaps two containers. The thread then changes the columns and writes them. Columns the terrain worker built for the first time are queued; the thread builds them once more as a whole and writes them in groups of 32, and rests as long as it worked, so that it takes half of one core at most. Until changed blocks have arrived in the file they stay in memory, and the generator lays them over what it reads. At most 262,144 may wait; then further changes are refused.
+
+**When something goes wrong**
+
+- The file cannot be written (full disk, no permission, another program holds on to it): the player reads why on the screen, and the game keeps trying. On leaving, only the player can decide to give up.
+- A piece is damaged: its checksum shows it, it is built anew, and the player is told.
+- The file as a whole is damaged: it is refused with the advice to go back to a backup.
+- The world is already open in another window, or a newer version of Cairn has played it: it is refused and stays as it is.
+
+**Backups.** On opening a world that was played since the last one, at most about once a day, the thread first writes a compact copy (`VACUUM INTO`, renamed when complete). Three are kept. Going back to one turns the present state into a backup too. Deleting a world moves its folder to the recycle bin.
+
+**Versions.** `CairnSave::FORMAT` numbers the file format, `GENERATOR_VERSION` the generator. Numbers of blocks, things and biomes and the bytes of a column are fixed by checksums in `test_saved_column.cpp`; add new ones at the end. Raise the format for anything an older game could not read or would throw away, such as a new field about the player. Every later version reads all earlier formats; `tests/fixtures/` holds a world of each, and `save_check.py` opens them. A world of an earlier format gets a backup before anything new is written into it. Format 2 (2026-12-23) brought running liquids, torches and cobblestone, and the time of day. Format 3 followed on the same day with items, stacks, things that lie around, and the table `stores`. Whoever carried more in an older world than 36 slots hold keeps it: the rest moves up as slots become free. Format 4 (2026-12-24) says whether a world is for survival, and keeps health, hunger and the like. Worlds from before are creative. Berries that were carried as blocks turn into the things they are now. Format 5 (2026-12-25) brought creatures and the table for the sleeping ones, armour, the other hand, beds, difficulty, and being sick or poisoned. Older worlds are on Normal, and their land gets its first herds when the player is there again.
+
+Crops that are not loaded pause, as furnaces do, and the age of dropped items never follows the system clock. The core reference is a behaviour contract, not compatibility with Minecraft's saves or protocol.
+
+A portable mode that keeps worlds beside the executable is still to come.
 
 ## 10. Automated cloud build and ZIP delivery
 
@@ -227,12 +335,12 @@ GitHub-hosted machines can validate builds and logic, but their hardware is not 
 
 | Risk | Resolution required before expansion |
 | --- | --- |
-| OpenGL upload/deletion stalls | M1 individual-operation and whole-frame traces; bounded native work if upstream controls are insufficient |
-| CPU oversubscription/thermal throttling | M1 one/two-worker comparison and sustained target benchmark |
-| Geometry explosion | M1 exposed-face stress, then mesh splitting/greedy path and admission limits |
+| OpenGL upload/deletion stalls | Settled in M1: work is split and paced, and the whole frame decides. Recheck with the in-game performance check as content grows |
+| CPU oversubscription/thermal throttling | M1 chose one worker; a sustained target run remains for M7 |
+| Geometry explosion | Mesh splitting and an edit limit are in place; add greedy meshing if whole-frame results need it |
 | Module build drift or missing runtime dependency | M0 clean-cache build, matching classes and DLL audit |
-| Inconsistent saves between systems | M3 crash-injected atomic transaction/replay proof |
+| Inconsistent saves between systems | One transaction for blocks, player, chests and furnaces, checked by ending the game while it saves (`tools/ci/save_check.py`) |
 | False determinism | M2 Windows/Linux golden hashes under reordered and cancelled requests |
-| Missing light/queue hooks in upstream API | Explicit native implementation work; never treat an architectural requirement as an existing feature |
+| Missing light/queue hooks in upstream API | Settled: the project's own mesher works out light, and patches order the queues |
 
 Changing an engine pin, save format, generation rule or certified profile invalidates the relevant evidence. Record the decision and rerun its gate before claiming it is resolved.

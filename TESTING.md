@@ -1,6 +1,6 @@
 # Testing and build verification
 
-Design baseline: 2026-09-05. Status: required test plan; no tests or game builds were executed as part of writing these documents. References to scripts and application flags below are interfaces to implement in M0 and subsequent milestones.
+Design baseline: 2026-09-05; Java core requirements revised 2026-09-26; performance checking revised 2026-12-21. Status: required test plan. Section 3 lists the automated checks that exist today.
 
 ## 1. Evidence levels
 
@@ -30,6 +30,16 @@ Measure cloud algorithm benchmarks as regression signals. Use normalized work co
 
 ## 3. Meaningful native tests
 
+Automated checks today:
+
+| Check | Where it runs | What it covers |
+| --- | --- | --- |
+| `tests/native/*.cpp` | Linux, with address and undefined-behaviour sanitizers. Every file is picked up automatically | All three worlds are unchanged, and the same however they are cut into pieces; every built biome exists and can be entered; every kind of vein has the shape, the amount and the heights that a simulation of Java Edition's rules gives, and great veins are the same however the land is cut; water has a bed and banks and plants have ground; natural land stays below the detail limit; features hold together and leave room to walk; the Nether can be crossed on foot and the End's island is whole; faces, shades, light and pictures of all block shapes; light against a slow and simple version of itself, and the open sky against the blocks; how far liquids run, what they turn into, what falls and what comes loose; how things that lie around fall, slide, float, join and disappear; how long every kind of block takes with every tool, and what it leaves; every danger, food and effort with its numbers, and how long bushes take for new berries; all recipes, wherever they lie in the grid, and that everything can be had without ever getting something for nothing; how strong every weapon hits after how long, what armour and difficulty leave of it, and being sick or poisoned; how creatures walk, climb, swim, hunt, shoot, flee, burn and burst, and what they leave; who comes where and when, who sleeps and who wakes; how often creatures say something, where their steps, cries and arrows are heard, and where water and lava hum; that the pictures of their parts fit; edit storage; the bytes of a saved column and the numbers of blocks, things and biomes never change; loading order and range; work pacing never stalls |
+| `--self-test` | Editor, both players, and two offline extractions | Native classes, build identity, one terrain worker, the same worlds as on Linux, writable data folder, all sounds in the package |
+| `--explore-check` | Editor and both players | Real sessions through the menu, mouse and keyboard: loading, aiming, holding to mine, placing, bridging and building upwards, cutting a tree, walking, sprinting and flying, swimming and climbing out, a flower that loses its ground, water let out of a basin and dammed up again, water at rest that is the same after its land was unloaded, and water that goes on where it was interrupted, lava meeting it, a falling pillar of sand, day and night, a torch that lights up the regions beside its own and leaves no trace when it is gone, a dark hut and the sun through a hole in its roof, no sky shining through the ground, travelling to biomes and to the other two worlds and back, to coordinates on the ground, in the air and inside rock, falling out of the End, a drop that pops out and flies to the player, throwing things, cracks, tools that are slower and faster, wear out and break, every line of the table of dangers in [JAVA_CORE_REFERENCE.md](docs/JAVA_CORE_REFERENCE.md#implemented-so-far) with what it costs in the real world, digging free, climbing, freezing, starving and healing, eating with the button held, picking and planting berries, a survival world without flight and travel, dying with the bag open, leaving while dead and in the middle of a fall, coming back on firm ground where somebody has poured lava, dying in the other two worlds, animals that walk, flee, eat, get shorn, dyed and milked, every kind of blow with what it costs and how it wears the weapon, critical hits, sweeps, blows out of a sprint and those of a tired arm, monsters that find the player and hit, shoot and burst, armour, shield, bow and what is in the other hand, sleeping, being woken, coming back beside a bed, beds that burst, that every block and creature has its sound and every sound its use, what is heard while digging, walking, swimming, fighting, falling and eating and from where, never more than 24 voices, captions, sliders and silence during a pause, a day and a night in which creatures come by themselves, every click and drag in the bag, some thousand clicks at random in all screens with slots after which nothing is missing or doubled, crafting by hand, at a table and with the recipe book, a furnace that smelts, runs out of fuel and goes on where it was in a world that is opened again, single and wide chests, buckets, changing the render distance without a gap showing, an over-detailed region; creating a world, leaving it and coming back to the same place, hour, bag, chests and blocks in all three worlds; refusing files that are damaged, from a newer version or not Cairn's; backups, going back to one, deleting a world |
+| `tools/ci/save_check.py` with `--save-check` | Both players | The game moves 600 stones between the world, the ground, the bag and two chests, dies now and then with all it carries, puts a breastplate on and off, lets a dozen sheep fall asleep and wake up, and saves all the time. It is ended by force six times in the middle of that, and another program holds on to its file for a while: no stone, sheep or breastplate is ever lost or doubled, and nothing reported as saved is missing. Pieces of the file are damaged: they are built anew, and the player is told. At the end a world of every earlier format in `tests/fixtures/` is opened, and its land and stones must be as they were. `save_check.py fixture <name> <command>` makes such a world; add one whenever the format changes, and play this check by hand after every change of the generator |
+| `--performance-check --quick` | Both players | The performance route in short form, at 6 and 24 chunks: moves, edits, no missing terrain, queues drain. Frame times on hosted machines are ignored |
+
 | System | Required cases and invariant |
 | --- | --- |
 | Coordinates | Floor division/local coordinates at -17, -16, -1, 0, 15, 16 and world limits; reconstruction returns the original coordinate |
@@ -38,7 +48,7 @@ Measure cloud algorithm benchmarks as regression signals. Use normalized work co
 | Structures | Anchors on faces/edges/corners and overlapping features; no seams, duplicates or load-order dependence |
 | Meshing | Single block, two blocks, solid volume, empty chunk, borders, checkerboard and mixed materials; correct visible faces/winding and bounded output |
 | Greedy path, when implemented | Coverage equals a simple reference mesher; no merge across incompatible light/material/AO; tiled UVs remain correct |
-| Light | Add/remove emitter, roof opened/closed, chunk unload/reload, boundary propagation; converge to the reference bounded solver |
+| Light | Add/remove emitter, roof opened/closed, chunk unload/reload, boundary propagation; the same as the reference solver |
 | Collision | Negative coordinates, seams, crouch clearance, ledges, fast falling, stairs if supported, missing terrain and world boundaries |
 | Transactions | Mine/place/craft/drop/collect/death/container transfers preserve item accounting and never apply only one side |
 | Scheduling | Queue caps, stale result rejection, epoch reuse, fairness for saves, bounded catch-up and cancellation |
@@ -59,7 +69,22 @@ Missing data must never become air in collision or mining. Inventory is charged 
 
 Instantiate every shipping scene and content family through tests or a content-validation scene. Parsing only the main script does not validate all resources. Use warning/error policy appropriate to owned code; retain upstream warnings separately instead of suppressing meaningful project failures.
 
+Review animated presentation in motion over several cycles and during movement,
+turns, edits and transitions. Check repetition, synchronized resets, popping,
+flicker and input responsiveness as well as still images. Record deliberate
+visual compromises with their scope and replacement milestone. An optimization needs a measured benefit and preserved
+behaviour, including these motion checks when relevant. No overall test-pass
+percentage can override a failed correctness or performance gate.
+
+### Core Java-style behaviour checks
+
+Use [the core reference contract](docs/JAVA_CORE_REFERENCE.md) for movement/sneak ledges, target reach, block hardness/tool drops/durability, stairs/slab collision, 9+27 inventory/armour/offhand, shaped/shapeless 2×2/3×3 crafting and recipe-book assistance. Test furnace input/fuel/output transactions, hunger/saturation/regen, bed obstruction/respawn, death-drop expiry in loaded simulation time, bounded cap saturation without item loss, farming/breeding, local water/lava and falling-block borders. Unloaded crop/furnace work must stay paused. Verify Creative-style flight/instant breaking/catalogue independently of survival consumption.
+
+Compare original rendered block materials, silhouettes, held tools, hotbar/grid and interaction feedback at 720p against the intended reference. Record intentional differences; a matching interface label is not behaviour or visual proof. Automation circuits, enchanting, brewing and boss progression are post-1.0 and are not exit tests for core 1.0.
+
 ## 5. Persistence fault injection
+
+`save_check.py` does the most important part of this today; see section 3. It was run by hand with 200 forced ends on 2026-12-22, and it does notice when blocks and player are written in two transactions instead of one. Also tried by hand that day, on Linux: a full disk and files spoiled at random (nothing crashed, the player was told, and saving went on once there was room again), whole sessions under a thread sanitizer, and an old world opened with a generator that builds other land (what had been seen stayed the same to the block). Everything below stays the plan for what the game does not have yet.
 
 Use temporary worlds and a deterministic driver. Inject failure before/after transaction append, commit, snapshot write, pruning watermark, backup and migration. The cloud process controller can terminate the game at declared test hooks; this is never performed against a player's saves.
 
@@ -85,47 +110,34 @@ A standard hosted Windows VM may lack a usable OpenGL context. Headless success 
 
 Ordinary artifacts may expire under repository retention settings. Keep accepted milestone/release packages and their provenance in durable release storage according to repository access settings. Do not make a private project public to obtain different CI limits.
 
-## 7. Built-in performance harness
+## 7. Built-in performance check
 
-Expose **Run performance check** in the main menu. It creates a temporary benchmark world and uses the fixed HD 620 profile. Display progress, allow cancel and write reports locally. It does not read or alter player worlds and does not automatically send telemetry.
+**Performance check** in the main menu plays a fixed two-minute route in the real world at the chosen render distance, with vertical sync off, and gives a plain result. It plays in a world file of its own, so that saving is part of the load, and deletes it afterwards. It sends nothing anywhere. Esc stops it.
 
-A quick diagnostic may run fewer scenarios, but cannot claim full certification. The complete check performs a 3-minute warm-up followed by:
+| Phase | What happens | Frame limit |
+| --- | --- | ---: |
+| Warm-up | Ten seconds of walking, not judged | |
+| Normal play | One minute of walking at 4.5 m/s, hopping up steps, with 3 block changes per second | 16.667 ms |
+| Fast travel | One minute at a constant 6.5 m/s with five changes of direction, two of them full turns, and 4 block changes per second | 33.333 ms |
+| Stop | Terrain work must be finished within 5 seconds | |
 
-| ID | Scenario | Duration | Frame gate |
-| --- | --- | ---: | --- |
-| N1 | Settlement traversal: fixed camera route, 12 active creatures, storage/crops, day and night samples | 3 min | Normal 60 fps |
-| N2 | Cave mining and border building: 2 accepted edits/sec, lamps placed/removed, regular autosaves | 3 min | Normal 60 fps |
-| H1 | New-terrain sprint: 6.5 m/s, 180° turn every 15 sec, representative region/cave boundaries | 4 min | Heavy ≥30 fps |
-| H2 | Combined streaming: sprint plus rain, 24 active creatures, autosaves and 4 edits/sec where valid | 4 min | Heavy ≥30 fps |
-| N3 | Dense permitted construction: upper supported complexity, view rotation and ordinary interaction | 2 min | Normal 60 fps |
-| R1 | Stop/recover and revisit previously edited terrain | 1 min | Normal after ≤5-sec backlog recovery; heavy gate during recovery |
+The route, seed, speeds and edits are fixed in `performance_check.gd`. Movement and edits follow simulation time, so a slow computer cannot do less work and appear faster. A run that gets stuck or makes no edits does not pass.
 
-The full check is approximately 20 minutes including warm-up. During development, run only applicable scenarios; M1 can use deterministic proxy actors/work loads before the final systems exist. Proxy results qualify only the engine experiment. Replace proxies with real systems and rerun before their milestones and 1.0 qualification.
+Creatures come by themselves on this route as anywhere else, animals on the land and monsters in caves, and the report says how many there were. The check plays by day in a creative world, so nobody hunts the player in it. As further systems arrive, add their load to the phase where a player would meet it: rain to fast travel. A later settlement or dense-construction phase is welcome once there is something to build.
 
-The camera/input route, seeds, weather schedule and workload version are committed. Scenarios use simulation-time commands so a slow run cannot reduce the workload and then appear faster. Report simulated time versus wall time; stalled or dropped simulation ticks fail the run. Track actual accepted edits and creature activity so a silently empty test cannot pass.
+## 8. Results and report
 
-Run the suite uncapped for deadline capacity, then a paced diagnostic pass for display/input behaviour. Record first-use rendering separately: shaders/content must be prepared during an explicit loading state or pass first-encounter gameplay deadlines. Shader caches from a prior run must not hide a recurring startup problem.
+[PERFORMANCE.md](PERFORMANCE.md) defines the rule. The check reports:
 
-## 8. Measurements and report schema
+- **Passed**: frame times, memory and terrain were all within limits.
+- **Did not pass**: with the reasons.
+- **Please run it once more**: only a few isolated frames were late, or the window lost focus.
 
-Use monotonic high-resolution timing. Measure application frame intervals and engine phases directly, with asynchronous GPU timers only where supported; never block waiting for a GPU query. A missing GPU metric is `unavailable`, not zero. An engine frame callback is not proof of physical scanout time: label presentation estimates accurately. If pacing remains ambiguous, retain “inconclusive” rather than overstating the measurement.
+Going over a smaller engine target is listed under "worth a look" and does not change the result.
 
-Each report contains:
+`report.txt` and `report.json` are saved under `performance/` in the game's data folder, with the build, computer, render distance, both phases' frame times, memory, draw calls, missing terrain, edit delays and terrain work. The slowest frames are listed with the second they happened in. The route is always the same, so one that comes back at the same second belongs to the game. Reports hold no user names, paths or world contents. A value of -1 means it could not be measured. A report belongs to the build and render distance named in it. Milestones are judged at six chunks. A debug build or an older commit cannot stand in for a release.
 
-| Field group | Required data |
-| --- | --- |
-| Identity | Game commit, engine/module commits, executable and package hashes, content/generator/scenario versions |
-| Machine | CPU/GPU/driver/OS, renderer path, installed and available RAM, power state, display refresh; unknown values remain unknown |
-| Configuration | Resolution, render scale, visual/data radii, worker count, all relevant effects and caps |
-| Frame results | Sample counts, p50/p95/p99/p99.9/max, average fps, deadline-miss count and worst-event context |
-| Resource results | Peak private bytes/working set, GPU counters or estimates, per-pool high-water marks, draw calls and triangles |
-| Streaming | Requested/completed/cancelled jobs, queue high-water marks, service/arrival rate, upload/delete time, readiness stops |
-| Correctness | Edits accepted/rejected, durable watermark/lag, stale results discarded, collision/readiness errors |
-| Outcome | Per-scenario pass/fail/inconclusive, explicit reasons and raw-data filenames |
-
-Write `summary.json`, `summary.txt` and a bounded/streamed frame CSV under a diagnostics directory. Keep diagnostic overhead below 1% in an A/B check and account for file I/O. Long runs stream buffered samples rather than growing an unbounded array. Exclude personal usernames, full save paths, private world contents and credentials from the shareable report.
-
-For a candidate to be target-certified, its exact executable and content must match the accepted report. A report from a debug editor or an older game commit cannot certify the release. The evaluator compares against PERFORMANCE.md; p99 alone cannot override maximum-frame or throughput failures.
+When a phase is added or the route changes, prove once that the check still notices a failure, for example by removing the loading margin and confirming that it reports missing terrain.
 
 ## 9. Long-run and adversarial checks
 

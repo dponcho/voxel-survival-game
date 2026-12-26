@@ -1,12 +1,12 @@
 # Roadmap
 
-Design baseline: 2026-09-05. Status: planning complete; implementation has not started in this document package. No milestone below is marked achieved. This is an evidence-gated sequence, not a calendar or an estimate that an LLM can finish the game in one pass.
+Design baseline: 2026-09-05; core Java-style product requirements revised 2026-09-26; M1 decided 2026-12-21. This is a sequence, not a calendar. M0 and M1 are done, worlds are saved (M3), structures are what M2 still lacks, and M4 waits only for the laptop's word on creatures. [docs/NEXT_TASK.md](docs/NEXT_TASK.md) says what comes next.
 
 ## 1. Delivery rule
 
 Every milestone produces a portable Windows candidate ZIP, build identity, test results, known limitations and the next bounded task. The user only downloads, extracts and runs builds. Codex Cloud and GitHub Actions own source editing, tools, tests and compilation.
 
-Keep the main branch exportable after M0. Finish one working increment before opening the next. Correctness, save integrity and the 720p performance contract remain release gates throughout; content volume is not a substitute for passing them.
+Keep the main branch exportable after M0. Finish one working increment before opening the next. Correctness, save integrity and the 720p performance contract remain release gates throughout; content volume is not a substitute for passing them. Prefer the next thing a player can feel. Return to engine work for a problem reproduced in play or found by the performance check.
 
 The product scope is [GAME_DESIGN.md](GAME_DESIGN.md). Implement the architecture in [ARCHITECTURE.md](ARCHITECTURE.md), budgets in [PERFORMANCE.md](PERFORMANCE.md) and checks in [TESTING.md](TESTING.md). Repository agents follow [AGENTS.md](AGENTS.md).
 
@@ -15,13 +15,14 @@ The product scope is [GAME_DESIGN.md](GAME_DESIGN.md). Implement the architectur
 | Milestone | Concrete deliverable | Exit evidence |
 | --- | --- | --- |
 | **M0 — Cloud build foundation** | Pinned engine/module sources; project module registration; Compatibility project; matching Windows editor/debug/release templates; automated export/package jobs; title screen and self-test entry | A cold-cache source-to-ZIP run succeeds; fresh extraction launches offline; native classes exist in the exported executable; dependency audit passes |
-| **M1 — Target-machine engine proof** | Flat terrain and representative terrain stress fixtures; bounded streaming/meshing; 16-vs-32 render-chunk comparison; one-vs-two terrain-worker experiment; voxel-box movement; metrics and automated benchmark | Actual HD 620 release-build report passes the initial normal/heavy frame gates and memory ceilings; queues plateau; no collision holes; oversize uploads/geometry are bounded |
-| **M2 — Deterministic editable world** | Native seeded regions, caves/deposits, safe spawn, cross-chunk structures; validated edit admission; mesh seams; sunlight/emissive data-to-shader prototype | Windows/Linux golden output matches under reordered/cancelled generation; boundary edits and light removal/reload tests pass; real-world route still fits M1 budgets |
-| **M3 — Durable persistence** | Atomic terrain/inventory/player transactions; chunk snapshots, replay, recovery, version guards, three rotating backups and save UI | Crash/kill/disk-error tests preserve all committed state and never duplicate items; eviction/reload and old-world fixtures pass; saving does not break frame gates |
-| **M4 — First playable survival slice** | One region; mining, placement, tools, inventory, hand crafting, workstation, food, a hostile creature, death/recovery, save/quit and first-session guidance | A fresh world supports gather → craft → build → survive → save → relaunch; transactions remain correct through death/crafting; ordinary-play benchmark passes |
-| **M5 — Complete systemic survival** | Bounded creature AI, farming, cooking, workstation catch-up, weather/exposure, local water behaviour, day/night and finished lighting | All scheduled systems obey budgets; loaded/unloaded state is consistent; no unbounded simulation; night/rain/combat/edit/save combined scenario passes |
-| **M6 — Complete progression and content** | Four regions, three workstation families, three landmark families, five creature roles, original assets/audio, cairn progression, final expedition and continuing sandbox | Scripted traversal proves progression reachability; a full playthrough reaches the ending and continues; no essential placeholders; asset/recipe/licence checks pass |
-| **M7 — Product hardening** | World manager, free-build mode, settings/remapping/accessibility, save restore, portable-data mode, diagnostics, polished onboarding | Clean-path/upgrade/input/focus tests pass; 30-minute traversal, 2-hour soak and dense-construction scenarios meet gates; no save loss or sustained memory growth |
+| **M1 — Target-machine engine proof** (done) | Terrain stress tests on the laptop; bounded streaming/meshing; 16-vs-32 render-chunk and one-vs-two worker comparison; voxel-box movement | HD 620 release-build reports pass on whole-frame time, memory and missing terrain. See [M1_RESULT.md](docs/M1_RESULT.md) |
+| **P1 — Playable Explore prototype** (done) | Open Explore, walk and jump, aim, mine and rebuild in a temporary world | Verified Windows candidate, visible targeting and mining feedback, border edit and collision checks, no item loss on failed placement, clean session reset |
+| **M2 — Deterministic editable world** (under way) | The biomes of Java Edition 1.19, the Nether and the End; caves/deposits, safe spawn, cross-chunk structures; validated edit admission; mesh seams; sunlight/emissive data-to-shader prototype | Windows/Linux golden output matches under reordered/cancelled generation; boundary edits and light removal/reload tests pass; real-world route still fits M1 budgets |
+| **M3 — Durable persistence** (done for what exists) | Atomic terrain/inventory/player transactions; chunk snapshots, replay, recovery, version guards, three rotating backups and save UI | Crash/kill/disk-error tests preserve all committed state and never duplicate items; eviction/reload and old-world fixtures pass; saving does not break frame gates |
+| **M4 — First playable survival slice** (built, not yet measured on the laptop) | Java-style movement/mining/placement with crack, particle and drop animations, tool tiers/durability, 9+27 inventory, 2×2/3×3 grid crafting, furnace, hunger/food, bed, hostile creature, transactional death drops, save/quit and first-session guidance | A fresh world supports gather → craft → build → survive → save → relaunch; transactions remain correct through death/crafting; ordinary-play benchmark passes |
+| **M5 — Complete systemic survival** | Bounded creature AI/breeding, farming/hydration, cooking, loaded-area furnace/crop ticking, armour/combat/shields, weather, local water/lava and falling blocks, sleep/day/night and finished lighting | All scheduled systems obey budgets; loaded/unloaded state is consistent; no unbounded simulation; night/rain/combat/edit/save combined scenario passes |
+| **M6 — Complete core progression and content** | Crafting table/furnace, three landmark families, at least five creature roles, full scoped building set and wood/stone/metal progression, original assets/audio and open-ended play | Scripted traversal proves core progression and building/food reachability; a full survival playthrough continues freely; Java core behaviour/visual comparisons and asset/recipe/licence checks pass |
+| **M7 — Product hardening** | World manager, Creative-style free-build catalogue/flight, settings/remapping/accessibility, save restore, portable-data mode, diagnostics, polished onboarding | Clean-path/upgrade/input/focus tests pass; 30-minute traversal, 2-hour soak and dense-construction scenarios meet gates; no save loss or sustained memory growth |
 | **M8 — 1.0 release candidate** | Final candidate ZIP, notices, release notes, checksums, retained build inputs and exact-build evidence | All scoped systems complete; three target-machine qualification runs pass; cloud gates green; previous saves migrate safely; release uses the exact validated package |
 
 ## 3. M0: first implementation task
@@ -38,15 +39,61 @@ When a repository is connected, implement this task before gameplay:
 
 M0's source lock, scripts and workflow YAML are implementation deliverables. They do not exist merely because they are specified here. A supplied repository/authorized GitHub connection is needed to run that pipeline; do not invent a successful action run or a download URL.
 
-## 4. M1: architecture kill gate
+## 4. M1: decided
 
-Do not spend weeks building content on an unqualified engine. The first representative engine experiment must include: a visible surface, cave-heavy geometry, a permitted dense-build fixture, one-block edits on borders, persistent-direction sprinting, rapid turns and resource eviction. A flat plane alone does not qualify the architecture.
+M1 asked whether this engine can carry the game on the target laptop before content is built on it. It can. [M1_RESULT.md](docs/M1_RESULT.md) gives the evidence, the chosen profile (32³ render blocks, one terrain worker) and its limits. The experiments, their evidence files and their tools stay on the branch `codex/m1-engine-proof`, at [commit 0ead1cf](https://github.com/dponcho/voxel-survival-game/tree/0ead1cf93c0169d0cf6716bac41703a0ab0a23e1).
 
-Compare the stock 32³ render path with 16³ render blocks and one versus two terrain workers. Keep the same resolution, scene and view distance. Record cost attribution: generation, meshing, upload, deletion, draw submission, collision and GPU work.
+The test terrain was simple, and there was no saving, lighting or wildlife. The question therefore comes back whenever a milestone changes what a frame costs, and the performance check in the menu answers it in two minutes. The first generated hills passed it on the laptop on 2026-12-22. The world of biomes that replaced those hills the same day averaged 113 fps there at 12 chunks, with two single late frames. If it fails, find the cause and make one bounded fix. Implement native greedy meshing or finer upload work only when a whole-frame result shows the need. Replacing the voxel backend is the last escalation, after a measured comparison.
 
-If the contract fails, isolate the bottleneck and perform one bounded optimization experiment. Implement native greedy meshing or finer upload work only when evidence identifies its benefit. If upstream queue/admission/locking behaviour prevents compliance, patch the narrow integration point and test it. Replacing the entire voxel backend is the last escalation after a measured comparison.
+### M2 so far
 
-If no actual laptop report is available, M1 remains **target-unverified**. Cloud work may continue on deterministic generation and persistence correctness, but do not certify M1 or substantially expand content. Running the game's own automated check is sufficient; the user never installs a test harness or serves as a CI runner.
+| Part | State |
+| --- | --- |
+| Seeded terrain by climate, as in Java Edition since 1.18: seas, rivers, plains, hills, mountains, cliffs and overhangs, caves with walk-in mouths, ravines, wide halls with ponds | Done. The same world is verified on Linux and Windows |
+| Biomes | Done: all 62 of Java Edition 1.19, 52 in the overworld and five each in the Nether and the End |
+| Trees and plants | Done: 16 kinds of trees, giant mushrooms and fungi, bamboo, chorus, cacti, sugar cane, boulders, ice spikes, flowers, grasses, vines, kelp and corals. Leaves stay when the trunk is cut |
+| The Nether and the End as worlds of their own | Done. Reached from the pause screen for now |
+| Water: lakes, rivers and seas to swim in, ice and icebergs | Done |
+| Water and lava that run, sand and gravel that fall (from M5) | Done, by Java Edition's rules |
+| Safe spawn | Done: a clearing in a mild biome near the centre |
+| Edit admission and detail limit | Done, including unloading and coming back |
+| Render distance setting | Done: 4 to 24 chunks, six unless the player changes it |
+| Eight ores, deepslate and other rock at the heights of Java Edition | Done |
+| Structures such as villages, mineshafts and fortresses | Not started |
+| Sunlight and lamps, day and night, dark caves, torches | Done, by Java Edition's rules |
+| Same output when requests are reordered or cancelled | Done. Each block depends only on the seed and its position, and a test builds all three worlds whole and in uneven pieces |
+
+### M3 so far
+
+| Part | State |
+| --- | --- |
+| Worlds with a name and a seed, as many as the player likes | Done |
+| Land, changed blocks, bag, place and view saved together while playing | Done: one SQLite transaction about a second after a change |
+| Land that was seen stays as it was when the generator changes | Done, as in Java Edition: every column that was ever loaded is in the file |
+| Backups and going back to one | Done: up to three, one for about every day of play |
+| Crashes, busy files, full disks, damaged files, newer versions | Done. Checked by ending the game while it saves, in both Windows players |
+| Time of day, blocks on their way down | Done, in the same transaction |
+| Chests, furnaces, things that lie around | Done, in the same transaction |
+| Creatures, awake and asleep, armour, beds and difficulty | Done, in the same transaction |
+| Keeping worlds beside the executable | Not started |
+
+### M4 so far
+
+| Part | State |
+| --- | --- |
+| Moving, building and bridging with Java Edition's numbers | Done |
+| Cracks, flying pieces, drops that pop out and fly to the player | Done |
+| 9 + 27 slots, stacks of 64, 16 and one, all clicks and drags | Done |
+| Tools of five kinds and five materials that wear out and decide how fast a block breaks and what it leaves; shears | Done |
+| Crafting in the 2 × 2 and 3 × 3 grids with a recipe book | Done: 286 recipes for everything there is so far. [MISSING_RECIPES.md](docs/MISSING_RECIPES.md) lists the 432 things of Java Edition 1.19 that cannot be made yet, by what they wait for. The user wants almost all of them in the end |
+| Furnaces, chests, buckets | Done |
+| Health, hunger, food, everything in the land that hurts, dying, coming back and what falls out then | Done, by Java Edition's rules. The user finds that there is enough to eat |
+| The choice between survival and creative worlds | Done |
+| Four animals and four monsters that come by themselves (from M5) | Done, by Java Edition's rules. Animals cannot be fed and bred yet |
+| Fighting: an arm that has to recover, critical hits, sweeps, blows out of a sprint, bow, shield, armour, the other hand, difficulty (from M5) | Done, by Java Edition's rules |
+| Beds to skip the night and to come back to | Done |
+| Guidance for the first hour | Tips on the screen, nothing more |
+| Stairs, slabs, doors, fences, ladders (from M6) | Not started. They can come at any time, and 175 recipes wait for them |
 
 ## 5. Per-task completion contract
 
@@ -64,7 +111,7 @@ If CI fails, repair the failure before layering on another feature. A claimed mi
 
 ## 6. Scope and regression control
 
-Do not schedule multiplayer, modding, mechanical contraptions, moving voxel structures, advanced water or longer view distances while a 1.0 gate is open. Their cost includes persistence, tests and performance, not only a visible prototype.
+The user selected Java Edition as the core reference and deferred automation circuits, enchanting, brewing and boss progression until after 1.0. On 2026-12-22 the user added all biomes up to Java 1.19 with the Nether and the End, and put them before saving. Saving followed the same day, before structures and light. Multiplayer, modding, moving voxel structures and general-purpose fluids remain outside 1.0. The user added a render distance setting on 2026-12-22; six chunks remains the certified distance. Implement [the core reference contract](docs/JAVA_CORE_REFERENCE.md) first. Keep the hardware envelope fixed.
 
 Keep the last accepted build and its test fixture worlds available. Generator upgrades, ID-map changes and save migrations require explicit compatibility evidence. A rollback may restore the previous executable, but it must not overwrite worlds already migrated by a newer build; offer recovery from the retained backup.
 
