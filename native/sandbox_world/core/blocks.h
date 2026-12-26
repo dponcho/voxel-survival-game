@@ -36,6 +36,10 @@ enum class Shape : uint8_t {
     POWDER,     // Looks like a cube, but whoever steps on it sinks in.
     BED,        // Half of a bed: a solid box on short legs, a little higher than half its cell.
     PORTAL,     // A shining film that stands upright in the middle of its cell. Walked through.
+    TILLED,     // A solid cube, a sixteenth lower than its cell: tilled soil and paths.
+    CROP,       // Four pictures that cross each other, sunk into tilled soil. Walked through.
+    WEB,        // Two crossed pictures that hold whoever gets into them.
+    LANTERN,    // A small solid lamp that stands or hangs.
 };
 // What colours a block besides its picture. The colour follows the biome.
 enum class Tint : uint8_t { PLAIN, GRASS, LEAVES, WATER };
@@ -144,6 +148,21 @@ constexpr int COLOURS = 16;
     FORM(X, MANGROVE_WOOD, "Mangrove wood", "mangrove_end", "mangrove_bark", 200, AXE, ANY) FORM(X, CRIMSON_STEM, "Crimson stem", "crimson_stem_end", "crimson_stem_side", 200, AXE, ANY) FORM(X, WARPED_STEM, "Warped stem", "warped_stem_end", "warped_stem_side", 200, AXE, ANY) \
     FORM(X, BASALT, "Basalt", "basalt_top", "basalt_side", 125, PICKAXE, WOOD) FORM(X, POLISHED_BASALT, "Polished basalt", "polished_basalt_top", "polished_basalt_side", 125, PICKAXE, WOOD) \
     FORM(X, BONE, "Bone block", "bone_top", "bone_side", 200, PICKAXE, WOOD) FORM(X, QUARTZ_PILLAR, "Quartz pillar", "quartz_pillar_top", "quartz_pillar_side", 80, PICKAXE, WOOD) FORM(X, PURPUR_PILLAR, "Purpur pillar", "purpur_pillar_top", "purpur_pillar_side", 150, PICKAXE, WOOD)
+// Chests in old places and in villages that nobody has opened yet, one for each list of what may be in them
+// (see loot.h). Whoever opens one finds an ordinary chest.
+#define CAIRN_LOOTS(FORM, X) \
+    FORM(X, DUNGEON) FORM(X, MINESHAFT) FORM(X, DESERT_TEMPLE) FORM(X, JUNGLE_TEMPLE) FORM(X, IGLOO) FORM(X, RUINED_PORTAL) FORM(X, SHIP_STORES) FORM(X, SHIP_TREASURE) \
+    FORM(X, WEAPON_SMITH) FORM(X, TOOL_SMITH) FORM(X, ARMOURER) FORM(X, PLAINS_HOUSE) FORM(X, DESERT_HOUSE) FORM(X, SAVANNA_HOUSE) FORM(X, TAIGA_HOUSE) FORM(X, SNOWY_HOUSE) \
+    FORM(X, VILLAGE_TEMPLE) FORM(X, BUTCHER) FORM(X, FLETCHER) FORM(X, MASON) FORM(X, SHEPHERD) FORM(X, TANNER) FORM(X, FISHER) FORM(X, MAP_MAKER)
+#define CAIRN_LOOT_CHEST(X, id) CAIRN_FOUR(X, id##_LOOT, "Chest", CHEST, "chest_top", "chest_side", "chest_latch", 250, AXE, ANY)
+// Cages that monsters come out of, one for each kind.
+#define CAIRN_CAGES(FORM, X) FORM(X, ZOMBIE) FORM(X, SKELETON) FORM(X, SPIDER) FORM(X, CAVE_SPIDER) FORM(X, SILVERFISH) FORM(X, BLAZE) FORM(X, MAGMA_CUBE)
+#define CAIRN_CAGE(X, id) X(id##_CAGE, "Monster spawner", LATTICE, PLAIN, "spawner", "spawner", "spawner", 500, PICKAXE, WOOD)
+#define CAIRN_CROP(X, id, name, picture) X(id, name, CROP, PLAIN, picture, picture, picture, 0, NONE, ANY)
+// Eight steps from the seed to the harvest. The picture changes at the first, third, fifth and last.
+#define CAIRN_CROP_OF_FOUR(X, id, name, picture) \
+    CAIRN_CROP(X, id##_0, name, picture "_0") CAIRN_CROP(X, id##_1, name, picture "_0") CAIRN_CROP(X, id##_2, name, picture "_1") CAIRN_CROP(X, id##_3, name, picture "_1") \
+    CAIRN_CROP(X, id##_4, name, picture "_2") CAIRN_CROP(X, id##_5, name, picture "_2") CAIRN_CROP(X, id##_6, name, picture "_2") CAIRN_CROP(X, id##_7, name, picture "_3")
 #define CAIRN_LAID(X, id, name, end, side, hardness, tool, grade) X(id##_X, name, CUBE, PLAIN, end, side, end, hardness, tool, grade) X(id##_Z, name, CUBE, PLAIN, end, side, end, hardness, tool, grade)
 
 // Every block, in order of its number: name in code, name in the game, shape, tint,
@@ -472,7 +491,20 @@ constexpr int COLOURS = 16;
     X(CRACKED_DEEPSLATE_BRICKS, "Cracked deepslate bricks", CUBE, PLAIN, "cracked_deepslate_bricks", "cracked_deepslate_bricks", "cracked_deepslate_bricks", 350, PICKAXE, WOOD) \
     X(CRACKED_DEEPSLATE_TILES, "Cracked deepslate tiles", CUBE, PLAIN, "cracked_deepslate_tiles", "cracked_deepslate_tiles", "cracked_deepslate_tiles", 350, PICKAXE, WOOD) \
     X(CRACKED_NETHER_BRICKS, "Cracked nether bricks", CUBE, PLAIN, "cracked_nether_bricks", "cracked_nether_bricks", "cracked_nether_bricks", 200, PICKAXE, WOOD) \
-    X(CRACKED_BLACKSTONE_BRICKS, "Cracked blackstone bricks", CUBE, PLAIN, "cracked_blackstone_bricks", "cracked_blackstone_bricks", "cracked_blackstone_bricks", 150, PICKAXE, WOOD)
+    X(CRACKED_BLACKSTONE_BRICKS, "Cracked blackstone bricks", CUBE, PLAIN, "cracked_blackstone_bricks", "cracked_blackstone_bricks", "cracked_blackstone_bricks", 150, PICKAXE, WOOD) \
+    /* What lies about in old places, in villages and in their fields. */ \
+    X(COBWEB, "Cobweb", WEB, PLAIN, "cobweb", "cobweb", "cobweb", 400, SWORD, ANY) \
+    CAIRN_CAGES(CAIRN_CAGE, X) \
+    CAIRN_LOOTS(CAIRN_LOOT_CHEST, X) \
+    X(CRYING_OBSIDIAN, "Crying obsidian", CUBE, PLAIN, "crying_obsidian", "crying_obsidian", "crying_obsidian", 5000, PICKAXE, DIAMOND) \
+    X(LANTERN, "Lantern", LANTERN, PLAIN, "lantern_top", "lantern", "lantern_top", 350, PICKAXE, WOOD) X(LANTERN_HUNG, "Lantern", LANTERN, PLAIN, "lantern_top", "lantern", "lantern_top", 350, PICKAXE, WOOD) \
+    X(TRODDEN_PATH, "Dirt path", TILLED, PLAIN, "path_top", "path_side", "soil", 65, SHOVEL, ANY) \
+    X(FARMLAND, "Farmland", TILLED, PLAIN, "farmland", "soil", "soil", 60, SHOVEL, ANY) X(MOIST_FARMLAND, "Farmland", TILLED, PLAIN, "moist_farmland", "soil", "soil", 60, SHOVEL, ANY) \
+    CAIRN_CROP(X, WHEAT_0, "Wheat plant", "wheat_0") CAIRN_CROP(X, WHEAT_1, "Wheat plant", "wheat_1") CAIRN_CROP(X, WHEAT_2, "Wheat plant", "wheat_2") CAIRN_CROP(X, WHEAT_3, "Wheat plant", "wheat_3") \
+    CAIRN_CROP(X, WHEAT_4, "Wheat plant", "wheat_4") CAIRN_CROP(X, WHEAT_5, "Wheat plant", "wheat_5") CAIRN_CROP(X, WHEAT_6, "Wheat plant", "wheat_6") CAIRN_CROP(X, WHEAT_7, "Wheat plant", "wheat_7") \
+    CAIRN_CROP_OF_FOUR(X, CARROTS, "Carrot plant", "carrots") CAIRN_CROP_OF_FOUR(X, POTATOES, "Potato plant", "potatoes") \
+    CAIRN_CROP(X, BEETROOTS_0, "Beetroot plant", "beetroots_0") CAIRN_CROP(X, BEETROOTS_1, "Beetroot plant", "beetroots_1") CAIRN_CROP(X, BEETROOTS_2, "Beetroot plant", "beetroots_2") CAIRN_CROP(X, BEETROOTS_3, "Beetroot plant", "beetroots_3") \
+    X(HAY, "Hay bale", CUBE, PLAIN, "hay_top", "hay_side", "hay_top", 50, HOE, ANY) X(HAY_X, "Hay bale", CUBE, PLAIN, "hay_top", "hay_side", "hay_top", 50, HOE, ANY) X(HAY_Z, "Hay bale", CUBE, PLAIN, "hay_top", "hay_side", "hay_top", 50, HOE, ANY)
 
 // Numbers are for good once a world has been saved: add new blocks at the end.
 enum Block : uint16_t {
@@ -550,9 +582,10 @@ constexpr bool is_tall(uint16_t block) { const Shape s = shape_of(block); return
 // Hands do not open iron.
 constexpr bool opens_by_hand(uint16_t block) { return opens(block) && BLOCKS[block].tool != Tool::PICKAXE; }
 // The way a trunk or pillar lies: 0 if it stands, 1 along X and 2 along Z.
-constexpr int lies(uint16_t block) { return block >= OAK_WOOD_X && block <= PURPUR_PILLAR_Z ? 1 + (block - OAK_WOOD_X) % 2 : 0; }
+constexpr int lies(uint16_t block) { return block >= OAK_WOOD_X && block <= PURPUR_PILLAR_Z ? 1 + (block - OAK_WOOD_X) % 2 : block == HAY_X ? 1 : block == HAY_Z ? 2 : 0; }
 constexpr uint16_t laid(uint16_t block, int way) {
     if (way == 0 || block >= BLOCK_COUNT) return first_form(block);
+    if (block == HAY) return uint16_t(HAY + way);
     for (uint16_t b = OAK_WOOD_X; b < PURPUR_PILLAR_Z; b = uint16_t(b + 2)) if (FORMS.first[b] == block) return uint16_t(b + way - 1);
     return block;
 }
@@ -560,6 +593,7 @@ constexpr uint16_t laid(uint16_t block, int way) {
 constexpr bool is_solid(uint16_t block) {
     switch (shape_of(block)) {
         case Shape::UPPER_SLAB: case Shape::STAIRS: case Shape::FENCE: case Shape::WALL: case Shape::PANE: case Shape::DOOR: case Shape::TRAPDOOR: case Shape::LADDER: return true;
+        case Shape::TILLED: case Shape::LANTERN: return true;
         case Shape::FENCE_GATE: return !is_open(block);
         case Shape::CUBE: case Shape::CACTUS: case Shape::LATTICE: case Shape::SLAB: case Shape::STALK: case Shape::SPIKE: case Shape::BRANCH: case Shape::POD: case Shape::CHEST: case Shape::BED: return true;
         default: return false;
@@ -589,12 +623,18 @@ constexpr int clings_to(uint16_t block) {
     for (const uint16_t first : { VINE_WEST, LICHEN_WEST, COCOA_WEST, TORCH_WEST, LADDER_WEST }) if (block >= first && block < first + 4) return block - first;
     return -1;
 }
+// A chest that nobody has opened yet, and the number of the list of what may be in it.
+constexpr bool is_loot(uint16_t block) { return block >= DUNGEON_LOOT_WEST && block <= MAP_MAKER_LOOT_SOUTH; }
+constexpr int loot_of(uint16_t block) { return is_loot(block) ? (block - DUNGEON_LOOT_WEST) / 4 : -1; }
+constexpr int loot_side(uint16_t block) { return (block - DUNGEON_LOOT_WEST) % 4; }
+constexpr bool is_cage(uint16_t block) { return block >= ZOMBIE_CAGE && block <= MAGMA_CUBE_CAGE; }
 // The side of its cell that the front of a block is on, in the same order. -1 if it has none.
-constexpr int front_of(uint16_t block) { return block >= FURNACE_WEST && block <= CHEST_RIGHT_SOUTH ? (block - FURNACE_WEST) % 4 : -1; }
+constexpr int front_of(uint16_t block) { return block >= FURNACE_WEST && block <= CHEST_RIGHT_SOUTH ? (block - FURNACE_WEST) % 4 : is_loot(block) ? loot_side(block) : -1; }
 constexpr bool is_burning(uint16_t block) { return block >= BURNING_FURNACE_WEST && block <= BURNING_FURNACE_SOUTH; }
 constexpr bool is_furnace(uint16_t block) { return block >= FURNACE_WEST && block <= BURNING_FURNACE_SOUTH; }
 constexpr bool is_portal(uint16_t block) { return block == PORTAL_X || block == PORTAL_Z; }
 constexpr bool is_chest(uint16_t block) { return block >= CHEST_WEST && block <= CHEST_RIGHT_SOUTH; }
+constexpr bool is_planks(uint16_t block) { return block >= OAK_PLANKS && block <= WARPED_PLANKS; }
 constexpr bool is_wool(uint16_t block) { return block >= WHITE_WOOL && block <= BLACK_WOOL; }
 constexpr bool is_carpet(uint16_t block) { return block >= WHITE_CARPET && block <= BLACK_CARPET; }
 // A bed takes two cells. Its head lies next to its foot, on the side that bed_way() says,
@@ -613,12 +653,12 @@ constexpr bool is_loose(uint16_t block) {
             block == CRIMSON_ROOTS || block == WARPED_ROOTS || block == NETHER_SPROUTS || block == FIRE || block == SOUL_FIRE;
 }
 // What falls apart without a block above it.
-constexpr bool hangs(uint16_t block) { return shape_of(block) == Shape::HANGING || block == STALACTITE || block == STALACTITE_TIP || block == LICHEN_ABOVE; }
+constexpr bool hangs(uint16_t block) { return shape_of(block) == Shape::HANGING || block == LANTERN_HUNG || block == STALACTITE || block == STALACTITE_TIP || block == LICHEN_ABOVE; }
 // What falls apart without a block below it.
 constexpr bool needs_ground(uint16_t block) {
     const Shape s = shape_of(block);
     return !hangs(block) && (block == TORCH || s == Shape::PLANT || s == Shape::TALL_PLANT || s == Shape::COVER || s == Shape::CACTUS || s == Shape::STALK || s == Shape::PAD ||
-            s == Shape::WATER_PLANT || s == Shape::SPIKE || s == Shape::BRANCH);
+            s == Shape::WATER_PLANT || s == Shape::SPIKE || s == Shape::BRANCH || s == Shape::CROP || s == Shape::LANTERN);
 }
 // Fire goes out after a while, but not on these.
 constexpr bool burns_forever(uint16_t ground) { return ground == NETHER_ROCK || ground == MAGMA || ground == BEDROCK || ground == 0xFFFF; } // The last is what is not loaded.
@@ -629,7 +669,7 @@ constexpr int closed_faces(uint16_t block, bool in_light) {
     constexpr int ON[4] = { 1 << 3, 1 << 2, 1 << 5, 1 << 4 };
     switch (shape_of(block)) {
         case Shape::CUBE: return in_light ? 0 : 0b111111; // How much light a cube takes away stands in light.h.
-        case Shape::SLAB: return 0b10;
+        case Shape::SLAB: case Shape::TILLED: return 0b10;
         case Shape::UPPER_SLAB: return 0b01;
         case Shape::STAIRS: return (hangs_upside_down(block) ? 0b01 : 0b10) | (in_light ? ON[side_of(block)] : 0);
         default: return 0;
@@ -640,12 +680,12 @@ constexpr int closed_faces(uint16_t block, bool in_light) {
 constexpr bool bears(uint16_t block, int face) {
     if (!is_solid(block)) return false;
     switch (shape_of(block)) {
-        case Shape::SLAB: return face == 1;
+        case Shape::SLAB: case Shape::TILLED: return face == 1;
         case Shape::UPPER_SLAB: return face == 0;
         case Shape::STAIRS: return face < 2 ? face == int(!hangs_upside_down(block)) : side_of(block) == face - 2;
         case Shape::FENCE: case Shape::WALL: case Shape::PANE: return face < 2;
         case Shape::FENCE_GATE: return face == 0;
-        case Shape::DOOR: case Shape::LADDER: return false;
+        case Shape::DOOR: case Shape::LADDER: case Shape::LANTERN: return false;
         case Shape::TRAPDOOR: return !is_open(block) && face == int(!hangs_upside_down(block));
         default: return true;
     }
@@ -668,16 +708,18 @@ constexpr bool is_log(uint16_t block) {
     }
 }
 // What a block turns into when it is put under another one instead of on the ground. Zero is nothing.
-constexpr uint16_t hangs_as(uint16_t block) { return block == STALAGMITE_TIP ? STALACTITE_TIP : block == CRYSTALS ? HANGING_CRYSTALS : 0; }
+constexpr uint16_t hangs_as(uint16_t block) { return block == STALAGMITE_TIP ? STALACTITE_TIP : block == CRYSTALS ? HANGING_CRYSTALS : block == LANTERN ? LANTERN_HUNG : 0; }
 // The number under which a block is carried, the same for all its forms. Zero for what
 // nobody can carry as a block. What grows berries is carried as those (see items.h).
 constexpr uint16_t item_of(uint16_t block) {
     if (is_furnace(block)) return FURNACE_WEST;
-    if (is_chest(block)) return CHEST_WEST;
+    if (is_chest(block) || is_loot(block)) return CHEST_WEST;
+    if (is_cage(block) || shape_of(block) == Shape::CROP) return AIR;
     if (is_bed(block)) return uint16_t(block - (block - WHITE_BED_FOOT_WEST) % 8);
     if (is_source(block) || amount_in(block) > 0) return shape_of(block) == Shape::WATER_PLANT ? block : uint16_t(AIR);
     switch (block) {
         case FIRE: case SOUL_FIRE: case PORTAL_X: case PORTAL_Z: case POWDER_SNOW: case SWEET_BERRIES: case BERRY_BUSH: case GLOW_BERRIES: case CAVE_VINES: return AIR;
+        case TRODDEN_PATH: case FARMLAND: case MOIST_FARMLAND: return SOIL;
         case BAMBOO_TOP: return BAMBOO;
         case HANGING_CRYSTALS: return CRYSTALS;
         case VINE_EAST: case VINE_NORTH: case VINE_SOUTH: return VINE_WEST;

@@ -32,7 +32,7 @@ ART = ROOT / "game/art"
 WORK = ROOT / ".work/art"
 PER_ROW, SIZE, ICON = 16, 16, 32
 BACKDROP = (92, 104, 118)
-SPECIES = ["cow", "pig", "sheep", "chicken", "zombie", "skeleton", "spider", "smoulder"]  # As in creatures.h.
+SPECIES = ["cow", "pig", "sheep", "chicken", "zombie", "skeleton", "spider", "smoulder", "villager", "cave_spider"]  # As in creatures.h.
 OTHER_NAMES = {"hen": "chicken"}
 # In the order in which they have to run: the icons show the blocks and things.
 SCRIPTS = ["draw_blocks", "draw_creatures", "draw_items", "draw_specks", "draw_gauges", "draw_icons"]

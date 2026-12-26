@@ -29,10 +29,12 @@ static void forms() {
     std::map<std::string, int> first;
     for (int b = 0; b < BLOCK_COUNT; ++b) {
         const uint16_t block = uint16_t(b);
-        if (b >= FIRST_FORMS) assert((first_form(block) == block) == (first.count(BLOCKS[b].name) == 0));
+        if (b >= FIRST_FORMS && !is_loot(block)) assert((first_form(block) == block) == (first.count(BLOCKS[b].name) == 0));
         first.emplace(BLOCKS[b].name, b);
         if (b < FIRST_FORMS) { assert(icon_of(block) == b); continue; }
-        assert(std::string(BLOCKS[first_form(block)].name) == BLOCKS[b].name && item_of(block) == first_form(block));
+        // Whoever breaks a chest full of finds has a chest in their hands, tilled soil is soil again, and nobody picks up a cage or a plant that grows.
+        const uint16_t kept = is_loot(block) ? uint16_t(CHEST_WEST) : shape_of(block) == Shape::TILLED ? uint16_t(SOIL) : is_cage(block) || shape_of(block) == Shape::CROP ? uint16_t(AIR) : first_form(block);
+        assert(std::string(BLOCKS[first_form(block)].name) == BLOCKS[b].name && item_of(block) == kept);
         assert(icon_of(block) == icon_of(first_form(block)));
         if (opens(block)) assert(with_open(block, true) != with_open(block, false) && is_open(with_open(block, true)) && !is_open(with_open(block, false)) && side_of(with_open(block, true)) == side_of(block) && first_form(with_open(block, true)) == first_form(block));
         if (is_door(block)) assert(other_door_half(other_door_half(block)) == block && is_upper_door(block) != is_upper_door(other_door_half(block)) && is_open(block) == is_open(other_door_half(block)));
@@ -177,6 +179,16 @@ static std::array<double, 2> walk_east(Site &s, double x, double y, int ticks) {
 }
 static void walking() {
     Site s;
+    // Through a door whose lintel is right above the head, from a trodden path onto the floor behind it.
+    for (int x = -3; x <= 6; ++x) s.set(x, 0, 0, x < 2 ? uint16_t(TRODDEN_PATH) : uint16_t(OAK_PLANKS));
+    s.set(2, 3, 0, OAK_PLANKS);
+    assert(walk_east(s, 0, 0.9375, 20)[0] > 3.5);
+    s.set(2, 3, 0, AIR);
+    s.set(1, 3, 0, OAK_PLANKS); // Right above the head already.
+    assert(walk_east(s, 0, 0.9375, 20)[0] > 3.5);
+    s.set(2, 2, 0, OAK_PLANKS); // Only one block high.
+    assert(walk_east(s, 0, 0.9375, 20)[0] < 1.71);
+    s.blocks.clear();
     // Up and over a flight of stairs and half blocks without a jump.
     for (int n = 0; n < 4; ++n) for (int y = 0; y <= n; ++y) s.set(2 + n, y, 0, y == n ? OAK_STAIRS_EAST : STONE);
     auto [x, y] = walk_east(s, 0, 0, 24);
@@ -336,7 +348,8 @@ static void drawing() {
             assert(material == SOLID || material == CUTOUT);
             for (const FaceCorner &corner : c) {
                 // Gates hang a little lower between walls, and the wings of open ones reach out of what one bumps into.
-                if (shape_of(uint16_t(b)) != Shape::FENCE_GATE) assert(corner.x > low[0] - 1e-5 && corner.x < high[0] + 1e-5 && corner.y > low[1] - 1e-5 && corner.y < high[1] + 1e-5 && corner.z > low[2] - 1e-5 && corner.z < high[2] + 1e-5);
+                // Plants are drawn as whole pictures, of which only the lower part is there to aim at, and a chest has a latch.
+                if (const Shape shape = shape_of(uint16_t(b)); shape != Shape::FENCE_GATE && shape != Shape::CROP && shape != Shape::CHEST) assert(corner.x > low[0] - 1e-5 && corner.x < high[0] + 1e-5 && corner.y > low[1] - 1e-5 && corner.y < high[1] + 1e-5 && corner.z > low[2] - 1e-5 && corner.z < high[2] + 1e-5);
                 const double v = corner.v - 64 * std::floor(corner.v / 64);
                 assert(corner.u >= 0 && corner.u <= 1 && v >= 0 && v <= 1);
             }

@@ -41,11 +41,14 @@ game for pictures.
 
 ## Where things are
 
-- `tools/art/blocks/*.py`: 450 pictures in 17 files. `joinery.py` holds doors, trapdoors, ladders and bars, and
-  `carved.py` chiselled and cracked stone. Stairs, slabs, fences and walls show the pictures of their material. `tools/art/creatures/*.py`: a file for each kind.
+- `tools/art/blocks/*.py`: 481 pictures in 19 files. `joinery.py` holds doors, trapdoors, ladders and bars,
+  `carved.py` chiselled and cracked stone, `farm.py` crops, tilled soil and hay, `ruins.py` webs, cages and lanterns.
+  Stairs, slabs, fences and walls show the pictures of their material. `tools/art/creatures/*.py`: a file for each kind.
+  Villagers are drawn in light greys, because `figures.h` dyes their cloth, skin and hair.
 - `tools/art/draw_items.py`: things to carry, as maps of 16 × 16 letters (`"o"` rim, `"l" "m" "d"` light, middle, dark),
-  tools in `TOOLS` × `MAKES`; the bow, the cracks and the player's arm. `draw_gauges.py`: hearts and the player in the
-  bag. `draw_liquids.py`: the films of water and lava, which are what one sees of them (needs numpy).
+  tools in `TOOLS` × `MAKES`; the bow, the cracks and the player's arm. `harvest.py`: seeds, vegetables and what is
+  baked from them. `draw_gauges.py`: hearts and the player in the bag. `draw_liquids.py`: the films of water and lava,
+  which are what one sees of them (needs numpy).
 - `native/sandbox_world/core/figures.h`: sizes and poses of the boxes that creatures are made of.
 - `native/sandbox_world/core/biomes.h`: the colours of grass, leaves and water for each biome.
 

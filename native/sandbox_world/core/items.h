@@ -131,7 +131,22 @@ constexpr int SHEARS_USES = 238, BOW_USES = 384, SHIELD_USES = 336, LIGHTER_USES
     X(DIAMOND_BOOTS, "Diamond boots", 1, BOOTS, OF_DIAMOND) \
     CAIRN_COLOURS(CAIRN_DYE, X) \
     X(POPPED_FRUIT, "Popped chorus fruit", 64, NONE, OTHERWISE) \
-    X(FLINT_AND_STEEL, "Flint and steel", 1, LIGHTER, OTHERWISE)
+    X(FLINT_AND_STEEL, "Flint and steel", 1, LIGHTER, OTHERWISE) \
+    X(WHEAT, "Wheat", 64, NONE, OTHERWISE) \
+    X(WHEAT_SEEDS, "Wheat seeds", 64, NONE, OTHERWISE) \
+    X(BREAD, "Bread", 64, NONE, OTHERWISE) \
+    X(CARROT, "Carrot", 64, NONE, OTHERWISE) \
+    X(POTATO, "Potato", 64, NONE, OTHERWISE) \
+    X(BAKED_POTATO, "Baked potato", 64, NONE, OTHERWISE) \
+    X(POISONOUS_POTATO, "Poisonous potato", 64, NONE, OTHERWISE) \
+    X(BEETROOT, "Beetroot", 64, NONE, OTHERWISE) \
+    X(BEETROOT_SEEDS, "Beetroot seeds", 64, NONE, OTHERWISE) \
+    X(BEETROOT_SOUP, "Beetroot soup", 1, NONE, OTHERWISE) \
+    X(SUGAR, "Sugar", 64, NONE, OTHERWISE) \
+    X(COOKIE, "Cookie", 64, NONE, OTHERWISE) \
+    X(PUMPKIN_PIE, "Pumpkin pie", 64, NONE, OTHERWISE) \
+    X(GOLDEN_APPLE, "Golden apple", 64, NONE, OTHERWISE) \
+    X(GOLDEN_CARROT, "Golden carrot", 64, NONE, OTHERWISE)
 
 enum Thing : uint16_t {
     BEFORE_THINGS = FIRST_THING - 1,
@@ -166,19 +181,29 @@ constexpr bool is_item(uint16_t item) { return is_thing(item) || (item > AIR && 
 constexpr int stack_size(uint16_t item) { return is_thing(item) ? THINGS[item - FIRST_THING].stack : 64; }
 constexpr Tool tool_of(uint16_t item) { return is_thing(item) ? THINGS[item - FIRST_THING].tool : Tool::NONE; }
 constexpr const Make &make_of(uint16_t item) { return MAKES[is_thing(item) ? int(THINGS[item - FIRST_THING].made) : 0]; }
+// What a crop grows from: carrots and potatoes from themselves, the others from seeds.
+constexpr bool is_crop(uint16_t block) { return shape_of(block) == Shape::CROP; }
+constexpr uint16_t seed_of(uint16_t crop) {
+    switch (first_form(crop)) { case WHEAT_0: return WHEAT_SEEDS; case CARROTS_0: return CARROT; case POTATOES_0: return POTATO; case BEETROOTS_0: return BEETROOT_SEEDS; default: return AIR; }
+}
+constexpr uint16_t sown(uint16_t item) {
+    switch (item) { case WHEAT_SEEDS: return WHEAT_0; case CARROT: return CARROTS_0; case POTATO: return POTATOES_0; case BEETROOT_SEEDS: return BEETROOTS_0; default: return AIR; }
+}
+constexpr bool is_ripe(uint16_t block) { return block == WHEAT_7 || block == CARROTS_7 || block == POTATOES_7 || block == BEETROOTS_3; }
+
 // What somebody who wants a block takes into their hand for it. Berries stand for what they
 // grow on. Before format 4 of the file the plants themselves were carried.
 constexpr uint16_t carried_as(uint16_t block) {
     switch (block) {
         case SWEET_BERRIES: case BERRY_BUSH: return BERRIES;
         case GLOW_BERRIES: case CAVE_VINES: return GLOWING_BERRIES;
-        default: return is_thing(block) ? block : item_of(block);
+        default: return is_thing(block) ? block : is_crop(block) ? seed_of(block) : item_of(block);
     }
 }
 // The block that one of these becomes when it is put somewhere, or AIR if it stays what it
 // is. Berries become plants that have none yet.
 constexpr uint16_t becomes(uint16_t item) {
-    return item == BERRIES ? uint16_t(BERRY_BUSH) : item == GLOWING_BERRIES ? uint16_t(CAVE_VINES) : is_thing(item) ? uint16_t(AIR) : item;
+    return item == BERRIES ? uint16_t(BERRY_BUSH) : item == GLOWING_BERRIES ? uint16_t(CAVE_VINES) : is_thing(item) ? sown(item) : item;
 }
 // Where armour is worn: 0 on the head, then on the body, the legs and the feet. -1 for the rest.
 constexpr int worn_on(uint16_t item) { return tool_of(item) >= Tool::HELMET ? int(tool_of(item)) - int(Tool::HELMET) : -1; }
@@ -201,6 +226,7 @@ constexpr int uses_of(uint16_t item) {
 // Whether breaking a block with this in the hand leaves anything of it.
 constexpr bool gets_through(uint16_t held, uint16_t block) {
     const BlockType &b = BLOCKS[block];
+    if (block == COBWEB) return tool_of(held) == Tool::SWORD || tool_of(held) == Tool::SHEARS;
     return b.grade == Grade::ANY || (tool_of(held) == b.tool && make_of(held).grade >= b.grade);
 }
 // How many times faster than a bare hand it is, in tenths.
@@ -208,9 +234,10 @@ constexpr int speed_on(uint16_t held, uint16_t block) {
     const Shape s = shape_of(block);
     switch (tool_of(held)) {
         case Tool::NONE: return 10;
-        case Tool::SHEARS: return is_leaves(block) ? 150 : is_wool(block) ? 50 : trails(block) || item_of(block) == LICHEN ? 20 : 10;
+        case Tool::SHEARS: return is_leaves(block) || block == COBWEB ? 150 : is_wool(block) ? 50 : trails(block) || item_of(block) == LICHEN ? 20 : 10;
         case Tool::SWORD:
             if (s == Shape::STALK) return 100000;
+            if (block == COBWEB) return 150;
             return is_leaves(block) || s == Shape::PLANT || s == Shape::VINE || s == Shape::POD || block == PUMPKIN || block == MELON || block == CHORUS_PLANT ? 15 : 10;
         default: return tool_of(held) == BLOCKS[block].tool ? 10 * make_of(held).speed : 10;
     }
@@ -242,6 +269,15 @@ void harvest(uint16_t block, uint16_t held, Dice &dice, Give &&give) {
     if (held != BY_ITSELF && !gets_through(held, block)) return;
     const bool cut = tool_of(held) == Tool::SHEARS;
     const auto some = [&dice](int least, int most) { return least + dice.roll(most - least + 1); };
+    if (is_crop(block)) {
+        const uint16_t seed = seed_of(block);
+        const auto more = [&dice] { int count = 1; for (int n = 0; n < 3; ++n) count += dice.roll(7) < 4; return count; };
+        if (!is_ripe(block)) return give(seed, 1);
+        give(seed == WHEAT_SEEDS ? uint16_t(WHEAT) : seed == BEETROOT_SEEDS ? uint16_t(BEETROOT) : seed, 1);
+        give(seed, more());
+        if (seed == POTATO && dice.roll(50) == 0) give(uint16_t(POISONOUS_POTATO), 1);
+        return;
+    }
     if (is_leaves(block)) {
         if (cut) return give(block, 1);
         if (dice.roll(50) == 0) give(uint16_t(STICK), some(1, 2));
@@ -281,10 +317,14 @@ void harvest(uint16_t block, uint16_t held, Dice &dice, Give &&give) {
             if (cut) return give(block, 1);
             if (const int count = some(0, 2); count > 0) give(uint16_t(STICK), count);
             return;
-        case TALL_GRASS: if (cut) give(uint16_t(GRASS), 2); return;
-        case LARGE_FERN: if (cut) give(uint16_t(FERN), 2); return;
+        // Now and then there are seeds in the grass.
+        case TALL_GRASS: case LARGE_FERN: case GRASS: case FERN:
+            if (cut) return give(block == TALL_GRASS ? uint16_t(GRASS) : block == LARGE_FERN ? uint16_t(FERN) : block, block == TALL_GRASS || block == LARGE_FERN ? 2 : 1);
+            if (dice.roll(8) == 0) give(uint16_t(WHEAT_SEEDS), 1);
+            return;
+        case COBWEB: return give(cut ? block : uint16_t(STRING), 1);
         // Only shears get these whole.
-        case GRASS: case FERN: case VINE_WEST: case VINE_EAST: case VINE_NORTH: case VINE_SOUTH: case HANGING_ROOTS: case NETHER_SPROUTS: case SEAGRASS: case SMALL_DRIPLEAF:
+        case VINE_WEST: case VINE_EAST: case VINE_NORTH: case VINE_SOUTH: case HANGING_ROOTS: case NETHER_SPROUTS: case SEAGRASS: case SMALL_DRIPLEAF:
         case LICHEN: case LICHEN_WEST: case LICHEN_EAST: case LICHEN_NORTH: case LICHEN_SOUTH: case LICHEN_ABOVE:
             if (cut) give(item_of(block), 1);
             return;

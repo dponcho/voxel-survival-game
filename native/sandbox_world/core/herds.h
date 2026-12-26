@@ -28,6 +28,7 @@ public:
         std::function<int(int, int)> top;
         std::function<std::array<int, 2>(int, int, int)> light;
         Place start; // Where the player first set foot. No hunter appears near it.
+        std::function<std::vector<Resident>(int, int)> residents; // Of a square of 16 x 16.
     };
     // An area of 64 x 64 blocks: which of its 16 squares have had their first herds, and who
     // sleeps there because the player is far away.
@@ -65,6 +66,7 @@ public:
         wake(s, creatures);
         if (!is_open) return;
         settle(s, creatures, land);
+        for (size_t at = cages.size(); at-- > 0;) if (!stir(s, creatures, land, cages[at])) { cages[at] = cages.back(); cages.pop_back(); }
         const size_t most = s.difficulty == PEACEFUL ? 0 : land.dimension == OVERWORLD ? MOST_HUNTERS : land.dimension == NETHER ? MOST_IN_THE_NETHER : 0;
         if (coming.empty() && creatures.count(true) < most) for (int n = 0; n < TRIES && coming.empty(); ++n) look_for_places(s, land, true);
         if (coming.empty() && age % ANIMALS_EVERY == 0 && land.dimension == OVERWORLD && creatures.count(false) < MOST_NEW_ANIMALS) for (int n = 0; n < TRIES && coming.empty(); ++n) look_for_places(s, land, false);
@@ -82,11 +84,79 @@ public:
     bool is_open = true; // Otherwise nobody new comes, and there are only those who were here before.
     std::unordered_map<int64_t, Area> areas;
     std::vector<int64_t> changed; // Areas that differ from what the file has.
+
+    // ---- Cages that monsters come out of ----
+
+    struct Cage { int x, y, z, wait; };
+    static constexpr int CAGE_WAKES = 16, CAGE_MOST = 6, CAGES = 64;
+    std::vector<Cage> cages; // Those in loaded land.
+    static Species kept_in(uint16_t cage) {
+        switch (cage) { case ZOMBIE_CAGE: return ZOMBIE; case SKELETON_CAGE: return SKELETON; case SPIDER_CAGE: return SPIDER; case CAVE_SPIDER_CAGE: return CAVE_SPIDER; default: return SPECIES_COUNT; }
+    }
+    void note_cage(int x, int y, int z) {
+        if (cages.size() < CAGES && std::none_of(cages.begin(), cages.end(), [&](const Cage &c) { return c.x == x && c.y == y && c.z == z; })) cages.push_back({ x, y, z, 20 });
+    }
     void note(int64_t area) { if (std::find(changed.begin(), changed.end(), area) == changed.end()) changed.push_back(area); }
 
 private:
     // Somebody who will come in one of the next ticks, unless it is too light there.
     struct Guest { Species species; int x, y, z; bool is_follower; };
+
+    // One tick for a cage, by the rules of Java Edition: with the player within 16 blocks, up to four come at
+    // once and then none for 10 to 40 seconds. It has to be dark, and six of a kind are enough. Returns
+    // false once there is no cage any more.
+    bool stir(Stage &s, Creatures &creatures, const Country &land, Cage &cage) {
+        const uint16_t block = s.ground.get(cage.x, cage.y, cage.z);
+        const Species species = is_cage(block) ? kept_in(block) : SPECIES_COUNT;
+        if (species == SPECIES_COUNT) return false;
+        const double a = cage.x + 0.5 - s.player.x, b = cage.y + 0.5 - s.player.y, c = cage.z + 0.5 - s.player.z;
+        if (s.difficulty == PEACEFUL || a * a + b * b + c * c > CAGE_WAKES * CAGE_WAKES) return true;
+        // Small flames show that it is awake.
+        if (s.dice.roll(4) == 0) s.chips.flicker(cage.x + s.dice.roll(1000) / 1000.0, cage.y + s.dice.roll(1000) / 1000.0, cage.z + s.dice.roll(1000) / 1000.0, s.dice);
+        if (--cage.wait > 0) return true;
+        const Box around{ { cage.x - 4.0, cage.y - 4.0, cage.z - 4.0 }, { cage.x + 5.0, cage.y + 5.0, cage.z + 5.0 } };
+        const auto there = std::count_if(creatures.all.begin(), creatures.all.end(), [&](const Creature &one) { return one.species == species && one.dying == 0 && overlap(around, one.box()); });
+        bool has_come = false;
+        for (int n = 0; n < 4 && there < CAGE_MOST; ++n) {
+            const double px = cage.x + 0.5 + (s.dice.roll(1000) - s.dice.roll(1000)) / 1000.0 * 4, pz = cage.z + 0.5 + (s.dice.roll(1000) - s.dice.roll(1000)) / 1000.0 * 4;
+            const int x = int(std::floor(px)), y = cage.y + s.dice.roll(3) - 1, z = int(std::floor(pz));
+            if (creatures.all.size() >= Creatures::MOST || s.ground.get(x, y, z) == Physics::Ground::UNKNOWN || !has_room(s, species, x, y, z) || !is_dark(s, land, land.light(x, y, z))) continue;
+            Creature &one = creatures.add(species, x + 0.5, y, z + 0.5, s.dice);
+            s.chips.smoke(one.x, one.y + one.high() / 2, one.z, one.wide(), one.high(), 8, 8, 4, s.dice);
+            has_come = true;
+        }
+        cage.wait = has_come || there >= CAGE_MOST ? 200 + s.dice.roll(600) : 5;
+        return true;
+    }
+    // Whoever lives in a village, and the animals in its pens.
+    void move_in(Stage &s, Creatures &creatures, const Country &land, const Resident &r) {
+        constexpr Species KINDS[5] = { VILLAGER, COW, PIG, SHEEP, CHICKEN };
+        const Species species = KINDS[int(r.who)];
+        if (creatures.all.size() >= Creatures::MOST) return;
+        const auto live = [&](int x, int y, int z) {
+            Creature &one = creatures.add(species, x + 0.5, y, z + 0.5, s.dice);
+            if (species != VILLAGER) return;
+            one.colour = uint8_t(hash_cell(0x76696cu, r.x, r.y, r.z) % COLOURS);
+            one.has_home = true;
+            one.home[0] = r.x;
+            one.home[1] = r.y;
+            one.home[2] = r.z;
+        };
+        // By day the people are out in front of their houses already.
+        if (species == VILLAGER && s.darkness < Creatures::EVENING) for (int attempt = 0; attempt < 24; ++attempt) {
+            const int x = r.x + s.dice.roll(21) - 10, z = r.z + s.dice.roll(21) - 10, y = land.top(x, z);
+            if (y > r.y + 2 || y < r.y - 6 || !has_room(s, species, x, y, z) || !is_solid_ground(s.ground.get(x, y - 1, z)) || is_water(s.ground.get(x, y, z))) continue;
+            live(x, y, z);
+            return;
+        }
+        // Beside the bed, or wherever there is room.
+        for (int ring = 0; ring < 3; ++ring) for (int k = -ring; k <= ring; ++k) for (int i = -ring; i <= ring; ++i) {
+            if (std::max(std::abs(i), std::abs(k)) != ring || s.ground.get(r.x + i, r.y, r.z + k) == Physics::Ground::UNKNOWN) continue;
+            if (!has_room(s, species, r.x + i, r.y, r.z + k) || !is_solid_ground(s.ground.get(r.x + i, r.y - 1, r.z + k))) continue;
+            live(r.x + i, r.y, r.z + k);
+            return;
+        }
+    }
 
     void sleep(Creature &c) {
         const int64_t area = key(floor_div(int(std::floor(c.x)), AREA), floor_div(int(std::floor(c.z)), AREA));
@@ -140,6 +210,7 @@ private:
             areas[area].settled |= bit;
             note(area);
             populate(s, creatures, land, x, z);
+            if (land.residents) for (const Resident &r : land.residents(x, z)) move_in(s, creatures, land, r);
             return;
         }
     }

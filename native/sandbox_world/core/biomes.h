@@ -259,4 +259,7 @@ private:
     }
 };
 inline Biome biome_of(const Climate &c) { return BiomePicker(c).pick(); }
+constexpr bool is_ocean(Biome b) {
+    return b == OCEAN || b == DEEP_OCEAN || b == FROZEN_OCEAN || b == DEEP_FROZEN_OCEAN || b == COLD_OCEAN || b == DEEP_COLD_OCEAN || b == LUKEWARM_OCEAN || b == DEEP_LUKEWARM_OCEAN || b == WARM_OCEAN;
+}
 } // namespace cairn

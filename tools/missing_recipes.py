@@ -37,6 +37,7 @@ CALLED = {
     "bone": "bone_block", "raw_beef": "beef", "steak": "cooked_beef", "raw_pork": "porkchop", "cooked_pork": "cooked_porkchop", "raw_mutton": "mutton", "raw_chicken": "chicken", "a_bow": "bow", "a_shield": "shield",
     "leather_cap": "leather_helmet", "leather_tunic": "leather_chestplate", "leather_trousers": "leather_leggings", "popped_fruit": "popped_chorus_fruit", "crimson_bark": "crimson_hyphae", "warped_bark": "warped_hyphae",
     "ladder_west": "ladder", "chiseled_quartz": "chiseled_quartz_block", "chiseled_blackstone": "chiseled_polished_blackstone", "cracked_blackstone_bricks": "cracked_polished_blackstone_bricks",
+    "hay": "hay_block", "trodden_path": "dirt_path",
     **{f"{wood}_wood": f"{wood}_log" for wood in WOODS[:7]}, **{f"{wood}_bark": f"{wood}_wood" for wood in WOODS[:7]},
 }
 # The same for everything with one of these in its name. Of what has several forms it means the first.
@@ -56,13 +57,13 @@ GROUPS = [
     ("Things on walls and tables", "Small things with a shape of their own. Everything for most of these is there.",
      [r"(.*)_sign", r"scaffolding", r"chain", r"item_frame", r"glow_item_frame", r"painting", r"flower_pot", r"armor_stand"]),
     ("Light and fire", "Lamps, candles, and ways to light a fire.",
-     [r"lantern", r"soul_lantern", r"campfire", r"soul_campfire", r"soul_torch", r"jack_o_lantern", r"candle", r"(.*)_candle", r"end_rod", r"fire_charge", r"tnt"]),
+     [r"soul_lantern", r"campfire", r"soul_campfire", r"soul_torch", r"jack_o_lantern", r"candle", r"(.*)_candle", r"end_rod", r"fire_charge", r"tnt"]),
     ("Workshops and stores", "Blocks with a page of their own, or that hold something.",
      [r"barrel", r"smoker", r"blast_furnace", r"stonecutter", r"smithing_table", r"grindstone", r"anvil", r"loom", r"cartography_table", r"fletching_table", r"composter", r"cauldron", r"lectern", r"ender_chest", r"shulker_box", r"jukebox", r"lodestone", r"respawn_anchor", r"beacon", r"conduit"]),
     ("Coloured glass and banners", "Glass that light shines through in colours, and cloth with patterns.",
      [r"(.*)_stained_glass", r"(.*)_stained_glass_pane", r"tinted_glass", r"(.*)_banner", r"(.*)_banner_pattern"]),
-    ("Farming, food and bees", "They wait for fields and seeds, breeding, fishing, rabbits and bees. That can take its time: on 2026-12-24 the user found that there is enough to eat.",
-     [r"bread", r"cake", r"cookie", r"pumpkin_pie", r"sugar", r"wheat", r"hay_block", r"melon_seeds", r"pumpkin_seeds", r"beetroot_soup", r"rabbit_stew", r"golden_apple", r"golden_carrot", r"glistering_melon_slice", r"packed_mud", r"mud_bricks", r"fishing_rod", r"lead", r"honey_block", r"honey_bottle", r"honeycomb_block", r"beehive", r"glass_bottle", r"leather_horse_armor", r"turtle_helmet"]),
+    ("Farming, food and bees", "They wait for melons and pumpkins that one can plant, for fishing, rabbits and bees.",
+     [r"cake", r"melon_seeds", r"pumpkin_seeds", r"rabbit_stew", r"glistering_melon_slice", r"packed_mud", r"mud_bricks", r"fishing_rod", r"lead", r"honey_block", r"honey_bottle", r"honeycomb_block", r"beehive", r"glass_bottle", r"leather_horse_armor", r"turtle_helmet"]),
     ("Getting around", "Boats, carts and things that show the way.",
      [r"(.*)_chest_boat", r"(.*)_boat", r"minecart", r"chest_minecart", r"rail", r"map", r"compass", r"clock", r"recovery_compass", r"spyglass", r"carrot_on_a_stick", r"warped_fungus_on_a_stick", r"writable_book", r"music_disc_5"]),
     ("Things from the Nether, the End and the sea", "They wait for creatures and places that do not exist yet: blazes, endermen, slimes, fortresses and monuments.",
@@ -72,7 +73,7 @@ GROUPS = [
     ("Enchanting and brewing, after 1.0", "The design leaves these for later than version 1.0 as well.",
      [r"enchanting_table", r"brewing_stand", r"fermented_spider_eye"]),
     ("Other ways to something that is there already", "Cairn has these things, and makes them in another way or finds them. Only the ways named here are missing.",
-     [r"(.*)_planks", r"(stripped_.*)", r"copper_ingot", r"leather", r"magma_block", r"nether_wart_block", r"(.*)_dye"]),
+     [r"(.*)_planks", r"(stripped_.*)", r"copper_ingot", r"leather", r"magma_block", r"nether_wart_block", r"sugar", r"(.*)_dye"]),
 ]
 
 
@@ -246,7 +247,7 @@ planks, wool or dye will do where no kind is named.
 
 ## What is not on this list
 
-Some things are made in other ways, which Cairn lacks as well: baked potatoes, cooked fish and rabbit,
+Some things are made in other ways, which Cairn lacks as well: cooked fish and rabbit,
 glazed terracotta in 16 colours and netherite scrap in a furnace, everything at a stonecutter, netherite tools and armour at a smithing table, and patterns at a
 loom. In Java Edition a crafting grid can also dye leather armour, copy maps, books and banners, fill
 firework stars, tip arrows and mix strange stews. Joining two worn tools into a better one works in Cairn.

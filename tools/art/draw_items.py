@@ -14,6 +14,7 @@ import sys
 
 from PIL import Image
 
+import harvest
 import lists
 
 ROOT = lists.ROOT
@@ -944,6 +945,7 @@ DRAWINGS.update(MEATS, **{
     "ARROW": (ARROW, {**WOOD, "o": "3f464b", "l": "d7dde0", "m": "a4adb3", "f": "e9e4d8", "g": "a8332c"}),
     "A_SHIELD": (SHIELD, {"o": "3c4246", "l": "d8dddf", "m": "a4acb0", "H": "8a5f35", "h": "6b4724", "w": "d3cfc2", "s": "a39e90", "g": "7b7668"}),
 })
+DRAWINGS.update(harvest.drawings(APPLE, STEW))
 ARMOUR_MAKES = {"IRON": MAKES["IRON"], "GOLDEN": MAKES["GOLDEN"], "DIAMOND": MAKES["DIAMOND"], "LEATHER": {"o": "3f2413", "l": "b87a48", "m": "92592f", "d": "6d3f1f"}}
 LEATHER_NAMES = {"HELMET": "CAP", "CHESTPLATE": "TUNIC", "LEGGINGS": "TROUSERS", "BOOTS": "BOOTS"}
 for make, colours in ARMOUR_MAKES.items():

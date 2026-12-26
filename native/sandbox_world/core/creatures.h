@@ -1,6 +1,7 @@
 #pragma once
 #include "chips.h"
 #include "drops.h"
+#include "growing.h"
 #include "noises.h"
 #include "paths.h"
 #include "rays.h"
@@ -16,7 +17,8 @@ namespace cairn {
 // in a second. Creatures where nothing is loaded wait.
 
 // The numbers are saved: add new ones at the end.
-enum Species : uint8_t { COW, PIG, SHEEP, CHICKEN, ZOMBIE, SKELETON, SPIDER, SMOULDER, SPECIES_COUNT };
+enum Species : uint8_t { COW, PIG, SHEEP, CHICKEN, ZOMBIE, SKELETON, SPIDER, SMOULDER, VILLAGER, CAVE_SPIDER, SPECIES_COUNT };
+constexpr bool is_spider(Species s) { return s == SPIDER || s == CAVE_SPIDER; }
 struct SpeciesType {
     const char *name;
     bool hunts;                    // It is after the player.
@@ -35,6 +37,8 @@ inline constexpr SpeciesType SPECIES[SPECIES_COUNT] = {
     { "Skeleton", true, 20, 0, 2, 0.6, 1.99, 1.74, 0.25, 1, 16 },
     { "Spider", true, 16, 0, 2, 1.4, 0.9, 0.65, 0.3, 1, 16 },
     { "Smoulder", true, 20, 0, 0, 0.6, 1.7, 1.445, 0.25, 1, 16 },
+    { "Villager", false, 20, 0, 0, 0.6, 1.95, 1.62, 0.25, 1.5, 0 },
+    { "Cave spider", true, 12, 0, 2, 0.7, 0.5, 0.45, 0.3, 1, 16 },
 };
 constexpr double GRAVITY = 0.08; // Blocks per tick and tick.
 constexpr float TURN = 6.2831853f;
@@ -79,6 +83,9 @@ struct Creature {
     float gaze = 0;
     int rests = 0;               // Until it can jump again.
     int eats = 0;                // Grass.
+    bool has_home = false;       // A villager's bed, and the door that they have just opened.
+    int home[3]{}, door[3]{};
+    bool at_door = false;
     bool angry = false;          // It is after the player.
     int unseen = 0;              // For so long it has not seen them.
     double headed_for[3]{};      // Where they were when it looked for a way.
@@ -136,7 +143,7 @@ void loot(const Creature &c, Dice &dice, Give &&give) {
             some(A_BONE, 0, 2);
             if (c.hit_by_player > 0 && dice.roll(200) < 17) give(Stack{ A_BOW, 1, 1 + dice.roll(BOW_USES - 1) });
             break;
-        case SPIDER:
+        case SPIDER: case CAVE_SPIDER:
             some(STRING, 0, 2);
             if (c.hit_by_player > 0) some(SPIDER_EYE, -1, 1);
             break;
@@ -165,6 +172,7 @@ struct Attack {
     double from[3];         // Where it comes from.
     double push[3];         // How it throws them, in blocks per tick.
     bool blocked = false;   // Their shield was in the way.
+    int poison = 0;         // For how many ticks it poisons them.
 };
 // Something bursts and tears a hole into the land.
 struct Burst { double x, y, z; float power; Harm by; };
@@ -181,6 +189,7 @@ inline float turn_to(float from, float to, float most) { return from + std::clam
 class Creatures {
 public:
     static constexpr size_t MOST = 256;
+    static constexpr int EVENING = 4; // So much darker than at noon it is when villagers go home.
     static constexpr int LOOKS_AT_ONCE = 300, LOOKS_FOR_PLAYER = 300, LOOKS_FOR_WALK = 120; // Cells that a search for a way may look at.
     using Ground = Physics::Ground;
 
@@ -196,6 +205,7 @@ public:
         int difficulty = NORMAL;
         std::function<bool(int, int, int)> sees_sky;
         std::function<void(const Creature &, const double (&way)[3])> shoot;
+        std::function<void(int, int, int)> trample; // Tilled soil becomes plain soil under their feet.
         std::vector<Attack> &attacks;
         std::vector<Burst> &bursts;
         Noises &noises;
@@ -326,7 +336,7 @@ private:
         // Whoever stands on half a block is in the cell above it.
         return { int(std::floor(c.x - shift + (shift > 0 ? 0.2 : 0))), int(std::floor(c.y + (c.grounded ? 0.5 : 0.1))), int(std::floor(c.z - shift + (shift > 0 ? 0.2 : 0))) };
     }
-    static Paths::Walker walker_of(const Creature &c) { return { c.wide() > 1 ? 2 : 1, int(std::ceil(c.high())), 3 }; }
+    static Paths::Walker walker_of(const Creature &c) { return { c.wide() > 1 ? 2 : 1, int(std::ceil(c.high())), 3, c.species == VILLAGER }; }
     static double light_on(const Stage &s, const Creature &c) { return std::max(int(c.sun) - s.darkness, int(c.lamp)); }
     static double away(const Creature &c, const Player &p) {
         const double x = p.x - c.x, y = p.y - c.y, z = p.z - c.z;
@@ -366,7 +376,8 @@ private:
         if (c.young > 0) --c.young;
         if (has_minds && c.type().hunts) {
             if (!hunt(s, c, steps, from_player)) return false;
-        } else if (has_minds) graze(s, c);
+        } else if (has_minds && c.species == VILLAGER) dwell(s, c);
+        else if (has_minds) graze(s, c);
         walk(s, c, steps);
         if ((c.felt & (IN_WATER | IN_LAVA)) && c.species != ZOMBIE && c.species != SKELETON && s.dice.roll(10) < 8) steps.jumps = true; // It keeps its head up.
         travel(s, c, steps);
@@ -485,6 +496,58 @@ private:
         }
         if (!goes && c.idle < 100 && s.dice.roll(120) == 0) wander(s, c, 10, 7, 1);
     }
+    // Villagers stroll about by day, go home in the evening and stay there until morning. They run from
+    // monsters, and shut the doors behind them.
+    void dwell(Stage &s, Creature &c) {
+        constexpr int STAYS_NEAR = 26;
+        shut_door(s, c);
+        const bool goes = !c.way.empty();
+        if (c.scared > 0 || c.burns > 0) { if (!goes) wander(s, c, 6, 4, float(c.type().flees)); return; }
+        if (s.dice.roll(10) == 0) for (const Creature &other : all) {
+            if (!other.type().hunts || other.dying > 0) continue;
+            const double x = other.x - c.x, y = other.y - c.y, z = other.z - c.z, apart = x * x + y * y + z * z;
+            if (apart > 64) continue;
+            // Away from it, or home if that is nearer.
+            const double length = std::max(std::sqrt(x * x + z * z), 0.1);
+            const Paths::Cell to{ int(std::floor(c.x - x / length * 9)), int(std::floor(c.y + 0.5)), int(std::floor(c.z - z / length * 9)) };
+            c.scared = 60;
+            go(s, c, to, 3, float(c.type().flees), LOOKS_FOR_WALK);
+            return;
+        }
+        if (goes) return;
+        const double x = c.home[0] + 0.5 - c.x, z = c.home[2] + 0.5 - c.z, from_home = x * x + z * z;
+        const bool late = s.darkness >= EVENING;
+        if (c.has_home && late) {
+            if (from_home > 2.6 * 2.6 || std::abs(c.home[1] - c.y) > 1.5) {
+                if (s.dice.roll(30) == 0 && !go(s, c, { c.home[0], c.home[1], c.home[2] }, 2, 1, LOOKS_FOR_PLAYER)) wander(s, c, 6, 4, 1);
+            } else c.gazes = std::max(c.gazes, 2);
+            return;
+        }
+        if (c.idle >= 100 || s.dice.roll(100) != 0) return;
+        if (c.has_home && from_home > STAYS_NEAR * STAYS_NEAR) { go(s, c, { c.home[0], c.home[1], c.home[2] }, 6, 1, LOOKS_FOR_PLAYER); return; }
+        wander(s, c, 10, 5, 1);
+    }
+    static bool is_shut(uint16_t block) { return shape_of(block) == Shape::DOOR && opens_by_hand(block) && !is_open(block); }
+    // Both halves of a door open or shut.
+    static bool swing_door(Stage &s, int x, int y, int z, bool open) {
+        const uint16_t block = s.ground.get(x, y, z);
+        if (block == Ground::UNKNOWN || shape_of(block) != Shape::DOOR || is_open(block) == open) return false;
+        const int other = is_upper_door(block) ? y - 1 : y + 1;
+        const uint16_t half = s.ground.get(x, other, z);
+        if (half != other_door_half(block) || !s.ground.set(x, y, z, with_open(block, open))) return false;
+        s.ground.set(x, other, z, with_open(half, open));
+        s.noises.note(Noise::SWINGS, block, x + 0.5, y + 0.5, z + 0.5, open ? 1.0f : 0.0f);
+        return true;
+    }
+    void shut_door(Stage &s, Creature &c) {
+        if (!c.at_door) return;
+        const double x = c.door[0] + 0.5 - c.x, z = c.door[2] + 0.5 - c.z;
+        if (x * x + z * z < 1.3 * 1.3 && !c.way.empty()) return;
+        const Box there{ { double(c.door[0]), double(c.door[1]), double(c.door[2]) }, { c.door[0] + 1.0, c.door[1] + 2.0, c.door[2] + 1.0 } };
+        if (x * x + z * z < 36 && ((s.player.is_there && overlap(there, s.player.box())) || std::any_of(all.begin(), all.end(), [&](const Creature &other) { return overlap(there, other.box()); }))) return;
+        swing_door(s, c.door[0], c.door[1], c.door[2], false);
+        c.at_door = false;
+    }
     // Whether there is something for a sheep to eat, and what becomes of it.
     static bool feeds(Stage &s, const Creature &c) { return block_at(s, c.x, c.y + 0.1, c.z) == GRASS || block_at(s, c.x, c.y - 0.5, c.z) == TURF; }
     static void eat(Stage &s, Creature &c) {
@@ -516,10 +579,10 @@ private:
         const bool in_reach = may && from_player < (c.angry ? c.type().sees : sees_for) * (c.angry ? c.type().sees : sees_for);
         const bool visible = in_reach && (c.angry || s.dice.roll(10) == 0) && sees(s, c, p);
         // Spiders leave everybody alone as long as it is bright.
-        if (!c.angry && visible && (c.species != SPIDER || light_on(s, c) < 12)) { c.angry = true; c.unseen = 0; c.next_way = 0; c.next_blow = 0; }
+        if (!c.angry && visible && (!is_spider(c.species) || light_on(s, c) < 12)) { c.angry = true; c.unseen = 0; c.next_way = 0; c.next_blow = 0; }
         else if (c.angry) {
             c.unseen = visible ? std::min(c.unseen, 0) : c.unseen + 1;
-            if (!may || (!in_reach && c.unseen >= 0) || c.unseen > 60 || (c.species == SPIDER && c.scared == 0 && light_on(s, c) >= 12 && s.dice.roll(100) == 0)) calm(c);
+            if (!may || (!in_reach && c.unseen >= 0) || c.unseen > 60 || (is_spider(c.species) && c.scared == 0 && light_on(s, c) >= 12 && s.dice.roll(100) == 0)) calm(c);
         }
         if (c.species == SMOULDER) {
             c.swells = c.lit || (c.angry && visible && from_player < (c.swells ? 49 : 9));
@@ -533,7 +596,7 @@ private:
         }
         if (!c.angry) {
             if (c.way.empty() && c.species == SKELETON && c.burns > 0 && s.darkness < 4) { wander(s, c, 10, 3, 1, true); return true; }
-            if (c.way.empty() && c.idle < 100 && s.dice.roll(120) == 0) wander(s, c, 10, 7, c.species == SPIDER ? 0.8f : 1);
+            if (c.way.empty() && c.idle < 100 && s.dice.roll(120) == 0) wander(s, c, 10, 7, is_spider(c.species) ? 0.8f : 1);
             return true;
         }
         if (c.species == SKELETON) aim(s, c, steps, visible, from_player);
@@ -544,25 +607,27 @@ private:
     void chase(Stage &s, Creature &c, Steps &steps, bool visible, double from_player) {
         const Player &p = s.player;
         follow_player(s, c, visible, from_player);
-        if (c.species == SPIDER && c.way.empty() && from_player > 1) {
+        if (is_spider(c.species) && c.way.empty() && from_player > 1) {
             // Where there is no way on it goes straight ahead, up a wall if there is one.
             c.yaw = turn_to(c.yaw, towards(p.x - c.x, p.z - c.z), 1.5707963f);
             steps.ahead = steps.speed = speed_of(c);
         }
-        if (c.species == SPIDER && c.grounded && from_player > 4 && from_player < 16 && s.dice.roll(5) == 0) {
+        if (is_spider(c.species) && c.grounded && from_player > 4 && from_player < 16 && s.dice.roll(5) == 0) {
             const double x = p.x - c.x, z = p.z - c.z, length = std::max(std::sqrt(x * x + z * z), 1e-3);
             c.speed[0] = x / length * 0.4 + c.speed[0] * 0.2;
             c.speed[1] = 0.4;
             c.speed[2] = z / length * 0.4 + c.speed[2] * 0.2;
         }
         if (c.next_blow > 0) --c.next_blow;
-        const double reach = c.species == SPIDER ? 4 + BODY_WIDE : 4 * c.wide() * c.wide() + BODY_WIDE;
+        const double reach = is_spider(c.species) ? 4 + BODY_WIDE : 4 * c.wide() * c.wide() + BODY_WIDE;
         if (c.type().points <= 0 || !visible || from_player > reach || c.next_blow > 0) return;
         c.next_blow = 20;
         c.strikes = Creature::STRIKES_FOR;
         const double from[3] = { c.x, c.y, c.z }, x = p.x - c.x, z = p.z - c.z, length = std::max(std::sqrt(x * x + z * z), 1e-3);
         const bool blocked = p.shields(from);
-        s.attacks.push_back({ c.species == SPIDER ? Harm::SPIDER : Harm::ZOMBIE, c.type().points, { c.x, c.y, c.z }, { x / length * SHOVE, SHOVE, z / length * SHOVE }, blocked });
+        // The small ones from the mines have poison, on Normal for seven seconds and on Hard for fifteen.
+        const int poison = c.species != CAVE_SPIDER || blocked ? 0 : s.difficulty == HARD ? 300 : s.difficulty == NORMAL ? 140 : 0;
+        s.attacks.push_back({ is_spider(c.species) ? Harm::SPIDER : Harm::ZOMBIE, c.type().points, { c.x, c.y, c.z }, { x / length * SHOVE, SHOVE, z / length * SHOVE }, blocked, poison });
         if (blocked) shove(c, SPRINT_SHOVE, -x, -z);
     }
     void follow_player(Stage &s, Creature &c, bool visible, double from_player) {
@@ -633,6 +698,12 @@ private:
         }
         if (c.next >= c.way.size()) { c.way.clear(); return; }
         const Paths::Cell &to = c.way[c.next];
+        if (c.species == VILLAGER) for (const Paths::Cell &cell : { to, cell_of(c) }) if (is_shut(s.ground.get(cell.x, cell.y, cell.z)) && swing_door(s, cell.x, cell.y, cell.z, true)) {
+            c.at_door = true;
+            c.door[0] = cell.x;
+            c.door[1] = cell.y;
+            c.door[2] = cell.z;
+        }
         // Low things need no jump.
         const uint16_t ground = s.ground.get(to.x, to.y - 1, to.z);
         const double low = ground != Ground::UNKNOWN && Paths::carries(ground) ? 1 - std::min(box_of(ground).to[1], 1.0) : 0;
@@ -661,7 +732,7 @@ private:
     }
     void travel(Stage &s, Creature &c, const Steps &steps) {
         const auto get = [&s](int i, int j, int k) { const uint16_t b = s.ground.get(i, j, k); return b == Ground::UNKNOWN ? uint16_t(BEDROCK) : b; };
-        const bool wet = (c.felt & IN_WATER) != 0, molten = (c.felt & IN_LAVA) != 0 && !wet, climbs = c.species == SPIDER && c.blocked;
+        const bool wet = (c.felt & IN_WATER) != 0, molten = (c.felt & IN_LAVA) != 0 && !wet, climbs = is_spider(c.species) && c.blocked;
         const double was = c.y;
         if (wet || molten) {
             // How far it stands in there, and where that runs.
@@ -698,11 +769,12 @@ private:
             push(c, steps.ahead * 0.98, steps.aside * 0.98, c.grounded ? steps.speed * 0.216 / (grip * grip * grip) : 0.02);
             if (climbs) for (int a = 0; a < 3; ++a) c.speed[a] = a == 1 ? std::max(c.speed[a], -0.15) : std::clamp(c.speed[a], -0.15, 0.15);
             const double hold = grip * 0.91;
-            const bool stuck = (c.felt & (IN_BUSH | SINKS_IN_POWDER)) != 0;
-            if (stuck) { c.speed[0] *= 0.8; c.speed[1] *= 0.75; c.speed[2] *= 0.8; }
+            // Spiders do not mind their webs.
+            const bool caught = (c.felt & IN_WEB) != 0 && !is_spider(c.species), stuck = caught || (c.felt & (IN_BUSH | SINKS_IN_POWDER)) != 0;
+            if (stuck) { c.speed[0] *= caught ? 0.25 : 0.8; c.speed[1] *= caught ? 0.05 : 0.75; c.speed[2] *= caught ? 0.25 : 0.8; }
             move(s, c, get);
             if (stuck) for (int a = 0; a < 3; ++a) c.speed[a] = 0;
-            if (c.species == SPIDER && c.blocked) c.speed[1] = 0.2;
+            if (is_spider(c.species) && c.blocked) c.speed[1] = 0.2;
             c.speed[0] *= hold;
             c.speed[1] = (c.speed[1] - GRAVITY) * 0.98;
             c.speed[2] *= hold;
@@ -745,8 +817,9 @@ private:
         if (std::abs(way[1] - c.speed[1]) > 1e-9) c.speed[1] = 0;
         if (way[1] < 0) c.fallen -= way[1];
         if (!c.grounded) return;
+        const uint16_t onto = block_at(s, c.x, c.y - 0.2, c.z);
+        if (c.wide() * c.wide() * c.high() > 0.512 && Growing::tramples(onto, c.fallen, s.dice)) s.trample(int(std::floor(c.x)), int(std::floor(c.y - 0.2)), int(std::floor(c.z)));
         if (c.fallen > 3 && c.species != CHICKEN) {
-            const uint16_t onto = block_at(s, c.x, c.y - 0.2, c.z);
             const float points = float(Life::cost_of_fall(c.fallen, onto));
             if (hurt(s, c, onto == STALAGMITE_TIP ? Harm::SPIKE : Harm::FALL, points) && points > 0) hear(s, c, Noise::FALLS, points, onto);
         }

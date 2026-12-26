@@ -150,5 +150,8 @@
   "gate_open": {"count": 2, "seconds": 0.434, "loop": false},
   "gate_close": {"count": 2, "seconds": 0.205, "loop": false},
   "page": {"count": 3, "seconds": 0.347, "loop": false},
-  "berries": {"count": 2, "seconds": 0.22, "loop": false}
+  "berries": {"count": 2, "seconds": 0.22, "loop": false},
+  "villager_say": {"count": 5, "seconds": 0.789, "loop": false},
+  "villager_hurt": {"count": 2, "seconds": 0.37, "loop": false},
+  "villager_death": {"count": 1, "seconds": 0.953, "loop": false}
 }

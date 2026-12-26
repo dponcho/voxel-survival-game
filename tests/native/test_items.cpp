@@ -1,4 +1,5 @@
 #include "../../native/sandbox_world/core/creatures.h"
+#include "../../native/sandbox_world/core/loot.h"
 #include "../../native/sandbox_world/core/recipes.h"
 #include <cassert>
 #include <iostream>
@@ -50,7 +51,7 @@ static void check_harvest() {
     for (int b = 1; b < BLOCK_COUNT; ++b) for (const uint16_t held : { uint16_t(AIR), uint16_t(DIAMOND_PICKAXE), uint16_t(DIAMOND_SHOVEL), uint16_t(SHEARS), uint16_t(STICK) }) gets(uint16_t(b), held, 50);
     assert(gets(STONE, AIR).empty() && gets(STONE, WOODEN_PICKAXE) == (Found{ { COBBLE, 1 } }) && gets(DEEP_IRON_ORE, STONE_PICKAXE) == (Found{ { RAW_IRON, 1 } }));
     assert(gets(TURF, AIR) == (Found{ { SOIL, 1 } }) && gets(CLAY, AIR) == (Found{ { CLAY_BALL, 4 } }) && gets(TORCH_EAST, AIR) == (Found{ { TORCH, 1 } }));
-    assert(gets(GRASS, AIR, 100).empty() && gets(GRASS, SHEARS) == (Found{ { GRASS, 1 } }) && gets(ICE, DIAMOND_PICKAXE).empty() && gets(WATER, AIR).empty() && gets(FIRE, AIR).empty());
+    assert(gets(GRASS, SHEARS) == (Found{ { GRASS, 1 } }) && gets(ICE, DIAMOND_PICKAXE).empty() && gets(WATER, AIR).empty() && gets(FIRE, AIR).empty());
     assert(gets(BURNING_FURNACE_NORTH, STONE_PICKAXE) == (Found{ { FURNACE_WEST, 1 } }) && gets(CHEST_RIGHT_EAST, AIR) == (Found{ { CHEST_WEST, 1 } }) && gets(FURNACE_WEST, AIR).empty());
     assert(gets(GLOW_BERRIES, AIR) == (Found{ { GLOWING_BERRIES, 1 } }) && gets(CAVE_VINES, AIR).empty() && gets(BERRY_BUSH, AIR).empty() && gets(POWDER_SNOW, STONE_SHOVEL).empty());
     assert(gets(VINE_NORTH, SHEARS) == (Found{ { VINE_WEST, 1 } }) && gets(SNOW_COVER, AIR).empty() && gets(SNOW_COVER, STONE_SHOVEL) == (Found{ { SNOWBALL, 1 } }));
@@ -71,6 +72,21 @@ static void check_harvest() {
     within(GLOWSTONE, AIR, GLOWSTONE_DUST, 3);
     within(RED_CAP, AIR, RED_MUSHROOM, 1 / 3.0);
     within(DEAD_BUSH, AIR, STICK, 1);
+    // Seeds are in the grass, and whoever reaps too early gets them back and nothing else.
+    within(GRASS, AIR, WHEAT_SEEDS, 0.125);
+    within(FERN, AIR, WHEAT_SEEDS, 0.125);
+    within(WHEAT_7, AIR, WHEAT_SEEDS, 2.714, 2);
+    within(WHEAT_7, AIR, WHEAT, 1, 2);
+    within(BEETROOTS_3, AIR, BEETROOT_SEEDS, 2.714, 2);
+    within(CARROTS_7, AIR, CARROT, 3.714);
+    int poisonous = 0;
+    for (int n = 0; n < 200000; ++n) harvest(POTATOES_7, AIR, dice, [&](uint16_t item, int count) { poisonous += item == POISONOUS_POTATO ? count : 0; });
+    assert(poisonous > 3600 && poisonous < 4400);
+    assert(gets(WHEAT_3, AIR) == (Found{ { WHEAT_SEEDS, 1 } }) && gets(CARROTS_0, AIR) == (Found{ { CARROT, 1 } }) && gets(BEETROOTS_2, DIAMOND_HOE) == (Found{ { BEETROOT_SEEDS, 1 } }));
+    assert(gets(FARMLAND, AIR) == (Found{ { SOIL, 1 } }) && gets(MOIST_FARMLAND, DIAMOND_SHOVEL) == (Found{ { SOIL, 1 } }) && gets(TRODDEN_PATH, AIR) == (Found{ { SOIL, 1 } }) && gets(HAY_X, AIR) == (Found{ { HAY, 1 } }));
+    // A chest that nobody has opened is a chest. What was in it is a matter of core/loot.h.
+    assert(gets(MINESHAFT_LOOT_NORTH, AIR) == (Found{ { CHEST_WEST, 1 } }) && gets(SPIDER_CAGE, DIAMOND_PICKAXE).empty() && gets(LANTERN_HUNG, WOODEN_PICKAXE) == (Found{ { LANTERN, 1 } }) && gets(CRYING_OBSIDIAN, IRON_PICKAXE).empty());
+    assert(gets(COBWEB, AIR).empty() && gets(COBWEB, WOODEN_SWORD) == (Found{ { STRING, 1 } }) && gets(COBWEB, SHEARS) == (Found{ { COBWEB, 1 } }) && ticks_to_mine(IRON_SWORD, COBWEB) == 8 && ticks_to_mine(AIR, COBWEB) == 400);
     // Only one half of a bed leaves the bed, or there would be two.
     assert(gets(RED_BED_HEAD_NORTH, AIR) == (Found{ { RED_BED_FOOT_WEST, 1 } }) && gets(RED_BED_FOOT_NORTH, AIR).empty() && gets(BOOKSHELF, AIR) == (Found{ { BOOK, 3 } }) && gets(LIME_CARPET, AIR) == (Found{ { LIME_CARPET, 1 } }));
     // The same goes for doors, two slabs on each other are two, and whatever form something has, it is the same thing.
@@ -148,6 +164,9 @@ static void check_recipes() {
         }
         have.insert(EGG);
         for (int b = 1; b < OAK_PLANKS; ++b) for (const uint16_t held : tools) for (int n = 0; n < 60; ++n) harvest(uint16_t(b), held, dice, [&](uint16_t item, int) { have.insert(item); });
+        // What grows in the gardens of villages, and what lies in the chests of old places.
+        for (int b = WHEAT_0; b <= BEETROOTS_3; ++b) for (int n = 0; n < 60; ++n) harvest(uint16_t(b), AIR, dice, [&](uint16_t item, int) { have.insert(item); });
+        for (int chest = DUNGEON_LOOT_WEST; chest <= MAP_MAKER_LOOT_WEST; chest += 4) for (int n = 0; n < 200; ++n) for (const Stack &found : fill_chest(uint16_t(chest), uint32_t(n), n, 60, chest)) if (found.item != AIR) have.insert(found.item);
         const auto has = [&](uint16_t need) { return need == AIR || std::any_of(have.begin(), have.end(), [&](uint16_t item) { return fits(need, item); }); };
         for (const Recipe &r : RECIPES) if (has(r.needs[0]) && has(r.needs[1]) && has(r.needs[2])) have.insert(r.makes);
         for (const uint16_t item : std::vector<uint16_t>(have.begin(), have.end())) if (smelts_into(item) != AIR && have.count(FURNACE_WEST)) have.insert(smelts_into(item));

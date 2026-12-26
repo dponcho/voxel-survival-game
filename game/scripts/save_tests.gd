@@ -5,7 +5,8 @@ extends Node
 # the player dies, everything falls out, and they come back. A flock of sheep falls asleep and
 # wakes up again, and a breastplate is put on and off. Every start counts all of it first.
 # Nothing may be lost or doubled, and nothing that was reported as saved may be missing. A
-# pickaxe that wears with every move counts the moves, and is saved with them.
+# pickaxe that wears with every move counts the moves, and is saved with them. Old chests are
+# opened for the first time, one by one: each is either still closed, or open and full.
 const Explore = preload("res://scripts/explore.gd")
 const World = preload("res://scripts/explore_world.gd")
 const Worlds = preload("res://scripts/worlds.gd")
@@ -17,6 +18,8 @@ const LAYERS := 3
 const HEIGHT := 60 # Above the player, where nothing grows. The player never moves.
 const EXHIBIT := Vector3i(0, 10, 0) # From the corner of the stones.
 const YARD := Vector3i(0, 20, 0) # The same, for what houses are built from.
+const VILLAGE := Vector3i(0, 10, 20) # And for old chests, a field and somebody who lives there.
+const FINDS := 30
 const CHESTS: Array[Vector3i] = [Vector3i(-2, 1, -2), Vector3i(ACROSS + 1, 1, ACROSS + 1)] # The same.
 const COUNTER_SLOT := 35
 const FLOCK := Vector3i(ACROSS / 2, 10, 2) # Where the first sheep stands, also from the corner.
@@ -61,6 +64,7 @@ func _run() -> void:
 			var under := corner + FLOCK + Vector3i(number % 6 * 2, 0, number / 6 * 2)
 			await _put(under, World.STONE)
 			game.world.blocks.use_on(game.world.terrain, game.world.blocks.add_creature(2, Vector3(under) + Vector3(0.5, 1, 0.5)), Items.find("White dye") + COLOUR)
+		await _build_village(corner + VILLAGE)
 		game.bag.worn[1] = Vector3i(plate, 1, 0)
 		game.bag.slots[COUNTER_SLOT] = Vector3i(pickaxe, 1, 0)
 		game.bag.add(Vector3i(cobble, STONES, 0))
@@ -71,7 +75,7 @@ func _run() -> void:
 		"land": _sum_up(), "message": game.hud.message, "exhibit": _sum_up_exhibit(corner + EXHIBIT), "chest": _describe_chest(corner + EXHIBIT),
 		"day": int(game.day_seconds / game.Heavens.DAY_SECONDS), "torches": game.bag.count(World.TORCH),
 		"sheep": game.world.blocks.count_all(2, COLOUR), "plates": game.bag.count(plate) + _count_lying(plate), "portals": _count_portals(),
-		"house": _sum_up_yard(corner + YARD),
+		"house": _sum_up_yard(corner + YARD), "finds": _count_finds(), "field": _sum_up_field(corner + VILLAGE), "people": str(game.world.blocks.list_homes()),
 		"missing": game.probe.missing_terrain(game.world.terrain, game.camera).missing})
 	if finishing:
 		title.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
@@ -87,6 +91,7 @@ func _run() -> void:
 			game.survival.life.restore(LIFE)
 		if randi() % 40 == 0: game.world.blocks.leave_creatures() # They wake up again one after the other.
 		if randi() % 20 == 0 and not game.lies_dead: _change_clothes()
+		if randi() % 12 == 0: game.world.open_stores(corner + VILLAGE + Vector3i(randi() % FINDS, 0, 0))
 		# This only succeeds once everything handed over before is in the file.
 		if game._hand_over():
 			_say("SAVED", handed)
@@ -120,7 +125,7 @@ func _count_stones() -> int:
 	for kind: int in kinds: stones += game.bag.count(kind)
 	for index: int in range(ACROSS * ACROSS * LAYERS): stones += int(game.world.block_at(corner + _cell(index)) in kinds)
 	for heap: Array in game.world.blocks.describe_drops(): if int(heap[0]) in kinds: stones += int(heap[1])
-	for store: Store in game.world.stores.values(): for stack: Vector3i in store.slots: if stack.x in kinds: stones += stack.y
+	for cell: Vector3i in game.world.stores: if not _is_find(cell): for stack: Vector3i in game.world.stores[cell].slots: if stack.x in kinds: stones += stack.y
 	return stones
 
 # One of the ways of a stone: into the world and out of it again, up from the ground, or
@@ -202,7 +207,8 @@ func _build_portal(at: Vector3i) -> void:
 # Everything that houses are built from, in all its forms: doors that stand on the ground, some of
 # them open, ladders around a post, and above them whatever holds in the air by itself.
 func _build_yard(at: Vector3i) -> void:
-	var forms := range(_number("Oak stairs"), Items.BLOCKS.size()).filter(func(block: int) -> bool: return not Items.BLOCKS[block].is_door and Items.BLOCKS[block].name != "Ladder")
+	var needs_more := ["Ladder", "Lantern", "Farmland", "Wheat plant", "Carrot plant", "Potato plant", "Beetroot plant"]
+	var forms := range(_number("Oak stairs"), Items.BLOCKS.size()).filter(func(block: int) -> bool: return not Items.BLOCKS[block].is_door and not Items.BLOCKS[block].name in needs_more)
 	for index: int in range(forms.size()): await _put(at + Vector3i(index % 16, 4 + index / 256, index / 16 % 16), forms[index])
 	for x: int in range(9): for z: int in range(9): await _put(at + Vector3i(x, 0, z), World.STONE)
 	for number: int in range(16):
@@ -216,6 +222,46 @@ func _build_yard(at: Vector3i) -> void:
 func _sum_up_yard(at: Vector3i) -> String:
 	var blocks := PackedInt32Array()
 	for x: int in range(-1, 17): for z: int in range(-1, 17): for y: int in range(0, 9): blocks.append(game.world.block_at(at + Vector3i(x, y, z)))
+	return _checksum(blocks)
+
+# Chests of every kind that nobody has opened, a field that is watered and ripe, so that nothing changes there by
+# itself, a lantern of each kind, and a villager with a home.
+func _build_village(at: Vector3i) -> void:
+	for n: int in range(FINDS): await _put(at + Vector3i(n, 0, 0), _old_chest(n))
+	for x: int in range(-1, 9): for z: int in range(5, 8): await _put(at + Vector3i(x, 0, z), World.STONE)
+	for x: int in range(8): await _put(at + Vector3i(x, -1, 6), World.STONE)
+	for x: int in range(8): await _put(at + Vector3i(x, 0, 6), World.WATER_TOP)
+	var ripe := [_number("Wheat plant") + 7, _number("Carrot plant") + 7, _number("Potato plant") + 7, _number("Beetroot plant") + 3]
+	for x: int in range(8): for z: int in [5, 7]:
+		await _put(at + Vector3i(x, 0, z), _number("Farmland") + 1)
+		await _put(at + Vector3i(x, 1, z), ripe[(x + z) % 4])
+	await _put(at + Vector3i(12, 0, 6), World.STONE)
+	await _put(at + Vector3i(12, 1, 6), _number("Lantern"))
+	await _put(at + Vector3i(12, -1, 6), _number("Lantern") + 1)
+	await _put(at + Vector3i(16, 0, 6), World.STONE)
+	game.world.blocks.give_home(game.world.blocks.add_creature(8, Vector3(at) + Vector3(16.5, 1, 6.5)), Vector3i(3, -4, 5))
+
+func _old_chest(n: int) -> int:
+	return World.BLOCKS.find_custom(func(block: Dictionary) -> bool: return block.loot) + n * 7 % 96
+
+func _is_find(cell: Vector3i) -> bool:
+	return cell.x >= corner.x and cell.x < corner.x + FINDS and cell.y == corner.y + VILLAGE.y and cell.z == corner.z + VILLAGE.z
+
+# How many of the old chests are either closed, with nothing noted about them, or open and full of what luck has put there.
+func _count_finds() -> int:
+	var whole := 0
+	for n: int in range(FINDS):
+		var cell := corner + VILLAGE + Vector3i(n, 0, 0)
+		var old := _old_chest(n)
+		var found := game.world.block_at(cell)
+		if found == old: whole += int(not game.world.stores.has(cell))
+		elif found == World.CHEST + World.BLOCKS[old].front and game.world.stores.has(cell):
+			whole += int(Array(game.world.stores[cell].slots) == CairnItems.fill_chest(old, game.world.blocks.world_seed, cell))
+	return whole
+
+func _sum_up_field(at: Vector3i) -> String:
+	var blocks := PackedInt32Array()
+	for x: int in range(-2, 18): for z: int in range(4, 9): for y: int in range(-2, 3): blocks.append(game.world.block_at(at + Vector3i(x, y, z)))
 	return _checksum(blocks)
 
 # Those that the world remembers and that are there.

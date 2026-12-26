@@ -6,6 +6,7 @@ signal exit_requested
 signal distance_changed
 signal brightness_changed
 signal travel_requested(dimension: int, biome: int)
+signal visit_requested(kind: int)
 signal hour_requested(hour: float)
 signal mode_requested
 signal comeback_requested
@@ -26,9 +27,10 @@ const PANEL := Color("10242eef")
 const LIGHT := Color("fff9e5")
 const GOLD := Color("ffcf82")
 const COLUMNS := 5 # Of the list of places.
+const ROW := 28.0
 const PREY := Color("ff9d7a") # The crosshair on a creature that a blow would reach.
 const GAUGE := 22 # The size of a heart. The picture has these beside each other:
-enum { NO_HEART, LIT, HEART, LOST_HEART, COLD_HEART, NO_LOAF, LOAF, BUBBLE, BURST, NO_PLATE, PLATE, NO_SICK_LOAF, SICK_LOAF, POISONED_HEART }
+enum { NO_HEART, LIT, HEART, LOST_HEART, COLD_HEART, NO_LOAF, LOAF, BUBBLE, BURST, NO_PLATE, PLATE, NO_SICK_LOAF, SICK_LOAF, POISONED_HEART, GOLD_HEART }
 # What it was, by the numbers of CairnLife.Harm.
 const CAUSES: Array[String] = ["", "That was a long way down.", "A stalagmite stood where you landed.", "There was no air left.", "Nothing stays whole in lava.",
 	"The flames did not go out in time.", "You stayed in the fire for too long.", "That ground was hotter than it looked.", "The cactus was not in the mood for company.",
@@ -158,16 +160,20 @@ func _show_travel() -> void:
 			heading.add_theme_font_size_override("font_size", 14)
 			heading.add_theme_color_override("font_color", GOLD)
 			travel_page.add_child(heading)
-			top += 22
+			top += 21
 			var there: Array = range(World.BIOMES.size()).filter(func(b: int) -> bool: return World.BIOMES[b].dimension == dimension)
 			there.sort_custom(func(a: int, b: int) -> bool: return World.BIOMES[a].name < World.BIOMES[b].name)
 			for i: int in range(there.size()):
 				var biome: Dictionary = World.BIOMES[there[i]]
-				var item := Menu.button(travel_page, biome.name, Vector2(60 + i % COLUMNS * 234, top + i / COLUMNS * 33))
-				item.add_theme_font_size_override("font_size", 15)
-				item.size = Vector2(224, 30)
-				item.pressed.connect(_travel_to.bind(dimension, there[i]))
-			top += ceili(there.size() / float(COLUMNS)) * 33 + 6
+				_place_button(biome.name, i, top).pressed.connect(_travel_to.bind(dimension, there[i]))
+			top += ceili(there.size() / float(COLUMNS)) * ROW + 3
+			if dimension != CairnWorld.OVERWORLD: continue
+			# Villages and what else people have left there.
+			var kinds := CairnWorld.list_structures()
+			for i: int in range(kinds.size()): _place_button(kinds[i], i, top + 4, GOLD).pressed.connect(func() -> void:
+				visit_requested.emit(i)
+				resume.emit())
+			top += ceili(kinds.size() / float(COLUMNS)) * ROW + 7
 		var goal := LineEdit.new()
 		goal.placeholder_text = "Go to X Y Z, such as 120 70 -340"
 		goal.position = Vector2(60, 34)
@@ -206,6 +212,13 @@ func _show_travel() -> void:
 		travel_page.hide()
 	travel_page.show()
 	queue_redraw()
+
+func _place_button(caption: String, number: int, top: float, tint: Color = LIGHT) -> Button:
+	var item := Menu.button(travel_page, caption, Vector2(60 + number % COLUMNS * 234, top + number / COLUMNS * ROW))
+	item.add_theme_font_size_override("font_size", 14)
+	item.add_theme_color_override("font_color", tint)
+	item.size = Vector2(224, ROW - 3)
+	return item
 
 func _travel_to(dimension: int, biome: int) -> void:
 	travel_requested.emit(dimension, biome)
@@ -341,6 +354,8 @@ func _draw_gauges() -> void:
 		_draw_gauge(LIT if blinks else NO_HEART, at)
 		if blinks: _draw_gauge(LOST_HEART, at, had - i * 2)
 		_draw_gauge(COLD_HEART if frozen else POISONED_HEART if life.is_poisoned() else HEART, at, health - i * 2)
+	# What a golden apple has lent.
+	for i: int in range(2): _draw_gauge(GOLD_HEART, Vector2(365 - (i + 1) * GAUGE, 566), ceili(life.get_lent()) - i * 2 if not loading else 2)
 	var armour := roundi(life.get_armour())
 	if armour > 0 or loading: for i: int in range(10):
 		_draw_gauge(NO_PLATE, Vector2(373 + i * GAUGE, 540))

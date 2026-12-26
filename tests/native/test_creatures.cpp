@@ -47,6 +47,7 @@ struct Field : Physics::Ground {
                 const double from[3] = { c.x, c.y + c.eyes() - 0.1, c.z };
                 shots.shoot(ARROW, from, way, 1.6, 14 - 4 * difficulty, 2 + 0.11f * float(difficulty), false, false, c.number, dice);
             },
+            [this](int x, int y, int z) { at(x, y, z) = SOIL; ++trampled; },
             attacks, bursts, noises };
         return s;
     }
@@ -75,7 +76,7 @@ struct Field : Physics::Ground {
             for (Creature &c : creatures.all) { c.sun = sees_sky(int(std::floor(c.x)), int(std::floor(c.y + 0.1)), int(std::floor(c.z))) ? 15 : 0; }
         }
     }
-    int burst = 0;
+    int burst = 0, trampled = 0;
     // Whether it is partly inside something solid.
     bool is_stuck(const Creature &c) {
         const Box b = c.box();
@@ -531,7 +532,7 @@ static void check_crowds() {
             else f.at(x, FLOOR_OF(f, x, z), z) = kinds[f.dice.roll(int(std::size(kinds)))];
         }
         f.put(COW, 1.5, 1.5, 30);
-        for (int n = 0; n < 48; ++n) { const int x = 4 + f.dice.roll(88), z = 4 + f.dice.roll(88); f.put(Species(n % SPECIES_COUNT), x, z, FLOOR_OF(f, x, z) + 1).young = n % 7 == 0 ? 3000 : 0; }
+        for (int n = 0; n < 48; ++n) { const int x = 4 + f.dice.roll(88), z = 4 + f.dice.roll(88); f.put(Species(n % SPECIES_COUNT), x + 0.5, z + 0.5, FLOOR_OF(f, x, z) + 1).young = n % 7 == 0 ? 3000 : 0; }
         int stuck = 0;
         for (int tick = 0; tick < 1500; ++tick) {
             // The player runs in circles.
@@ -686,7 +687,98 @@ static void check_noises() {
     }
 }
 
+// A villager goes home in the evening, through a door that they shut behind them, and runs from monsters.
+static void check_villagers() {
+    constexpr int Y = Field::FLOOR;
+    Field f;
+    f.player.is_there = false;
+    f.darkness = 0;
+    f.fill(40, Y, 40, 7, 4, 7, STONE);
+    f.fill(41, Y, 41, 5, 3, 5, AIR);
+    f.at(43, Y, 46) = OAK_DOOR_LEFT_NORTH;
+    f.at(43, Y + 1, 46) = other_door_half(OAK_DOOR_LEFT_NORTH);
+    Creature &one = f.put(VILLAGER, 50.5, 55.5);
+    one.has_home = true;
+    one.home[0] = 42;
+    one.home[1] = Y;
+    one.home[2] = 42;
+    f.pass(600);
+    assert(first(f).has_home && flat(first(f), 42.5, 42.5) < 34);
+    f.heard.clear();
+    f.darkness = 11;
+    f.pass(1500);
+    std::cout << "A villager is " << flat(first(f), 42.5, 42.5) << " m from their bed at night" << std::endl;
+    assert(flat(first(f), 42.5, 42.5) < 3 && !is_open(f.at(43, Y, 46)) && !is_open(f.at(43, Y + 1, 46)));
+    const auto swings = [&](float strength) { return std::count_if(f.heard.begin(), f.heard.end(), [&](const Noises::Note &n) { return n.what == Noise::SWINGS && n.strength == strength; }); };
+    assert(swings(1) >= 1 && swings(1) == swings(0));
+    // An iron door stays shut for them.
+    Field iron;
+    iron.player.is_there = false;
+    iron.fill(40, Y, 40, 7, 4, 7, STONE);
+    iron.fill(41, Y, 41, 5, 3, 5, AIR);
+    iron.at(43, Y, 46) = IRON_DOOR_LEFT_NORTH;
+    iron.at(43, Y + 1, 46) = other_door_half(IRON_DOOR_LEFT_NORTH);
+    Creature &other = iron.put(VILLAGER, 43.5, 49.5);
+    other.has_home = true;
+    other.home[0] = 42;
+    other.home[1] = Y;
+    other.home[2] = 42;
+    iron.pass(1000);
+    assert((first(iron).z > 46.9 || first(iron).z < 40 || first(iron).x < 40 || first(iron).x > 46.9) && !is_open(iron.at(43, Y, 46)));
+    // Monsters do nothing to them, but they do not know that.
+    Field night;
+    night.player.is_there = false;
+    night.put(VILLAGER, 48.5, 48.5);
+    night.put(ZOMBIE, 51.5, 48.5);
+    double most = 0;
+    for (int n = 0; n < 100; ++n) { night.pass(4); most = std::max(most, std::hypot(night.creatures.all[0].x - night.creatures.all[1].x, night.creatures.all[0].z - night.creatures.all[1].z)); }
+    assert(most > 8 && night.creatures.all[0].health == SPECIES[VILLAGER].health && night.all_attacks.empty());
+}
+
+// Their bite is poison from normal difficulty on, webs do not hold them, and they are small enough for a gap of one block.
+static void check_cave_spiders() {
+    for (const auto &[difficulty, poison] : std::initializer_list<std::pair<int, int>>{ { EASY, 0 }, { NORMAL, 140 }, { HARD, 300 } }) {
+        Field f;
+        f.difficulty = difficulty;
+        f.put(CAVE_SPIDER, 50.5, 48.5);
+        f.pass(200);
+        assert(!f.all_attacks.empty() && std::all_of(f.all_attacks.begin(), f.all_attacks.end(), [&, want = poison](const Attack &a) { return a.poison == want; }));
+        Field g;
+        g.difficulty = difficulty;
+        g.put(SPIDER, 51.5, 48.5);
+        g.pass(200);
+        assert(!g.all_attacks.empty() && std::all_of(g.all_attacks.begin(), g.all_attacks.end(), [](const Attack &a) { return a.poison == 0; }));
+    }
+    assert(SPECIES[CAVE_SPIDER].wide < 0.75 && SPECIES[CAVE_SPIDER].high <= 0.5 && SPECIES[CAVE_SPIDER].health == 12);
+    double ways[2]{};
+    for (const Species kind : { CAVE_SPIDER, ZOMBIE }) {
+        Field f;
+        f.fill(40, Field::FLOOR, 46, 6, 2, 5, COBWEB);
+        f.put(kind, 38.5, 48.5);
+        f.pass(120);
+        ways[kind == ZOMBIE] = first(f).x - 38.5;
+    }
+    std::cout << "Through webs a cave spider comes " << ways[0] << " m far and a zombie " << ways[1] << " m" << std::endl;
+    assert(ways[0] > 7 && ways[1] < 3.5);
+}
+
+// Whoever comes down hard on a field treads it down, if they are heavy enough.
+static void check_fields() {
+    for (const auto &[kind, height, wanted] : std::initializer_list<std::tuple<Species, double, bool>>{ { COW, 3.0, true }, { CHICKEN, 3.0, false }, { COW, 0.4, false } }) {
+        Field f;
+        f.player.is_there = false;
+        f.creatures.has_minds = false;
+        f.fill(40, Field::FLOOR - 1, 40, 5, 1, 5, FARMLAND);
+        f.put(kind, 42.5, 42.5, Field::FLOOR - 0.0625 + height);
+        f.pass(200);
+        assert((f.trampled > 0) == wanted);
+    }
+}
+
 int main() {
+    check_villagers();
+    check_cave_spiders();
+    check_fields();
     check_noises();
     check_figures();
     check_crowds();

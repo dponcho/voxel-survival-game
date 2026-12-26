@@ -1,7 +1,7 @@
 # Crafting recipes of Java Edition that Cairn does not have yet
 
-Java Edition 1.19 has recipes for 667 things. Cairn makes 384 of them today, each exactly as
-there, and 283 are missing. The last group is about more ways to make some of the 384. The user wants
+Java Edition 1.19 has recipes for 667 things. Cairn makes 394 of them today, each exactly as
+there, and 273 are missing. The last group is about more ways to make some of the 394. The user wants
 almost all recipes in the end. This list is made by `tools/missing_recipes.py`, which also checks that
 Cairn has every recipe that it has all the parts for. Run it again after adding recipes.
 
@@ -11,11 +11,11 @@ planks, wool or dye will do where no kind is named.
 
 - [Slabs, stairs and walls](#slabs-stairs-and-walls-13): 13
 - [Things on walls and tables](#things-on-walls-and-tables-16): 16
-- [Light and fire](#light-and-fire-26): 26
+- [Light and fire](#light-and-fire-25): 25
 - [Workshops and stores](#workshops-and-stores-20): 20
 - [Coloured glass and banners](#coloured-glass-and-banners-53): 53
 - [Copper that ages](#copper-that-ages-26): 26
-- [Farming, food and bees](#farming-food-and-bees-25): 25
+- [Farming, food and bees](#farming-food-and-bees-16): 16
 - [Getting around](#getting-around-26): 26
 - [Things from the Nether, the End and the sea](#things-from-the-nether-the-end-and-the-sea-16): 16
 - [Redstone, after 1.0](#redstone-after-10-46): 46
@@ -47,13 +47,12 @@ Small things with a shape of their own. Everything for most of these is there.
 | Flower pot | 1 | 3 bricks | `A.A/.A.` |
 | Armour stand | 1 | 6 sticks, 1 smooth stone slab | `AAA/.A./ABA` |
 
-## Light and fire: 26
+## Light and fire: 25
 
 Lamps, candles, and ways to light a fire.
 
 | What | Gives | Needs | Grid |
 |---|---|---|---|
-| Lantern | 1 | 8 iron nuggets, 1 torch | `AAA/ABA/AAA` |
 | Soul lantern | 1 | 8 iron nuggets, 1 soul torch | `AAA/ABA/AAA` |
 | Campfire | 1 | 3 sticks, 1 coal, 3 logs | `.A./ABA/CCC` |
 |  | 1 | 3 sticks, 1 coal, 3 stripped logs | `.A./ABA/CCC` |
@@ -162,27 +161,17 @@ In Java Edition copper turns green over time, and wax from honeycombs stops that
 | Oxidized cut copper slab | 6 | 3 oxidized cut copper | `AAA` |
 | Lightning rod | 1 | 3 copper ingots | `A/A/A` |
 
-## Farming, food and bees: 25
+## Farming, food and bees: 16
 
-They wait for fields and seeds, breeding, fishing, rabbits and bees. That can take its time: on 2026-12-24 the user found that there is enough to eat.
+They wait for melons and pumpkins that one can plant, for fishing, rabbits and bees.
 
 | What | Gives | Needs | Grid |
 |---|---|---|---|
-| Bread | 1 | 3 wheat | `AAA` |
 | Cake | 1 | 3 milk buckets, 2 sugar, 1 egg, 3 wheat | `AAA/BCB/DDD` |
-| Cookie | 8 | 2 wheat, 1 cocoa | `ABA` |
-| Pumpkin pie | 1 | 1 pumpkin, 1 sugar, 1 egg | any order |
-| Sugar | 3 | 1 honey bottle | any order |
-|  | 1 | 1 sugar cane | any order |
-| Wheat | 9 | 1 hay block | any order |
-| Hay block | 1 | 9 wheat | `AAA/AAA/AAA` |
 | Melon seeds | 1 | 1 melon slice | any order |
 | Pumpkin seeds | 4 | 1 pumpkin | any order |
-| Beetroot soup | 1 | 1 bowl, 6 beetroot | any order |
 | Rabbit stew | 1 | 1 baked potato, 1 cooked rabbit, 1 bowl, 1 carrot, 1 brown mushroom | any order |
 |  | 1 | 1 baked potato, 1 cooked rabbit, 1 bowl, 1 carrot, 1 red mushroom | any order |
-| Golden apple | 1 | 8 gold ingots, 1 apple | `AAA/ABA/AAA` |
-| Golden carrot | 1 | 8 gold nuggets, 1 carrot | `AAA/ABA/AAA` |
 | Glistering melon slice | 1 | 8 gold nuggets, 1 melon slice | `AAA/ABA/AAA` |
 | Packed mud | 1 | 1 mud, 1 wheat | any order |
 | Mud bricks | 4 | 4 packed mud | `AA/AA` |
@@ -269,7 +258,7 @@ Everything that switches, moves or measures. The design leaves automation for la
 | Daylight detector | 1 | 3 glass, 3 quartz, 3 wooden slabs | `AAA/BBB/CCC` |
 | Redstone lamp | 1 | 4 redstone dust, 1 glowstone | `.A./ABA/.A.` |
 | Note block | 1 | 8 planks, 1 redstone dust | `AAA/ABA/AAA` |
-| Target | 1 | 4 redstone dust, 1 hay block | `.A./ABA/.A.` |
+| Target | 1 | 4 redstone dust, 1 hay bale | `.A./ABA/.A.` |
 | Trapped chest | 1 | 1 chest, 1 tripwire hook | any order |
 | Tripwire hook | 2 | 1 iron ingot, 1 stick, 1 planks | `A/B/C` |
 | Powered rail | 6 | 6 gold ingots, 1 stick, 1 redstone dust | `A.A/ABA/ACA` |
@@ -300,13 +289,13 @@ Cairn has these things, and makes them in another way or finds them. Only the wa
 | Leather | 1 | 4 rabbit hides | `AA/AA` |
 | Magma | 1 | 4 magma cream | `AA/AA` |
 | Crimson wart | 1 | 9 nether wart | `AAA/AAA/AAA` |
-| Red dye | 1 | 1 beetroot | any order |
+| Sugar | 3 | 1 honey bottle | any order |
 | Black dye | 1 | 1 ink sac | any order |
 |  | 1 | 1 wither rose | any order |
 
 ## What is not on this list
 
-Some things are made in other ways, which Cairn lacks as well: baked potatoes, cooked fish and rabbit,
+Some things are made in other ways, which Cairn lacks as well: cooked fish and rabbit,
 glazed terracotta in 16 colours and netherite scrap in a furnace, everything at a stonecutter, netherite tools and armour at a smithing table, and patterns at a
 loom. In Java Edition a crafting grid can also dye leather armour, copy maps, books and banners, fill
 firework stars, tip arrows and mix strange stews. Joining two worn tools into a better one works in Cairn.

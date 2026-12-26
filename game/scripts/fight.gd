@@ -205,6 +205,7 @@ func suffer() -> void:
 			continue
 		var hurts: bool = by != CairnLife.UNHURT and game.survival.life.hurt(by, blow[1])
 		if hurts: game.survival.lean(blow[2])
+		if hurts and blow[5] > 0: game.survival.life.poison(blow[5])
 		if hurts or by in [CairnLife.UNHURT, CairnLife.BURST, CairnLife.BLAST]: _push(blow[3])
 
 func _push(way: Vector3) -> void:

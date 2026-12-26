@@ -29,6 +29,8 @@ void CairnLife::_bind_methods() {
     ClassDB::bind_method(D_METHOD("is_sick"), &CairnLife::is_sick);
     ClassDB::bind_method(D_METHOD("is_poisoned"), &CairnLife::is_poisoned);
     ClassDB::bind_method(D_METHOD("get_armour"), &CairnLife::get_armour);
+    ClassDB::bind_method(D_METHOD("get_lent"), &CairnLife::get_lent);
+    ClassDB::bind_method(D_METHOD("poison", "ticks"), &CairnLife::poison);
     ClassDB::bind_method(D_METHOD("is_dead"), &CairnLife::is_dead);
     ClassDB::bind_method(D_METHOD("can_sprint"), &CairnLife::can_sprint);
     ClassDB::bind_method(D_METHOD("get_harm"), &CairnLife::get_harm);
@@ -52,6 +54,7 @@ void CairnLife::_bind_methods() {
     BIND_ENUM_CONSTANT(SMOTHERED);
     BIND_ENUM_CONSTANT(IN_THE_VOID);
     BIND_ENUM_CONSTANT(IN_PORTAL);
+    BIND_ENUM_CONSTANT(IN_WEB);
     BIND_ENUM_CONSTANT(UNHURT);
     BIND_ENUM_CONSTANT(FALL);
     BIND_ENUM_CONSTANT(SPIKE);
@@ -105,6 +108,9 @@ Dictionary CairnLife::describe() const {
     d["harm"] = int(life.harm);
     d["sick"] = life.sick;
     d["poisoned"] = life.poisoned;
+    d["mends"] = life.mends;
+    d["lent"] = life.lent;
+    d["lent_for"] = life.lent_for;
     return d;
 }
 // What is not there stays as it is. Values that make no sense are brought into range.
@@ -125,5 +131,8 @@ void CairnLife::restore(const Dictionary &saved) {
     life.spared = int(read("spared", life.spared, 0, Life::SPARED));
     life.harm = cairn::Harm(int(read("harm", int(life.harm), 0, int(cairn::Harm::BLOW))));
     life.sick = int(read("sick", life.sick, 0, Life::UPSET_LASTS));
-    life.poisoned = int(read("poisoned", life.poisoned, 0, Life::POISON_LASTS));
+    life.poisoned = int(read("poisoned", life.poisoned, 0, Life::LONGEST_POISON));
+    life.mends = int(read("mends", life.mends, 0, Life::MENDS_FOR));
+    life.lent = float(read("lent", life.lent, 0, Life::LENT));
+    life.lent_for = int(read("lent_for", life.lent_for, 0, Life::LENT_FOR));
 }

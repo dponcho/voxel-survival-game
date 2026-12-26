@@ -26,6 +26,7 @@ public:
         SMOTHERED = cairn::SMOTHERED,
         IN_THE_VOID = cairn::IN_THE_VOID,
         IN_PORTAL = cairn::IN_PORTAL,
+        IN_WEB = cairn::IN_WEB,
     };
     // What hurt last.
     enum Harm { UNHURT, FALL, SPIKE, DROWNING, LAVA, BURNING, FLAMES, MAGMA, CACTUS, THORNS, SMOTHERING, STARVING, FREEZING, THE_VOID,
@@ -55,6 +56,8 @@ public:
     // decides whether it agrees with them.
     bool wants(int item) const { return life.wants(uint16_t(item)); }
     void eat(int item, int luck) { life.eat(uint16_t(item), luck); }
+    // Something poisons the player for so many ticks, or for longer if they are poisoned already.
+    void poison(int ticks) { if (!life.is_dead()) life.poisoned = MAX(life.poisoned, MIN(ticks, cairn::Life::LONGEST_POISON)); }
     // A blow is tiring as well.
     void strike() { life.exert(cairn::Life::HIT); }
     // As on the first day, and safe for a moment.
@@ -70,6 +73,8 @@ public:
     bool is_burning() const { return life.is_burning(); }
     bool is_sick() const { return life.sick > 0; }
     bool is_poisoned() const { return life.poisoned > 0; }
+    // What a golden apple has lent them, in points.
+    double get_lent() const { return life.lent; }
     double get_armour() const { return life.armour; }
     bool is_dead() const { return life.is_dead(); }
     bool can_sprint() const { return life.can_sprint(); }

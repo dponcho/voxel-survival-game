@@ -30,6 +30,7 @@ import monsters  # noqa: E402, F401
 import player  # noqa: E402, F401
 import surroundings  # noqa: E402, F401
 import things  # noqa: E402, F401
+import villagers  # noqa: E402, F401
 import qoa  # noqa: E402
 from bench import FAR_LOUDNESS, LOUDNESS, PEAK, SOUNDS, Take, finish, loudness  # noqa: E402
 
@@ -68,6 +69,9 @@ spider_step 4 0.08 0.35
 smoulder_fuse 1 1.5 1.5
 smoulder_hurt 2 0.2 0.7
 smoulder_death 1 0.7 1.8
+villager_say 5 0.4 1.3
+villager_hurt 2 0.2 0.6
+villager_death 1 0.7 1.6
 hurt 3 0.12 0.3
 hurt_fire 2 0.2 0.6
 hurt_water 2 0.2 0.7

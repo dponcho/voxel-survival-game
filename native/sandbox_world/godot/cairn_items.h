@@ -34,6 +34,12 @@ public:
     static double recovered(int item, double ticks);
     static double drawn(int ticks);
     static int shield_wear(double points);
+    // What lies in a chest that nobody has opened yet, as 27 stacks.
+    static Array fill_chest(int chest, int64_t seed, Vector3i cell);
+    // What bone meal makes of a crop, and whether somebody who lands on tilled soil after falling
+    // so far tramples it. Both are a matter of luck.
+    static int feed(int crop);
+    static bool tramples(int onto, double fallen);
 
 protected:
     static void _bind_methods();

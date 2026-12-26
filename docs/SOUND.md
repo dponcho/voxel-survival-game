@@ -49,3 +49,8 @@ None of them says whether something is pleasant. That is for the user to say.
 What he said so far: a creak needs ticks slow enough to count, about 18 in a second, not a buzz. Bubbles
 make water of everything, so mud and what is large does without them. **Nothing drips or bubbles in the
 Nether but lava**, and there it is thick and slow. Single clicks with an echo sound like drops, too.
+
+Not judged yet: the doors (`things.py`) and the voices of villagers (`villagers.py`), which hum and murmur
+without words. The model puts "a person humming" first for them, but "a robot voice" is close behind, and
+for the longest one it says "a zombie groaning". What helped: air that goes through one tone of the throat
+after the other instead of all at once, and a little echo from the walls around.

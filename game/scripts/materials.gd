@@ -36,7 +36,11 @@ const WORDS := [
 	["sculk", ["Sculk"]],
 	["coral", [" coral"]],
 	["wood", ["Ladder"]],
-	["metal", ["Iron bars", "Iron door", "Iron trapdoor"]],
+	["metal", ["Iron bars", "Iron door", "Iron trapdoor", "Lantern", "Monster spawner"]],
+	["plant", ["Wheat plant", "Carrot plant", "Potato plant", "Beetroot plant"]],
+	["turf", ["Dirt path", "Hay bale"]],
+	["soil", ["Farmland"]],
+	["cloth", ["Cobweb"]],
 	["", ["Air", "Fire", "Soul fire"]],
 ]
 static var OF: Array[String] = _sort() # The material of each block, by its number. Empty where nothing is to be heard.

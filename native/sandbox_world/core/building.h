@@ -55,6 +55,10 @@ uint16_t form_placed(const Get &get, int x, int y, int z, uint16_t block, int fa
             for (const int side : { side_behind(face), facing ^ 1, 0, 1, 2, 3 }) if (side >= 0 && leans(side)) return uint16_t(first + side);
             return first;
         }
+        case Shape::LANTERN: {
+            const auto holds = [&](int up) { const uint16_t b = get(x, y + up, z); return b < BLOCK_COUNT && bears(b, up > 0 ? 1 : 0); };
+            return (face == 1 && holds(1)) || !holds(-1) ? hangs_as(first) : first;
+        }
         default: return face < 2 ? first : laid(first, face < 4 ? 1 : 2);
     }
 }

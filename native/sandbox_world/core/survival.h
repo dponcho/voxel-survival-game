@@ -31,6 +31,7 @@ enum Feeling : int {
     SMOTHERED = 1 << 11,      // The eyes are inside of a block.
     IN_THE_VOID = 1 << 12,    // Far below the world.
     IN_PORTAL = 1 << 13,      // Any part of the body is in the film of a portal.
+    IN_WEB = 1 << 14,         // Or in a cobweb, which holds it.
 };
 constexpr int VOID_BEGINS = 64; // So many blocks below the lowest one.
 
@@ -63,6 +64,7 @@ int feel(const Get &get, double x, double y, double z, double eyes, bool firmly,
             else if (is_berry_bush(block)) found |= IN_BUSH;
             else if (block == POWDER_SNOW) found |= IN_POWDER;
             else if (is_portal(block)) found |= IN_PORTAL;
+            else if (block == COBWEB) found |= IN_WEB;
         }
         // In Java Edition a cactus is a little lower than its cell, so that whoever stands on
         // it touches it. Here it fills the cell upwards.
@@ -118,6 +120,17 @@ inline constexpr Food FOODS[] = {
     { ROTTEN_FLESH, 4, 0.8f, 32, false, AIR, Upset::SICK, 80 },
     { SPIDER_EYE, 2, 3.2f, 32, false, AIR, Upset::POISONED, 100 },
     { MILK_BUCKET, 0, 0, 32, true, BUCKET }, // It takes away what upsets the stomach.
+    { BREAD, 5, 6, 32, false, AIR },
+    { CARROT, 3, 3.6f, 32, false, AIR },
+    { POTATO, 1, 0.6f, 32, false, AIR },
+    { BAKED_POTATO, 5, 6, 32, false, AIR },
+    { POISONOUS_POTATO, 2, 1.2f, 32, false, AIR, Upset::POISONED, 60 },
+    { BEETROOT, 1, 1.2f, 32, false, AIR },
+    { BEETROOT_SOUP, 6, 7.2f, 32, false, BOWL },
+    { COOKIE, 2, 0.4f, 32, false, AIR },
+    { PUMPKIN_PIE, 8, 4.8f, 32, false, AIR },
+    { GOLDEN_APPLE, 4, 9.6f, 32, true, AIR }, // It heals, and lends two hearts for a while.
+    { GOLDEN_CARROT, 6, 14.4f, 32, false, AIR },
 };
 // Null if nobody can eat it.
 constexpr const Food *food_in(uint16_t item) {
@@ -155,6 +168,7 @@ public:
     static constexpr int RUNS_FROM = 7;          // With less hunger points nobody can sprint.
     static constexpr int HEALS_FROM = 18;
     static constexpr int UPSET_LASTS = 600, POISON_LASTS = 100, POISON_BEATS = 25; // For so long, and hurting this often.
+    static constexpr int LONGEST_POISON = 300, MENDS_FOR = 100, MEND_BEATS = 25, LENT = 4, LENT_FOR = 2400;
     static constexpr float SPRINT_A_METRE = 0.1f, SWIM_A_METRE = 0.01f, JUMP = 0.05f, SPRINT_JUMP = 0.2f, MINE = 0.005f, HIT = 0.1f, HEAL = 6, SICK = 0.005f; // What it costs.
     static constexpr float MOST_EFFORT = 40, EFFORT_A_POINT = 4;
 
@@ -174,6 +188,9 @@ public:
     int hits = 0;               // and how often anything has, to notice the next time.
     int sick = 0;               // For so many more ticks, which makes hungry,
     int poisoned = 0;           // and for so many more, which hurts.
+    int mends = 0;              // A golden apple heals for so many more ticks,
+    float lent = 0;             // and lends points that get lost before any others,
+    int lent_for = 0;           // for so long.
     // What others decide: how dangerous this world is, and what the player wears.
     int difficulty = NORMAL;
     float armour = 0, toughness = 0;
@@ -200,7 +217,9 @@ public:
             worn += armour_wear(more);
             more = through_armour(more, armour, toughness);
         }
-        health = std::max(0.0f, health - more);
+        const float borrowed = std::min(lent, more);
+        lent -= borrowed;
+        health = std::max(0.0f, health - (more - borrowed));
         harm = by;
         ++hits;
         return true;
@@ -225,7 +244,8 @@ public:
         if (food == nullptr) return;
         hunger = std::min(hunger + food->hunger, FULL);
         saturation = std::min(saturation + food->saturation, float(hunger));
-        if (item == MILK_BUCKET) sick = poisoned = 0;
+        if (item == MILK_BUCKET) sick = poisoned = mends = lent_for = 0;
+        if (item == GOLDEN_APPLE) { mends = MENDS_FOR; lent = std::max(lent, float(LENT)); lent_for = LENT_FOR; }
         if (luck >= food->chance) return;
         if (food->upset == Upset::SICK) sick = UPSET_LASTS;
         if (food->upset == Upset::POISONED) poisoned = POISON_LASTS;
@@ -269,6 +289,9 @@ public:
         if (frost == FROZEN && age % 40 == 0) hurt(Harm::FREEZING, 1);
         if (poisoned > 0 && poisoned-- % POISON_BEATS == 0 && health > 1) hurt(Harm::POISON, 1);
         if (sick > 0) { --sick; exert(SICK); }
+        if (mends > 0 && --mends % MEND_BEATS == 0) heal(1);
+        lent_for = std::max(lent_for - 1, 0);
+        if (lent_for == 0) lent = 0;
         if (difficulty == PEACEFUL && !is_dead()) {
             if (age % 20 == 0) heal(1);
             if (age % 10 == 0) hunger = std::min(hunger + 1, FULL);

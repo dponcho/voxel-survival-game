@@ -16,6 +16,7 @@ public:
     struct Walker {
         int wide = 1, high = 2; // In cells. The place of a wide one is its corner with the lowest X and Z.
         int falls = 3;          // So many blocks down it dares to jump.
+        bool opens_doors = false;
     };
     static constexpr int MOST_NODES = 1400;
 
@@ -34,7 +35,8 @@ public:
         return is_lava(block) || block == FIRE || block == SOUL_FIRE || block == CACTUS || block == MAGMA || is_berry_bush(block) || block == POWDER_SNOW;
     }
     static bool fits(Physics::Ground &ground, const Walker &who, int x, int y, int z) {
-        for (int k = 0; k < who.wide; ++k) for (int i = 0; i < who.wide; ++i) for (int j = 0; j < who.high; ++j) if (!is_free(ground.get(x + i, y + j, z + k))) return false;
+        for (int k = 0; k < who.wide; ++k) for (int i = 0; i < who.wide; ++i) for (int j = 0; j < who.high; ++j)
+            if (const uint16_t block = ground.get(x + i, y + j, z + k); !is_free(block) && !(who.opens_doors && shape_of(block) == Shape::DOOR && opens_by_hand(block))) return false;
         return true;
     }
     // Whether it has something harmless to stand on, or water to swim in.

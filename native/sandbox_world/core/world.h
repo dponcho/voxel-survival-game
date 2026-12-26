@@ -8,7 +8,7 @@ namespace cairn {
 // Saved worlds remember which version of the generator made each piece of them. Any
 // change to what it builds, which changes REFERENCE_FINGERPRINT too, needs a new number
 // here. Land that was seen before then stays as it was.
-constexpr int GENERATOR_VERSION = 6;
+constexpr int GENERATOR_VERSION = 7;
 
 enum Dimension { OVERWORLD, NETHER, THE_END, DIMENSIONS };
 struct Extent { int bottom, top; };
@@ -21,7 +21,7 @@ constexpr Extent extent_of(Dimension d) {
 class World {
 public:
     World(Dimension which, uint32_t world_seed, int cached_squares_across) : dimension(which), seed(world_seed),
-            squares(world_seed, which == OVERWORLD ? cached_squares_across : 1), nether_squares(world_seed, which == NETHER ? std::min(cached_squares_across, 32) : 1) {}
+            squares(world_seed, which == OVERWORLD ? std::max(cached_squares_across, SquareCache::LEAST) : 1), nether_squares(world_seed, which == NETHER ? std::min(cached_squares_across, 32) : 1) {}
     const Dimension dimension;
     const uint32_t seed;
 
@@ -72,9 +72,49 @@ public:
     }
     // From which height up nothing is between the sky and each column of a square, for
     // land that this version of the generator makes. Only the overworld has a sky.
-    void skyline(int square_x, int square_z, int16_t *open_from) {
+    void skyline(int square_x, int square_z, Skyline &open_from) {
         if (dimension == OVERWORLD) overworld_skyline(squares, square_x, square_z, open_from);
         else std::fill_n(open_from, Square::SIZE * Square::SIZE, NO_SKY);
+    }
+    // Whether people have changed something in a piece of land, on it or below it.
+    bool is_built_upon(int x, int z, int wide, int deep) { return dimension == OVERWORLD && !structures_near(squares, x, z, wide, deep).empty(); }
+    // Who is there when a square of land is seen for the first time, besides what walks about anywhere.
+    std::vector<Resident> residents(int square_x, int square_z) {
+        std::vector<Resident> found;
+        if (dimension != OVERWORLD) return found;
+        for (const auto &plan : structures_near(squares, square_x * Square::SIZE, square_z * Square::SIZE, Square::SIZE, Square::SIZE, true))
+            for (const Resident &r : plan->residents) if (floor_div(r.x, Square::SIZE) == square_x && floor_div(r.z, Square::SIZE) == square_z) found.push_back(r);
+        return found;
+    }
+    // The nearest structure of a kind, and where to arrive to see it.
+    Place find_structure(StructureKind kind, int x, int z) {
+        Place best;
+        if (dimension != OVERWORLD) return best;
+        if (!squares.structures) squares.structures = std::make_shared<Structures>();
+        const int field = SPREADS[kind].spacing * Square::SIZE, fields = 2 * WORLD_RADIUS / field + 1, here_x = floor_div(x, field), here_z = floor_div(z, field);
+        double least = 1e18;
+        for (int ring = 0; ring <= fields; ++ring) {
+            // Nothing farther out can be nearer.
+            if (best.found && least < double(ring - 1) * field * double(ring - 1) * field) break;
+            for (int k = -ring; k <= ring; ++k) for (int i = -ring; i <= ring; i += (k == -ring || k == ring || ring == 0) ? 1 : 2 * ring) {
+                int sx, sz;
+                start_of(kind, seed, here_x + i, here_z + k, sx, sz);
+                const auto plan = squares.structures->begin_in(kind, squares, sx, sz);
+                if (!plan) continue;
+                const double a = plan->place.x - x, b = plan->place.z - z;
+                if (a * a + b * b < least) { least = a * a + b * b; best = plan->place; }
+            }
+        }
+        return best;
+    }
+    // Where somebody can stand there: under the open sky, or in a room below the ground.
+    Place arrive_at(StructureKind kind, int x, int z) {
+        Place p = find_structure(kind, x, z);
+        if (!p.found) return p;
+        if (kind == MINESHAFT || kind == MONSTER_ROOM) return room(p.x, p.y, p.z);
+        const Column c(*this, p.x, p.z);
+        for (int y = c.top - 1; y > c.bottom; --y) if (is_solid(c.at(y)) || liquid_in(c.at(y)) != Liquid::NONE) return { p.x, y + 1, p.z, true };
+        return p;
     }
     void describe(int x, int y, int z, Surroundings &place) {
         place.height = y;
@@ -128,8 +168,8 @@ private:
 };
 
 // A checksum over sample boxes from three seeds, both sides of zero and the far
-// corners, in all three worlds, and over a piece of every biome, so that every kind
-// of tree and plant counts. Tests compare it on Linux and Windows.
+// corners, in all three worlds, and over a piece of every biome and of every kind of
+// building, so that every tree, plant and drawing counts. Tests compare it on Linux and Windows.
 inline uint64_t world_fingerprint() {
     uint64_t hash = 0xCBF29CE484222325u;
     static constexpr int corner[][2] = { { 0, 0 }, { -48, -16 }, { 4096, -4099 }, { WORLD_RADIUS - 32, -WORLD_RADIUS }, { -WORLD_RADIUS, WORLD_RADIUS - 32 } };
@@ -151,7 +191,12 @@ inline uint64_t world_fingerprint() {
         const Place p = world.arrive_in(Biome(b), 0, 0);
         if (p.found) add(world, p.x - 16, p.z - 16);
     }
+    for (int k = 0; k < STRUCTURE_KINDS; ++k) {
+        World world(OVERWORLD, 738, 8);
+        const Place p = world.find_structure(StructureKind(k), 0, 0);
+        if (p.found) add(world, p.x - 16, p.z - 16);
+    }
     return hash;
 }
-constexpr uint64_t REFERENCE_FINGERPRINT = 0xb181d48ba3ec30bfu;
+constexpr uint64_t REFERENCE_FINGERPRINT = 0x6d123ee357f85cf5u;
 } // namespace cairn

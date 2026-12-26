@@ -21,12 +21,9 @@ FORMS_AFTER = "PORTAL_Z"  # Up to this one, every block has a place for its icon
 
 def carried(blocks):
     """The numbers of the blocks that have an icon, in the order of their icons, as icon_of() in blocks.h counts them."""
-    codes, names, found = [row[0] for row in blocks], set(), []
-    for number, row in enumerate(blocks):
-        if number <= codes.index(FORMS_AFTER) or row[1] not in names:
-            found.append(number)
-        names.add(row[1])
-    return found
+    last = [row[0] for row in blocks].index(FORMS_AFTER)
+    # All forms of a thing stand one after the other under the same name, and what lies belongs to what stands.
+    return [number for number, row in enumerate(blocks) if number <= last or (row[1] != blocks[number - 1][1] and not row[0].endswith("_X"))]
 
 
 def tinted(tile, tint, cutout):

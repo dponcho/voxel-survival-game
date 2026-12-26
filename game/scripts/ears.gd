@@ -12,9 +12,10 @@ const TICKS := 20.0
 const STEPS_A_METRE := 0.6 # Three on five blocks,
 const DEEP_FALL := 4 # Points from which on a fall sounds bad.
 # The voice of each species, by its number, and those that sound like something else.
-const VOICES: Array[String] = ["cow", "pig", "sheep", "hen", "zombie", "skeleton", "spider", "smoulder"]
+const VOICES: Array[String] = ["cow", "pig", "sheep", "hen", "zombie", "skeleton", "spider", "smoulder", "villager", "spider"]
 const INSTEAD := {"sheep_hurt": "sheep_say", "cow_death": "cow_hurt", "pig_death": "pig_hurt", "sheep_death": "sheep_say", "hen_death": "hen_hurt", "spider_hurt": "spider_say"}
 const HIGHER := {"sheep_hurt": 1.25, "sheep_death": 1.1, "cow_death": 0.85, "pig_death": 0.85, "spider_hurt": 1.2} # So that one can tell them from these.
+const SMALL := {"Cave spider": 1.35} # And those of some small ones.
 const YOUNG := 1.5 # So much higher are the voices of the little ones.
 const MURMURS: Array[String] = ["water", "lava", "fire", "portal"] # As they come from the world.
 const DARK_SECONDS := 300.0 # Whoever has nothing but darkness around them for so long hears a cave stir.
@@ -146,15 +147,16 @@ func live(delta: float) -> void:
 
 func _hear(what: int, kind: int, onto: int, young: bool, place: Vector3, strength: float) -> void:
 	var pitch := YOUNG if young else 1.0
+	if what <= CairnWorld.NOISE_STEPS: pitch *= SMALL.get(game.Fight.SPECIES[kind].name, 1.0)
 	match what:
 		CairnWorld.NOISE_SAYS: _speak(VOICES[kind] + "_say", place, pitch)
 		CairnWorld.NOISE_HURTS: _speak(VOICES[kind] + "_hurt", place, pitch)
 		CairnWorld.NOISE_DIES: _speak(VOICES[kind] + "_death", place, pitch)
 		CairnWorld.NOISE_HISSES: Sounds.play_at("smoulder_fuse", place)
 		CairnWorld.NOISE_STEPS:
-			# Smoulders have nothing about them but the ground under their feet.
-			if VOICES[kind] != "smoulder": Sounds.play_at(VOICES[kind] + "_step", place, 1, pitch)
-			elif not Materials.OF[onto].is_empty(): Sounds.play_at(Materials.OF[onto] + "_step", place, 1, 1, Group.MONSTERS)
+			# Smoulders and villagers have nothing about them but the ground under their feet.
+			if not VOICES[kind] in ["smoulder", "villager"]: Sounds.play_at(VOICES[kind] + "_step", place, 1, pitch)
+			elif not Materials.OF[onto].is_empty(): Sounds.play_at(Materials.OF[onto] + "_step", place, 1, 1, _group_of(kind))
 		CairnWorld.NOISE_SHOOTS: Sounds.play_at("bow", place, 1, 0.95, Group.MONSTERS)
 		CairnWorld.NOISE_LAYS: Sounds.play_at("egg", place)
 		CairnWorld.NOISE_FALLS: Sounds.play_at("fall_big" if strength > DEEP_FALL else "fall_small", place, 1, 1, _group_of(kind))
@@ -165,6 +167,7 @@ func _hear(what: int, kind: int, onto: int, young: bool, place: Vector3, strengt
 		CairnWorld.NOISE_BURSTS: Sounds.play_at("explosion", place)
 		CairnWorld.NOISE_FIZZES: Sounds.play_at("fizz", place)
 		CairnWorld.NOISE_POPS: Sounds.play_at("lava_pop", place)
+		CairnWorld.NOISE_SWINGS: Sounds.play_at("door_open" if strength > 0 else "door_close", place)
 
 func _group_of(species: int) -> int:
 	return Group.MONSTERS if game.Fight.SPECIES[species].hunts else Group.ANIMALS

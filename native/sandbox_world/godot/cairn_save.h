@@ -31,7 +31,7 @@ public:
     // and the player has health and hunger. Earlier worlds are not for survival. Since 5 there
     // are creatures: a table for those that sleep, and those near the player in the text about
     // them, which also knows what they wear, how dangerous the world is and where their bed stands.
-    static constexpr int FORMAT = 7;
+    static constexpr int FORMAT = 8;
 
     // One column as the file has it.
     struct Record {

@@ -114,6 +114,9 @@ public:
     // The first one on a line, and how far along it is, from 0 to 1. Empty if there is none.
     PackedFloat64Array find_creature(Vector3 from, Vector3 way) const;
     Dictionary get_creature(int64_t number) const;
+    // Where a villager spends the night.
+    void give_home(int64_t number, Vector3i cell);
+    Array list_homes() const; // Of all who have one, awake or asleep.
     // The player strikes one. "how" is some of HOW_, and the result some of cairn::Creatures::Outcome.
     enum How { HOW_FALLS = 1, HOW_SPRINTS = 2, HOW_STANDS = 4 };
     int strike(Object *terrain, int64_t number, int item, double recovered, int how, double yaw);
@@ -221,6 +224,9 @@ public:
     Variant find_ground(Vector3i position) const;
     Variant find_room(Vector3i position) const;
     Variant find_biome(int biome, Vector3i near_position) const;
+    // The nearest village, temple and so on, by its number in list_structures().
+    Variant find_structure(int kind, Vector3i near_position) const;
+    static PackedStringArray list_structures();
     int get_biome(Vector3i position) const;
     // How much natural land lies above a place. Zero under the open sky.
     int get_depth(Vector3i position) const;

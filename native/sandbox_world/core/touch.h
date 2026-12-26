@@ -34,6 +34,12 @@ constexpr int stands_at(uint16_t door) {
     return !is_open(door) ? side : (form_of(door) & 4) != 0 ? side_to_the_right(side) : side_to_the_right(side ^ 1);
 }
 
+// How high a crop stands above the soil, by its steps towards the harvest.
+constexpr double height_of_crop(uint16_t block) {
+    const int step = form_of(block);
+    return (block >= BEETROOTS_0 && block <= BEETROOTS_3 ? 2 + 2 * step : block <= WHEAT_7 ? 2 + 2 * step : 2 + step) / 16.0;
+}
+
 // The room that a block takes up by itself. What joins others beside it takes up more; see below.
 constexpr Box box_of(uint16_t block) {
     constexpr double THIN = 0.0625;
@@ -62,6 +68,9 @@ constexpr Box box_of(uint16_t block) {
         case Shape::DOOR: case Shape::LADDER: return board_at(shape_of(block) == Shape::LADDER ? side : stands_at(block));
         case Shape::TRAPDOOR: return is_open(block) ? board_at(side_of(block)) : hangs_upside_down(block) ? narrow(0, 1 - BOARD, 1) : narrow(0, 0, BOARD);
         case Shape::BED: return narrow(0, 0, 9 * THIN);
+        case Shape::TILLED: return narrow(0, 0, 15 * THIN);
+        case Shape::CROP: return narrow(0, 0, height_of_crop(block));
+        case Shape::LANTERN: return narrow(5 * THIN, 0, hangs(block) ? 1 : 11 * THIN);
         case Shape::CACTUS: return narrow(THIN, 0, 1);
         case Shape::STALK: return narrow(0.3, 0, 1);
         case Shape::SPIKE: return narrow(0.25, 0, 1);
@@ -243,13 +252,28 @@ bool slide_and_step(const Get &get, const Box &body, double (&way)[3], bool on_g
     slide(get, body, way, margin);
     const auto stops = [&](int a) { return std::abs(way[a] - wanted[a]) > 1e-9; };
     if (!(stops(0) || stops(2)) || !(on_ground || (stops(1) && wanted[1] < 0))) return false;
-    double up[3] = { 0, STEP, 0 }, on[3] = { wanted[0], 0, wanted[2] };
-    slide(get, body, up, margin);
+    // First as high as there is room above the body, and then only as high as there is room in front
+    // of it too: a doorway whose floor is a little higher has its lintel right above the head.
+    double least = way[0] * way[0] + way[2] * way[2] + 1e-9, on[3]{}, up[3]{};
     Box higher = body;
-    higher.from[1] += up[1];
-    higher.to[1] += up[1];
-    slide(get, higher, on, margin);
-    if (on[0] * on[0] + on[2] * on[2] <= way[0] * way[0] + way[2] * way[2] + 1e-9) return false;
+    bool found = false;
+    for (const bool is_low : { false, true }) {
+        Box base = body;
+        if (is_low) for (int a = 0; a < 3; a += 2) (wanted[a] < 0 ? base.from : base.to)[a] += wanted[a];
+        double lift[3] = { 0, STEP, 0 }, along[3] = { wanted[0], 0, wanted[2] };
+        slide(get, base, lift, margin);
+        if (is_low && lift[1] >= STEP) break;
+        Box there = body;
+        there.from[1] += lift[1];
+        there.to[1] += lift[1];
+        slide(get, there, along, margin);
+        if (along[0] * along[0] + along[2] * along[2] <= least) continue;
+        least = along[0] * along[0] + along[2] * along[2] + 1e-9;
+        found = true;
+        higher = there;
+        for (int a = 0; a < 3; ++a) { on[a] = along[a]; up[a] = lift[a]; }
+    }
+    if (!found) return false;
     for (int a = 0; a < 3; a += 2) { higher.from[a] += on[a]; higher.to[a] += on[a]; }
     double down[3] = { 0, -up[1] + std::min(wanted[1], 0.0), 0 };
     slide(get, higher, down, margin);

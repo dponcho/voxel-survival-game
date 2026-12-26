@@ -12,7 +12,6 @@ enum Kind : uint16_t { ANY_PLANKS = 0xF000, ANY_ROCK, ANY_COAL, ANY_MOSS, ROUGH_
 // The logs in the order in which blocks with bark on all sides have their numbers. Planks can be made from either.
 inline constexpr uint16_t LOGS[] = { OAK_WOOD, BIRCH_WOOD, SPRUCE_WOOD, JUNGLE_WOOD, ACACIA_WOOD, DARK_OAK_WOOD, MANGROVE_WOOD, CRIMSON_STEM, WARPED_STEM };
 static_assert(ANY_WARPED - ANY_OAK == WARPED_BARK - OAK_BARK && std::size(LOGS) == WARPED_BARK - OAK_BARK + 1);
-constexpr bool is_planks(uint16_t item) { return item >= OAK_PLANKS && item <= WARPED_PLANKS; }
 constexpr bool fits(uint16_t wanted, uint16_t item) {
     switch (wanted) {
         case ANY_PLANKS: return is_planks(item);
@@ -94,6 +93,16 @@ inline constexpr Recipe RECIPES[] = {
     { CHEST_WEST, 1, "AAA/A.A/AAA", { ANY_PLANKS } },
     { BOWL, 4, "A.A/.A.", { ANY_PLANKS } },
     { MUSHROOM_STEW, 1, "+ABC", { RED_MUSHROOM, BROWN_MUSHROOM, BOWL } },
+    { BREAD, 1, "AAA", { WHEAT } },
+    { BEETROOT_SOUP, 1, "+ABBBBBB", { BOWL, BEETROOT } },
+    { SUGAR, 1, "A", { SUGAR_CANE } },
+    { COOKIE, 8, "ABA", { WHEAT, COCOA_WEST } },
+    { PUMPKIN_PIE, 1, "+ABC", { PUMPKIN, SUGAR, EGG } },
+    { GOLDEN_APPLE, 1, "AAA/ABA/AAA", { GOLD_INGOT, APPLE } },
+    { GOLDEN_CARROT, 1, "AAA/ABA/AAA", { GOLD_NUGGET, CARROT } },
+    CAIRN_PACKED(HAY, WHEAT),
+    { LANTERN, 1, "AAA/ABA/AAA", { IRON_NUGGET, TORCH } },
+    { RED_DYE, 1, "A", { BEETROOT } },
     CAIRN_TOOLS(ANY_PLANKS, WOODEN),
     CAIRN_TOOLS(ANY_ROCK, STONE),
     CAIRN_TOOLS(IRON_INGOT, IRON),
@@ -344,6 +353,7 @@ constexpr uint16_t smelts_into(uint16_t item) {
         case NETHER_ROCK: return NETHER_BRICK;
         case KELP: return DRIED_KELP;
         case CHORUS_FRUIT: return POPPED_FRUIT;
+        case POTATO: return BAKED_POTATO;
         case RAW_BEEF: return STEAK;
         case RAW_PORK: return COOKED_PORK;
         case RAW_MUTTON: return COOKED_MUTTON;

@@ -72,6 +72,8 @@ void CairnWorld::_bind_methods() {
     ClassDB::bind_method(D_METHOD("find_ground", "position"), &CairnWorld::find_ground);
     ClassDB::bind_method(D_METHOD("find_room", "position"), &CairnWorld::find_room);
     ClassDB::bind_method(D_METHOD("find_biome", "biome", "near_position"), &CairnWorld::find_biome);
+    ClassDB::bind_method(D_METHOD("find_structure", "kind", "near_position"), &CairnWorld::find_structure);
+    ClassDB::bind_static_method("CairnWorld", D_METHOD("list_structures"), &CairnWorld::list_structures);
     ClassDB::bind_method(D_METHOD("get_biome", "position"), &CairnWorld::get_biome);
     ClassDB::bind_method(D_METHOD("get_depth", "position"), &CairnWorld::get_depth);
     ClassDB::bind_method(D_METHOD("get_ground", "eye", "away_m", "directions"), &CairnWorld::get_ground);
@@ -152,6 +154,8 @@ Array CairnWorld::list_blocks() {
         d["tall"] = cairn::is_tall(uint16_t(b));
         d["joins"] = type.shape == cairn::Shape::STAIRS || type.shape == cairn::Shape::FENCE || type.shape == cairn::Shape::WALL || type.shape == cairn::Shape::PANE; // Its shape depends on what is beside it.
         d["front"] = cairn::front_of(uint16_t(b));
+        d["loot"] = cairn::is_loot(uint16_t(b)); // A chest that nobody has opened yet.
+        d["crop"] = cairn::is_crop(uint16_t(b)) ? (cairn::is_ripe(uint16_t(b)) ? 2 : 1) : 0; // It still grows, or it is ripe.
         d["source"] = type.shape == cairn::Shape::LIQUID && cairn::is_source(uint16_t(b)); // A bucket can take it up.
         const cairn::Box room = cairn::box_of(uint16_t(b));
         d["box"] = AABB(Vector3(room.from[0], room.from[1], room.from[2]), Vector3(room.to[0] - room.from[0], room.to[1] - room.from[1], room.to[2] - room.from[2]));
@@ -241,6 +245,15 @@ Variant CairnWorld::find_biome(int biome, Vector3i near_position) const {
     ERR_FAIL_INDEX_V(biome, int(cairn::BIOME_COUNT), Variant());
     return to_variant(main_world->arrive_in(cairn::Biome(biome), near_position.x, near_position.z));
 }
+Variant CairnWorld::find_structure(int kind, Vector3i near_position) const {
+    ERR_FAIL_INDEX_V(kind, int(cairn::STRUCTURE_KINDS), Variant());
+    return to_variant(main_world->arrive_at(cairn::StructureKind(kind), near_position.x, near_position.z));
+}
+PackedStringArray CairnWorld::list_structures() {
+    PackedStringArray result;
+    for (const char *name : cairn::STRUCTURE_NAMES) result.push_back(name);
+    return result;
+}
 int CairnWorld::get_biome(Vector3i position) const { return main_world->biome(position.x, position.y, position.z); }
 int CairnWorld::get_depth(Vector3i position) const { return main_world->depth(position.x, position.y, position.z); }
 AABB CairnWorld::get_world_bounds() const {
@@ -271,7 +284,8 @@ CairnWorld::EditResult CairnWorld::write(Land &land, Vector3i position, uint16_t
     cairn::by_hand = false;
     if (by_player) cairn::edit_visibility.end(cairn::now_usec());
     if (cairn::changes_light(before, block)) relight(land, position);
-    if (block == cairn::BERRY_BUSH) growing.add(position.x, position.y, position.z, dice);
+    if (cairn::Growing::is_tended(block)) growing.add(position.x, position.y, position.z, block, dice);
+    if (cairn::is_cage(block)) herds.note_cage(position.x, position.y, position.z);
     return EDIT_DONE;
 }
 
@@ -355,7 +369,7 @@ void CairnWorld::pass_time(Object *object, double seconds) {
         physics->tick(land);
         drops.tick(land, land.bounds.position.y);
         chips.tick(land);
-        growing.tick(land, [&](int x, int y, int z) { const Vector2i light = light_at(land, Vector3i(x, y, z)); return MAX(light.x, light.y); });
+        growing.tick(land, [&](int x, int y, int z) { const Vector2i light = light_at(land, Vector3i(x, y, z)); return MAX(light.x, light.y); }, dice);
         live(land);
         for (Flight &f : flights) ++f.ticks;
         flights.erase(std::remove_if(flights.begin(), flights.end(), [](const Flight &f) { return f.ticks >= FLIGHT_TICKS; }), flights.end());
@@ -423,6 +437,8 @@ void CairnWorld::wake_arrivals(Land &land) {
         else restless.push_back(a);
     }
 }
+// Whether somebody has to look after a block as long as it is loaded.
+static bool needs_care(uint16_t block) { return block >= cairn::BERRY_BUSH && (cairn::Growing::is_tended(block) || cairn::is_cage(block)); }
 void CairnWorld::notice_bushes(Land &land) {
     Arrival a;
     {
@@ -433,7 +449,10 @@ void CairnWorld::notice_bushes(Land &land) {
     }
     if (land.has(zylann::math::floordiv(a.place, cairn::CUBE), 0)) {
         for (int z = 0; z < cairn::CUBE; ++z) for (int x = 0; x < cairn::CUBE; ++x) for (int y = 0; y < cairn::CUBE; ++y)
-            if (const Vector3i at = a.place + Vector3i(x, y, z); land.get(at.x, at.y, at.z) == cairn::BERRY_BUSH) growing.add(at.x, at.y, at.z, dice);
+            if (const Vector3i at = a.place + Vector3i(x, y, z); needs_care(land.get(at.x, at.y, at.z))) {
+                if (cairn::is_cage(land.get(at.x, at.y, at.z))) herds.note_cage(at.x, at.y, at.z);
+                else growing.add(at.x, at.y, at.z, land.get(at.x, at.y, at.z), dice);
+            }
     } else if (cairn::now_usec() - a.usec < 10000000) {
         std::lock_guard<std::mutex> lock(arrivals_mutex);
         thickets.push_back(a); // It is still on its way.
@@ -684,7 +703,7 @@ Array CairnWorld::raise_portal(Object *object, Vector3i position, bool along_x) 
         const uint16_t before = land.get(x, y, z);
         if (before == block || !land.set(x, y, z, block)) return;
         physics->notice(land, x, y, z);
-        if (cairn::is_furnace(before) || cairn::is_chest(before)) ruins.push_back({ Vector3i(x, y, z), before });
+        if (cairn::is_furnace(before) || cairn::is_chest(before) || cairn::is_loot(before)) ruins.push_back({ Vector3i(x, y, z), before });
     });
     return describe(site.portal);
 }
@@ -824,8 +843,8 @@ CairnWorld::Result CairnWorld::generate_block(VoxelQueryData input) {
         arrivals.push_back({ origin, cairn::now_usec() });
     }
     for (const cairn::BlockChange &c : changed) blocks[size_t(c.y) + size_t(size.y) * (size_t(c.x) + size_t(size.x) * size_t(c.z))] = c.block;
-    // The generator makes no bushes without berries. Somebody has picked them or planted these.
-    if ((known_land || !changed.empty()) && std::find(blocks.begin(), blocks.end(), uint16_t(cairn::BERRY_BUSH)) != blocks.end()) {
+    // Bushes without berries, fields and crops that still grow, and cages that monsters come out of.
+    if (std::any_of(blocks.begin(), blocks.end(), needs_care)) {
         std::lock_guard<std::mutex> lock(arrivals_mutex);
         thickets.push_back({ origin, cairn::now_usec() });
     }

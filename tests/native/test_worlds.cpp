@@ -76,6 +76,8 @@ static void check_sense(uint32_t seed, int x, int z) {
     World world(OVERWORLD, seed, 16);
     constexpr int side = 48;
     const Sample s(world, x, WORLD_BOTTOM, z, side, WORLD_TOP - WORLD_BOTTOM, side);
+    // People lead water uphill, and keep it in with less than whole blocks.
+    const bool is_built = world.is_built_upon(x, z, side, side);
     for (int k = z; k < z + side; ++k) for (int i = x; i < x + side; ++i) {
         assert(s.at(i, WORLD_BOTTOM, k) == BEDROCK && s.at(i, WORLD_TOP - 1, k) == AIR);
         for (int y = WORLD_BOTTOM + 1; y < WORLD_TOP - 1; ++y) {
@@ -83,8 +85,8 @@ static void check_sense(uint32_t seed, int x, int z) {
             assert(b < BLOCK_COUNT);
             if (is_water(b) || is_lava(b)) {
                 const auto is_same = [&](uint16_t other) { return is_water(b) ? is_water(other) : is_lava(other); };
-                const auto holds = [&](uint16_t other) { return is_cube(other) || shape_of(other) == Shape::LATTICE || is_same(other); };
-                assert(y < SEA && holds(below) && (b == WATER_TOP || b == LAVA_TOP ? !is_same(above) : holds(above)));
+                const auto holds = [&](uint16_t other) { return is_cube(other) || shape_of(other) == Shape::LATTICE || is_same(other) || (is_built && is_solid(other)); };
+                assert((y < SEA || is_built) && holds(below) && (b == WATER_TOP || b == LAVA_TOP ? !is_same(above) : holds(above)));
                 for (const auto &d : { std::pair<int, int>{ 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } })
                     if (i + d.first >= x && i + d.first < x + side && k + d.second >= z && k + d.second < z + side) assert(holds(s.at(i + d.first, y, k + d.second)));
             }
@@ -92,7 +94,7 @@ static void check_sense(uint32_t seed, int x, int z) {
             if (hangs(b)) assert(is_solid(above) || hangs(above));
             if (const int cling = clings_to(b); cling >= 0 && !trails(b)) {
                 const int a = i + (cling == 1) - (cling == 0), c = k + (cling == 3) - (cling == 2);
-                if (a >= x && a < x + side && c >= z && c < z + side) assert(is_cube(s.at(a, y, c)));
+                if (a >= x && a < x + side && c >= z && c < z + side) assert(bears(s.at(a, y, c), 2 + (cling ^ 1)));
             }
         }
     }
@@ -193,11 +195,12 @@ static void check_geodes(uint32_t seed) {
         constexpr int R = Geode::REACH + 1, across = 2 * R + 1;
         const Sample s(world, g.x - R, g.y - R, g.z - R, across, across, across);
         std::set<uint16_t> inside;
+        const bool is_dug_up = world.is_built_upon(g.x - R, g.z - R, across, across); // A mine may lead through it.
         int hollow = 0, gap = 0;
         for (int z = -R; z <= R; ++z) for (int x = -R; x <= R; ++x) for (int y = -R; y <= R; ++y) {
             const uint16_t b = g.block(g.x + x, g.y + y, g.z + z);
             if (b == BLOCK_COUNT) continue;
-            assert(std::max({ std::abs(x), std::abs(y), std::abs(z) }) <= Geode::REACH && s.at(g.x + x, g.y + y, g.z + z) == b);
+            assert(std::max({ std::abs(x), std::abs(y), std::abs(z) }) <= Geode::REACH && (s.at(g.x + x, g.y + y, g.z + z) == b || is_dug_up));
             inside.insert(b);
             if (is_cube(b)) continue;
             ++hollow;

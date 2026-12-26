@@ -108,6 +108,8 @@ public:
         const auto about = [&dice](double reach) { return reach * (dice.roll(2001) - 1000) / 1000.0; };
         speck(EMBER, x + about(0.6), y + about(0.5), z + about(0.6), about(0.02), 0.015 + about(0.015), about(0.02), 0.06f, 24 + dice.roll(24), -0.0005f, 0.98f);
     }
+    // A small flame in the cage that a monster is about to come out of.
+    void flicker(double x, double y, double z, Dice &dice) { speck(EMBER, x, y, z, 0, 0.012, 0, 0.05f, 10 + dice.roll(10), -0.0005f, 0.96f); }
     // An arc in front of somebody who strikes several at once.
     void arc(double x, double y, double z) { speck(ARC, x, y, z, 0, 0, 0, 0.9f, 5, 0, 0); }
     // Something bursts.

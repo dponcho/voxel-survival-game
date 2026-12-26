@@ -127,6 +127,9 @@ func _run() -> void:
 		await _cave_checks()
 		await _travel_checks()
 		await _portal_checks()
+		await _field_checks()
+		await _find_checks()
+		await _village_checks()
 		await _harm_checks()
 		await _moving_checks()
 		await _eating_checks()
@@ -218,6 +221,11 @@ func _start_checks() -> void:
 		_expect(int(view.checked) > 10 and int(view.missing) == 0, "No terrain is missing at the start, direction %d" % turn)
 	_expect(game.bag.slots.size() == 37 and (game.bag.slots + game.bag.worn).all(func(stack: Vector3i) -> bool: return stack.y == 0), "A new player has nothing")
 	_expect(game.Heavens.clock(game.day_seconds).begins_with("Day 1, 6:"), "The first day begins")
+	# The sheet of icons ends with that of the last thing. If it were one short, everything would look like something else.
+	var sheet: Image = game.world.art.icons.get_image()
+	var last: Rect2 = game.world.art.icon_region(Items.FIRST + Items.THINGS.size() - 1)
+	var after: Rect2 = game.world.art.icon_region(Items.FIRST + Items.THINGS.size())
+	_expect(not sheet.get_region(Rect2i(last)).is_invisible() and (after.position.y >= sheet.get_height() or sheet.get_region(Rect2i(after)).is_invisible()), "Every thing has its own icon")
 
 func _mining_checks() -> void:
 	await _make_lawn(Vector3i(game.world.spawn_point().floor()))
@@ -614,6 +622,170 @@ func _portal_checks() -> void:
 	_expect(game.world.blocks.dimension == CairnWorld.OVERWORLD and _in_film() and portals.known[0].size() == 1 and game.world.blocks.has_portal(game.world.terrain, portals.known[0][0]), "Another one is built when the old one is gone")
 	Sounds.main.keeps_history = false
 	portals.known = [[], [], []]
+
+# ---- Fields, and what people have left ---------------------------------------
+
+func _field_checks() -> void:
+	var middle := await _back_home(8)
+	Sounds.main.history.clear()
+	Sounds.main.keeps_history = true
+	var here := Vector3(middle)
+	var ground := middle + Vector3i(0, -1, -2)
+	var spot := here + Vector3(0.5, 0, -1.5)
+	await _use_at(spot, "Iron hoe")
+	_expect(_name_at(ground) == "Farmland" and game.bag.slots[0].z == 1 and "soil_dig" in _heard(), "A hoe tills the ground")
+	await _use_at(spot + Vector3(0, -0.0625, 0), "Wheat seeds", 3)
+	var cell := ground + Vector3i.UP
+	var plant := _number("Wheat plant")
+	_expect(game.world.block_at(cell) == plant and _have(_item("Wheat seeds")) == 2, "Seeds go into tilled soil")
+	await _use_at(here + Vector3(-1.5, 0, -1.5), "Wheat seeds", 3)
+	_expect(_have(_item("Wheat seeds")) == 3 and game.hud.message.contains("tilled soil"), "And nowhere else (%s)" % game.hud.message)
+	# Bone meal lets it grow at once, two to five steps each time.
+	var grew: Array = []
+	for n: int in range(4):
+		var before := game.world.block_at(cell) - plant
+		if before < 7: await _use_at(here + Vector3(0.5, 0.03, -1.5), "Bone meal", 5)
+		if before < 7: grew.append([game.world.block_at(cell) - plant - before, _have(_item("Bone meal"))])
+	_expect(game.world.block_at(cell) == plant + 7 and grew.all(func(step: Array) -> bool: return step[0] >= 1 and step[0] <= 5 and step[1] == 4), "Bone meal lets it grow (%s)" % str(grew))
+	await _use_at(here + Vector3(0.5, 0.03, -1.5), "Bone meal", 5)
+	_expect(_have(_item("Bone meal")) == 5, "Until it is ripe")
+	_clear_away()
+	await _mine(cell, plant + 7)
+	_expect(_lying(_item("Wheat")) == 1 and _lying(_item("Wheat seeds")) >= 1 and _lying(_item("Wheat seeds")) <= 4, "Then it gives wheat and more seeds than it took")
+	# Somebody jumps on it.
+	await _stand_on(ground)
+	await _ticks(10)
+	_expect(_name_at(ground) == "Farmland", "One can walk on a field")
+	game.player = World.standing_on(cell + Vector3i(0, 2, 0))
+	await _until(func() -> bool: return _name_at(ground) == "Soil", 4, "a deep fall treads the field down")
+	# Paths, and coarse soil that becomes soil first.
+	await _stand_on(middle + Vector3i.DOWN)
+	await _edit(ground, World.TURF)
+	await _use_at(spot, "Stone shovel")
+	_expect(_name_at(ground) == "Dirt path" and game.bag.slots[0].z == 1, "A shovel treads a path")
+	await _use_at(spot + Vector3(0, -0.0625, 0), "Wooden hoe")
+	_expect(_name_at(ground) == "Farmland", "And a hoe tills that as well")
+	await _edit(ground, _number("Coarse soil"))
+	await _use_at(spot, "Wooden hoe")
+	_expect(_name_at(ground) == "Soil", "Coarse soil becomes soil")
+	await _edit(cell, World.STONE)
+	await _edit(ground + Vector3i.BACK, World.AIR)
+	await _use_at(Vector3(ground) + Vector3(0.5, 0.5, 1), "Wooden hoe")
+	_expect(_name_at(ground) == "Soil" and game.bag.slots[0].z == 0, "Nothing can be tilled under a stone")
+	await _edit(cell, World.AIR)
+	await _edit(ground, World.TURF)
+	await _edit(ground + Vector3i.BACK, World.TURF)
+	# On turf bone meal brings up grass and flowers all around.
+	await _use_at(spot, "Bone meal", 5)
+	var green := 0
+	for x: int in range(-6, 7): for z: int in range(-6, 7): green += int(game.world.block_at(cell + Vector3i(x, 0, z)) != World.AIR)
+	_expect(_have(_item("Bone meal")) == 4 and green >= 8 and green < 129, "Bone meal on turf brings up grass (%d)" % green)
+	Sounds.main.keeps_history = false
+
+# Chests that nobody has opened, webs, golden apples and cages.
+func _find_checks() -> void:
+	var middle := await _back_home(7)
+	var here := Vector3(middle)
+	var cell := middle + Vector3i(0, 0, -2)
+	var loot := World.BLOCKS.find_custom(func(block: Dictionary) -> bool: return block.loot)
+	var inside: Array = CairnItems.fill_chest(loot + 3, game.world.blocks.world_seed, cell)
+	_expect(inside.size() == 27 and inside.any(func(stack: Vector3i) -> bool: return stack.y > 0) and inside == CairnItems.fill_chest(loot + 3, game.world.blocks.world_seed, cell), "What is in an old chest depends on its place")
+	await _edit(cell, loot + 3)
+	await _use_at(here + Vector3(0.5, 0.6, -1.1))
+	_expect(game.screen != null and game.screen.kind == BagScreen.Kind.CHEST and range(27).all(func(n: int) -> bool: return game.world.stores[cell].slots[n] == inside[n]), "Whoever opens it finds that")
+	_expect(game.world.block_at(cell) == World.CHEST + 3, "And has an ordinary chest from then on")
+	_open_bag()
+	game.world.stores[cell].slots.fill(Items.NOTHING)
+	await _use_at(here + Vector3(0.5, 0.6, -1.1))
+	_expect(game.screen != null and game.world.stores[cell].slots.all(func(stack: Vector3i) -> bool: return stack.y == 0), "It is not filled a second time")
+	_open_bag()
+	await _edit(cell, World.AIR)
+	game.world.stores.clear()
+	await _edit(cell, loot + 3)
+	_clear_away()
+	await _mine(cell, loot + 3)
+	var wanted := {World.CHEST: 1}
+	for stack: Vector3i in inside: if stack.y > 0: wanted[stack.x] = wanted.get(stack.x, 0) + stack.y
+	_expect(wanted.keys().all(func(item: int) -> bool: return _lying(item) == wanted[item]) and game.world.stores.is_empty(), "Whoever breaks it has everything around them")
+	_clear_away()
+	# In a web one hardly gets on, but nobody falls hard through it.
+	var web := _number("Cobweb")
+	for y: int in range(3): await _edit(middle + Vector3i(0, y, 0), web)
+	game._change_mode()
+	_heal({"hunger": 20})
+	await _look(0, 0)
+	game.player = here + Vector3(0.5, 8, 0.5)
+	await _ticks(10)
+	await _until(func() -> bool: return game.survival.touches(CairnLife.IN_WEB), 5, "falling into webs")
+	await _ticks(10)
+	var from := game.player
+	await _ticks(120)
+	var sunk := from.y - game.player.y
+	_expect(sunk > 0.05 and sunk < 0.4 and not game.grounded, "Webs hold somebody who falls (%.2f m in two seconds)" % sunk)
+	from = game.player
+	var far := (await _walk(Vector3i.FORWARD, 60)).distance_to(from)
+	_expect(far < 0.5, "Nobody runs through a web (%.2f m)" % far)
+	for y: int in range(3): await _edit(middle + Vector3i(0, y, 0), World.AIR)
+	await _until(func() -> bool: return game.grounded, 5, "the player lands")
+	_expect(game.survival.life.get_health() == 20, "And the fall is forgotten")
+	# A golden apple mends, and lends four points on top.
+	await _stand_on(middle + Vector3i.DOWN)
+	_heal({"hunger": 20, "health": 10})
+	_choose(_item("Golden apple"), 2)
+	_mouse(MOUSE_BUTTON_RIGHT)
+	await _until(func() -> bool: return _have(_item("Golden apple")) == 1, 4, "the golden apple is eaten")
+	_mouse(MOUSE_BUTTON_RIGHT, false)
+	_expect(game.survival.life.get_lent() == 4, "It lends two golden hearts, also to somebody who is full")
+	await _until(func() -> bool: return game.survival.life.get_health() >= 13, 8, "it mends")
+	var health: float = game.survival.life.get_health()
+	game.survival.life.hurt(CairnLife.STARVING, 3)
+	_expect(game.survival.life.get_lent() == 1 and game.survival.life.get_health() >= health, "Those go first")
+	game._change_mode()
+	# Monsters come out of a cage in the dark.
+	var blocks := game.world.blocks
+	game.day_seconds = game.Heavens.next(game.day_seconds, 0)
+	blocks.populated = true
+	blocks.difficulty = 2
+	await _edit(cell, _number("Monster spawner"))
+	var kept: String = "Zombie"
+	var species: int = CairnWorld.list_creatures().find_custom(func(one: Dictionary) -> bool: return one.name == kept)
+	await _until(func() -> bool: return blocks.count_creatures(species) > 0, 45, "somebody comes out of the cage")
+	blocks.populated = false
+	await _edit(cell, World.AIR)
+	blocks.clear_creatures()
+	blocks.difficulty = game.difficulty
+
+# The travel page leads to a village, where people live.
+func _village_checks() -> void:
+	await _back_home(3)
+	var blocks := game.world.blocks
+	blocks.populated = true
+	blocks.difficulty = 0
+	game.day_seconds = game.Heavens.next(game.day_seconds, 10)
+	game._pause(true)
+	_press("Travel")
+	await _ticks(2)
+	_press("Village")
+	await _ticks(2)
+	await _until(func() -> bool: return not game.hud.loading, 90, "arriving in a village")
+	var here := Vector3i(game.player.floor())
+	var found := {}
+	for x: int in range(-14, 15): for z: int in range(-14, 15): for y: int in range(-4, 7): found[_name_at(here + Vector3i(x, y, z))] = true
+	_expect(["Farmland", "Hay bale", "Chest", "Lantern", "Red bed", "White bed", "Glass pane", "Torch"].any(func(block: String) -> bool: return found.has(block)) and ["Oak door", "Spruce door", "Acacia door", "Birch door", "Jungle door"].any(func(block: String) -> bool: return found.has(block)), "There are houses with doors")
+	var people: int = CairnWorld.list_creatures().find_custom(func(one: Dictionary) -> bool: return one.name == "Villager")
+	await _until(func() -> bool: return blocks.count_creatures(people) >= 4, 30, "people come out")
+	_expect(blocks.count_creatures(people) <= 40, "But not too many of them (%d)" % blocks.count_creatures(people))
+	_expect(int(probe.missing_terrain(game.world.terrain, game.camera).missing) == 0, "Nothing is missing there")
+	# Below the ground one arrives in a gallery, not in the rock.
+	var mine: int = CairnWorld.list_structures().find("Mineshaft")
+	_expect(game.visit(mine), "There is a mineshaft")
+	await _ticks(2)
+	await _until(func() -> bool: return not game.hud.loading and game.grounded, 90, "arriving in a mineshaft")
+	var feet := Vector3i(game.player.floor())
+	_expect(not World.BLOCKS[game.world.block_at(feet)].full and not World.BLOCKS[game.world.block_at(feet + Vector3i.UP)].full and game.world.blocks.get_light(game.world.terrain, feet).x < 15, "The player stands in a gallery under the ground")
+	blocks.populated = false
+	blocks.clear_creatures()
+	blocks.difficulty = game.difficulty
 
 # ---- Things, tools and crafting -------------------------------------------
 
@@ -1455,7 +1627,7 @@ func _heal(what: Dictionary = {}) -> void:
 	game.stop()
 	game.vertical = 0
 	game.survival.calm()
-	var life := {"health": 20, "hunger": 17, "saturation": 0, "effort": 0, "spared": 0, "waited": 0}
+	var life := {"health": 20, "hunger": 17, "saturation": 0, "effort": 0, "spared": 0, "waited": 0, "mends": 0, "lent": 0, "lent_for": 0}
 	life.merge(what, true)
 	game.survival.life.restore(life)
 
@@ -2296,6 +2468,7 @@ func _sound_checks() -> void:
 	for material: String in Materials.OF: if not material.is_empty(): for part: String in ["_step", "_dig"]: needed[material + part] = true
 	for land: String in Ears.NETHER.values(): needed[land + "_far"] = true
 	for voice: String in Ears.VOICES: for what: String in ["_say", "_hurt", "_death", "_step"]:
+		if voice == "villager" and what == "_step": continue # One hears the ground under their feet.
 		if voice != "smoulder" or what in ["_hurt", "_death"]: needed[Ears.INSTEAD.get(voice + what, voice + what)] = true
 	var missing := needed.keys().filter(func(sound: String) -> bool: return not Sounds.main.sounds.has(sound))
 	var idle: Array = Sounds.main.sounds.keys().filter(func(sound: String) -> bool: return not needed.has(sound))

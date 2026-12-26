@@ -10,7 +10,7 @@ const TICKS := 20.0
 const TILT_SECONDS := 0.5 # So long the view leans over after a hit,
 const TILT := deg_to_rad(14) # and that far.
 const LOST_SECONDS := 1.0 # Hearts that are gone can still be seen for a moment.
-const SOFT := CairnLife.IN_WATER | CairnLife.CLIMBS | CairnLife.IN_BUSH | CairnLife.IN_POWDER # Nobody falls hard into these.
+const SOFT := CairnLife.IN_WATER | CairnLife.CLIMBS | CairnLife.IN_BUSH | CairnLife.IN_POWDER | CairnLife.IN_WEB # Nobody falls hard into these.
 const LEAST_MOVE := 0.003 # In one tick. Thorns leave alone who stays still.
 const EATING_PACE := 0.2 # Of the usual speed.
 const NEXT_BITE_SECONDS := 0.2
@@ -46,6 +46,7 @@ func follow(step: Vector3, delta: float) -> void:
 	else: fallen += maxf(-step.y, 0)
 	if touches(CairnLife.IN_LAVA): fallen *= pow(0.5, delta * TICKS)
 	if not game.grounded: return
+	if fallen > 0.5: game.fields.land(Vector3i((game.player + Vector3.DOWN * 0.2).floor()), fallen)
 	if on and fallen > 1:
 		var before := life.get_health()
 		if life.land(fallen, game.world.block_at(Vector3i((game.player + Vector3.DOWN * 0.2).floor()))): game.ears.land(before - life.get_health())

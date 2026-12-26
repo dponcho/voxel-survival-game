@@ -52,7 +52,7 @@ public:
         const Liquid kind = liquid_in(block);
         if (kind == Liquid::LAVA && rock_from(ground, x, y, z, block) != AIR) plan(HARDENS, x, y, z, 0);
         if (kind != Liquid::NONE) plan(kind == Liquid::WATER ? WATER_RUNS : LAVA_RUNS, x, y, z, kind == Liquid::WATER ? WATER_TICKS : lava_ticks);
-        if (is_powder(block) && is_wet(ground, x, y, z)) plan(SETS, x, y, z, 0);
+        if (turned(ground, x, y, z, block) != block) plan(SETS, x, y, z, 0);
         if (block == FIRE && !burns_forever(ground.get(x, y - 1, z))) plan(BURNS_OUT, x, y, z, 200 + int((dice = dice * 1103515245u + 12345u) >> 16) % 300);
         if (is_heavy(block)) plan(FALLS, x, y, z, FALLS_AFTER);
         else if (!is_held(ground, x, y, z, block)) plan(COMES_LOOSE, x, y, z, 1);
@@ -137,6 +137,10 @@ public:
             const int way = is_bed_head(block) ? -1 : 1;
             const uint16_t other = ground.get(x + way * side.x, y, z + way * side.z);
             return other == Ground::UNKNOWN || other == other_bed_half(block);
+        }
+        if (shape_of(block) == Shape::CROP) {
+            const uint16_t soil = ground.get(x, y - 1, z);
+            return soil == Ground::UNKNOWN || soil == FARMLAND || soil == MOIST_FARMLAND;
         }
         if (hangs(block)) return carries(0, 1, 0, 1) || hangs(ground.get(x, y + 1, z));
         if (!needs_ground(block)) return true;
@@ -223,10 +227,18 @@ private:
                 if (!change(ground, p.x, p.y, p.z, shape_of(block) == Shape::WATER_PLANT ? still_water(ground, p.x, p.y, p.z) : uint16_t(AIR))) return false;
                 give(block, p.x, p.y, p.z);
                 return true;
-            case SETS: return !is_powder(block) || !is_wet(ground, p.x, p.y, p.z) || change(ground, p.x, p.y, p.z, set_powder(block));
+            case SETS: { const uint16_t now_is = turned(ground, p.x, p.y, p.z, block); return now_is == block || change(ground, p.x, p.y, p.z, now_is); }
             case BURNS_OUT: return block != FIRE || burns_forever(ground.get(p.x, p.y - 1, p.z)) || change(ground, p.x, p.y, p.z, AIR);
         }
         return true;
+    }
+    // What a block turns into where it is: powder in water becomes hard, and under something solid no
+    // soil stays tilled and no path trodden.
+    static uint16_t turned(Ground &ground, int x, int y, int z, uint16_t block) {
+        if (is_powder(block)) return is_wet(ground, x, y, z) ? set_powder(block) : block;
+        if (shape_of(block) != Shape::TILLED) return block;
+        const uint16_t above = ground.get(x, y + 1, z);
+        return above != Ground::UNKNOWN && is_solid(above) ? uint16_t(SOIL) : block;
     }
     // Water below does not count, only beside it and above.
     static bool is_wet(Ground &ground, int x, int y, int z) {
@@ -234,7 +246,7 @@ private:
         return is_water_at(x, y + 1, z) || std::any_of(std::begin(SIDES), std::end(SIDES), [&](const Cell &side) { return is_water_at(x + side.x, y, z + side.z); });
     }
     // Films leave nothing, but one hears them shatter.
-    void give(uint16_t block, int x, int y, int z) { if (item_of(block) != AIR || block == SWEET_BERRIES || block == GLOW_BERRIES || is_portal(block)) loose.push_back({ block, { x, y, z } }); }
+    void give(uint16_t block, int x, int y, int z) { if (item_of(block) != AIR || shape_of(block) == Shape::CROP || block == SWEET_BERRIES || block == GLOW_BERRIES || is_portal(block)) loose.push_back({ block, { x, y, z } }); }
 
     // ---- Falling ----------------------------------------------------------
 

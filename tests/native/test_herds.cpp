@@ -21,7 +21,8 @@ struct Land : Physics::Ground {
     Noises noises;
     LightFinder finder;
     std::map<std::tuple<int, int, int>, std::vector<uint16_t>> cubes;
-    std::map<std::pair<int, int>, std::array<int16_t, 256>> lines;
+    struct Line { Skyline open_from; };
+    std::map<std::pair<int, int>, Line> lines;
     int darkness = 11, difficulty = NORMAL;
 
     Land(uint32_t seed, Dimension dimension, Biome biome) : world(dimension, seed, 64), dice{ seed * 7 + 1 } {
@@ -55,15 +56,15 @@ struct Land : Physics::Ground {
         if (world.dimension != OVERWORLD) return NO_SKY;
         const int a = floor_div(x, 16), c = floor_div(z, 16);
         const auto [found, is_new] = lines.try_emplace({ a, c });
-        if (is_new) world.skyline(a, c, found->second.data());
-        return found->second[size_t((x & 15) + 16 * (z & 15))];
+        if (is_new) world.skyline(a, c, found->second.open_from);
+        return found->second.open_from[size_t((x & 15) + 16 * (z & 15))];
     }
     std::array<int, 2> light(int x, int y, int z) {
         return finder.find([&](int i, int j, int k) { return get(i, j, k); }, [&](int i, int j, int k) { return j >= top(i, k); }, x, y, z);
     }
-    Creatures::Stage stage() { return { *this, player, drops, chips, dice, WORLD_BOTTOM, darkness, difficulty, [this](int x, int y, int z) { return y >= top(x, z); }, [](const Creature &, const double (&)[3]) {}, attacks, bursts, noises }; }
+    Creatures::Stage stage() { return { *this, player, drops, chips, dice, WORLD_BOTTOM, darkness, difficulty, [this](int x, int y, int z) { return y >= top(x, z); }, [](const Creature &, const double (&)[3]) {}, [](int, int, int) {}, attacks, bursts, noises }; }
     Herds::Country country() {
-        return { Dimension(world.dimension), world.seed, [this](int x, int y, int z) { return world.biome(x, y, z); }, [this](int x, int z) { return top(x, z); }, [this](int x, int y, int z) { return light(x, y, z); }, {} };
+        return { Dimension(world.dimension), world.seed, [this](int x, int y, int z) { return world.biome(x, y, z); }, [this](int x, int z) { return top(x, z); }, [this](int x, int y, int z) { return light(x, y, z); }, {}, [this](int x, int z) { return world.residents(x, z); } };
     }
     // Lets time pass. Whoever is new has to be in a good place.
     void pass(int ticks) {
@@ -79,19 +80,35 @@ struct Land : Physics::Ground {
                 ++c.idle;
                 if (!known.insert(c.number).second || is_waking) continue;
                 const int x = int(std::floor(c.x)), y = int(std::floor(c.y)), z = int(std::floor(c.z));
-                assert(before < 128 && is_solid(get(x, y - 1, z)) && Paths::is_free(get(x, y, z)) && !is_water(get(x, y, z)));
+                assert(before < 128 && (is_solid(get(x, y - 1, z)) || may_be_near) && Paths::is_free(get(x, y, z)) && !is_water(get(x, y, z)));
                 const double away = std::hypot(c.x - player.x, std::hypot(c.y - player.y, c.z - player.z));
                 if (c.type().hunts) {
                     ++hunters;
                     const std::array<int, 2> l = light(x, y, z);
-                    assert(away >= Herds::KEEPS_OFF && away <= Herds::WAKES + 1 && l[1] <= (world.dimension == NETHER ? 7 : 0) && (world.dimension == NETHER || l[0] - darkness <= 7));
-                } else assert(get(x, y - 1, z) == TURF);
+                    assert((away >= Herds::KEEPS_OFF || may_be_near) && away <= Herds::WAKES + 1 && l[1] <= (world.dimension == NETHER ? 7 : 0) && (world.dimension == NETHER || l[0] - darkness <= 7));
+                } else assert(c.has_home || get(x, y - 1, z) == TURF || lives_here(x, z));
             }
+        }
+    }
+    // Whether it is one of the animals of a village.
+    bool lives_here(int x, int z) {
+        for (int k = -1; k <= 1; ++k) for (int i = -1; i <= 1; ++i) for (const Resident &r : world.residents(floor_div(x, 16) + i, floor_div(z, 16) + k))
+            if (std::abs(r.x - x) <= 2 && std::abs(r.z - z) <= 2) return true;
+        return false;
+    }
+    // Everybody does what they want to.
+    void live(int ticks) {
+        const Herds::Country land = country();
+        for (int t = 0; t < ticks; ++t) {
+            Creatures::Stage s = stage();
+            herds.tick(s, creatures, land);
+            creatures.tick(s);
+            noises.all.clear();
         }
     }
     size_t count(bool hunts) const { return creatures.count(hunts); }
     int hunters = 0; // So many have come so far.
-    bool is_waking = false;
+    bool is_waking = false, may_be_near = false; // Those out of a cage may come near by and in the air.
 };
 
 static void check_animals() {
@@ -193,6 +210,63 @@ static void check_other_worlds() {
     for (const Creature &c : valley.creatures.all) assert(c.species == SKELETON);
 }
 
+// Monsters come out of a cage while somebody is near and it is dark around it, by day too, and never more than a few.
+static void check_cages() {
+    for (const auto &[away, is_lit] : std::initializer_list<std::pair<int, bool>>{ { 5, false }, { 25, false }, { 5, true } }) {
+        Land cave(5, OVERWORLD, PLAINS);
+        cave.darkness = 0;
+        const int x = int(std::floor(cave.player.x)), z = int(std::floor(cave.player.z)), floor = -20;
+        cave.stand(x + away + 0.5, floor, z + 0.5);
+        for (int i = -40; i <= 40; ++i) for (int k = -40; k <= 40; ++k) for (int y = floor - 8; y < floor + 12; ++y) {
+            const bool hall = std::abs(i) <= 30 && std::abs(k) <= 30 && y >= floor && y < floor + 3;
+            cave.set(x + i, y, z + k, hall ? (is_lit && y == floor && (i + 60) % 6 == 3 && (k + 60) % 6 == 3 ? TORCH : AIR) : STONE);
+        }
+        cave.set(x, floor, z, CAVE_SPIDER_CAGE);
+        cave.herds.note_cage(x, floor, z);
+        cave.herds.note_cage(x, floor, z);
+        assert(cave.herds.cages.size() == 1);
+        const auto spiders = [&] { return std::count_if(cave.creatures.all.begin(), cave.creatures.all.end(), [](const Creature &c) { return c.species == CAVE_SPIDER; }); };
+        cave.may_be_near = true;
+        cave.pass(3000);
+        assert(away < Herds::CAGE_WAKES && !is_lit ? spiders() >= 2 && spiders() <= Herds::CAGE_MOST + 3 : spiders() == 0);
+        // Whoever breaks it has peace.
+        cave.set(x, floor, z, AIR);
+        cave.pass(1);
+        assert(cave.herds.cages.empty());
+    }
+}
+
+// By day the people of a village are out in the street, and at night they lie in their houses and the doors are shut.
+static void check_villages() {
+    int homes = 0, at_home = 0, open = 0, doors = 0;
+    for (const uint32_t seed : { 1u, 738u, 99u }) {
+        Land land(seed, OVERWORLD, PLAINS);
+        const Place there = land.world.arrive_at(VILLAGE, 0, 0);
+        assert(there.found);
+        land.stand(there.x + 0.5, there.y, there.z + 0.5);
+        land.difficulty = PEACEFUL;
+        land.darkness = 0;
+        land.live(400);
+        std::vector<Creature *> people;
+        const auto gather = [&] { people.clear(); for (Creature &c : land.creatures.all) if (c.species == VILLAGER) people.push_back(&c); };
+        gather();
+        const int outside = int(std::count_if(people.begin(), people.end(), [&](const Creature *c) { return c->y >= land.top(int(std::floor(c->x)), int(std::floor(c->z))) - 0.5; }));
+        std::cout << people.size() << " villagers, " << outside << " of them outside; " << land.creatures.all.size() << " creatures" << std::flush;
+        assert(people.size() >= 4 && people.size() <= 40 && outside * 2 >= int(people.size()));
+        land.darkness = 11;
+        land.live(4000);
+        gather();
+        int now = 0;
+        for (const Creature *c : people) now += std::hypot(c->home[0] + 0.5 - c->x, c->home[2] + 0.5 - c->z) < 3.2 && std::abs(c->home[1] - c->y) < 2 ? 1 : 0;
+        homes += int(people.size());
+        at_home += now;
+        for (const auto &[at, cells] : land.cubes) for (size_t i = 0; i < 4096; ++i) if (cells[i] < BLOCK_COUNT && shape_of(cells[i]) == Shape::DOOR && !is_upper_door(cells[i])) { ++doors; open += is_open(cells[i]) ? 1 : 0; }
+        std::cout << ", " << now << " at home at night" << std::endl;
+    }
+    std::cout << at_home << " of " << homes << " are at home at night, and " << open << " of " << doors << " doors stand open" << std::endl;
+    assert(at_home * 10 >= homes * 7 && open * 10 <= doors);
+}
+
 int main() {
     // Every biome of the overworld with turf in the sun has its animals, and nobody is chosen who does not exist.
     for (int b = 0; b < BIOME_COUNT; ++b) for (const auto *kinds : { &Herds::animals_of(Biome(b)), &Herds::hunters_of(Biome(b)) }) for (const Herds::Kind &kind : *kinds)
@@ -200,5 +274,7 @@ int main() {
     check_animals();
     check_hunters();
     check_other_worlds();
+    check_villages();
+    check_cages();
     std::cout << "Creatures come, sleep and go as they should" << std::endl;
 }

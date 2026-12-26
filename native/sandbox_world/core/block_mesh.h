@@ -364,6 +364,13 @@ void mesh_region(const uint16_t *blocks, const uint8_t *light, const Surrounding
             add(material, corners);
         }
     };
+    // A lamp with a lid and a ring, or with a chain up to what it hangs from.
+    const auto add_lantern = [&](int x, int y, int z, uint16_t b) {
+        const Paint paint{ tile.bottom[b], tile.side[b], 0, 0, true };
+        add_part(CUTOUT, x, y, z, { { 0.3125, 0, 0.3125 }, { 0.6875, 0.4375, 0.6875 } }, paint, 0);
+        add_part(CUTOUT, x, y, z, { { 0.375, 0.4375, 0.375 }, { 0.625, 0.5625, 0.625 } }, paint, 0b10);
+        add_part(CUTOUT, x, y, z, { { 0.4375, 0.5625, 0.4375 }, { 0.5625, hangs(b) ? 1 : 0.6875, 0.5625 } }, paint, 0b10);
+    };
     const auto add_stairs = [&](int x, int y, int z, uint16_t b) {
         const auto get = [&](int i, int j, int k) { return blocks[step_to(i, j, k)]; };
         const bool hung = hangs_upside_down(b);
@@ -681,7 +688,20 @@ void mesh_region(const uint16_t *blocks, const uint8_t *light, const Surrounding
                     if (stem < high) add_crossed(x, float(y - 1 + stem), z, 0, 0, tile.top[b], type.tint, glow_in(at + stem));
                     break;
                 }
-                case Shape::HANGING: add_crossed(x, float(y - 1), z, 0, 0, tile.top[b], type.tint, glow_in(at)); break;
+                case Shape::HANGING: case Shape::WEB: add_crossed(x, float(y - 1), z, 0, 0, tile.top[b], type.tint, glow_in(at)); break;
+                case Shape::CROP:
+                    // The soil below is a little lower than its cell, and they reach down to it.
+                    for (const float off : { 0.25f, 0.75f }) {
+                        add_upright(x, float(y - 1) - 0.0625f, z, off, 0, off, 1, tile.top[b], type.tint, glow_in(at));
+                        add_upright(x, float(y - 1) - 0.0625f, z, 0, off, 1, off, tile.top[b], type.tint, glow_in(at));
+                    }
+                    break;
+                case Shape::TILLED: {
+                    add_part(SOLID, x, y, z, { { 0, 0, 0 }, { 1, 0.9375, 1 } }, { tile.top[b], tile.side[b], 0, 0, false }, 0b10);
+                    if (face_shows(b, blocks[at - 1], 1)) add_side(SOLID, x, y, z, b, 1, 0, 0, 1);
+                    break;
+                }
+                case Shape::LANTERN: add_lantern(x, y, z, b); break;
                 case Shape::SPIKE: {
                     const uint32_t roll = hash_cell(position_seed, x, z);
                     add_crossed(x, float(y - 1), z, float(int(roll & 7) - 3) / 24.0f, float(int(roll >> 3 & 7) - 3) / 24.0f, tile.top[b], type.tint, glow_in(at));

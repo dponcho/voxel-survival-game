@@ -1,5 +1,7 @@
 #include "cairn_items.h"
 #include "../core/combat.h"
+#include "../core/growing.h"
+#include "../core/loot.h"
 #include "../core/recipes.h"
 #include "../core/survival.h"
 #include "core/object/class_db.h"
@@ -21,6 +23,9 @@ void CairnItems::_bind_methods() {
     ClassDB::bind_static_method("CairnItems", D_METHOD("recovered", "item", "ticks"), &CairnItems::recovered);
     ClassDB::bind_static_method("CairnItems", D_METHOD("drawn", "ticks"), &CairnItems::drawn);
     ClassDB::bind_static_method("CairnItems", D_METHOD("shield_wear", "points"), &CairnItems::shield_wear);
+    ClassDB::bind_static_method("CairnItems", D_METHOD("fill_chest", "chest", "seed", "cell"), &CairnItems::fill_chest);
+    ClassDB::bind_static_method("CairnItems", D_METHOD("feed", "crop"), &CairnItems::feed);
+    ClassDB::bind_static_method("CairnItems", D_METHOD("tramples", "onto", "fallen"), &CairnItems::tramples);
     BIND_CONSTANT(FIRST_THING);
 }
 
@@ -49,6 +54,24 @@ Array CairnItems::list_things() {
         result.push_back(d);
     }
     return result;
+}
+namespace {
+cairn::Dice random_dice() { return { Math::rand() }; }
+} // namespace
+Array CairnItems::fill_chest(int chest, int64_t seed, Vector3i cell) {
+    Array result;
+    ERR_FAIL_COND_V(!cairn::is_loot(uint16_t(chest)), result);
+    for (const cairn::Stack &stack : cairn::fill_chest(uint16_t(chest), uint32_t(seed), cell.x, cell.y, cell.z)) result.push_back(Vector3i(stack.item, stack.count, stack.wear));
+    return result;
+}
+int CairnItems::feed(int crop) {
+    ERR_FAIL_COND_V(!cairn::is_crop(uint16_t(crop)), crop);
+    cairn::Dice dice = random_dice();
+    return cairn::Growing::fed(uint16_t(crop), dice);
+}
+bool CairnItems::tramples(int onto, double fallen) {
+    cairn::Dice dice = random_dice();
+    return cairn::Growing::tramples(uint16_t(onto), fallen, dice);
 }
 int CairnItems::becomes(int item) { return cairn::becomes(uint16_t(item)); }
 double CairnItems::seconds_to_mine(int block, int held, int slower) {

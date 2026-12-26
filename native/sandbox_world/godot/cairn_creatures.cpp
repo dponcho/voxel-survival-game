@@ -29,6 +29,8 @@ void CairnWorld::bind_creatures() {
     ClassDB::bind_method(D_METHOD("clear_creatures"), &CairnWorld::clear_creatures);
     ClassDB::bind_method(D_METHOD("find_creature", "from", "way"), &CairnWorld::find_creature);
     ClassDB::bind_method(D_METHOD("get_creature", "number"), &CairnWorld::get_creature);
+    ClassDB::bind_method(D_METHOD("give_home", "number", "cell"), &CairnWorld::give_home);
+    ClassDB::bind_method(D_METHOD("list_homes"), &CairnWorld::list_homes);
     ClassDB::bind_method(D_METHOD("strike", "terrain", "number", "item", "recovered", "how", "yaw"), &CairnWorld::strike);
     ClassDB::bind_method(D_METHOD("use_on", "terrain", "number", "item"), &CairnWorld::use_on);
     ClassDB::bind_method(D_METHOD("shoot", "item", "from", "way", "own_speed", "speed", "critical"), &CairnWorld::shoot);
@@ -71,7 +73,7 @@ void CairnWorld::bind_creatures() {
     // What there is to hear.
     using cairn::Noise;
     static constexpr const char *NAMES[] = { "NOISE_SAYS", "NOISE_HURTS", "NOISE_DIES", "NOISE_STEPS", "NOISE_SHOOTS", "NOISE_HISSES", "NOISE_LAYS", "NOISE_FALLS", "NOISE_SPLASHES", "NOISE_GOES_OUT",
-        "NOISE_BREAKS", "NOISE_STICKS", "NOISE_BURSTS", "NOISE_FIZZES", "NOISE_POPS" };
+        "NOISE_BREAKS", "NOISE_STICKS", "NOISE_BURSTS", "NOISE_FIZZES", "NOISE_POPS", "NOISE_SWINGS" };
     static_assert(std::size(NAMES) == size_t(Noise::COUNT));
     for (size_t n = 0; n < std::size(NAMES); ++n) ClassDB::bind_integer_constant("CairnWorld", StringName(), NAMES[n], int64_t(n));
 }
@@ -120,7 +122,8 @@ cairn::Creatures::Stage CairnWorld::stage_for(Land &land) {
         const double from[3] = { c.x, c.y + c.eyes() - 0.1, c.z };
         shots.shoot(cairn::ARROW, from, way, 1.6, 14 - 4 * difficulty, cairn::ARROW_POINTS + 0.11f * float(difficulty), false, false, c.number, dice);
     };
-    return { land, player, drops, chips, dice, land.bounds.position.y, darkness, difficulty, sees_sky, shoot_at, attacks, bursts, noises };
+    const auto trample = [this, &land](int x, int y, int z) { if (land.set(x, y, z, cairn::SOIL)) physics->notice(land, x, y, z); };
+    return { land, player, drops, chips, dice, land.bounds.position.y, darkness, difficulty, sees_sky, shoot_at, trample, attacks, bursts, noises };
 }
 
 void CairnWorld::live(Land &land) {
@@ -136,7 +139,8 @@ void CairnWorld::live(Land &land) {
     };
     const auto light = [this, &land](int x, int y, int z) { const Vector2i l = light_at(land, Vector3i(x, y, z)); return std::array<int, 2>{ l.x, l.y }; };
     herds.is_open = populated;
-    herds.tick(stage, creatures, { cairn::Dimension(dimension), world_seed, [this](int x, int y, int z) { return main_world->biome(x, y, z); }, top, light, start });
+    herds.tick(stage, creatures, { cairn::Dimension(dimension), world_seed, [this](int x, int y, int z) { return main_world->biome(x, y, z); }, top, light, start,
+            [this](int square_x, int square_z) { return main_world->residents(square_x, square_z); } });
     figures.ticks += 1;
     creatures.tick(stage);
     shots.tick(stage, creatures);
@@ -165,7 +169,7 @@ void CairnWorld::tear_open(Land &land, const cairn::Burst &at) {
     const Vector2i light = light_at(land, Vector3i(int(Math::floor(at.x)), int(Math::floor(at.y + 0.5)), int(Math::floor(at.z))));
     for (const cairn::Blast::Cell &c : cells) {
         if (!patient.set(c.x, c.y, c.z, cairn::AIR)) continue;
-        if (cairn::is_furnace(c.block) || cairn::is_chest(c.block)) ruins.push_back({ Vector3i(c.x, c.y, c.z), c.block });
+        if (cairn::is_furnace(c.block) || cairn::is_chest(c.block) || cairn::is_loot(c.block)) ruins.push_back({ Vector3i(c.x, c.y, c.z), c.block });
         // Of all that would be left, only so much is.
         cairn::harvest(c.block, cairn::BLOCKS[c.block].grade == cairn::Grade::ANY ? uint16_t(cairn::AIR) : uint16_t(cairn::DIAMOND_PICKAXE), dice, [&](uint16_t item, int count) {
             int left = 0;
@@ -265,7 +269,22 @@ Dictionary CairnWorld::get_creature(int64_t number) const {
     d["dying"] = c->dying;
     d["fuse"] = c->fuse;
     d["light"] = Vector2i(c->sun, c->lamp);
+    if (c->has_home) d["home"] = Vector3i(c->home[0], c->home[1], c->home[2]);
     return d;
+}
+void CairnWorld::give_home(int64_t number, Vector3i cell) {
+    Creature *c = creatures.find(uint32_t(number));
+    if (c == nullptr) return;
+    c->has_home = true;
+    for (int a = 0; a < 3; ++a) c->home[a] = cell[a];
+}
+Array CairnWorld::list_homes() const {
+    Array found;
+    const auto note = [&](const Creature &c) { if (c.has_home && c.dying == 0) found.push_back(Vector3i(c.home[0], c.home[1], c.home[2])); };
+    for (const Creature &c : creatures.all) note(c);
+    for (const auto &[id, area] : herds.areas) for (const Creature &c : area.asleep) note(c);
+    found.sort();
+    return found;
 }
 int CairnWorld::strike(Object *object, int64_t number, int item, double recovered, int how, double yaw) {
     zylann::voxel::VoxelTerrain *terrain = to_terrain(object, this);
@@ -306,7 +325,7 @@ PackedInt64Array CairnWorld::find_arrows(AABB box) const {
 }
 Array CairnWorld::take_attacks() {
     Array result;
-    for (const cairn::Attack &a : attacks) result.push_back(varray(int(a.by), a.points, Vector3(a.from[0], a.from[1], a.from[2]), Vector3(a.push[0], a.push[1], a.push[2]), a.blocked));
+    for (const cairn::Attack &a : attacks) result.push_back(varray(int(a.by), a.points, Vector3(a.from[0], a.from[1], a.from[2]), Vector3(a.push[0], a.push[1], a.push[2]), a.blocked, a.poison));
     attacks.clear();
     return result;
 }
@@ -350,7 +369,9 @@ namespace {
 int64_t parts_of(double value, int parts) { return int64_t(Math::round(value * parts)); }
 // Places are written in thousandths and the rest in hundredths, which keeps the text short.
 Array pack(const Creature &c) {
-    return Array{ int(c.species), parts_of(c.x, 1000), parts_of(c.y, 1000), parts_of(c.z, 1000), parts_of(cairn::turned(c.body), 100), parts_of(c.health, 100), c.young, c.colour, c.shorn ? 1 : 0, c.burns, c.egg_in, c.air };
+    Array row{ int(c.species), parts_of(c.x, 1000), parts_of(c.y, 1000), parts_of(c.z, 1000), parts_of(cairn::turned(c.body), 100), parts_of(c.health, 100), c.young, c.colour, c.shorn ? 1 : 0, c.burns, c.egg_in, c.air };
+    if (c.has_home) for (const int at : c.home) row.push_back(at);
+    return row;
 }
 // False if it makes no sense.
 bool unpack(const Array &row, Creature &c) {
@@ -367,6 +388,8 @@ bool unpack(const Array &row, Creature &c) {
     c.burns = MAX(int(row[9]), 0);
     c.egg_in = MAX(int(row[10]), 1);
     c.air = CLAMP(int(row[11]), 0, cairn::Life::BREATH);
+    c.has_home = row.size() >= 15;
+    if (c.has_home) for (int a = 0; a < 3; ++a) c.home[a] = int(row[12 + a]);
     return true;
 }
 } // namespace

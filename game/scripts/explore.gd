@@ -15,6 +15,7 @@ const Survival = preload("res://scripts/survival.gd")
 const Fight = preload("res://scripts/fight.gd")
 const Rest = preload("res://scripts/rest.gd")
 const Portals = preload("res://scripts/portals.gd")
+const Fields = preload("res://scripts/fields.gd")
 const Aim = preload("res://scripts/aim.gd")
 const Ears = preload("res://scripts/ears.gd")
 const Sounds = preload("res://scripts/sounds.gd")
@@ -50,6 +51,7 @@ const HOLD_SPEED := 3.0 # and the most in every other direction.
 # how fast a jump begins that ends after a third or two thirds of a block.
 const IN_BUSH := Vector3(0.36, 1.2, 3.4)
 const IN_POWDER := Vector3(0.41, 2.35, 4.75)
+const IN_WEB := Vector3(0.1135, 0.08, 0.42) # Nobody can jump there.
 static var BUCKET := Items.find("Bucket")
 static var FULL_BUCKETS: Array[int] = [Items.find("Water bucket"), Items.find("Lava bucket"), Items.find("Powder snow bucket")]
 static var LAVA := World.BLOCKS.find_custom(func(block: Dictionary) -> bool: return block.name == "Lava")
@@ -114,6 +116,7 @@ var survival := Survival.new(self)
 var fight := Fight.new(self)
 var rest := Rest.new(self)
 var portals := Portals.new(self)
+var fields := Fields.new(self)
 var ears := Ears.new(self)
 var difficulty := 2 # How dangerous the world is: 0 for peaceful, then easy, normal and hard.
 var death: Array = [0, 0, 0, 0, 0, 0] # In which world the player died last, at which X, Y and Z, how many things fell out, and what it was.
@@ -223,6 +226,8 @@ func _ready() -> void:
 	hud.brightness_changed.connect(_tint_view)
 	hud.travel_requested.connect(func(dimension: CairnWorld.Dimension, biome: int) -> void:
 		if not travel(dimension, biome): notice("There is none in this world"))
+	hud.visit_requested.connect(func(kind: int) -> void:
+		if not visit(kind): notice("There is none in this world"))
 	hud.hour_requested.connect(func(hour: float) -> void: day_seconds = Heavens.next(day_seconds, hour))
 	hud.mode_requested.connect(_change_mode)
 	hud.comeback_requested.connect(come_back)
@@ -310,6 +315,16 @@ func travel(dimension: CairnWorld.Dimension, biome: int = -1) -> bool:
 	player = World.standing_on(place)
 	arriving = dimension != CairnWorld.THE_END or Vector2(player.x, player.z).length() > 150
 	if not arriving: camera.rotation = Vector3(0, atan2(player.x, player.z), 0) # Towards the pillars.
+	_start_loading()
+	return true
+
+# To the nearest village, temple and so on, by its number in CairnWorld.list_structures().
+func visit(kind: int) -> bool:
+	var place: Variant = blocks_of(CairnWorld.OVERWORLD).find_structure(kind, Vector3i(player.floor()))
+	if place == null: return false
+	_enter(CairnWorld.OVERWORLD)
+	player = World.standing_on(place)
+	arriving = true
 	_start_loading()
 	return true
 
@@ -863,7 +878,7 @@ func _move(delta: float) -> void:
 		step = step.limit_length(HOLD_SPEED * delta)
 		vertical = CLIMB_SPEED if jumping or pushing else 0.0 if sneaking else maxf(vertical - GRAVITY * delta, -HOLD_SPEED)
 	else:
-		var hold := IN_POWDER if survival.touches(CairnLife.SINKS_IN_POWDER) else IN_BUSH if survival.touches(CairnLife.IN_BUSH) else Vector3(1, 40, JUMP_SPEED)
+		var hold := IN_WEB if survival.touches(CairnLife.IN_WEB) else IN_POWDER if survival.touches(CairnLife.SINKS_IN_POWDER) else IN_BUSH if survival.touches(CairnLife.IN_BUSH) else Vector3(1, 40, JUMP_SPEED)
 		step *= hold.x
 		if sneaking:
 			step *= SNEAK_SHARE
@@ -1042,6 +1057,7 @@ func _use(at: int) -> int:
 			return DONE
 		if item == BUCKET or item in FULL_BUCKETS: return DONE if _use_bucket(at) else AGAIN
 		if item == Portals.LIGHTER: return DONE if portals.strike(at) else NOTHING
+		if fields.use(at): return DONE
 		if fight.use(at): return DONE
 	elif item in Fight.THROWS: return DONE if fight.use(at) else NOTHING
 	var block := CairnItems.becomes(item)
@@ -1059,7 +1075,7 @@ func _use(at: int) -> int:
 		var form := world.form_for(cell, block, against, _side_to_me(), point)
 		if target == null: place_refusal = "Aim at a nearby block"
 		elif cell != target.position and (cell - target.position).length_squared() != 1: place_refusal = "Aim at the side of a block"
-		elif not world.has_support(cell, form): place_refusal = "That only grows on soil" if block == World.BUSH else "That needs a block %s it" % ("beside" if World.BLOCKS[block].clings_to >= 0 else "above" if World.BLOCKS[block].hangs else "below")
+		elif not world.has_support(cell, form): place_refusal = "That only grows on soil" if block == World.BUSH else "That only grows on tilled soil" if World.BLOCKS[block].crop > 0 else "That needs a block %s it" % ("beside" if World.BLOCKS[block].clings_to >= 0 else "above" if World.BLOCKS[block].hangs else "below")
 		elif World.is_half(form) and not World.BLOCKS[world.block_at(World.place_of_half(cell, form))].loose: place_refusal = "A %s needs room for two blocks" % ("bed" if World.is_bed(form) else "door")
 		else: place_refusal = _who_is_in_the_way(cell, form)
 		if place_refusal.is_empty():

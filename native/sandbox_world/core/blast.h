@@ -12,6 +12,10 @@ constexpr float resistance_of(uint16_t block) {
     if (lies(block)) return resistance_of(first_form(block));
     if (block >= FIRST_FORMS) {
         const BlockType &type = BLOCKS[block];
+        if (block == CRYING_OBSIDIAN) return 1200;
+        if (is_loot(block)) return 2.5f;
+        if (is_cage(block)) return 5;
+        if (shape_of(block) == Shape::LANTERN) return 3.5f;
         if (first_form(block) == END_STONE_BRICK_STAIRS_WEST || first_form(block) == END_STONE_BRICK_SLAB || block == END_STONE_BRICK_WALL) return 9;
         if (type.tool == Tool::AXE) return shape_of(block) == Shape::LADDER ? 0.4f : 3;
         return type.tool != Tool::PICKAXE || type.hardness < 100 ? float(type.hardness) / 100 : opens(block) ? 5 : 6;

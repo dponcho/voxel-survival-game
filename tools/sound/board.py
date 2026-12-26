@@ -22,6 +22,7 @@ CARDS = {
         "Zombie": "zombie_say voice, zombie_hurt hurt, zombie_death dies, zombie_step steps",
         "Skeleton": "skeleton_say rattles, skeleton_hurt hurt, skeleton_death falls apart, skeleton_step steps",
         "Spider": "spider_say voice, spider_death dies, spider_step steps",
+        "Villager": "villager_say voice, villager_hurt hurt, villager_death dies",
         "Smoulder": "smoulder_fuse about to burst, smoulder_hurt hurt, smoulder_death crumbles, explosion bursts",
     },
     "You": {

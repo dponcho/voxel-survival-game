@@ -242,7 +242,21 @@ static func is_chest(block: int) -> bool:
 	return block >= CHEST and block < CHEST + 12
 
 static func is_store(block: int) -> bool:
-	return is_furnace(block) or is_chest(block)
+	return is_furnace(block) or is_chest(block) or BLOCKS[block].loot
+
+# What is in a chest that nobody has opened yet is a matter of luck, but always the same for the same place.
+func _fill(cell: Vector3i, block: int) -> void:
+	var store := Store.new(Store.CHEST_SLOTS)
+	store.cell = cell
+	store.slots.assign(CairnItems.fill_chest(block, blocks.world_seed, cell))
+	stores[cell] = store
+	touched[cell] = true
+
+# Whoever opens one finds an ordinary chest. The file gets both in one step, so nobody finds anything twice.
+func _unlock(cell: Vector3i) -> void:
+	var block := block_at(cell)
+	if not BLOCKS[block].loot or _insist(cell, CHEST + BLOCKS[block].front) != CairnWorld.EDIT_DONE: return
+	_fill(cell, block)
 
 # What is in the chest or furnace at a place.
 func store_at(cell: Vector3i) -> Store:
@@ -267,6 +281,8 @@ func other_half(cell: Vector3i, block: int) -> Vector3i:
 # Everything that opens with a chest or furnace, the left half of a wide chest first.
 # Nothing if something solid lies on the lid.
 func open_stores(cell: Vector3i) -> Array:
+	if BLOCKS[block_at(cell + Vector3i.UP)].full: return []
+	_unlock(cell)
 	var block := block_at(cell)
 	if is_furnace(block): return [store_at(cell)]
 	var other := other_half(cell, block)
@@ -277,6 +293,7 @@ func open_stores(cell: Vector3i) -> Array:
 # A chest or furnace has been broken. Everything in it falls out, and of a wide chest the
 # other half stays.
 func _spill(cell: Vector3i, block: int) -> void:
+	if BLOCKS[block].loot: _fill(cell, block)
 	if stores.has(cell):
 		for stack: Vector3i in stores[cell].slots:
 			if stack.y > 0: blocks.drop(stack.x, stack.y, stack.z, Vector3(cell) + Vector3(randf_range(0.2, 0.8), randf_range(0.2, 0.6), randf_range(0.2, 0.8)), Vector3(randf_range(-0.05, 0.05), 0.2, randf_range(-0.05, 0.05)), 10)

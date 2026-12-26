@@ -21,7 +21,9 @@ namespace cairn {
     X(SPIDER_CHEST, 8, 6, 9) X(SPIDER_BELLY, 11, 9, 13) X(SPIDER_HEAD, 7, 5, 4) X(SPIDER_FANG, 2, 3, 2) X(SPIDER_THIGH, 9, 2, 2) X(SPIDER_SHIN, 10, 2, 2) \
     X(STONE_FOOT, 4, 3, 4) X(STONE_ONE, 11, 6, 10) X(STONE_TWO, 8, 5, 8) X(STONE_THREE, 10, 4, 7) X(STONE_FACE, 7, 5, 7) X(STONE_CROWN, 4, 2, 4) X(EMBERS, 5, 20, 5) \
     X(ARROW_SHAFT, 1, 1, 10) X(ARROW_HEAD, 2, 2, 2) X(ARROW_FLETCH_FLAT, 3, 0, 4) X(ARROW_FLETCH_TALL, 0, 3, 4) \
-    X(FLAME_1, 16, 16, 0) X(FLAME_2, 16, 16, 0) X(FLAME_3, 16, 16, 0) X(FLAME_4, 16, 16, 0)
+    X(FLAME_1, 16, 16, 0) X(FLAME_2, 16, 16, 0) X(FLAME_3, 16, 16, 0) X(FLAME_4, 16, 16, 0) \
+    X(VILLAGER_HEAD, 7, 7, 7) X(VILLAGER_HAIR, 8, 6, 8) X(VILLAGER_BUN, 4, 3, 3) X(VILLAGER_BEARD, 6, 5, 2) X(VILLAGER_HOOD, 9, 9, 9) X(VILLAGER_BRIM, 13, 1, 13) X(VILLAGER_CROWN, 7, 3, 7) \
+    X(VILLAGER_BODY, 8, 9, 5) X(VILLAGER_SKIRT, 9, 9, 6) X(VILLAGER_BELT, 9, 2, 6) X(VILLAGER_APRON, 6, 12, 1) X(VILLAGER_SLEEVE, 3, 7, 3) X(VILLAGER_HAND, 3, 4, 3) X(VILLAGER_BOOT, 3, 8, 4)
 
 enum Part : uint8_t {
 #define X(id, wide, high, deep) id,
@@ -104,6 +106,8 @@ public:
             case SKELETON: skeleton(f, c, t); break;
             case SPIDER: spider(f); break;
             case SMOULDER: smoulder(f, c, t); break;
+            case VILLAGER: villager(f, c); break;
+            case CAVE_SPIDER: dye(0xa8c878); spider(f); break; // The green of its poison.
             default: break;
         }
         if (c.burns > 0) {
@@ -265,6 +269,45 @@ private:
         box(h, HEN_BEAK, 0, 4, -3);
         box(h, HEN_COMB, 0, 6.8, -0.8);
         box(h, HEN_WATTLE, 0, 2.4, -2.4);
+    }
+
+    // ---- People -----------------------------------------------------------------
+
+    // Their tunic is dyed with what grows around, and their bed decides what else is different about them.
+    void villager(const Frame &f, const Creature &c) {
+        static constexpr uint32_t TUNICS[16] = { 0xf0e8d8, 0xd08a4a, 0x9a5f86, 0x7fa9c4, 0xdcb552, 0x8fa651, 0xcf8f94, 0x6d7276, 0xa9a598, 0x4f8f8c, 0x755a92, 0x4f6597, 0x8b6545, 0x66804a, 0xa64b3f, 0x4a4750 };
+        static constexpr uint32_t SKINS[5] = { 0xf6d3b8, 0xe3b48f, 0xc48d66, 0x9a6844, 0x6f4a33 }, HAIRS[5] = { 0x4a3326, 0x26211f, 0x8a4f2a, 0xc9a35c, 0xb9b4ac };
+        const uint32_t kind = hash_cell(0x666f6c6bu, c.home[0], c.home[1], c.home[2]);
+        const uint32_t cloth = TUNICS[c.colour & 15], skin = SKINS[kind % 5], hair = HAIRS[kind % 5 > 2 ? kind / 5 % 2 : kind / 5 % 5];
+        const int wears = int(kind / 25 % 3); // A straw hat, a hood, or their hair.
+        for (const int side : { -1, 1 }) box(f.moved(side * 1.9, 9, 0).about_x(0.75 * leg(side > 0 ? 0 : HALF_TURN)), VILLAGER_BOOT, 0, -5, -0.4);
+        const Frame b = f.moved(0, 13, 0).about_z(0.03 * swing * std::sin(stride));
+        dye(cloth);
+        box(b.about_x(0.06 * swing * std::sin(stride * 2)), VILLAGER_SKIRT, 0, -4, 0);
+        box(b, VILLAGER_BODY, 0, 4.6, 0);
+        Frame arms[2];
+        for (const int side : { -1, 1 }) {
+            Frame &arm = arms[side > 0];
+            arm = b.moved(side * 5.2, 8.4, 0).about_z(side * 0.07).about_x(0.06 * std::sin(age * 0.06 + side) + 0.7 * leg(side > 0 ? HALF_TURN : 0));
+            box(arm, VILLAGER_SLEEVE, 0, -3, 0);
+        }
+        dye(skin);
+        for (const Frame &arm : arms) box(arm, VILLAGER_HAND, 0, -8, 0, 0.94, 1, 0.94);
+        const Frame h = head_at(b, 0, 9, 0);
+        box(h, VILLAGER_HEAD, 0, 3.6, 0);
+        dye(hair);
+        if (wears != 1) box(h, VILLAGER_HAIR, 0, 4.7, 0.2);
+        if (wears == 2 && kind / 75 % 2) box(h, VILLAGER_BUN, 0, 5.6, 5.2);
+        else if (kind / 75 % 2) box(h, VILLAGER_BEARD, 0, -0.4, -3.2);
+        dye(cloth);
+        if (wears == 1) box(h, VILLAGER_HOOD, 0, 3.7, 0.4);
+        plain();
+        if (wears == 0) {
+            box(h.moved(0, 6.6, 0).about_x(0.05), VILLAGER_BRIM, 0, 0, 0);
+            box(h.moved(0, 6.6, 0).about_x(0.05), VILLAGER_CROWN, 0, 1.9, 0);
+        }
+        box(b, VILLAGER_BELT, 0, 0.6, 0, 1.02, 1, 1.02);
+        if (kind / 150 % 2) box(b.about_x(0.06 * swing * std::sin(stride * 2)), VILLAGER_APRON, 0, -1, -3.2);
     }
 
     // ---- Monsters ---------------------------------------------------------------

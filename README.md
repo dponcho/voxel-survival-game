@@ -21,13 +21,13 @@ and travel to any place, and a button on the pause screen lets you try survival 
 | Fly, and stop flying (creative) | Space twice; then Space rises and Shift sinks |
 | Mine, block after block | Left mouse button, held down |
 | Hit a creature | Left mouse button, once for every blow |
-| Place, block after block; open a crafting table, a furnace, a chest or a door; use a bucket; eat; pick berries; draw a bow; raise a shield; shear a sheep; sleep in a bed | Right mouse button, held down |
+| Place, block after block; open a crafting table, a furnace, a chest or a door; use a bucket; eat; pick berries; till soil, sow and use bone meal; draw a bow; raise a shield; shear a sheep; sleep in a bed | Right mouse button, held down |
 | Lean out over an edge without falling, to build there | Shift, held down |
 | Choose what is in your hand | 1 to 9 or the mouse wheel. The middle button takes what you look at, if you have it |
 | Swap what is in your two hands | F |
 | Open the bag, put on armour and craft by hand | E |
 | Throw one away, or the whole stack | Q, or Ctrl with Q |
-| Change the difficulty, open the options or leave. In creative also travel to a biome, another world or any coordinates, skip to an hour of the day, and try survival | Esc |
+| Change the difficulty, open the options or leave. In creative also travel to a biome, another world, the nearest village or temple or any coordinates, skip to an hour of the day, and try survival | Esc |
 
 **Staying alive** works as in Java Edition. You have ten hearts, and ten loaves for how well fed
 you are. Falls of more than three blocks, stalagmites, deep water, lava, fire, magma, cacti,
@@ -68,6 +68,20 @@ upside down if you aim at the upper half of a side or at a ceiling; at corners t
 the half you aim at, and a second one fills the block. You walk up both without jumping. A door has its
 hinge on the side you aim at, and two beside each other open to both sides. Logs and pillars lie along
 the way you put them. Iron doors do not open by hand.
+
+**Villages** stand on plains and meadows, in deserts, savannas and taigas and on snowy plains, each built
+from what its land gives: houses with beds and chests, workshops, a library, gardens, pens and a well. The
+people walk about by day, open doors, go home when it gets dark, and run from monsters. They do not trade yet.
+
+**Old places** are all over the overworld, and what lies in their chests is as rare as in Java Edition:
+temples in deserts and jungles, igloos, huts in swamps, wells, ships on the bottom of the sea, and portals
+that fell to ruin. Far below, mines wind through the rock, full of webs and with torches here and there, and
+in small rooms of cobblestone monsters come out of a cage as long as it is dark. All of it only appears in
+land that nobody has seen yet.
+
+**Fields**: seeds are in the grass. A hoe tills the soil, water within four blocks keeps it moist, and wheat,
+carrots, potatoes and beetroots grow there while they have light. Bone meal helps them along, and whoever
+jumps on a field treads it down. Three wheat make a loaf of bread.
 
 **To the Nether** leads a portal, as in Java Edition: a frame of obsidian around two by three free
 blocks or more, lit with flint and steel. Obsidian forms where water meets a source of lava, and

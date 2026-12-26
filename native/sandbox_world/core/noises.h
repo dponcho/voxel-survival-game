@@ -26,6 +26,7 @@ enum class Noise : uint8_t {
     BURSTS,  // An explosion with this power.
     FIZZES,  // Lava has met water.
     POPS,    // A bubble in lava.
+    SWINGS,  // Somebody opens a door, or shuts it: "strength" is 1 or 0.
     COUNT
 };
 struct Noises {
