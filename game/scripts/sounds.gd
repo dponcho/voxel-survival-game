@@ -63,6 +63,7 @@ var sounds := {} # The variants of each, by name. Empty until all of them have b
 var reading := -1 # The number of the task that reads them.
 var placed: Array[AudioStreamPlayer3D] = []
 var own: Array[AudioStreamPlayer] = []
+var example := AudioStreamPlayer.new() # For the sliders. It is heard although the game is paused.
 var worth := {} # How much each voice in use matters, by the voice.
 var hums := {} # By name.
 var last := {} # The variant of each sound that was played last.
@@ -89,6 +90,7 @@ func _ready() -> void:
 		var voice := AudioStreamPlayer.new()
 		own.append(voice)
 		add_child(voice)
+	add_child(example)
 	reading = WorkerThreadPool.add_task(_read_all)
 
 func _exit_tree() -> void:
@@ -145,13 +147,14 @@ static func play(sound: String, loud: float = 1, pitch: float = 1) -> void:
 static func play_at(sound: String, place: Vector3, loud: float = 1, pitch: float = 1, group: int = -1, says: bool = true) -> void:
 	if main != null: main._play(sound, place, loud, pitch, group, says)
 
-# For the sliders. It is heard although the game is paused, as loud as it is right at the player.
+# How loud something is right at the player, for the sliders.
 static func try_out(sound: String) -> void:
-	if main == null: return
-	var was: bool = main.silent
-	main.silent = false
-	main._play(sound, null, 1, 1, -1)
-	main.silent = was
+	if main == null or not main.sounds.has(sound): return
+	var variants: Array = main.sounds[sound]
+	main.example.stream = variants[main.dice.randi() % variants.size()]
+	main.example.volume_linear = about(sound)[1] * MIDDLE
+	main.example.bus = BUSES[about(sound)[0]]
+	main.example.play()
 
 func _play(sound: String, place: Variant, loud: float, pitch: float, group: int, says: bool = false) -> void:
 	if keeps_history: history.append([sound, place, loud, pitch])
@@ -186,7 +189,7 @@ func _play(sound: String, place: Variant, loud: float, pitch: float, group: int,
 func _free_voice(voices: Array, matters: float) -> Node:
 	var least: Node = null
 	for voice: Node in voices:
-		if not voice.playing:
+		if not voice.playing and not voice.stream_paused:
 			worth[voice] = matters
 			return voice
 		if least == null or worth[voice] < worth[least]: least = voice
@@ -235,14 +238,16 @@ static func pause(value: bool) -> void:
 	if main == null: return
 	main.silent = value
 	main._hold(value)
+	if not value: main.example.stop()
 
 func _hold(value: bool) -> void:
-	for voice: Node in placed + own: if voice.playing and voice.bus != BUSES[Group.SCREEN]: voice.stream_paused = value
+	for voice: Node in placed + own: if voice.bus != BUSES[Group.SCREEN]: voice.stream_paused = value
 	for sound: String in hums: hums[sound].player.stream_paused = value
 
 # Everything falls silent at once, for example because the player leaves this place.
 static func hush() -> void:
 	if main == null: return
+	main.example.stop()
 	for voice: Node in main.placed + main.own: if voice.bus != BUSES[Group.SCREEN]: voice.stop()
 	for sound: String in main.hums:
 		main.hums[sound].wanted = 0

@@ -27,6 +27,7 @@ const GOLD := Color("ffcf82")
 const RED := Color("e07a5f")
 const FIGURE := Vector2(20, 36) # The size of the player in their picture. Beside them there is every piece of armour.
 const FIGURE_ZOOM := 5
+const RUSTLE_MS := 150 # The pages of the book rustle this often at most, because a touchpad scrolls in many small steps.
 static var SHIELD := Items.find("Shield")
 static var ARMOUR: Array = range(Items.THINGS.size()).filter(func(n: int) -> bool: return Items.THINGS[n].worn_on >= 0).map(func(n: int) -> int: return Items.FIRST + n)
 static var figures: ImageTexture
@@ -63,6 +64,7 @@ var filter: Button
 var listed: Array[int] = [] # The recipes in the book, and which of them the player can make.
 var possible := {}
 var top_row := 0
+var rustled := -RUSTLE_MS # When the pages of the book were heard last.
 
 func _init(of: Node3D, what: Kind, opened: Array = []) -> void:
 	game = of
@@ -353,7 +355,7 @@ func _finish_spreading() -> void:
 func _changed() -> void:
 	ghost.clear()
 	for store: Store in stores: game.world.touch(store)
-	for piece: int in range(wore.size()): if bag.worn[piece] != wore[piece] and bag.worn[piece].y > 0: game.ears.dress(bag.worn[piece].x)
+	for piece: int in range(wore.size()): if bag.worn[piece].x != wore[piece].x: game.ears.dress(bag.worn[piece].x)
 	wore = bag.worn.duplicate()
 	if bag.held.y == 0: bag.settle()
 	_refresh()
@@ -397,7 +399,9 @@ func _refresh() -> void:
 func _scroll(rows: int) -> void:
 	var before := top_row
 	if book.has_point(pointer) or rows == 0: top_row = clampi(top_row + rows, 0, maxi(ceili(listed.size() / float(BOOK.x)) - BOOK.y, 0))
-	if rows != 0 and top_row != before: Sounds.play("page")
+	if top_row != before and rows != 0 and Time.get_ticks_msec() - rustled > RUSTLE_MS:
+		rustled = Time.get_ticks_msec()
+		Sounds.play("page")
 	queue_redraw()
 
 func _book_cell(index: int) -> Rect2:

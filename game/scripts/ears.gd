@@ -73,7 +73,7 @@ func follow(step: Vector3, delta: float) -> void:
 	was_wet = wet
 	if game.flying or (game.grounded and game.sneaking): return
 	var climbs: bool = survival.touches(CairnLife.CLIMBS)
-	walked += (step.length() if climbs or wet else Vector2(step.x, step.z).length()) * STEPS_A_METRE
+	walked += (step.length() if climbs else Vector2(step.x, step.z).length()) * STEPS_A_METRE # Bobbing in the water does not count.
 	if walked <= 1: return
 	if wet:
 		walked = 0

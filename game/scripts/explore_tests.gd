@@ -2207,15 +2207,21 @@ func _sound_checks() -> void:
 	_expect(is_equal_approx(AudioServer.get_bus_volume_linear(AudioServer.get_bus_index("Monsters")), 0.25), "Monsters can be turned down")
 	Settings.set_volume(100, 2)
 	Sounds.follow_settings()
+	Sounds.play_at("cave", game.player + Vector3(3, 0, 0)) # It lasts for several seconds.
+	await _ticks(3)
 	game._pause(true)
 	_heard()
 	Sounds.play_at("cow_say", game.player + Vector3(2, 0, 0))
 	await _ticks(3)
 	var speaks := func(voice: Node) -> bool: return voice.playing and not voice.stream_paused
 	_expect(not (Sounds.main.placed + Sounds.main.own).any(speaks) and not Sounds.main.hums.values().any(func(one: Sounds.Hum) -> bool: return speaks.call(one.player)), "Nothing is heard during a pause")
+	Sounds.try_out("zombie_say")
+	await _ticks(3)
+	_expect(speaks.call(Sounds.main.example), "Except for what the sliders change")
 	_press("Resume")
-	await _ticks(2)
-	_expect("click" in _heard() and speaks.call(Sounds.main.hums["water"].player), "Except for the buttons, and it goes on afterwards")
+	await _ticks(3)
+	_expect("click" in _heard() and not Sounds.main.example.playing, "And the buttons")
+	_expect(speaks.call(Sounds.main.hums["water"].player) and Sounds.main.placed.any(func(voice: Node) -> bool: return speaks.call(voice) and voice.stream in Sounds.main.sounds["cave"]), "Afterwards everything goes on")
 	await _make_lawn(middle, 9)
 	# Every part of the Nether hums in its own way, and the dark stirs after some time.
 	await _go(CairnWorld.NETHER, "Soul sand valley")
