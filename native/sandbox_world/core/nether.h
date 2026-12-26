@@ -2,6 +2,7 @@
 #include "biomes.h"
 #include "blocks.h"
 #include "noise.h"
+#include "ores.h"
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
@@ -457,8 +458,9 @@ private:
 class NetherSquares {
 public:
     // Never fewer than 4 x 4 squares: a cube looks at all those around its own.
-    explicit NetherSquares(uint32_t world_seed, int side = 8) : seed(world_seed), mask(std::max(side, 4) - 1), slots(size_t(mask + 1) * (mask + 1)) {}
+    explicit NetherSquares(uint32_t world_seed, int side = 8) : seed(world_seed), veins(world_seed, NETHER_LODES, side), mask(std::max(side, 4) - 1), slots(size_t(mask + 1) * (mask + 1)) {}
     const uint32_t seed;
+    VeinCache veins; // What lies in the rock of the squares.
 
     // The square stays valid until one a whole cache width away is asked for.
     const NetherSquare &around(int x, int z) {
@@ -586,40 +588,18 @@ private:
         }
     }
 
-    // A rough ball of another block inside the rock.
-    void add_lump(uint32_t roll, int x, int y, int z, int radius, uint16_t block) {
-        for (int k = std::max(z - radius, 0); k <= std::min(z + radius, SIZE - 1); ++k)
-            for (int i = std::max(x - radius, 0); i <= std::min(x + radius, SIZE - 1); ++i)
-                for (int j = std::max(y - radius, 0); j <= std::min(y + radius, SIZE - 1); ++j) {
-                    const int away = (i - x) * (i - x) + (j - y) * (j - y) + (k - z) * (k - z);
-                    const int limit = int(hash_cell(roll, i, j - y, k) % uint32_t(radius * radius));
-                    if (blocks[k][i][j] == NETHER_ROCK && away <= limit) blocks[k][i][j] = block;
-                }
-    }
     void add_ores() {
-        for (int n = 0; n < 8; ++n) {
-            const uint32_t roll = hash_cell(seed ^ 0xC5u, 2 * x0 + (n & 1), 2 * y0 + (n >> 1 & 1), 2 * z0 + (n >> 2));
-            const int x = 8 * (n & 1) + 2 + int(roll >> 3 & 3), y = 8 * (n >> 1 & 1) + 2 + int(roll >> 5 & 3), z = 8 * (n >> 2) + 2 + int(roll >> 7 & 3);
-            const uint16_t kind = square.biome[column(x, z)] == BASALT_DELTAS && (roll >> 9 & 3) != 0 ? BLACKSTONE : (roll >> 11 & 15) < 5 ? NETHER_GOLD_ORE : QUARTZ_ORE;
-            if ((roll & 3) == 0) add_lump(roll, x, y, z, kind == BLACKSTONE ? 3 : 2, kind);
-        }
-        // Ancient debris hides in the rock, mostly far down and never next to the open.
-        const uint32_t vein = hash_cell(seed ^ 0xC8u, x0, y0, z0);
-        if (vein % 100 < (y0 < 32 ? 40u : 6u)) for (int n = 0; n <= int(vein >> 8 & 0xFF) % 3; ++n) {
-            const int i = 2 + int(vein >> 16 & 0xF) % 11 + (n & 1), j = 2 + int(vein >> 20 & 0xF) % 11, k = 2 + int(vein >> 24 & 0xF) % 11 + (n >> 1);
-            const auto is_rock = [&](int a, int b, int c) { return blocks[c][a][b] == NETHER_ROCK || blocks[c][a][b] == ANCIENT_DEBRIS; };
-            if (is_rock(i, j, k) && is_rock(i - 1, j, k) && is_rock(i + 1, j, k) && is_rock(i, j - 1, k) && is_rock(i, j + 1, k) && is_rock(i, j, k - 1) && is_rock(i, j, k + 1))
-                blocks[k][i][j] = ANCIENT_DEBRIS;
-        }
-        // Magma glows here and there where the ground meets the lava. A lump can lie on
-        // both sides of the surface, so the cubes above and below it find the same one.
-        if (y0 + SIZE != NETHER_LAVA && y0 != NETHER_LAVA) return;
-        const uint32_t roll = hash_cell(seed ^ 0xC7u, x0, z0);
-        const int i = 4 + int(roll >> 4) % 3 * 4, k = 4 + int(roll >> 8) % 3 * 4;
-        const NetherBits &rock = square.rock[column(i, k)];
-        int top = NETHER_LAVA + 1;
-        while (top >= NETHER_LAVA - 1 && (!rock.at(top) || rock.at(top + 1))) --top;
-        if (top >= NETHER_LAVA - 1) add_lump(roll, i, top - 1 - y0, k, 3, MAGMA);
+        const auto is_home = [&](const Lode &lode, int x, int, int z) {
+            const NetherSquare &s = squares.around(x, z);
+            const bool deltas = s.biome[column(x - s.x, z - s.z)] == BASALT_DELTAS;
+            return lode.home == Lode::DELTAS ? deltas : lode.home == Lode::NO_DELTAS ? !deltas : s.biome[column(x - s.x, z - s.z)] == SOUL_SAND_VALLEY;
+        };
+        const auto is_air = [&](int x, int y, int z) { return y >= NETHER_LAVA && !squares.is_rock(x, y, z); };
+        squares.veins.lay(x0, y0, z0, SIZE, SIZE, SIZE, [&](int x, int z) { return blocks[z - z0][x - x0] - y0; }, is_home,
+                [&](int x, int y, int z) { return is_air(x - 1, y, z) || is_air(x + 1, y, z) || is_air(x, y - 1, z) || is_air(x, y + 1, z) || is_air(x, y, z - 1) || is_air(x, y, z + 1); },
+                [](uint16_t &cell, const Lode &lode, auto is_shy) {
+                    if ((cell == NETHER_ROCK || (lode.shape == Lode::CRUMBS && (cell == BASALT || cell == BLACKSTONE))) && !is_shy()) cell = lode.in_stone;
+                });
     }
 
     // Where two features meet, the stronger block stays.

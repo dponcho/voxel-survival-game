@@ -143,8 +143,8 @@ static void check_nether(uint32_t seed, int x, int z, NetherShare &share) {
             assert(y >= NETHER_LAVA || block != LAVA_TOP || y == NETHER_LAVA - 1);
             assert(block != LAVA || y < NETHER_LAVA - 1 || is_solid(b.at(i, y + 1, k)));
             assert(block != BEDROCK || y < 4 || y >= HEIGHT - 4);
-            assert(block != GRAVEL || (y >= 29 && y <= 36));
-            assert(block != MAGMA || (y >= 26 && y <= 38) || biome == BASALT_DELTAS);
+            assert(block != GRAVEL || y <= 44);
+            assert(block != MAGMA || (y >= 22 && y <= 39) || biome == BASALT_DELTAS);
             assert(block != GLOWSTONE || y > NETHER_LAVA);
             // Plants stand on something, and vines hang from something.
             if (needs_ground(block)) assert(is_solid(b.at(i, y - 1, k)) || (b.at(i, y - 1, k) == block && stacks(block)));
@@ -161,10 +161,10 @@ static void check_nether(uint32_t seed, int x, int z, NetherShare &share) {
         share.high += highest >= 40;
         share.sea += is_lava(b.at(i, NETHER_LAVA - 1, k));
     }
-    // No liquid lies next to or above open air, and no ancient debris can be seen.
+    // No liquid lies next to or above open air, and no ancient debris can be seen, except from within the lava.
     for (int k = z + 1; k < z + side - 1; ++k) for (int i = x + 1; i < x + side - 1; ++i) for (int y = 1; y < HEIGHT; ++y) {
         if (b.at(i, y, k) == ANCIENT_DEBRIS) for (const uint16_t beside : { b.at(i - 1, y, k), b.at(i + 1, y, k), b.at(i, y, k - 1), b.at(i, y, k + 1), b.at(i, y - 1, k), b.at(i, y + 1, k) })
-            assert(is_cube(beside));
+            assert(is_cube(beside) || is_lava(beside));
         if (!is_lava(b.at(i, y, k))) continue;
         for (const uint16_t beside : { b.at(i - 1, y, k), b.at(i + 1, y, k), b.at(i, y, k - 1), b.at(i, y, k + 1), b.at(i, y - 1, k) })
             assert(is_lava(beside) || is_solid(beside));
@@ -448,7 +448,7 @@ static uint64_t fingerprint(const std::vector<std::pair<int, int>> &corners, int
         for (const uint16_t block : Blocks::whole<World>(seed, at.first, 0, at.second, side, HEIGHT, side).cells) hash = (hash ^ block) * 0x100000001B3u;
     return hash;
 }
-constexpr uint64_t NETHER_FINGERPRINT = 0x78dc5e26cc056839u, END_FINGERPRINT = 0x706f6328bb4a5ed7u;
+constexpr uint64_t NETHER_FINGERPRINT = 0x1ba962019feb6df4u, END_FINGERPRINT = 0x706f6328bb4a5ed7u;
 
 int main() {
     static constexpr uint32_t seeds[] = { 1u, 738u, 20261221u, 0xFFFFFFFFu };

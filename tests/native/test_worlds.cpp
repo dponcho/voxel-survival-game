@@ -214,8 +214,7 @@ static void check_geodes(uint32_t seed) {
     std::cout << "Seed " << seed << ": a geode in every " << int(apart) << " columns, " << cracked << " of " << found.size() << " cracked\n";
 }
 
-// Every ore lies in rock at its own heights: the deep ones only in deepslate, and
-// emeralds only in mountains.
+// There is enough of every ore, and lichen in the caves. The test of the ores has their heights.
 static void check_ores(uint32_t seed) {
     World world(OVERWORLD, seed, 16);
     std::vector<int> count(BLOCK_COUNT);
@@ -224,19 +223,11 @@ static void check_ores(uint32_t seed) {
         const uint32_t h = hash_cell(77, n, 3);
         const int x = int(h % 12000) - 6000, z = int((h >> 14) % 12000) - 6000;
         const Sample s(world, x, WORLD_BOTTOM, z, side, WORLD_TOP - WORLD_BOTTOM, side);
-        for (int k = z; k < z + side; ++k) for (int i = x; i < x + side; ++i) for (int y = WORLD_BOTTOM; y < WORLD_TOP; ++y) {
-            const uint16_t b = s.at(i, y, k);
-            ++count[b];
-            for (const Ore &ore : ORES) {
-                if (b != ore.block && b != ore.block + 1) continue;
-                assert(y > ore.lowest - ORE_CUBE && y < ore.highest + ORE_CUBE && (b == ore.block ? y >= 0 : y < DEEPSLATE_TOP));
-                if (ore.block == EMERALD_ORE) assert(is_mountainous(world.biome(i, 200, k)) || is_mountainous(world.biome(floor_div(i, ORE_CUBE) * ORE_CUBE, 200, floor_div(k, ORE_CUBE) * ORE_CUBE)));
-            }
-        }
+        for (int k = z; k < z + side; ++k) for (int i = x; i < x + side; ++i) for (int y = WORLD_BOTTOM; y < WORLD_TOP; ++y) ++count[s.at(i, y, k)];
     }
-    const auto per_chunk = [&](Block ore) { return double(count[ore] + count[ore + 1]) / places; };
-    assert(per_chunk(COAL_ORE) > 30 && per_chunk(IRON_ORE) > 25 && per_chunk(DIAMOND_ORE) > 1.5 && per_chunk(DIAMOND_ORE) < 9);
-    assert(count[DEEP_GOLD_ORE] > count[GOLD_ORE] && count[COAL_ORE] > 20 * count[DEEP_COAL_ORE] && count[TUFF] > 0 && count[GRANITE] > 0);
+    const auto per_square = [&](Block ore) { return double(count[ore] + count[ore + 1]) / places; };
+    assert(per_square(COAL_ORE) > 60 && per_square(IRON_ORE) > 50 && per_square(DIAMOND_ORE) > 10 && per_square(DIAMOND_ORE) < 22);
+    assert(count[COAL_ORE] > 20 * count[DEEP_COAL_ORE] && count[TUFF] > 0 && count[GRANITE] > 0);
     for (const Block b : { LICHEN, LICHEN_ABOVE, LICHEN_WEST, LICHEN_EAST, LICHEN_NORTH, LICHEN_SOUTH }) assert(count[b] > 0);
 }
 

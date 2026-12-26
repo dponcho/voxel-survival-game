@@ -708,8 +708,9 @@ using Recall = std::function<const uint8_t *(int square_x, int square_z)>;
 class SquareCache {
 public:
     Recall recall;
-    explicit SquareCache(uint32_t world_seed, int side = 64) : seed(world_seed), mask(side - 1), slots(size_t(side) * side) {}
+    explicit SquareCache(uint32_t world_seed, int side = 64) : seed(world_seed), veins(world_seed, OVERWORLD_LODES, std::min(side, 32)), mask(side - 1), slots(size_t(side) * side) {}
     const uint32_t seed;
+    VeinCache veins; // What lies in the rock of the squares.
 
     // The square stays valid until one a whole cache width away is asked for.
     Square &at(int square_x, int square_z) {
@@ -916,6 +917,52 @@ inline void fill_column(const BlockBox &box, const Square &s, uint32_t seed, con
     for (int w = first; w <= std::min(last, WORLD_BOTTOM + int(hash_cell(seed ^ 0x314u, wx, wz) & 3)); ++w) cell[w] = BEDROCK;
 }
 
+// Whether there is air at a place, as far as the sky and the caves go. The undersides of
+// overhanging cliffs do not count, and neither does what grows in caves.
+inline bool is_open(SquareCache &squares, int x, int y, int z) {
+    const Square &s = squares.around(x, z);
+    const int i = x - s.x, k = z - s.z, at = k * Square::SIZE + i;
+    if (y > s.top_at(i, k)) return y >= SEA || s.mouth[at];
+    for (int n = 0; n < HOLLOWS; ++n) if (const Span &h = s.hollows[n][at]; y < h.top && y >= h.floor) return y > LAVA_LEVEL;
+    return false;
+}
+
+// Ores and lumps of other rock, up to a height above which there is no rock.
+inline void lay_ores(SquareCache &squares, const BlockBox &box, int highest) {
+    constexpr int SIZE = Square::SIZE;
+    const int first_y = std::max(box.y, WORLD_BOTTOM), size_y = std::min({ box.y + box.size_y - 1, WORLD_TOP - 1, highest }) - first_y + 1;
+    if (size_y <= 0) return;
+    const uint16_t *cells = box.blocks, *cells_end = cells + size_t(box.size_x) * box.size_y * box.size_z;
+    if (std::none_of(cells, cells_end, [](uint16_t cell) { return ROCKS[cell] != Rock::NONE; })) return;
+    GreatVeins::lay(squares.seed, box.x, first_y, box.z, box.size_x, size_y, box.size_z, [&](int x, int y, int z, uint16_t block) {
+        uint16_t &cell = box.at(x, y, z);
+        if (cell == STONE || cell == DEEPSLATE) cell = block;
+    });
+    const auto is_home = [&](const Lode &lode, int x, int y, int z) {
+        const Square &s = squares.around(x, z);
+        const Biome b = s.biome_at(x - s.x, y, z - s.z);
+        switch (lode.home) {
+            case Lode::MOUNTAINS: return is_mountainous(b);
+            case Lode::BADLANDS: return b == BADLANDS || b == ERODED_BADLANDS || b == WOODED_BADLANDS;
+            case Lode::LUSH: return b == LUSH_CAVES;
+            case Lode::DRIPPING: return b == DRIPSTONE_CAVES || b == DEEP_DARK;
+            default: return b != DRIPSTONE_CAVES && b != DEEP_DARK;
+        }
+    };
+    for (int sz = floor_div(box.z, SIZE); sz * SIZE < box.z + box.size_z; ++sz) for (int sx = floor_div(box.x, SIZE); sx * SIZE < box.x + box.size_x; ++sx) {
+        const int x = std::max(box.x, sx * SIZE), z = std::max(box.z, sz * SIZE), size_x = std::min(box.x + box.size_x, sx * SIZE + SIZE) - x, size_z = std::min(box.z + box.size_z, sz * SIZE + SIZE) - z;
+        squares.veins.lay(x, first_y, z, size_x, size_y, size_z, [&](int wx, int wz) { return &box.at(wx, box.y, wz) - box.y; }, is_home,
+                [&](int wx, int wy, int wz) {
+                    return is_open(squares, wx, wy + 1, wz) || is_open(squares, wx, wy - 1, wz) || is_open(squares, wx - 1, wy, wz) || is_open(squares, wx + 1, wy, wz) ||
+                            is_open(squares, wx, wy, wz - 1) || is_open(squares, wx, wy, wz + 1);
+                },
+                [](uint16_t &cell, const Lode &lode, auto is_shy) {
+                    const Rock rock = ROCKS[cell];
+                    if (rock != Rock::NONE && !is_shy()) cell = rock == Rock::STONE ? lode.in_stone : lode.in_slate;
+                });
+    }
+}
+
 // The top of the trees over each column of a square, for the snow that lies on them.
 inline void measure_canopy(SquareCache &squares, Square &s) {
     if (!s.canopy.empty()) return;
@@ -974,10 +1021,7 @@ inline void build_overworld_box(SquareCache &squares, const BlockBox &box) {
         each_column(s, [&](int i, int k) { fill_column(box, s, seed, geodes, i, k); });
         highest = std::max(highest, s.highest);
     });
-    add_ores(box, seed, highest, [&](int x, int z) {
-        const Square &s = squares.around(x, z);
-        return is_mountainous(s.biome_at(x - s.x, z - s.z));
-    });
+    lay_ores(squares, box, highest);
     for (const Geode &g : geodes) {
         constexpr int REACH = Geode::REACH;
         for (int z = std::max(box.z, g.z - REACH); z < std::min(end_z, g.z + REACH + 1); ++z) for (int x = std::max(box.x, g.x - REACH); x < std::min(end_x, g.x + REACH + 1); ++x)
