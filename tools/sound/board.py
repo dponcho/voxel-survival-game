@@ -7,35 +7,97 @@ import subprocess
 import numpy as np
 
 ROLL = 0.25  # Seconds of a loop that are repeated on both sides, because MP3 adds a little silence at the ends.
+BARS = 26  # In the small picture of a sound.
 
-PAGE = """<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The sounds of Cairn</title>
+# What stands together on the page, and what each sound is there. The materials follow by themselves.
+CARDS = {
+    "Animals": {
+        "Cow": "cow_say voice, cow_hurt hurt, cow_step steps",
+        "Pig": "pig_say voice, pig_hurt hurt, pig_step steps",
+        "Sheep": "sheep_say voice, sheep_step steps",
+        "Chicken": "hen_say voice, hen_hurt hurt, hen_step steps, egg lays an egg",
+    },
+    "Monsters": {
+        "Zombie": "zombie_say voice, zombie_hurt hurt, zombie_death dies, zombie_step steps",
+        "Skeleton": "skeleton_say rattles, skeleton_hurt hurt, skeleton_death falls apart, skeleton_step steps",
+        "Spider": "spider_say voice, spider_death dies, spider_step steps",
+        "Smoulder": "smoulder_fuse about to burst, smoulder_hurt hurt, smoulder_death crumbles, explosion bursts",
+    },
+    "You": {
+        "Getting hurt": "hurt a blow, hurt_fire fire, hurt_water drowning, hurt_cold frost, hurt_thorn thorns, death death",
+        "Falling": "fall_small a little, fall_big a lot",
+        "Eating and drinking": "eat a bite, drink a gulp, burp full",
+        "In the water": "swim a stroke, splash getting in, splash_big getting in from high up, dive head under, surface head out",
+        "Fighting": "swing a miss, blow a blow, blow_weak too early, blow_crit critical, blow_sprint out of a sprint, blow_sweep a sweep",
+        "Bow and shield": "bow the bow, arrow_hit an arrow hits, shield the shield, throw a throw",
+        "Putting on armour": "wear_cloth leather, wear_iron iron, wear_gold gold, wear_diamond diamond",
+        "Things": "pop picked up, tool_break a tool breaks",
+    },
+    "Around you": {
+        "Chest": "chest_open opens, chest_close shuts",
+        "Buckets": "bucket_fill water in, bucket_empty water out, bucket_fill_lava lava in, bucket_empty_lava lava out, milk milk",
+        "Sheep and bushes": "shears shears, dye dye, berries berries",
+        "Water": "water runs, underwater from below",
+        "Fire": "fire burns, fire_out goes out, furnace in a furnace",
+        "Lava": "lava gurgles, lava_pop a bubble, fizz meets water",
+        "Caves": "cave something stirs",
+        "Screens": "click a button, page a page of the book",
+    },
+    "The Nether": {
+        "Wastes": "nether_wastes all the time, nether_wastes_far now and then",
+        "Crimson forest": "crimson_forest all the time, crimson_forest_far now and then",
+        "Warped forest": "warped_forest all the time, warped_forest_far now and then",
+        "Soul sand valley": "soul_valley all the time, soul_valley_far now and then",
+        "Basalt deltas": "basalt_deltas all the time, basalt_deltas_far now and then",
+    },
+}
+
+PAGE = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>The sounds of Cairn</title>
+<meta name="claude:search" content="A soundboard with every sound of the voxel survival game Cairn: steps and digging on each material, animals, monsters, the player, water, fire, caves and the Nether. Tap a sound to hear it as in the game, mark what does not fit, and copy the list of what was marked. Cards with small waveforms in deep teal and gold.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-:root { color-scheme: light dark; --back: #f4f2ec; --card: #fff; --ink: #2a2824; --soft: #77726a; --line: #ddd8cc; --mark: #4d7a3a; --bad: #a8472f; --on: #fff; }
-@media (prefers-color-scheme: dark) { :root { --back: #1b1c1a; --card: #272926; --ink: #ecebe6; --soft: #a09c92; --line: #3a3d38; --mark: #8dbb6e; --bad: #dd8a6f; --on: #16180f; } }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--back); color: var(--ink); font: 16px/1.4 system-ui, sans-serif; }
-header { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 10px 16px; background: var(--back); border-bottom: 1px solid var(--line); }
-h1 { margin: 0 auto 0 0; font-size: 18px; }
-h2 { margin: 28px 0 10px; font-size: 15px; color: var(--soft); font-weight: 600; }
-main { max-width: 1180px; margin: auto; padding: 0 16px 48px; }
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 10px; }
-.card { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; padding: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
-button { font: inherit; color: inherit; background: var(--back); border: 1px solid var(--line); border-radius: 7px; min-width: 40px; min-height: 40px; padding: 4px 10px; cursor: pointer; }
-button:hover, button:focus-visible { border-color: var(--mark); outline: none; }
-button.big { flex: 1 1 100%; min-height: 48px; font-weight: 600; text-align: left; }
-button.on { background: var(--mark); border-color: var(--mark); color: var(--on); }
-button.wrong { margin-left: auto; color: var(--soft); font-size: 14px; }
-.card.wrong { border-color: var(--bad); }
-.card.wrong button.wrong { background: var(--bad); border-color: var(--bad); color: var(--on); }
-#list { flex: 1 1 100%; margin: 0; font-size: 14px; user-select: all; }
-#list:empty { display: none; }
-label { display: flex; gap: 8px; align-items: center; color: var(--soft); font-size: 14px; }
+/* The colours are those of the game's own menus. */
+:root { color-scheme: light dark; --bg: light-dark(#f7f3e5, #11252f); --card: light-dark(#fffdf6, #1a333f); --ink: light-dark(#11252f, #f7f3e5); --soft: light-dark(#4d646b, #b3ccd0); --line: light-dark(#d9d3bf, #2d4a56); --sun: #ffcf82; --bad: light-dark(#b0452a, #e07a5f); }
+:root[data-theme=light] { color-scheme: light; } :root[data-theme=dark] { color-scheme: dark; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 "Nunito Sans", "Segoe UI", system-ui, sans-serif; overflow-x: clip; }
+button { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 8px; min-height: 44px; padding: 4px 12px; cursor: pointer; }
+button:hover { border-color: currentColor; } button:focus-visible, input:focus-visible { outline: 3px solid var(--sun); outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style></head><body>
+<style>
+.top { background: #11252f; color: #f7f3e5; } .top > div, .bar > div, main { max-width: 1240px; margin: auto; padding: 0 16px; }
+h1 { margin: 0; padding: 26px 0 6px; font-size: clamp(30px, 5vw, 42px); line-height: 1.05; }
+.top p { margin: 0; padding-bottom: 22px; max-width: 66ch; color: #b3ccd0; }
+.bar { position: sticky; top: 0; z-index: 1; background: #11252f; color: #f7f3e5; border-bottom: 3px solid var(--sun); --line: #35535f; }
+.bar > div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-block: 8px; }
+.bar label { display: flex; gap: 8px; align-items: center; margin-left: auto; } .bar input { width: 120px; min-height: 44px; accent-color: var(--sun); }
+.bar [aria-pressed=true], #copy:enabled { background: var(--sun); border-color: var(--sun); color: #11252f; font-weight: 700; }
+.bar button:disabled { opacity: .5; cursor: default; }
+#list { flex: 1 1 100%; margin: 0; max-height: 4.4em; overflow-y: auto; user-select: all; overflow-wrap: anywhere; } #list:empty { display: none; }
+@media (max-width: 600px) { .bar label { margin-left: 0; } .bar label span { display: none; } .bar input { width: 96px; } }
 </style>
-<header><h1>The sounds of Cairn</h1><label>Volume <input id="volume" type="range" min="0" max="1" step="0.01" value="0.6"></label><button id="stop">Stop all</button><button id="copy" disabled>Copy my list</button><p id="list"></p></header>
-<main>@CARDS@</main>
+<div class="top"><div><h1>The sounds of Cairn</h1><p>Tap a name to hear it as in the game, or a wave to hear that one alone. Mark what does not fit, then copy your list and send it to Claude.</p></div></div>
+<div class="bar"><div><button id="few" aria-pressed="true">Check these first (@DOUBTS@)</button><button id="all" aria-pressed="false">All @COUNT@</button>
+<label><span>Volume</span><input id="volume" aria-label="Volume" type="range" min="0" max="1" step="0.01" value="0.6"></label><button id="stop">Stop</button><button id="copy" disabled>Copy my list</button><p id="list"></p></div></div>
+<style>
+main { padding-bottom: 60px; } h2 { margin: 30px 0 12px; font-size: 22px; line-height: 1.1; }
+.cards, .few { columns: 316px; column-gap: 12px; }
+.card { break-inside: avoid; margin-bottom: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; } h3 { margin: 0 0 8px; font-size: 17px; }
+.row { display: grid; grid-template-columns: 1fr auto; gap: 6px; padding-top: 10px; } .row + .row { margin-top: 10px; border-top: 1px solid var(--line); }
+.name { text-align: left; font-weight: 600; } .name::before { content: ""; display: inline-block; margin-right: 10px; border: solid transparent; border-width: 6px 0 6px 10px; border-left-color: currentColor; }
+.wrong { color: var(--soft); font-size: 14px; } .waves { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.wave { padding: 0 5px; } .wave.loop { flex: 1; } svg { display: block; width: 54px; height: 30px; fill: none; stroke: var(--soft); stroke-width: 1.3; stroke-linecap: round; } .loop svg { width: 100%; }
+.on { background: var(--sun); border-color: var(--sun); color: #11252f; } .on svg { stroke: #11252f; }
+.marked .wrong { background: var(--bad); border-color: var(--bad); color: light-dark(#fff, #11252f); font-weight: 700; }
+.few { padding-top: 16px; } .few > div, .few .cards { display: contents; } .few .sure, .few h2 { display: none; } .few .row { border-top: 0; margin-top: 0; }
+</style>
+<main class="few">@CARDS@</main>
 <script>
+{
 const SOUNDS = @SOUNDS@, ROLL = @ROLL@;
+const $ = id => document.getElementById(id), main = document.querySelector("main"), rows = [...document.querySelectorAll(".row")];
 let context, output;
 const buffers = {}, playing = new Set(), last = {};
 function ready() {
@@ -43,11 +105,12 @@ function ready() {
     context = new (window.AudioContext || window.webkitAudioContext)();
     output = context.createGain();
     output.connect(context.destination);
-    output.gain.value = volume.value ** 2;
+    set_volume();
   }
   context.resume();
 }
-async function buffer(name, number) {
+function set_volume() { if (output) output.gain.value = $("volume").value ** 2; }
+function buffer(name, number) {
   const key = name + number;
   if (!buffers[key]) {
     const text = atob(SOUNDS[name].files[number]), bytes = Uint8Array.from(text, letter => letter.charCodeAt(0));
@@ -73,36 +136,56 @@ async function play(name, number, button, wait = 0, rate = 1, loud = 1) {
   button.sounds = (button.sounds || 0) + 1;  // It stays lit until the last of them has ended.
   button.classList.add("on");
   source.onended = () => { playing.delete(source); if (!--button.sounds) button.classList.remove("on"); };
-  return source;
 }
 function stop() { for (const source of playing) source.stop(); }
-// Whoever listens marks what does not fit, and gets a list of it to send.
-function mark(card) {
-  card.classList.toggle("wrong");
-  const names = [...document.querySelectorAll(".card.wrong")].map(card => card.dataset.name);
-  list.textContent = names.length ? "Does not fit: " + names.join(", ") : "";
-  copy.disabled = !names.length;
-  copy.textContent = "Copy my list";
+// As the game plays it: somebody walks, somebody digs until the block breaks, or it is just heard once.
+async function play_as_heard(name, button) {
+  for (let n = 0; n < SOUNDS[name].files.length; n++) await buffer(name, n);
+  const about = part => 1 + (Math.random() - Math.random()) * part;
+  if (name.endsWith("_step")) for (let n = 0; n < 9; n++) play(name, other(name), button, n * 0.386, about(0.05));
+  else if (name.endsWith("_dig")) for (let n = 0; n < 7; n++) play(name, other(name), button, n * 0.2, (n < 6 ? 0.5 : 0.8) * about(0.04), n < 6 ? 0.25 : 1);
+  else play(name, other(name), button, 0, SOUNDS[name].loop ? 1 : about(0.08));
 }
-copy.onclick = async () => {
-  try { await navigator.clipboard.writeText(list.textContent); copy.textContent = "Copied"; }
-  catch { getSelection().selectAllChildren(list); }  // Then it can be copied by hand.
-};
-volume.oninput = () => { if (output) output.gain.value = volume.value ** 2; };
-document.getElementById("stop").onclick = stop;
-document.querySelector("main").onclick = async event => {
-  const button = event.target.closest("button");
+main.onclick = event => {
+  const button = event.target.closest("button"), name = button?.closest(".row").dataset.name;
   if (!button) return;
-  if (button.dataset.wrong) return mark(button.parentElement);
+  if (button.className === "wrong") return mark(name);
   ready();
-  const name = button.parentElement.dataset.name;
   if (SOUNDS[name].loop && button.classList.contains("on")) return stop();
-  if (button.dataset.steps) {
-    for (let i = 0; i < SOUNDS[name].files.length; i++) await buffer(name, i);
-    for (let i = 0; i < 9; i++) play(name, other(name), button, i * 0.39, 0.95 + 0.1 * Math.random(), 0.8 + 0.2 * Math.random());
-  } else play(name, button.dataset.number ? +button.dataset.number : other(name), button);
+  if (button.dataset.number) play(name, +button.dataset.number, button, 0, name.endsWith("_dig") ? 0.8 : 1);
+  else play_as_heard(name, button);
 };
-</script></html>
+$("volume").oninput = set_volume;
+$("stop").onclick = stop;
+for (const which of ["few", "all"]) $(which).onclick = () => {
+  main.className = which;
+  for (const id of ["few", "all"]) $(id).setAttribute("aria-pressed", id === which);
+};
+// What does not fit. This browser remembers it.
+const KEY = "cairn-sounds-that-do-not-fit";
+let marked = new Set();
+try { marked = new Set(JSON.parse(localStorage.getItem(KEY) || "[]").filter(name => name in SOUNDS)); } catch {}
+function mark(name) {
+  marked.has(name) ? marked.delete(name) : marked.add(name);
+  try { localStorage.setItem(KEY, JSON.stringify([...marked])); } catch {}
+  show_marks();
+}
+function show_marks() {
+  for (const row of rows) {
+    row.classList.toggle("marked", marked.has(row.dataset.name));
+    row.querySelector(".wrong").setAttribute("aria-pressed", marked.has(row.dataset.name));
+  }
+  $("list").textContent = marked.size ? "Does not fit: " + [...marked].join(", ") : "";
+  $("copy").disabled = !marked.size;
+  $("copy").textContent = "Copy my list";
+}
+$("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("list").textContent); $("copy").textContent = "Copied"; }
+  catch { getSelection().selectAllChildren($("list")); $("copy").textContent = "Now press Ctrl+C"; }
+};
+show_marks();
+}
+</script></body></html>
 """
 
 
@@ -117,21 +200,41 @@ def packed(x, rate, loop):
     return base64.b64encode(made.stdout).decode()
 
 
-def write_page(path, sounds):
-    """`sounds` holds the recipe and the decoded variants of each name."""
-    families, files = {}, {}
-    for name, (recipe, variants) in sounds.items():
-        files[name] = {"loop": recipe.loop, "files": [packed(x, rate, recipe.loop) for x, rate in variants]}
-        buttons = [f'<button class="big">{html.escape(name.replace("_", " "))}</button>']
-        if len(variants) > 1:
-            buttons += [f'<button data-number="{n}">{n + 1}</button>' for n in range(len(variants))]
-        if name.endswith("_step"):
-            buttons.append('<button data-steps="1">play as steps</button>')
-        if recipe.loop:
-            buttons[0] = buttons[0].replace("</button>", f" (repeats, {recipe.loop} s)</button>")
-        buttons.append('<button class="wrong" data-wrong="1">does not fit</button>')
-        families.setdefault(recipe.family, []).append(f'<div class="card" data-name="{html.escape(name)}">{"".join(buttons)}</div>')
-    cards = "".join(f'<h2>{family.capitalize()}</h2><div class="cards">{"".join(some)}</div>' for family, some in families.items())
-    page = PAGE.replace("@CARDS@", cards).replace("@ROLL@", str(ROLL)).replace("@SOUNDS@", json.dumps(files, separators=(",", ":")))
-    path.write_text(page, encoding="utf-8")
+def drawn(x, bars):
+    """The waveform as a few strokes."""
+    peaks = np.array([np.abs(part).max() for part in np.array_split(x, bars)])
+    high = np.maximum(np.round(13 * (peaks / peaks.max()) ** 0.7), 0.5)
+    path = "".join(f"M{2 * n + 1} {15 - h:g}V{15 + h:g}" for n, h in enumerate(high))
+    return f'<svg viewBox="0 0 {2 * bars} 30" preserveAspectRatio="none" aria-hidden="true"><path d="{path}"/></svg>'
+
+
+def write_page(path, sounds, doubts):
+    """`sounds` holds the recipe and the decoded variants of each name. The page begins with those in `doubts`."""
+    cards = {part: {title: dict(entry.split(" ", 1) for entry in entries.split(", ")) for title, entries in some.items()} for part, some in CARDS.items()}
+    known = {name for some in cards.values() for card in some.values() for name in card}
+    materials, others = {}, {}
+    for name in sounds:
+        material, _, what = name.rpartition("_")
+        if what in ("step", "dig") and name not in known:
+            materials.setdefault(material.replace("_", " ").capitalize(), {})[name] = "steps" if what == "step" else "digging"
+        elif name not in known:
+            others.setdefault("Not in tools/sound/board.py yet", {})[name] = name
+    files, page = {}, []
+    for part, some in [*cards.items(), ("What you walk on and dig in", materials), ("Others", others)]:
+        shown = []
+        for title, card in some.items():
+            rows = []
+            for name, label in card.items():
+                recipe, variants = sounds[name]
+                files[name] = {"loop": recipe.loop, "files": [packed(x, rate, recipe.loop) for x, rate in variants]}
+                waves = "".join(f'<button class="wave{" loop" if recipe.loop else ""}" data-number="{n}" aria-label="{n + 1} alone">{drawn(x, 100 if recipe.loop else BARS)}</button>' for n, (x, _) in enumerate(variants))
+                label = html.escape(label[0].upper() + label[1:] + (" (repeats)" if recipe.loop else ""))
+                rows.append(f'<div class="row{"" if name in doubts else " sure"}" data-name="{name}"><button class="name">{label}</button><button class="wrong">does not fit</button><div class="waves">{waves}</div></div>')
+            shown.append((f'<section class="card@">\n<h3>{html.escape(title)}</h3>\n' + "\n".join(rows) + "\n</section>").replace("@", "" if doubts & card.keys() else " sure", 1))
+        if shown:
+            page.append(f'<div class="{"" if any(doubts & card.keys() for card in some.values()) else "sure"}"><h2>{part}</h2><div class="cards">\n' + "\n".join(shown) + "\n</div></div>")
+    text = PAGE.replace("@DOUBTS@", str(len(doubts))).replace("@COUNT@", str(len(files))).replace("@CARDS@", "\n".join(page)).replace("@ROLL@", str(ROLL)).replace("@SOUNDS@", json.dumps(files, separators=(",", ":")))
+    if not doubts:
+        text = text.replace('<main class="few">', "<main>").replace('<button id="few" aria-pressed="true">', '<button id="few" hidden>').replace('<button id="all" aria-pressed="false">', '<button id="all" hidden>')
+    path.write_text(text, encoding="utf-8")
     print(f"{path}: {len(files)} sounds, {path.stat().st_size / 1e6:.1f} MB")
