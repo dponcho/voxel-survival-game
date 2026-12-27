@@ -6,7 +6,7 @@ from materials import BONE, GLASS, METAL, STONE
 from monsters import chitter
 from player import flesh, whoosh
 from surroundings import flames
-from villagers import VOWELS, murmur
+from villagers import VOWELS, folds, resonate
 
 ICE = [(1, 1), (2.32, .7), (4.25, .45), (6.63, .28), (9.38, .15)]  # The tones of a thin glass bowl above its lowest one.
 
@@ -37,7 +37,14 @@ def whisper(t, seconds, vowels, sounds, size=.9):
 
 def backwards(t, seconds, pitch, way, vowels, mouth, sounds, size=1.1, wet=.31, rings=.62, hiss=1.2):
     """Speech that runs the wrong way: every word swells out of its own echo and breaks off."""
-    said = murmur(t, seconds, t.about(pitch, .04) * bend(seconds, *way), list(mouth), vowels, list(sounds), [(0, 2), (1, 3)], size, 1.2)
+    # A precise, almost mechanical pulse under the reversed whisper.
+    pitch = t.about(pitch, .04) * bend(seconds, *way)
+    at = clock(seconds)
+    waver = 1 + .0055 * sum(np.sin(2 * np.pi * speed * at + t.between(0, 6)) for speed in (12.7, 7.1, 4.7))
+    air = folds(t, pitch, waver, .05, .8, 2400) * bend(seconds, *sounds)
+    air += .075 * bend(seconds, (0, 2), (1, 3)) * band(t.noise(seconds), 450, 7000)
+    ajar = .2 + .8 * bend(seconds, *mouth)
+    said = resonate(air, ajar, vowels, size, 1.2) * (.45 + .55 * ajar)
     said = shape(mix(even(treble(said, 900, 7)), hiss * whisper(t, seconds, vowels, list(sounds), size)), (0, 0), (.02, 1), (.9 * seconds, .8), (seconds, 0))
     return full(echo(t, said, rings, 6, 5200, wet)[:samples(seconds + .6 * rings)][::-1])
 
@@ -134,10 +141,10 @@ def blaze_hurt(t):
 def blaze_death(t):
     """The fire goes out with a long breath, and the irons fall one by one."""
     seconds = 1.5
-    air = shape(through_iron(t, t.noise(seconds), bend(seconds, (0, 1.25), (1, .6))[0]), (0, 0), (.05, 1), (.5, .5), (1.4, 0))
+    air = shape(through_iron(t, t.noise(seconds), bend(seconds, (0, 1.25), (1, .6))), (0, 0), (.05, 1), (.5, .5), (1.4, 0))
     path = bend(seconds, (0, 1500), (.4, 700), (1, 220))
     gust = shape(even(tone(t.noise(seconds), path, .8 * path)), (0, 0), (.04, 1), (.35, .4), (1.3, 0))
-    irons = t.lay([(at, loud * strike(t, **dict(METAL, contact=.0004, turns=8), size=size)) for at, loud, size in ((.38, .6, .55), (.62, 1, .7), (.8, .5, .5), (.97, .7, .8), (1.05, .35, .6), (1.13, .22, .6))])
+    irons = t.lay([(at, loud * strike(t, **dict(METAL, contact=.00017, turns=19), size=size)) for at, loud, size in ((.38, .6, .55), (.62, 1, .7), (.8, .5, .5), (.97, .7, .8), (1.05, .35, .6), (1.13, .22, .6))])
     return mix(.24 * air, .2 * gust, .8 * full(irons), later(.4 * weight(t, .03, 120), .62), .3 * full(snaps(t, t.fading(40, .25), (700, 2800), 1.4, -10, wild=2.5)))
 
 
@@ -156,14 +163,19 @@ def fireball(t):
 
 @makes(3)
 def silverfish_say(t):
-    """A dry trill of tiny plates."""
+    """A few dry, uneven trills as the plates rub together."""
     seconds = t.about(.42, .15)
     rate = t.about(46, .1) * bend(seconds, (0, .8), (.4, 1.2), (1, .75))
     turns = np.cumsum(rate) / RATE
     beats = np.searchsorted(turns, np.arange(1, int(turns[-1]))) / RATE
     loud = np.interp(beats / seconds, (0, .15, .6, 1), (.3, 1, .8, .1)) * t.between(.4, 1, len(beats))
     plates = t.lay([(at + t.spread(.007), amount * strike(t, (1500 * size, 8000, 1.7, .3), contact=.0002)) for at, amount, size in zip(beats, loud, t.octaves(.7, 1.4, len(beats)))])
-    return mix(full(plates), .45 * chitter(t, t.between(0, seconds, 46), (2200, 6000), 1.4), .2 * full(rustle(t, np.sort(t.between(0, seconds, 40)), (2400, 6000), .006)))
+    scratch = rustle(t, beats, (2100, 5900), .011, .65)
+    pitch = t.about(2650) * bend(seconds, (0, .65), (.32, 1), (.66, .77), (1, .58))
+    rasp = even(tone(t.noise(seconds), pitch, .16 * pitch)) * (.55 + .45 * np.sin(2 * np.pi * turns))
+    out = mix(.57 * full(plates), .47 * full(scratch), .18 * rasp)
+    gap = t.between(.32, .57) * seconds
+    return shape(out, (0, .22), (.06, .92), (gap, .03), (gap + .065, 1), (seconds, 0))
 
 
 @makes(1)

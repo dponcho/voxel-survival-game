@@ -1,6 +1,6 @@
 # Next task
 
-Updated 2026-12-26 on branch `playable-world`.
+Updated 2026-12-27 for `playable-world`.
 
 ## Where things stand
 
@@ -58,9 +58,9 @@ Updated 2026-12-26 on branch `playable-world`.
 - **There are sounds**, which the user asked for on 2026-12-26: for every block, creature and thing the
   player does, for water, lava, fire, caves and the Nether, with sliders and captions under Options.
   When and how loud follows Java Edition; the sounds themselves are synthesised by `tools/sound`. They
-  were judged by measuring and by models of what sounds mean, because the agent that made them cannot
-  hear, so the user's ears decide. On 2026-12-26 the user turned down five of all 142, and those are done
-  anew. The voices of villagers, the doors and everything in `strangers.py` and `guards.py` came later, and nobody has judged them yet. [SOUND.md](SOUND.md) says how to change them. There is no music, and nobody has asked for any.
+  were reviewed on 2026-12-27. Of 181 effects, 55 have new takes, including mining, hinges, voices,
+  bow and shield, water and lava. The game still uses the same sound names, pitch and volume settings.
+  [SOUND.md](SOUND.md) covers the review and how to change them. There is no music.
 - **There are villages and old places** in the overworld since 2026-12-26: villages in five styles with
   people, gardens and workshops, temples, igloos, huts, wells, ships, ruined portals, mines and rooms with a
   cage. Where they are and what lies in their chests follows Java Edition; the buildings are our own. The
