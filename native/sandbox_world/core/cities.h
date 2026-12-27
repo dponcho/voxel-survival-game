@@ -1,6 +1,8 @@
 #pragma once
 #include "mazes.h"
 #include "the_end.h"
+#include <array>
+#include <map>
 #include <unordered_map>
 
 namespace cairn {
@@ -355,7 +357,9 @@ public:
         const int front = turned_side(3, turns), storeys = std::min(chance.from(5, 7), (HIGHEST - floor) / CityRooms::STOREY);
         if (storeys < 4) return false;
         const Tower tower{ x - HALF, floor, z - HALF, turns, storeys, true, false };
-        raise(tower, 0);
+        const std::vector<Piece> first = compose(tower);
+        can_show(first);
+        raise(tower, first, 0);
         add_porch(x + DX[front] * (HALF + 1), floor, z + DZ[front] * (HALF + 1), front);
         out.place = { x + DX[front] * (HALF + PORCH + 1), floor, z + DZ[front] * (HALF + PORCH + 1), true };
         // Bridges go out one after the other, and the first ones first.
@@ -379,6 +383,10 @@ private:
     size_t used = 0;
     bool has_treasure = false;
     std::vector<std::array<int, 3>> gone; // From where a bridge leads already.
+    // Roughly how many faces there are to see of it in each region of 32 blocks. If there were too many, nobody could
+    // build there any more (see MAX_FACES in block_mesh.h), and so towers do not crowd together.
+    static constexpr int REGION_BITS = 5, MOST_FACES = 9000;
+    std::map<std::array<int, 3>, int> faces;
 
     const CityRooms &rooms = CityRooms::all();
     static Room room_of(const Piece &p) { return { p.rect(), p.y, p.y + p.plan->high - 1 }; }
@@ -394,15 +402,48 @@ private:
         for (Room &r : all) r = { { r.rect.x - air, r.rect.z - air, r.rect.wide + 2 * air, r.rect.deep + 2 * air }, r.low - air, r.high + air };
         return all;
     }
-    void raise(const Tower &t, int depth) {
+    // What a tower consists of, from what carries it up to its crown.
+    std::vector<Piece> compose(const Tower &t) {
         constexpr int S = CityRooms::STOREY, JUT = (CityRooms::CROWN - CityRooms::SHAFT) / 2;
+        const int in = t.is_wide ? (CityRooms::HALL - CityRooms::SHAFT) / 2 : 0, x = t.x + in, z = t.z + in;
+        std::vector<Piece> all;
+        if (t.floats) all.push_back({ t.is_wide ? rooms.hall_keel : rooms.keel, t.x, t.y - (t.is_wide ? rooms.hall_keel : rooms.keel)->high, t.z, 0, Wear::NONE, AIR });
+        if (t.is_wide) all.push_back({ rooms.hall, t.x, t.y, t.z, t.turns, Wear::NONE, t.floats ? uint16_t(AIR) : uint16_t(END_STONE_BRICKS) });
+        for (int n = t.is_wide ? 2 : 0; n < t.storeys; ++n) all.push_back({ n == 0 ? rooms.entry : t.is_rich && n == t.storeys - 1 ? rooms.vault : rooms.storeys[chance.roll(3)], x, t.y + n * S, z, (t.turns + n) & 3, Wear::NONE, AIR });
+        const int luck = chance.roll(4);
+        all.push_back({ rooms.crowns[luck < 2 ? 0 : luck - 1], x - JUT, t.y + t.storeys * S - 1, z - JUT, (t.turns + t.storeys) & 3, Wear::NONE, AIR });
+        return all;
+    }
+    static int faces_of(uint16_t block) {
+        const Shape shape = shape_of(block);
+        return block == AIR ? 0 : shape == Shape::STAIRS ? 8 : shape == Shape::ROD ? 12 : shape == Shape::PANE ? 3 : 6;
+    }
+    // Counts these pieces in, if every region can take them.
+    bool can_show(const std::vector<Piece> &more) {
+        auto sum = faces;
+        for (const Piece &p : more) {
+            const int wide = p.wide(), deep = p.deep(), high = p.plan->high;
+            const auto get = [&](int x, int y, int z) { const uint16_t b = p.plan->seen(x, y, z, p.turns); return b == KEEP ? uint16_t(AIR) : b; };
+            for (int z = 0; z < deep; ++z) for (int x = 0; x < wide; ++x) {
+                int *here = nullptr;
+                for (int y = 0; y < high; ++y) {
+                    if (here == nullptr || ((p.y + y) & ((1 << REGION_BITS) - 1)) == 0) here = &sum[{ (p.x + x) >> REGION_BITS, (p.y + y) >> REGION_BITS, (p.z + z) >> REGION_BITS }];
+                    const uint16_t block = get(x, y, z);
+                    if (!is_cube(block)) { *here += faces_of(block); continue; }
+                    *here += (x == 0 || !is_cube(get(x - 1, y, z))) + (x == wide - 1 || !is_cube(get(x + 1, y, z))) + (z == 0 || !is_cube(get(x, y, z - 1))) + (z == deep - 1 || !is_cube(get(x, y, z + 1)))
+                            + (y > 0 && !is_cube(get(x, y - 1, z))) + (y < high - 1 && !is_cube(get(x, y + 1, z)));
+                }
+            }
+        }
+        if (std::any_of(sum.begin(), sum.end(), [](const auto &region) { return region.second > MOST_FACES; })) return false;
+        faces = std::move(sum);
+        return true;
+    }
+    void raise(const Tower &t, const std::vector<Piece> &pieces, int depth) {
+        constexpr int S = CityRooms::STOREY;
         const int in = t.is_wide ? (CityRooms::HALL - CityRooms::SHAFT) / 2 : 0, x = t.x + in, z = t.z + in, first = t.is_wide ? 2 : 0;
         for (const Room &r : rooms_of(t, 0)) taken.push_back(r);
-        if (t.floats) out.add({ t.is_wide ? rooms.hall_keel : rooms.keel, t.x, t.y - rooms.keel->high + (t.is_wide ? rooms.keel->high - rooms.hall_keel->high : 0), t.z, 0, Wear::NONE, AIR });
-        if (t.is_wide) out.add({ rooms.hall, t.x, t.y, t.z, t.turns, Wear::NONE, t.floats ? uint16_t(AIR) : uint16_t(END_STONE_BRICKS) });
-        for (int n = first; n < t.storeys; ++n) out.add({ n == 0 ? rooms.entry : t.is_rich && n == t.storeys - 1 ? rooms.vault : rooms.storeys[chance.roll(3)], x, t.y + n * S, z, (t.turns + n) & 3, Wear::NONE, AIR });
-        const int luck = chance.roll(4);
-        out.add({ rooms.crowns[luck < 2 ? 0 : luck - 1], x - JUT, t.y + t.storeys * S - 1, z - JUT, (t.turns + t.storeys) & 3, Wear::NONE, AIR });
+        for (const Piece &p : pieces) out.add(p);
         ++count;
         // Neither side with stairs has a door. The lowest ones above a hall lead out on its roof.
         for (int n = first; n < t.storeys; ++n) for (const int local : { 2, 1 }) {
@@ -438,6 +479,9 @@ private:
             if (goal == SHIP) {
                 const Piece ship = placed(rooms.ship, rooms.ship->door, CityRooms::BOARD, rooms.ship->deep - 1, w, Wear::NONE, AIR);
                 if (is_taken(room_of(ship)) || ship.y + ship.plan->high > END_TOP) continue;
+                std::vector<Piece> all = path;
+                all.push_back(ship);
+                if (!can_show(all)) continue;
                 taken.push_back(room_of(ship));
                 out.add(ship);
             } else {
@@ -450,7 +494,11 @@ private:
                 if (t.storeys < (t.is_wide ? 3 : 2)) continue;
                 const std::vector<Room> parts = rooms_of(t, 2);
                 if (std::any_of(parts.begin(), parts.end(), [&](const Room &r) { return is_taken(r); })) continue;
-                raise(t, w.depth);
+                const std::vector<Piece> tower = compose(t);
+                std::vector<Piece> all = path;
+                all.insert(all.end(), tower.begin(), tower.end());
+                if (!can_show(all)) continue;
+                raise(t, tower, w.depth);
                 has_treasure = has_treasure || t.is_rich;
             }
             for (const Piece &p : path) { taken.push_back(room_of(p)); out.add(p); }

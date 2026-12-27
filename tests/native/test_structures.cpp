@@ -1,3 +1,4 @@
+#include "../../native/sandbox_world/core/block_mesh.h"
 #include "../../native/sandbox_world/core/herds.h"
 #include "../../native/sandbox_world/core/world.h"
 #include <array>
@@ -230,10 +231,34 @@ static void check_older_land() {
     }
 }
 
+// How many faces the region of a structure has that shows most. Beyond MAX_FACES nobody could change anything there.
+static int most_faces(World &world, const Structure &s) {
+    const Extent e = extent_of(world.dimension);
+    int most = 0;
+    for (int z = floor_div(s.from[2], REGION) * REGION; z < s.to[2]; z += REGION) for (int x = floor_div(s.from[0], REGION) * REGION; x < s.to[0]; x += REGION) for (int y = floor_div(std::max(s.from[1], e.bottom), REGION) * REGION; y < std::min(s.to[1], e.top); y += REGION) {
+        std::vector<uint16_t> blocks(REGION_CELLS, AIR);
+        world.build({ x - 1, y - 1, z - 1, REGION_SIDE, REGION_SIDE, REGION_SIDE, blocks.data() });
+        most = std::max(most, count_faces(blocks.data()));
+    }
+    return most;
+}
+// Towers with their many steps are what shows most of all, and still leave room to build something.
+static void check_crowds() {
+    int most = 0, count = 0;
+    for (const uint32_t seed : { 5u, 9u }) {
+        World world(THE_END, seed, 32);
+        Cities cities(seed);
+        for (int k = -7; k < 7; ++k) for (int i = -7; i < 7; i += 2) if (const auto s = cities.in_field(i, k)) { most = std::max(most, most_faces(world, *s)); ++count; }
+    }
+    std::cout << "The densest region of " << count << " cities has " << most << " faces" << std::endl;
+    assert(count > 30 && most < MAX_FACES * 3 / 4);
+}
+
 int main() {
     int differences = 0;
     check_turns();
     check_drawings();
+    check_crowds();
     check_older_land();
     const auto began = std::chrono::steady_clock::now();
     std::map<int, int> counts;

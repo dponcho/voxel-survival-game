@@ -1902,8 +1902,12 @@ func _city_checks() -> void:
 	await _ticks(2)
 	if not await _until(func() -> bool: return not game.hud.loading, 90, "arriving at a city"): return
 	var way := -game.camera.basis.z
-	var door := game.world.blocks.look(game.world.terrain, game.player + Vector3.UP * 5, Vector3(way.x, 0, way.z).normalized() * 40)
-	_expect(game.world.blocks.dimension == CairnWorld.THE_END and Vector2(game.player.x, game.player.z).length() > 700 and not door.is_empty() and _name_at(door[0]) in ["Purpur", "Purpur pillar", "End stone bricks", "Purpur stairs", "Glass pane"], "One arrives before a city far out and sees it")
+	var ahead := Vector3(way.x, 0, way.z).normalized() * 50
+	var seen := {}
+	for turn: float in [-0.4, -0.2, 0.0, 0.2, 0.4]: for up: int in [3, 10, 17]:
+		var met := game.world.blocks.look(game.world.terrain, game.player + Vector3.UP * up, ahead.rotated(Vector3.UP, turn))
+		if not met.is_empty(): seen[_name_at(met[0])] = true
+	_expect(game.world.blocks.dimension == CairnWorld.THE_END and Vector2(game.player.x, game.player.z).length() > 700 and seen.has("End stone bricks"), "One arrives before a city far out and sees it (%s)" % [seen.keys()])
 	# Its treasure lies high up in one of the towers.
 	var treasure: Array[Vector3i] = []
 	var here := Vector3i(game.player.floor())
