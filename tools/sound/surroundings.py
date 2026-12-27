@@ -1,6 +1,6 @@
 """Fire, water, lava, explosions, caves and the five lands of the Nether."""
 from bench import *  # noqa: F403
-from materials import BASALT, STONE, lumps
+from materials import STONE, rubble
 
 
 # ---- Single sounds ----
@@ -30,19 +30,21 @@ def gloop(t, freq, size=1.0):
     closes with a gulp that climbs, and the mass falls back. A larger `size` takes longer."""
     swell, gives, falls = .19 * size, .1 * size, .11 * size
     n = samples(swell + gives + falls)
-    whole, up = n / RATE, t.about(2.4, .2)
+    whole, up = n / RATE, t.about(1.96, .14)
     path = freq * curve(n, (0, .8), (swell, 1), (swell + gives, up), (whole, 1.15 * up)) * (1 + .06 * t.wander(30, whole))
     turns = 2 * np.pi * np.cumsum(path) / RATE
-    hollow = (np.sin(turns) + .35 * np.sin(2 * turns + .6)) * np.clip(1 + .5 * t.wander(38, whole), 0, None)
+    # The wall tears in several places. The pitch of the pocket is only clear for a moment.
+    tear = even(tone(t.noise(whole), path, .48 * path)) + .4 * even(tone(t.noise(whole), 2.5 * path, path))
+    hollow = (.88 * np.sin(turns) + .21 * np.sin(2 * turns) + .145 * tear) * np.clip(1 + .58 * t.wander(38, whole), 0, None)
     smack = burst(t, .12, {370: (1, .013), 814: (.7, .009), 1665: (.3, .006)}, .002)
     return mix(.85 * shape(hollow, (0, 0), (.55 * swell, .28), (swell, .5), (swell + .35 * gives, 1), (swell + gives, .6), (whole, 0)),
-               later(.52 * full(smack), swell), later(.82 * weight(t, .035, max(70, .7 * freq)), swell + gives + .3 * falls))
+               later(.78 * full(smack), swell), later(.98 * weight(t, .035, max(70, .7 * freq)), swell + gives + .3 * falls))
 
 
 @makes(3)
 def lava_pop(t):
     spit = snaps(t, .19 + t.fading(16, .05), (500, 1900), 1.5, -10, wild=2.5)
-    return mix(full(gloop(t, t.about(135, .2), t.about(.85, .15))), .2 * full(spit))
+    return mix(full(gloop(t, t.about(129), t.about(.94, .15))), .37 * full(spit))
 
 
 @makes(3)
@@ -52,9 +54,8 @@ def explosion(t):
     blast = burst(t, seconds, {50: (.6, .39), 100: (1, .31), 200: (.48, .14), 400: (.5, .085), 800: (.15, .2), 1600: (.36, .12), 3200: (.13, .07)}, .005)
     crack = snaps(t, t.fading(40, .006), (260, 1900), 2, -8, wild=1.5)
     roll = even(low(t.noise(seconds), 620)) * np.clip(.55 + .6 * t.wander(5, seconds), 0, None)
-    times = .3 + t.chance.gamma(2.4, .21, 170)
-    debris = mix(full(grains(t, times[times < 1.9], (260, 2200), 1.6, .9, 3)), 1.1 * lumps(t, 14, .3, (240, 900), 2, .38))
-    return mix(full(warm(3.5 * full(blast))), .18 * full(crack), .25 * shape(roll, (0, 0), (.12, 1), (.7, .4), (seconds, 0)), .8 * low(full(debris), 2400))
+    debris = t.lay([(at + t.spread(.07), loud * rubble(t, .63)) for at, loud in ((.26, .87), (.51, 1), (.85, .55), (1.16, .27))])
+    return mix(full(warm(3.5 * full(blast))), .18 * full(crack), .25 * shape(roll, (0, 0), (.12, 1), (.7, .4), (seconds, 0)), .24 * full(debris))
 
 
 def flames(t, seconds=None):
@@ -80,8 +81,8 @@ def dive(t):
     freq = bend(seconds, (0, 1900), (.14, 800), (.45, 330), (1, 220))
     rush = even(tone(t.noise(seconds), freq, .9 * freq)) * (1 + .4 * t.wander(28, seconds))
     slaps = snaps(t, t.fading(9, .02), (700, 3000), 1.6, -11, wild=1.6)
-    air = low(bubbles(t, .03 + t.fading(34, .13), (2.2, 11), .2, .7, 1.7), 1300)
-    return mix(.2 * shape(rush, (0, 0), (.03, 1), (.2, .55), (.61, 0)), .6 * full(slaps), .9 * full(air), .5 * weight(t, .04, 110))
+    air = low(bubbles(t, .03 + t.fading(82, .114), (1.7, 9), .085, .5, 1.4), 1350)
+    return mix(.23 * shape(rush, (0, 0), (.03, 1), (.2, .55), (.61, 0)), .6 * full(slaps), .63 * full(air), .55 * weight(t, .04, 110))
 
 
 @makes(2)
@@ -115,17 +116,18 @@ def lava(t):
     rumble = even(band(t.noise(), 34, 101)) * np.clip(.6 + .5 * t.wander(1), .1, None)
     path = 435 * (1 + .35 * t.wander(1.66))
     turn = even(tone(t.noise() * np.clip(1 + .8 * t.wander(17), 0, None), path, .5 * path)) * np.clip(.4 + .8 * t.wander(2.2), 0, None) ** 1.5
-    return low(full(slow) + .045 * rumble + .018 * turn + .02 * full(snaps(t, t.strewn(9), (950, 3800), 1.5, -11)), 1700)
+    crust = full(snaps(t, t.strewn(14), (750, 3400), 1.5, -11))
+    return low(full(slow) + .062 * rumble + .032 * turn + .13 * crust, 2200)
 
 
 @makes(1, loop=6)
 def water(t):
     """A small brook: over the stones it draws in air, and every bubble gives a short chirp on its way up."""
     runs = np.concatenate([start + np.sort(t.between(0, .35, t.chance.randint(3, 11))) for start in t.strewn(2.2)])
-    small = bubbles(t, t.strewn(157), (.95, 4.4), .33, .3, 3.2)
-    large = bubbles(t, runs, (1.4, 8.5), .5, .3, 1.5)
-    rush = even(band(t.noise(), 480, 2400)) * (.7 + .3 * t.wander(2.5))
-    return low(full(small) * (.8 + .2 * t.wander(1.1)) + .18 * full(large), 5600) + .085 * rush + .004 * even(band(t.noise(), 120, 420))
+    small = bubbles(t, t.strewn(420), (.67, 3.8), .12, .3, 1.6)
+    large = bubbles(t, runs, (1.6, 7.4), .13, .3, 1.4)
+    rush = even(band(t.noise(), 430, 3500)) * (.78 + .22 * t.wander(2.5))
+    return low(full(small) * (.56 + .16 * t.wander(1.1)) + .14 * full(large), 5600) + .14 * rush + .047 * even(band(t.noise(), 120, 420))
 
 
 @makes(1, loop=10)
@@ -164,8 +166,7 @@ def stone_falls(t):
     """A stone comes loose somewhere below, strikes, and rolls out."""
     falls = zip((.0, .47, .79, 1.0, 1.13, 1.22, 1.29), (1, .6, .42, .3, .22, .15, .1), t.octaves(.9, 1.35, 7))
     clacks = t.lay([(at, loud * mix(strike(t, **STONE, size=size), .5 * weight(t, .03, 130))) for at, loud, size in falls])
-    grit = grains(t, .05 + t.fading(60, .35), (500, 2400), 1.4, .8, 3, hard=True)
-    return mix(echo(t, away(mix(clacks, .12 * full(grit)), 35), 3.0, 20, 1700, 1.5), bed(t, 4.2, 220, .012))
+    return mix(echo(t, away(mix(clacks, .33 * rubble(t, 1.4)), 35), 3.0, 20, 1700, 1.5), bed(t, 4.2, 220, .012))
 
 
 def drops(t):
@@ -180,8 +181,9 @@ def groan(t):
     seconds = 3.6
     slip = slips(t, bend(seconds, (0, 16), (.4, 34), (.7, 24), (1, 11)), .9) * np.clip(.5 + .9 * t.wander(3, seconds), 0, None)
     strain = through(slip, [(93, .045, 1), (158, .04, 1), (251, .028, .8), (412, .018, .6), (670, .01, .35), (1060, .006, .18)])
-    grit = grains(t, .2 + t.between(0, 3, 110), (300, 1800), 1.3, .8, 3)
-    return echo(t, shape(mix(full(low(strain, 1300)), .2 * full(grit)), (0, .1), (1.0, 1), (2.2, .8), (seconds, 0)), 2.8, 18, 1000, .8)[:samples(5.3)]
+    grind = rustle(t, t.between(0, 3.3, 260), (120, 950), .039, .75)
+    rock = mix(full(low(strain, 1300)), .23 * full(grind))
+    return echo(t, shape(rock, (0, .1), (1.0, 1), (2.2, .8), (seconds, 0)), 2.8, 18, 1000, .8)[:samples(5.3)]
 
 
 def breath(t):
@@ -195,8 +197,8 @@ def breath(t):
 
 def trickle(t):
     """A little water runs down a wall and gathers."""
-    times = np.sort(np.concatenate([t.between(.0, 3.6, 70), t.between(1.1, 2.5, 90)]))
-    run = mix(full(bubbles(t, times, (1.1, 4.6), .35, .4, 2.6)), .02 * even(band(t.noise(3.8), 500, 2200)) * bend(3.8, (0, .2), (.45, 1), (1, 0)))
+    times = np.sort(np.concatenate([t.between(.0, 3.6, 210), t.between(1.1, 2.5, 310)]))
+    run = mix(full(bubbles(t, times, (.86, 4.1), .13, .4, 1.7)), .075 * even(band(t.noise(3.8), 500, 2200)) * bend(3.8, (0, .2), (.45, 1), (1, 0)))
     return mix(echo(t, away(run, 14), 2.4, 13, 2000, 1.0), bed(t, 4.6, 240, .012))
 
 
@@ -211,9 +213,15 @@ def hollow_tone(t):
 
 def far_steps(t):
     """Something moves over loose stones, or perhaps they only settle."""
-    slides = t.lay([(at, loud * full(mix(grains(t, t.chance.gamma(2.2, .06, 50), (420, 2600), 1.6, .8, 3, hard=True), .7 * lumps(t, 5, .1, (420, 1300), 2.4, .02))))
-                    for at, loud in ((0, .6), (.95, .8), (1.75, 1), (2.9, .35))])
-    return mix(echo(t, away(slides, 18), 2.4, 18, 1700, 1.1), bed(t, 4.7, 200, .012))
+    def tread():
+        # A sole slides across the grit before the weight comes down on heel and toe.
+        drag = rustle(t, t.chance.beta(2, 3, 120) * .42, (350, 2500), .021, .94)
+        heel = low(strike(t, **STONE), 1900)
+        return mix(.46 * full(drag), later(.39 * full(heel), .11), later(.76 * weight(t, .014, 190), .121),
+                   later(.52 * weight(t, .014, 220), t.between(.17, .22)), later(.28 * rubble(t, .22), .14))
+
+    slides = t.lay([(at, loud * tread()) for at, loud in ((.12, .58), (.8, .74), (1.39, 1), (2.55, .43))])
+    return mix(echo(t, away(slides, 18), 1.7, 12, 1550, .63), bed(t, 4.7, 200, .034))
 
 
 # ---- Portals ----
@@ -252,11 +260,13 @@ def portal_light(t):
 def portal_pass(t):
     """Everything is pulled away, and somewhere else it comes to rest again."""
     seconds = 2.6
-    path = bend(seconds, (0, 300), (.22, 1350), (.5, 520), (1, 170))
-    pull = shape(even(tone(t.noise(seconds), path, .3 * path) + .5 * tone(t.noise(seconds), 1.9 * path, .4 * path)) * (1 + .35 * t.wander(9, seconds)), (0, 0), (.5, 1), (.8, .7), (1.8, .25), (seconds, 0))
-    glide = np.cumsum(bend(seconds, (0, 90), (.22, 260), (.5, 150), (1, 98))) / RATE * 2 * np.pi
-    hum = shape(sum(loud * np.sin(times * glide + t.between(0, 6)) for times, loud in ((1, 1), (1.008, .8), (1.5, .5), (2.01, .35), (3, .15))), (0, 0), (.4, 1), (1.2, .6), (seconds, 0))
-    return echo(t, mix(.16 * pull, .3 * hum), 1.8, 14, 1700, .5)[:samples(3.2)]
+    path = bend(seconds, (0, 300), (.27, 1450), (.37, 280), (1, 170))
+    pull = shape(even(tone(t.noise(seconds), path, .55 * path)) * (1 + .35 * t.wander(9, seconds)), (0, 0), (.69, 1), (.88, .28), (seconds, 0))
+    # The hum folds down in pitch as the two sides meet.
+    glide = np.cumsum(bend(seconds, (0, 147), (.23, 152), (.33, 67), (.62, 98))) / RATE * 2 * np.pi
+    hum = shape(sum(loud * np.sin(times * glide + t.between(0, 6)) for times, loud in ((1, 1), (1.008, .8), (1.5, .5), (2.01, .35), (3, .15))), (0, 0), (.59, .7), (.87, 1), (seconds, 0))
+    arrival = later(full(burst(t, 1.2, {66: (1, .22), 160: (.72, .14), 780: (.42, .1)}, .026)), .75)
+    return echo(t, mix(.2 * pull, .18 * hum, .68 * arrival), 1.8, 14, 1700, .59)[:samples(3.2)]
 
 
 # ---- The Nether ----
@@ -279,7 +289,7 @@ def nether_wastes_far(t):
     """Something bursts beyond the horizon; or lava heaves, slow and heavy."""
     if t.number == 1:
         boom = mix(full(burst(t, 2.2, {50: (.8, .5), 100: (1, .42), 200: (.6, .26), 420: (.3, .16), 850: (.1, .1)}, .03)),
-                   .35 * full(grains(t, .35 + t.chance.gamma(2, .22, 90), (260, 1300), 1.5, .8, 3)))
+                   later(.24 * rubble(t, 1.7), .35))
         return echo(t, away(boom, 40), 2.4, 30, 900, .7)[:samples(3.6)]
     heaves = t.lay([(at, loud * gloop(t, freq, size)) for at, loud, freq, size in ((0, 1, 72, 1.5), (.55, .55, 104, 1.1), (.95, .85, 62, 1.6), (1.7, .4, 125, .9))])
     return echo(t, away(full(heaves), 26), 2.0, 25, 900, .7)[:samples(3.3)]
@@ -375,19 +385,18 @@ def basalt_deltas(t):
     wind = even(tone(t.noise(), 128 * (1 + .22 * t.wander(.25)), 26)) * (.75 + .25 * t.wander(.3))
     ash = grains(t, t.strewn(60), (900, 3600), 1, .7, 3, hard=True)
     once = t.once
-    slides = t.lay([(at, loud * full(grains(once, once.chance.gamma(2.2, .09, 90), (420, 2600), 1.6, .8, 3, hard=True))) for at, loud in ((1.2, .7), (5.1, 1), (6.6, .5), (10.3, .8))])
-    return .22 * wind + .5 * full(ash) + 2 * echo(t, away(slides, 18), 1.2, 12, 1700, .4)[:len(wind)] + 2.4 * far_bursts(t, ((2.7, 1), (3.3, .35), (8.4, .7)))
+    slides = t.lay([(at, loud * rubble(once, once.between(.46, .8))) for at, loud in ((1.2, .7), (5.1, 1), (6.6, .5), (10.3, .8))])
+    return .22 * wind + .5 * full(ash) + .72 * echo(t, away(slides, 18), 1.2, 12, 1700, .4)[:len(wind)] + 2.4 * far_bursts(t, ((2.7, 1), (3.3, .35), (8.4, .7)))
 
 
 @makes(2, far=True)
 def basalt_deltas_far(t):
     """A burst with stones coming down after it; or columns that shed a few pieces."""
     if t.number == 1:
-        boom = mix(full(burst(t, 1.9, {50: (.7, .42), 100: (1, .34), 200: (.7, .22), 420: (.35, .14), 850: (.14, .09)}, .015)), .5 * lumps(t, 12, .28, (420, 1500), 3, .3))
+        boom = mix(full(burst(t, 1.9, {50: (.7, .42), 100: (1, .34), 200: (.7, .22), 420: (.35, .14), 850: (.14, .09)}, .015)), later(.38 * rubble(t, 1.25), .3))
         return echo(t, away(boom, 32), 2.0, 25, 1100, .6)[:samples(3.2)]
-    times = np.cumsum([0, .33, .24, .17, .30, .12, .10, .22])
-    clicks = t.lay([(at, loud * strike(t, **BASALT, size=size)) for at, loud, size in zip(times, (1, .7, .6, .5, .5, .3, .2, .25), t.octaves(.8, 1.5, 8))])
-    return mix(echo(t, away(clicks, 20), 2.2, 20, 1900, 1.0)[:samples(3.3)], bed(t, 3.1, 190, .012))
+    slides = t.lay([(at, loud * rubble(t, .76)) for at, loud in ((0, 1), (.25, .7), (.78, .91), (1.34, .46))])
+    return mix(echo(t, away(slides, 20), 2.2, 20, 1300, 1.0)[:samples(3.3)], bed(t, 3.1, 190, .026))
 
 
 def crackle(t, rate, seconds=None):

@@ -29,8 +29,9 @@ def hurt_fire(t):
 @makes(2)
 def hurt_water(t):
     """Water where there should be air."""
-    gulp = bubbles(t, np.sort(t.between(.01, .36, 30)), (2.6, 9), .5)
-    return low(mix(.5 * flesh(t, .8, .024, 145, .3, .1), full(gulp), .5 * full(tone(gulp, 520, 200))), 2000)
+    gulp = bubbles(t, t.fading(85, .082, .025), (1.7, 7.6), .16, .5)
+    gasp = wash(t, .46, [(0, 370), (.4, 760), (1, 240)], [(0, .1), (.12, 1), (.33, .4), (.48, .7), (1, 0)], .55)
+    return low(mix(.8 * flesh(t, .8, .024, 145, .3, .1), .82 * full(gulp), .112 * gasp), 1700)
 
 
 @makes(2)
@@ -87,12 +88,13 @@ def eat(t):
 def drink(t):
     """Two gulps: the throat closes on the water, and the hollow behind it opens again."""
     out = []
-    for at, up in ((0, 1), (t.between(.2, .24), t.between(1.05, 1.15))):
-        length = t.about(.12, .1)
-        path = up * bend(length, (0, 270), (.5, 330), (1, 560))
-        gulp = even(tone(t.noise(length), path, .16 * path) + .7 * tone(t.noise(length), 2.3 * path, .4 * path)) + .4 * np.sin(2 * np.pi * np.cumsum(path) / RATE)
-        out += [(at, .5 * weight(t, .012, 200)), (at + .012, .45 * shape(gulp, (0, 0), (.3 * length, 1), (.75 * length, .7), (length, 0))),
-                (at + .02, .3 * full(bubbles(t, np.sort(t.between(0, .1, 14)), (1.4, 5), .2, .5, 2)))]
+    for at, up in ((0, 1), (t.between(.18, .22), t.between(.8, .93))):
+        length = t.about(.16, .14)
+        path = up * bend(length, (0, 520), (.28, 295), (.67, 390), (1, 630))
+        gulp = even(tone(t.noise(length), path, .38 * path) + .55 * tone(t.noise(length), 2.2 * path, .53 * path))
+        air = bubbles(t, t.fading(26, .034), (1.4, 6), .12, .5, 1.6)
+        out += [(at, .5 * weight(t, .012, 200)), (at + .006, .115 * shape(gulp, (0, 0), (.3 * length, 1), (.6 * length, .48), (length, 0))),
+                (at + .024, .6 * full(air)), (at + .09, .28 * weight(t, .013, 285))]
     return low(t.lay(out), 3000)
 
 
@@ -117,10 +119,10 @@ def swim(t):
     """One stroke: the arm pushes, the water curls in behind it, and a little drips off."""
     seconds = t.between(.5, .68)
     rush = wash(t, seconds, [(0, 700), (.4, t.about(1500, .15)), (1, 600)], [(0, 0), (.3, 1), (.6, .5), (1, 0)])
-    curl = bubbles(t, np.sort(seconds * t.chance.beta(2, 2.4, 26)), (1.2, 6), .14, .7, 1.7)
-    drops = bubbles(t, np.sort(seconds * t.chance.beta(2.6, 1.8, 120)), (.7, 2.1), 1.1, .4, 2.2)
+    curl = bubbles(t, np.sort(seconds * t.chance.beta(2, 2.4, 96)), (1.2, 5.8), .09, .45, 1.4)
+    drops = bubbles(t, np.sort(seconds * t.chance.beta(2.6, 1.8, 120)), (.7, 2.1), .35, .4, 2.2)
     laps = snaps(t, np.sort(seconds * t.chance.beta(1.8, 2.6, 9)), (700, 3000), 1.6, -11, wild=1.6)
-    return mix(.17 * rush, .8 * full(curl), .16 * full(drops), .6 * full(laps), .2 * weight(t, .04, 130))
+    return mix(.156 * rush, .6 * full(curl), .29 * full(drops), .57 * full(laps), .28 * weight(t, .04, 130))
 
 
 @makes(2)
@@ -188,7 +190,7 @@ def plunge(t, seconds, size, heavy, freq):
         return np.sort(times[times < .92 * seconds])
     slaps = snaps(t, t.fading(12, .026), (900 / size, 4400 / size), 1.6, -9, wild=1.6)
     rush = wash(t, seconds, [(0, 2900 / size), (.25, 1350 / size), (1, 640 / size ** .5)], [(0, 0), (.05, 1), (.3, .5), (.6, .18), (1, 0)])
-    hollow = bubbles(t, soon(.02, .055, 26), (1.1, 5.9 * size), .14, .7, 1.7)
-    drops = bubbles(t, soon(.07, .07, 170), (.65, 2.0), 1.2, .4, 2.2)
-    return mix(full(slaps), .13 * rush, .85 * full(hollow), .13 * full(drops),
-               .16 * full(grains(t, soon(.03, .06, 44), (1500, 6000), 1, .4, hard=True)), heavy * weight(t, .03 * size, freq))
+    hollow = bubbles(t, soon(.016, .048, 125), (1.1, 5.2 * size ** .5), .1, .4, 1.55)
+    drops = bubbles(t, soon(.07, .09, 260), (.65, 2.3), .32, .4, 2.2)
+    spray = rustle(t, soon(.1, .08, 90), (600, 4700), .014, 1.2)
+    return mix(full(slaps), .175 * rush, .65 * full(hollow), .32 * full(drops), .24 * full(spray), heavy * weight(t, .03 * size, freq))

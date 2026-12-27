@@ -1,7 +1,7 @@
 """The monsters. Each sound is a warning first of all: one knows from behind and in the dark which of them it is.
 Creepy, not disgusting."""
 from bench import *  # noqa: F403
-from materials import BONE, STONE, foot, lumps, sole
+from materials import BONE, STONE, foot, rubble, sole
 from player import flesh
 
 
@@ -155,7 +155,7 @@ def smoulder_hurt(t):
     crack = snaps(t, t.fading(26, .005), (700, 3000), 2.2, -8, wild=2)
     embers = snaps(t, .015 + t.chance.gamma(1.6, .045, 46), (900, 3600), 1.2, -9, wild=3)
     hiss = shape(even(band(t.noise(.34), 1100, 4200)), (0, 0), (.03, 1), (.12, .4), (.33, 0))
-    return mix(strike(t, **STONE, size=1.3), .7 * full(crack), .5 * lumps(t, 4, .05, (450, 1100)), .5 * full(embers), .05 * hiss, .5 * weight(t, .024, 140))
+    return mix(strike(t, **STONE, size=1.3), .7 * full(crack), .42 * rubble(t, .24), .5 * full(embers), .05 * hiss, .5 * weight(t, .024, 140))
 
 
 @makes(1)
@@ -166,5 +166,5 @@ def smoulder_death(t):
     thuds = t.lay([(at, loud * weight(t, .03, freq)) for at, loud, freq in ((0, .7, 120), (.13, .6, 150), (.47, .7, 110), (.62, .4, 140))])
     seconds = 1.35
     steam = even(tone(t.noise(seconds), bend(seconds, (0, 2400), (1, 1100)), 1500)) * (1 + .25 * t.wander(18, seconds))
-    return mix(full(stones), .8 * thuds, .45 * full(grains(t, times[t.chance.randint(18, size=200)] + t.chance.gamma(1.6, .02, 200), (420, 3200), 1.3, .8, 3, hard=True)),
-               .085 * shape(steam, (0, 0), (.3, .1), (.55, 1), (.85, .4), (1.34, 0)))
+    chips = mix(rubble(t, .39), later(.8 * rubble(t, .65), .38))
+    return mix(.58 * full(stones), .78 * thuds, chips, .077 * shape(steam, (0, 0), (.3, .1), (.55, 1), (.85, .4), (1.34, 0)))

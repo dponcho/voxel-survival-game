@@ -1,6 +1,6 @@
 """Things in the hand: tools, armour, buckets, chests, paper."""
 from bench import *  # noqa: F403
-from materials import GLASS, METAL, WOOD, lumps, tumble
+from materials import GLASS, METAL, WOOD, split, tumble
 from player import plunge, wash, whoosh
 from surroundings import gloop
 
@@ -17,9 +17,8 @@ def pop(t):
 @makes(1)
 def tool_break(t):
     """The handle snaps, and what was fixed to it comes loose."""
-    snap = snaps(t, t.fading(22, .005), (650, 2600), 3, -8, wild=1.8)
-    bits = lumps(t, 9, .07, (650, 1900), 4, .05)
-    return mix(.9 * strike(t, **WOOD, size=.72), full(snap), .55 * bits, later(.2 * strike(t, **METAL, size=.5), .06), .4 * weight(t, .018, 165))
+    head = plates(t, [0, .094, .148], dict(METAL, turns=22), .61)
+    return mix(.8 * strike(t, **WOOD, size=.72), split(t, (570, 3400)), later(.57 * head, .11), .4 * weight(t, .018, 165))
 
 
 @makes(1)
@@ -47,15 +46,17 @@ def wear_cloth(t):
 
 @makes(2)
 def wear_iron(t):
-    dull = dict(METAL, contact=.0004)
-    return mix(plates(t, [0, t.between(.09, .13), t.between(.17, .21), t.between(.27, .31)], dull, .62), .4 * cloth(t, .38), .3 * weight(t, .018, 170))
+    plate = dict(METAL, contact=.0002, turns=20)
+    return mix(plates(t, [0, t.between(.09, .13), t.between(.17, .21)], plate, .62),
+               .33 * cloth(t, .38), .3 * weight(t, .018, 170), later(.58 * latch(t, .44), .29))
 
 
 @makes(2)
 def wear_gold(t):
     """Softer and heavier than iron: it hardly rings."""
-    soft = dict(METAL, contact=.0011, turns=8, share=.8)
-    return mix(plates(t, [0, t.between(.1, .15), t.between(.24, .3)], soft, .78), .4 * cloth(t, .4), .45 * weight(t, .022, 145))
+    soft = dict(METAL, contact=.00036, turns=11, share=.8)
+    return mix(plates(t, [0, t.between(.1, .15), t.between(.24, .3)], soft, .78),
+               .35 * cloth(t, .4), .54 * weight(t, .022, 145), later(.48 * latch(t, .55), .34))
 
 
 @makes(2)
@@ -68,28 +69,33 @@ def wear_diamond(t):
 
 @makes(2)
 def bow(t):
-    """The string leaps forward and stops dead, and the arrow is gone."""
-    base = t.about(104)
-    string = body([(base * n * (1 + .004 * n * n), .034 / n ** .5, t.pick((-1, 1)) * t.between(.5, 1) / n ** .7) for n in range(1, 13)])
+    """The string slaps the bow and loses tension as the arrow leaves. The higher partials die first."""
+    at, base = clock(.34), t.about(136)
+    turns = base * (at + .006 * (1 - np.exp(-at / .014)))
+    string = sum(np.sin(2 * np.pi * turns * n * (1 + .001 * n ** 2)) * np.exp(-at * (14 + 2.5 * n)) / n ** .3 for n in range(1, 11))
     slap = strike(t, (620, 6000, 2, .5), contact=.0004)
     rush = whoosh(t, .2, t.about(1750), .5, .5, 1.5)
-    return mix(.6 * full(string), .8 * slap, .4 * strike(t, **WOOD, size=.7), .17 * rush, .2 * weight(t, .016, 170))
+    release = mix(.77 * full(string), .85 * slap, .55 * strike(t, **WOOD, size=.8), .061 * rush, .47 * weight(t, .016, 170))
+    return echo(t, release, .21, 3.8, 3000, .17)
 
 
 @makes(3)
 def arrow_hit(t):
     """The head bites into the wood, and the shaft trembles."""
-    beat = 1 + .7 * np.sin(2 * np.pi * t.about(38) * clock(.3))
-    shaft = full(crowd(t, 260, 2400, 9, .7, 24))
-    shaft = shaft[:len(beat)] * beat[:len(shaft)] * np.exp(-np.arange(min(len(shaft), len(beat))) / RATE / .06)
+    at = clock(.28)
+    beat = 1 + .85 * np.sin(2 * np.pi * t.about(29) * at)
+    shaft = body([(t.about(211), .046, 1), (t.about(827), .038, .72), (t.about(1740), .023, .51)], .28)
     bite = snaps(t, t.fading(10, .003), (900, 3200), 1.6, -9, wild=1.5)
-    return mix(strike(t, **WOOD, size=.9), .7 * full(bite), .4 * full(shaft), .6 * weight(t, .019, 155))
+    hit = mix(.71 * strike(t, **WOOD, size=.85), full(bite), .65 * weight(t, .019, 155))
+    return mix(hit, later(.33 * full(shaft * beat), .012), later(.15 * split(t, (1200, 3800)), .017))
 
 
 @makes(3)
 def shield(t):
     """Wood takes the blow; the iron around it answers."""
-    return mix(strike(t, **WOOD, size=1.15), .5 * strike(t, **METAL, size=.85), .35 * full(snaps(t, t.fading(12, .004), (700, 2600), 1.8, -9, wild=1.6)), .75 * weight(t, .026, 130))
+    rim = strike(t, (750, 6200, 4, .4), [(428, .6), (742, 1), (1172, .86), (1940, .6), (2810, .3)], 26, 1, .00022, lasting=.58)
+    strap = later(.31 * latch(t, .58), t.between(.042, .065))
+    return echo(t, mix(strike(t, **WOOD, size=1.15), .91 * rim, .78 * weight(t, .026, 130), strap), .25, 3.4, 3800, .17)
 
 
 @makes(2)
@@ -117,7 +123,9 @@ def bucket_fill(t):
     rest = shape(even(band(t.noise(.4), 1200, 5000)) * np.clip(1 + .7 * t.wander(60, .4), 0, None), (0, 0), (.05, 1), (.39, 0))
     water = mix(1.15 * full(slap), .22 * shape(mass, (0, 0), (.06, 1), (.35, .8), (.7, .55), (seconds, 0)),
                 .115 * shape(rush, (0, 0), (.12, .7), (.28, 1), (.54, .5), (seconds, 0)), .12 * swallows, .9 * full(spray), later(.03 * rest, .51 * seconds))
-    return mix(water, .21 * tone(water, 332, 100), .1 * pail(t), .4 * weight(t, .035, 95))  # The bucket rings along a little.
+    # The metal rings briefly before the water damps it. Air churns under the rim.
+    churn = bubbles(t, .035 + .77 * seconds * t.chance.beta(1.2, 2.3, 340), (1.1, 4.7), .055, .55, 1.3)
+    return mix(water, .21 * tone(water, 332, 100), .43 * pail(t), .5 * weight(t, .035, 95), .48 * full(churn))
 
 
 def swallow(t, seconds, freq):
@@ -130,7 +138,8 @@ def swallow(t, seconds, freq):
 @makes(2)
 def bucket_empty(t):
     """All of it goes at once, and lands."""
-    return mix(later(plunge(t, .55, 1.15, .5, 135), .02), .5 * full(low(bubbles(t, t.fading(16, .06), (4, 11), .15, .6, 1.4), 900)), .08 * pail(t))
+    pour = wash(t, .42, [(0, 470), (.3, 840), (1, 1400)], [(0, 0), (.18, 1), (.55, .52), (1, 0)])
+    return mix(.14 * pour, later(plunge(t, .59, 1.15, .5, 135), .108), .29 * pail(t), .38 * swallow(t, .17, 365))
 
 
 def slush(t, pitch):
@@ -138,17 +147,18 @@ def slush(t, pitch):
     count = 4
     heaves = t.lay([(at + t.spread(.02), t.between(.5, 1) * gloop(t, freq * t.about(1, .15), t.about(.9, .15)))
                     for at, freq in zip(np.linspace(0, .56, count), np.geomspace(*pitch, count))])
-    return mix(full(heaves), .3 * full(snaps(t, np.sort(t.between(0, .75, 26)), (420, 1700), 1.5, -11, wild=2.5)))
+    hiss = wash(t, .84, [(0, 550), (.32, 1250), (1, 680)], [(0, 0), (.14, 1), (.6, .45), (1, 0)])
+    return mix(full(heaves), .054 * hiss, .34 * full(snaps(t, np.sort(t.between(0, .75, 26)), (420, 1700), 1.5, -11, wild=2.5)))
 
 
 @makes(2)
 def bucket_fill_lava(t):
-    return mix(slush(t, (80, 190)), .1 * pail(t))
+    return mix(slush(t, (80, 190)), .24 * pail(t))
 
 
 @makes(2)
 def bucket_empty_lava(t):
-    return mix(slush(t, (200, 75)), later(.6 * weight(t, .05, 105), .14))
+    return mix(slush(t, (200, 75)), .18 * pail(t), later(.6 * weight(t, .05, 105), .14))
 
 
 @makes(2)
@@ -205,65 +215,79 @@ def creak(t, seconds, rate, steps, lowest):
         speed[begin:end] = t.about(step, .12) * .9 ** done ** .7  # Each pull loses a little of its speed,
         loud[begin:end] = t.between(.6, 1) * np.minimum(1, done / .08) * (1 - .75 * done ** 3)  # and gives way at its end.
     freqs = np.geomspace(lowest, 16.5 * lowest, 34) * (1 + t.spread(.08, 34))
-    board = [(freq, 13 / freq, t.between(.4, 1) * t.pick((-1, 1)) * (lowest / freq) ** .14) for freq in freqs]
-    ticks = slips(t, rate * speed * (1 + .12 * t.wander(14, seconds)), .017)
-    return shape(full(high(through(ticks, board), .7 * lowest)) * np.convolve(loud, np.hanning(400) / 200, "same"), (0, 0), (.02, 1), (.8 * seconds, 1), (seconds, 0))
+    board = [(freq, 7 / freq, t.between(.4, 1) * t.pick((-1, 1)) * (lowest / freq) ** .14) for freq in freqs]
+    ticks = slips(t, rate * speed * (1 + .21 * t.wander(14, seconds)), .21)
+    # Each movement rubs on the pin between ticks, at a slightly different pressure.
+    drag = even(tone(t.noise(seconds), lowest * (1.55 + .45 * speed), lowest)) * (.8 + .4 * t.wander(48, seconds))
+    wood = full(high(through(ticks, board), .7 * lowest))
+    # Friction excites a higher, bending tone while the pin turns under load.
+    pin = lowest * (2.5 + .76 * speed + .28 * t.wander(8, seconds))
+    ring = even(tone(t.noise(seconds), pin, .048 * pin)) * np.clip(.54 + .6 * t.wander(10, seconds), 0, 1)
+    sound = (.68 * wood + .047 * drag + .134 * ring) * np.convolve(loud, np.hanning(400) / 200, "same")
+    return echo(t, shape(sound, (0, 0), (.02, 1), (.8 * seconds, 1), (seconds, 0)), .22, 3.5, 3700, .2)
 
 
 @makes(3)
 def chest_open(t):
     """The latch gives, and the hinge creaks: slowly, slowly, and then the lid swings up."""
-    return mix(.08 * strike(t, **WOOD, size=.8), .04 * weight(t, .018, 160), later(.8 * creak(t, t.about(.75, .06), 18, (1, 1.3, 1.8, 3.2), 256), .03))
+    return mix(.33 * latch(t), .18 * weight(t, .018, 160), later(.85 * creak(t, t.about(.72, .06), 18, (1, 1.1, 1.5, 1.8), 256), .03))
 
 
 @makes(2)
 def chest_close(t):
     """The lid falls shut, jumps once, and the latch follows."""
-    return mix(strike(t, **WOOD, size=1.1), .8 * weight(t, .027, 125), later(.3 * strike(t, **WOOD, size=.9), t.between(.05, .07)),
-               later(.22 * strike(t, **METAL, size=.5), t.between(.02, .035)))
+    lid = mix(strike(t, **WOOD, size=1.1), .8 * weight(t, .027, 125), later(.3 * strike(t, **WOOD, size=.9), t.between(.05, .07)))
+    return mix(lid, later(.42 * latch(t), .038))
 
 
 # ---- Doors, trapdoors and gates ----
 
 def latch(t, size=.5):
     """A small bolt of iron slips out of its hole, or back into it."""
-    return mix(strike(t, **METAL, size=size), later(.6 * strike(t, **METAL, size=.8 * size), t.between(.025, .04)))
+    slide = rustle(t, t.fading(14, .016), (1000, 3500), .008)
+    return mix(strike(t, **METAL, size=size), .32 * full(slide), later(.75 * strike(t, **METAL, size=.7 * size), t.between(.032, .051)))
 
 
 @makes(3)
 def door_open(t):
     """The latch clicks, and the door swings on a dry hinge: the creak climbs while it gets faster."""
-    return mix(.14 * latch(t), .1 * weight(t, .014, 170), later(.7 * creak(t, t.about(.42, .08), 27, (1, 1.7, 2.8), 300), .05))
+    return mix(.55 * latch(t), .35 * strike(t, **WOOD), .22 * weight(t, .014, 170),
+               later(creak(t, t.about(.45, .08), 17, (1, 1.4, 1.75), 187), .065))
 
 
 @makes(3)
 def door_close(t):
     """A last bit of creak, and the whole board falls into its frame. The latch follows."""
-    return mix(.4 * creak(t, .16, 42, (1.6, 1), 300), later(mix(.9 * strike(t, **WOOD, size=1.5), .9 * weight(t, .03, 105)), .13), later(.2 * latch(t), .15))
+    stop = t.between(.125, .165)
+    panel = mix(strike(t, **WOOD, size=1.5), .9 * weight(t, .03, 105), later(.36 * strike(t, **WOOD), .024))
+    return mix(.16 * weight(t, .024, 140), .5 * creak(t, stop, 18, (1.65, 1), 187), later(panel, stop), later(.5 * latch(t), stop + .036))
 
 
 @makes(2)
 def trapdoor_open(t):
     """Small and light: a short squeak, and it knocks against its stop."""
-    return mix(.55 * creak(t, t.about(.24, .1), 34, (1, 2.2), 410), later(.5 * strike(t, **WOOD, size=.75), .21), .06 * latch(t, .4))
+    return mix(.65 * creak(t, t.about(.23, .1), 20, (1, 1.6), 325), later(.7 * strike(t, **WOOD, size=.75), .21), .32 * latch(t, .4))
 
 
 @makes(2)
 def trapdoor_close(t):
     """It drops flat into its opening and rattles once."""
-    return mix(strike(t, **WOOD, size=.85), .6 * weight(t, .02, 150), later(.3 * strike(t, **WOOD, size=.7), t.between(.06, .08)))
+    return mix(strike(t, **WOOD, size=.85), .6 * weight(t, .02, 150), later(.3 * strike(t, **WOOD, size=.7), t.between(.06, .08)), later(.45 * latch(t, .4), .08))
 
 
 @makes(2)
 def gate_open(t):
     """A wooden bar is lifted, and two light wings swing."""
-    return mix(.5 * strike(t, **WOOD, size=.6), later(.5 * creak(t, t.about(.32, .1), 30, (1, 1.5, 2.3), 360), .05), later(.18 * strike(t, **WOOD, size=.8), .33))
+    return mix(.56 * strike(t, **WOOD, size=.6), later(.43 * latch(t, .45), .027),
+               later(.78 * creak(t, t.about(.32, .1), 18, (1, 1.5, 1.2), 275), .074), later(.25 * strike(t, **WOOD, size=.8), .36))
 
 
 @makes(2)
 def gate_close(t):
     """The wings meet one after the other, and the bar falls."""
-    return mix(.7 * strike(t, **WOOD, size=.8), later(.6 * strike(t, **WOOD, size=.7), t.between(.05, .07)), later(.45 * strike(t, **WOOD, size=.5), t.between(.12, .15)), .3 * weight(t, .016, 160))
+    wings = mix(.7 * strike(t, **WOOD, size=.8), later(.6 * strike(t, **WOOD, size=.7), t.between(.05, .07)))
+    bar = mix(.46 * strike(t, **WOOD, size=.65), .41 * latch(t, .45))
+    return mix(wings, later(bar, t.between(.12, .15)), .4 * weight(t, .016, 160))
 
 
 @makes(3)

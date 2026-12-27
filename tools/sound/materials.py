@@ -61,16 +61,29 @@ def lumps(t, count, fall, pitch, turns=2.5, start=0.03):
 
 # ---- Rock ----
 
+def rubble(t, seconds):
+    """Loose stones scrape along the ground and knock together in short, uneven runs."""
+    times = tumble(t, 90, seconds, 6)
+    edges = snaps(t, times, (470, 2400), 2, -9, wild=1.7)
+    slide = rustle(t, t.between(0, .9 * seconds, 140), (280, 3200), .025, 1.1)
+    scatter = low(mix(.61 * full(edges), .73 * full(slide)), 2600)
+    stones = t.lay([(at, t.between(.27, .68) * strike(t, **STONE, size=t.between(.71, 1.28))) for at in times[::8]])
+    return shape(mix(scatter, .75 * stones), (0, 0), (.14 * seconds, 1), (.6 * seconds, .55), (seconds, 0))
+
+
 def rock_step(t, stuff, heavy=0.4, grit=0.13, pitch=(1300, 5400)):
     return mix(foot(t, lambda: strike(t, **stuff)), heavy * weight(t, .017), grit * full(grains(t, under(t, 26), pitch, 1.4, hard=True)),
                .012 * hush(t, .15, 800, 3800))
 
 
 def rock_dig(t, stuff, chips, pitch=(900, 5200), heavy=0.6):
-    crack = grains(t, t.fading(34, .004), (900, 5600), 2, hard=True)
-    crumbs = grains(t, t.fading(110, .05, .006), pitch, 1.6, hard=True)
-    return mix(strike(t, **stuff, size=1.2), .7 * full(crack), .5 * lumps(t, 7, .045, chips), .26 * full(crumbs), heavy * weight(t, .026, 135),
-               .012 * hush(t, .28, 700, 3800))
+    # At half speed isolated ringing chips sound like drops. Break a few edges at once, then let the grit slide.
+    crack = snaps(t, t.fading(22, .006), (900, 4900), 2.2, -7, wild=1.7)
+    edges = snaps(t, tumble(t, 35, .14), chips, 3.1, -10, wild=1.9)
+    grit = rustle(t, t.fading(65, .041, .008), pitch, .009, 1.1)
+    rebound = later(.25 * strike(t, **stuff, size=.82), t.between(.03, .06))
+    blow = mix(strike(t, **stuff, size=1.08), rebound, .31 * full(crack), .29 * full(edges), .22 * full(grit), heavy * weight(t, .019, 165))
+    return echo(t, low(blow, 5300), .16, 2.8, 3500, .19)
 
 
 @makes(4)
@@ -90,7 +103,7 @@ def deepslate_step(t):
 
 @makes(3)
 def deepslate_dig(t):
-    return rock_dig(t, DEEPSLATE, (450, 1150), (700, 4200), .8)
+    return low(rock_dig(t, DEEPSLATE, (450, 1150), (700, 4200), .85), 2800)
 
 
 @makes(4)
@@ -115,18 +128,17 @@ def nether_brick_dig(t):
 
 @makes(4)
 def netherrack_step(t):
-    """Full of holes: it gives way with a crunch, and something in it is still wet."""
+    """A dry crust on a porous rock. The holes collapse underfoot."""
     crunch = grains(t, under(t, 120, .058, .007), (560, 3600), 1.0, .8, 3, hard=True)
     holes = snaps(t, under(t, 26, .058, .007), (480, 1800), 1.4, -13, wild=2.5)
-    return mix(foot(t, lambda: sole(t, .55, 560, 2, .0009, .4, .014, 175)), .6 * full(crunch), .55 * full(holes), .16 * full(bubbles(t, t.fading(4, .03, .012), (2, 4), .5)))
+    return mix(foot(t, lambda: sole(t, .55, 560, 2, .0009, .4, .014, 175)), .6 * full(crunch), .55 * full(holes), .025 * hush(t, .14, 700, 3100))
 
 
 @makes(3)
 def netherrack_dig(t):
     crunch = grains(t, tumble(t, 260, .18), (460, 3800), 1.1, .8, 3, hard=True)
     holes = snaps(t, tumble(t, 60, .18), (400, 1800), 1.5, -13, wild=2.5)
-    return mix(sole(t, .6, 420, 2.2, .0008, .55, .02, 160), .7 * full(crunch), .7 * full(holes), .4 * lumps(t, 7, .05, (380, 1000), 1.6),
-               .15 * full(bubbles(t, t.fading(7, .06, .02), (2, 5), .5)))
+    return mix(sole(t, .6, 420, 2.2, .0008, .55, .02, 160), .7 * full(crunch), .7 * full(holes), .05 * hush(t, .23, 450, 2300))
 
 
 # ---- Loose ground ----
@@ -270,12 +282,16 @@ def wood_step(t):
     return mix(foot(t, lambda: strike(t, **WOOD), .062, .22, 1300), .75 * weight(t, .021), .03 * full(grains(t, under(t, 14), (1200, 4000), 1.5, hard=True)))
 
 
+def split(t, pitch):
+    """A crack across the grain followed by a few fibres tearing lengthwise."""
+    crack = snaps(t, t.fading(16, .004), pitch, 2.7, -8, wild=1.6)
+    fibres = snaps(t, tumble(t, 44, .14), pitch, 1.5, -12, wild=2)
+    return mix(full(crack), later(.58 * full(fibres), t.between(.017, .035)))
+
+
 @makes(3)
 def wood_dig(t):
-    crack = grains(t, t.fading(26, .005), (700, 4400), 2.5, hard=True)
-    splinters = grains(t, t.fading(18, .05, .03), (800, 3200), 3.5, hard=True)
-    return mix(strike(t, **WOOD, size=1.12), .4 * full(crack), .13 * full(splinters), later(.28 * strike(t, **WOOD, size=t.between(.75, .95)), t.between(.07, .11)),
-               .6 * weight(t, .027, 130))
+    return mix(strike(t, **WOOD, size=1.12), .53 * split(t, (540, 2900)), .55 * weight(t, .024, 130))
 
 
 CANE = dict(dense=(1250, 6000, 3.2, 0.8), tones=[(610, 1), (1010, .6), (1690, .4), (2830, .15)], turns=9, share=0.75, contact=0.00025)
@@ -294,8 +310,8 @@ def bamboo_step(t):
 
 @makes(3)
 def bamboo_dig(t):
-    split = grains(t, t.fading(30, .006), (900, 5000), 2.2, hard=True)
-    return mix(full(canes(t, [0, t.between(.02, .04), t.between(.06, .09), t.between(.11, .16)], 1.12)), .45 * full(split), .3 * weight(t, .018, 170))
+    hollow = canes(t, [0, t.between(.024, .048), t.between(.09, .13)], 1.12)
+    return mix(.52 * full(hollow), split(t, (950, 4200)), .3 * weight(t, .018, 170))
 
 
 @makes(4)
@@ -319,7 +335,7 @@ def bone_step(t):
 def bone_dig(t):
     times = [0, *t.fading(6, .07, .03)]
     clatter = t.lay([(at, loud * strike(t, **BONE, size=size)) for at, loud, size in zip(times, [1, *t.between(.2, .6, 6)], [1.15, *t.octaves(.65, 1.2, 6)])])
-    return mix(clatter, .4 * full(grains(t, t.fading(30, .006), (900, 5000), 2, hard=True)), .35 * weight(t, .02, 160))
+    return mix(clatter, .64 * split(t, (1100, 4100)), .35 * weight(t, .02, 160))
 
 
 # ---- Metal, glass and crystal ----
@@ -357,10 +373,13 @@ def glass_step(t):
 @makes(3)
 def glass_dig(t):
     """It cracks, and the pieces ring as they fall, the small ones high and short."""
-    crack = snaps(t, t.fading(24, .005), (1100, 4400), 2.5, 0, wild=2)
-    times, sizes = np.append(0, t.fading(26, .085, .006)), t.octaves(.25, 1, 27)
-    pieces = t.lay([(at, loud * np.exp(-at / .2) * strike(t, **GLASS, size=size)) for at, loud, size in zip(times, t.between(.1, 1, 27) ** 1.4, sizes)])
-    return mix(.4 * full(crack), full(pieces), .5 * weight(t, .016, 170))
+    crack = snaps(t, t.fading(32, .009), (1250, 4900), 2.8, -5, wild=1.8)
+    times = t.fading(71, .083, .011)
+    # Small splinters keep a few high tones. Limit their spectrum before scaling it up.
+    shard = dict(GLASS, dense=(1200, 5100, 3, .2), turns=67)
+    pieces = t.lay([(at, loud * strike(t, **shard, size=size)) for at, loud, size in zip(times, t.between(.1, 1, len(times)), t.octaves(.31, .78, len(times)))])
+    shatter = mix(.27 * strike(t, **GLASS), 1.12 * full(crack), .82 * full(fade(pieces, .22)), .48 * weight(t, .016, 170))
+    return echo(t, shatter, .27, 3, 4900, .24)
 
 
 def chime(t, freq, fall=0.14):

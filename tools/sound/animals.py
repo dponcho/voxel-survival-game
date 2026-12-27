@@ -12,19 +12,22 @@ from materials import tumble, under
 def moo(t, seconds, pitch, opening, breath=0.01, rough=0.004):
     """`opening` is how far the mouth opens over time: closed is an m, open is something between o and u. The throat
     of a cow helps the second overtone most, which makes her sound hollow and large."""
-    folds = voice(t, pitch * (1 + 0.009 * t.wander(4, seconds)), 0.7, rough, 0.08, breath)
+    # The low, closed start breaks into a louder open call. Let it catch again as the breath runs out.
+    strain = (1 - opening) ** 2
+    pitch = pitch * (1 + .03 * t.wander(6, seconds) + (.016 + .065 * strain) * t.wander(32, seconds))
+    folds = voice(t, pitch, .61, .021 + rough, .16 + .37 * strain, .11 + breath + .33 * strain)
     size = t.about(1, 0.03)
-    out = throat(folds, (size * (225 + 130 * opening), 95, 1), (size * (710 + 270 * opening), 220, 0.15 + 1.35 * opening),
-                 (size * 1640, 360, 0.08 + 1.2 * opening), (size * 2550, 350, 0.02 + 0.3 * opening))
-    return low(out, 2700)
+    out = throat(folds, (size * (195 + 170 * opening), 100, 1), (size * (535 + 265 * opening), 150, .11 + 1.1 * opening),
+                 (size * 1310, 310, .06 + .54 * opening), (size * 2170, 350, .02 + .25 * opening))
+    return low(out * (1 + .17 * t.wander(12, seconds)), 2700)
 
 
 @makes(4)
 def cow_say(t):
     seconds, way = [(1.35, [(0, .58), (.22, .97), (.5, 1.05), (.8, 1), (1, .55)]), (1.05, [(0, .7), (.18, 1.03), (.5, .99), (.78, .92), (1, .58)]),
                     (1.6, [(0, .56), (.3, .92), (.6, 1), (.84, 1.07), (1, .62)]), (1.2, [(0, .62), (.2, 1.05), (.45, .97), (.8, .94), (1, .52)])][t.number - 1]
-    pitch = t.about(143, 0.05) * bend(seconds, *way)
-    opening = bend(seconds, (0, 0), (.07, .05), (t.between(.22, .34), 1), (.78, .85), (1, .1))
+    pitch = t.about(123, 0.05) * bend(seconds, *way)
+    opening = bend(seconds, (0, 0), (.12, .05), (t.between(.29, .43), 1), (.68, .83), (.91, .18), (1, .03))
     return shape(moo(t, seconds, pitch, opening), (0, 0), (.12 * seconds, .55), (t.between(.3, .45) * seconds, 1), (.75 * seconds, .85), (seconds, 0))
 
 
@@ -32,7 +35,7 @@ def cow_say(t):
 def cow_hurt(t):
     """The same voice, higher and out of breath."""
     seconds = t.about(0.92, 0.05)
-    pitch = t.about(182, .05) * bend(seconds, (0, .83), (.28, 1.08), (.6, 1), (1, .65))
+    pitch = t.about(169, .05) * bend(seconds, (0, .71), (.17, 1.15), (.55, .96), (1, .58))
     opening = bend(seconds, (0, .09), (.24, 1), (.7, .9), (1, .12))
     return shape(moo(t, seconds, pitch, opening, 0.1, 0.003), (0, 0), (.09 * seconds, .8), (.3 * seconds, 1), (.7 * seconds, .85), (seconds, 0))
 
@@ -99,13 +102,14 @@ def sheep_say(t):
     """The tremor is in both the pitch and the strength, and never quite even."""
     seconds = [.85, .68, 1.0][t.number - 1]
     tremor = np.sin(2 * np.pi * np.cumsum(t.about(11.5, .08) * (1 + .15 * t.wander(5, seconds))) / RATE)
-    pitch = t.about(164, .06) * bend(seconds, (0, .76), (.16, 1.02), (.6, 1), (1, .88)) * (1 + .012 * tremor + .008 * t.wander(9, seconds))
-    folds = voice(t, pitch, 0.56, 0.013, 0.2, 0.09)
+    crest, end = [(.18, .71), (.39, .93), (.27, .78)][t.number - 1]
+    pitch = t.about(166, .06) * bend(seconds, (0, .65), (crest, 1.1), (.72, .95), (1, end)) * (1 + .046 * tremor + .026 * t.wander(12, seconds))
+    folds = voice(t, pitch, .55, .033, .25, .16)
     opening, size = bend(seconds, (0, 0), (.08, 1), (.8, .95), (1, .5)), t.about(1, 0.035)
     out = throat(folds, (size * (330 + 350 * opening), 75, 1), (size * (1100 + 320 * opening), 200, .1 + 1.05 * opening),
                  (size * 2450, 480, .05 + 1.05 * opening), (size * 3400, 450, .03 * opening))
     steady = np.clip(np.arange(len(out)) / RATE / .12, 0, 1)
-    return low(shape(out * (1 + .24 * tremor * steady), (0, 0), (.04, .6), (.2 * seconds, 1), (.7 * seconds, .75), (seconds, 0)), 4600)
+    return low(shape(out * (1 + .41 * tremor * steady), (0, 0), (.04, .6), (crest * seconds, 1), (.7 * seconds, .75), (seconds, 0)), 4200)
 
 
 # ---- Hen ----
@@ -113,20 +117,21 @@ def sheep_say(t):
 def cluck(t, seconds, loud=1.0, up=1.0):
     """A hen's voice box lies deep in the breast. One narrow tone comes out, and every second turn of it is weaker."""
     up = up * t.about(1, .05)
-    folds = voice(t, 504 * up * bend(seconds, (0, 1.08), (.38, 1), (1, .94)), 0.8, 0.014, 0.38, 0.75)
-    glide = up ** .5 * bend(seconds, (0, .89), (.38, 1), (1, .91))
-    out = throat(folds, (834 * glide, 75, 1), (2050 * glide, 170, .09), (2850, 260, .08))
-    return loud * shape(full(out), (0, 0), (.36 * seconds, 1), (.66 * seconds, .7), (seconds, 0))
+    pitch = 507 * up * bend(seconds, (0, 1.04), (.26, 1.1), (.61, .99), (1, .83))
+    folds = voice(t, pitch * (1 + .037 * t.wander(29, seconds)), .77, .024, .41, .68)
+    glide = up ** .5 * bend(seconds, (0, .85), (.33, 1.06), (1, .86))
+    out = throat(folds, (837 * glide, 95, 1), (1800 * glide, 205, .17), (2850, 260, .12))
+    return loud * shape(full(out), (0, 0), (.27 * seconds, 1), (.69 * seconds, .72), (seconds, 0))
 
 
 @makes(3)
 def hen_say(t):
     out, at = [], 0
-    for seconds, loud, up in ([(.08, .6, .95), (.09, .7, .98), (.2, 1, 1.22)], [(.09, .75, 1), (.24, 1, 1.26)],
-                              [(.075, .5, .93), (.075, .6, .96), (.085, .7, 1), (.21, 1, 1.22)])[t.number - 1]:
+    for seconds, loud, up in ([(.08, .6, .95), (.09, .7, .98), (.2, 1, 1.22)], [(.21, 1, 1.22), (.091, .67, .93)],
+                              [(.078, .62, .93), (.082, .82, 1.04), (.16, 1, 1.15), (.083, .64, 1.03)])[t.number - 1]:
         out.append((at, cluck(t, t.about(seconds, .08), loud, up)))
         at += seconds + t.between(.075, .13)
-    return low(t.lay(out), 6000)
+    return echo(t, low(t.lay(out), 5400), .21, 3, 3300, .14)
 
 
 @makes(2)
