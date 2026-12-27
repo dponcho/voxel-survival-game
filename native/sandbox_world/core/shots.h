@@ -5,12 +5,17 @@ namespace cairn {
 // What flies through the air until it hits something: arrows, the fire of blazes, and snowballs, eggs and
 // ender pearls that somebody has thrown. By the rules of Java Edition arrows stay where they get stuck, and
 // whoever shot them can take them back. Eyes of ender fly through everything, towards the nearest stronghold,
-// and come to their end after four seconds. Time counts in ticks, 20 in a second.
+// and come to their end after four seconds. Sparks of city guards follow the player from axis to axis, around
+// corners, and let go of the ground whom they hit. Time counts in ticks, 20 in a second.
+
+// Nobody can hold a spark, so it has no number among the things.
+constexpr uint16_t SPARK = 0xFFF0;
+
 class Shots {
 public:
     using Stage = Creatures::Stage;
     struct Shot {
-        uint16_t item;           // ARROW, FIRE_CHARGE, SNOWBALL, EGG, ENDER_PEARL or EYE_OF_ENDER.
+        uint16_t item;           // ARROW, FIRE_CHARGE, SNOWBALL, EGG, ENDER_PEARL, EYE_OF_ENDER or SPARK.
         double x, y, z;
         double speed[3];         // In blocks per tick.
         float points;            // What it costs for every block per tick.
@@ -26,7 +31,8 @@ public:
         uint8_t sun = 15, lamp = 0; // How light it is there,
         bool is_lit = false;        // once somebody has looked.
         double before[3]{};
-        double drive[3]{};       // Fire gets faster by this in every tick.
+        double drive[3]{};       // Fire gets faster by this in every tick, and a spark takes on this speed.
+        int axis = -1, goes = 0; // The axis along which a spark flies, or -1, and for how many more ticks.
         double aim[3]{};         // Where an eye of ender is heading for,
         bool lasts = false;      // and whether it is still whole when it comes down.
     };
@@ -58,8 +64,9 @@ public:
         for (int a = 0; a < 3; ++a) shot.drive[a] = way[a] / length * 0.1;
         return shot;
     }
-    // What a creature shoots: fire if it is a blaze, and otherwise an arrow.
+    // What a creature shoots: fire if it is a blaze, a spark if it is a city guard, and otherwise an arrow.
     void shoot_by(const Creature &c, const double (&way)[3], int difficulty, Dice &dice) {
+        if (c.species == CITY_GUARD) { add(SPARK, { std::floor(c.x) + 0.5, std::floor(c.y) + 0.5, std::floor(c.z) + 0.5 }, { 0, 0, 0 }, 0, false, false, c.number).axis = 1; return; }
         if (c.species == BLAZE) { spit({ c.x, c.y + c.high() / 2 + 0.5, c.z }, way, c.number); return; }
         shoot(ARROW, { c.x, c.y + c.eyes() - 0.1, c.z }, way, 1.6, 14 - 4 * difficulty, ARROW_POINTS + 0.11f * float(difficulty), false, false, c.number, dice);
     }
@@ -86,6 +93,23 @@ public:
     void find(const Box &box, Give &&give) const {
         for (const Shot &shot : all) if (shot.stuck && shot.by_player && shot.item == ARROW && shot.age > 7 && overlap(box, { { shot.x - 0.25, shot.y - 0.25, shot.z - 0.25 }, { shot.x + 0.25, shot.y + 0.25, shot.z + 0.25 } })) give(shot);
     }
+    // Whoever hits a spark puts it out. "way" leads from their eyes as far as they reach, or to what they would hit
+    // otherwise. Returns whether there was one.
+    bool put_out(Stage &s, const double (&from)[3], const double (&way)[3]) {
+        size_t best = all.size();
+        double first = 1;
+        int side = 0;
+        for (size_t n = 0; n < all.size(); ++n) {
+            const Shot &shot = all[n];
+            if (shot.item != SPARK) continue;
+            const double share = enters({ { shot.x - 0.35, shot.y - 0.35, shot.z - 0.35 }, { shot.x + 0.35, shot.y + 0.35, shot.z + 0.35 } }, from, way, side);
+            if (share <= first) { first = share; best = n; }
+        }
+        if (best == all.size()) return false;
+        fade(s, all[best].x, all[best].y, all[best].z, true);
+        all.erase(all.begin() + long(best));
+        return true;
+    }
     void take(uint32_t number) { all.erase(std::remove_if(all.begin(), all.end(), [number](const Shot &shot) { return shot.number == number; }), all.end()); }
 
     std::vector<Shot> all;
@@ -109,6 +133,15 @@ private:
         if (here == Physics::Ground::UNKNOWN) return true;
         if (++shot.age > LASTS || shot.y < s.bottom - VOID_BEGINS) return false;
         if (shot.item == EYE_OF_ENDER) return seek(s, shot);
+        const bool is_spark = shot.item == SPARK;
+        if (is_spark) {
+            if (s.difficulty == PEACEFUL) return false;
+            if (shot.goes <= 0) turn(s, shot);
+            if (s.player.is_there && s.player.is_prey) for (int a = 0; a < 3; ++a) {
+                shot.drive[a] = std::clamp(shot.drive[a] * 1.025, -1.0, 1.0);
+                shot.speed[a] += (shot.drive[a] - shot.speed[a]) * 0.2;
+            } else shot.speed[1] -= 0.04; // Nobody is left whom it could follow.
+        }
         if (shot.stuck) {
             if (get(shot.cell[0], shot.cell[1], shot.cell[2]) == shot.in) return true;
             // What it was stuck in is gone, so it falls.
@@ -129,15 +162,15 @@ private:
             first = share;
             return true;
         };
-        for (Creature &c : creatures.all) if (c.dying == 0 && (c.number != shot.shooter || shot.age > LEAVES_SHOOTER) && std::abs(c.x - shot.x) < 6 && std::abs(c.z - shot.z) < 6 && meets(c.box())) hit = &c;
+        for (Creature &c : creatures.all) if (c.dying == 0 && (c.number != shot.shooter || (shot.age > LEAVES_SHOOTER && !is_spark)) && std::abs(c.x - shot.x) < 6 && std::abs(c.z - shot.z) < 6 && meets(c.box())) hit = &c;
         const double fast = std::sqrt(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]);
         const bool burns = shot.item == FIRE_CHARGE;
-        float points = shot.item == ARROW ? std::ceil(float(fast) * shot.points) : burns ? 5.0f : 0.0f;
+        float points = shot.item == ARROW ? std::ceil(float(fast) * shot.points) : burns ? 5.0f : is_spark ? 4.0f : 0.0f;
         if (shot.critical) points += float(s.dice.roll(int(points / 2) + 2));
         if (s.player.is_there && s.player.is_prey && (!shot.by_player || shot.age > LEAVES_SHOOTER) && meets(s.player.box())) {
             const double at[3] = { shot.x, shot.y, shot.z };
             const bool blocked = s.player.shields(at);
-            if (points > 0 || !blocked) s.attacks.push_back({ burns ? Harm::FIREBALL : Harm::ARROW, points, { shot.x, shot.y, shot.z }, { fast > 0 ? way[0] / fast * SHOVE : 0, SHOVE, fast > 0 ? way[2] / fast * SHOVE : 0 }, blocked, 0, 0, burns && !blocked ? 100 : 0 });
+            if (points > 0 || !blocked) s.attacks.push_back({ burns ? Harm::FIREBALL : is_spark ? Harm::SPARK : Harm::ARROW, points, { shot.x, shot.y, shot.z }, { fast > 0 ? way[0] / fast * SHOVE : 0, SHOVE, fast > 0 ? way[2] / fast * SHOVE : 0 }, blocked, 0, 0, burns && !blocked ? 100 : 0, is_spark && !blocked ? Life::LONGEST_LIFT : 0 });
             if (blocked && shot.item == ARROW) return bounce(shot);
             if (points > 0) sticks(s, shot);
             return splash(s, shot, first, way);
@@ -147,7 +180,7 @@ private:
             const double back[3] = { shot.x - way[0] * 4, shot.y, shot.z - way[2] * 4 };
             if (shot.item == SNOWBALL && hit->species == BLAZE) points = 3;
             if (burns && !is_fireproof(hit->species)) hit->burns = std::max(hit->burns, 100);
-            if (!creatures.hurt(s, *hit, burns ? Harm::FIREBALL : Harm::ARROW, points, back, shot.by_player) && shot.item == ARROW) return bounce(shot);
+            if (!creatures.hurt(s, *hit, burns ? Harm::FIREBALL : is_spark ? Harm::SPARK : Harm::ARROW, points, back, shot.by_player) && shot.item == ARROW) return bounce(shot);
             sticks(s, shot);
             return splash(s, shot, first, way);
         }
@@ -171,6 +204,17 @@ private:
         shot.x += way[0];
         shot.y += way[1];
         shot.z += way[2];
+        if (is_spark) {
+            s.chips.mote(shot.x - way[0], shot.y - way[1], shot.z - way[2], s.dice);
+            const int now[3] = { int(std::floor(shot.x)), int(std::floor(shot.y)), int(std::floor(shot.z)) }, goal[3] = { int(std::floor(s.player.x)), int(std::floor(s.player.y)), int(std::floor(s.player.z)) };
+            // It turns where something is in its way, and where it is as far along its axis as the player.
+            if (--shot.goes > 0 && shot.axis >= 0) {
+                int next[3] = { now[0], now[1], now[2] };
+                next[shot.axis] += shot.drive[shot.axis] > 0 ? 1 : -1;
+                if (now[shot.axis] == goal[shot.axis] || !is_free(get(next[0], next[1], next[2]))) turn(s, shot);
+            }
+            return true;
+        }
         if (shot.critical) for (int n = 0; n < 2; ++n) s.chips.speck(Chips::SPARK, shot.x - way[0] * n / 2, shot.y - way[1] * n / 2, shot.z - way[2] * n / 2, 0, 0, 0, 0.05f, 8, 0.002f, 0.9f);
         if (burns) {
             const double drag = is_water(here) ? 0.8 : 0.95;
@@ -197,10 +241,48 @@ private:
         if (shot.item == ENDER_PEARL && shot.by_player) landed.push_back({ shot.x, shot.y, shot.z }); // Not where the wall is.
         const double x = shot.x + way[0] * share, y = shot.y + way[1] * share, z = shot.z + way[2] * share;
         if (shot.item == FIRE_CHARGE) { for (int n = 0; n < 6; ++n) s.chips.flicker(x, y, z, s.dice); return false; }
+        if (shot.item == SPARK) { fade(s, x, y, z, false); return false; }
         if (shot.item == ENDER_PEARL) for (int n = 0; n < 24; ++n) s.chips.mote(x, y, z, s.dice);
         else for (int n = 0; n < 8; ++n) s.chips.crumb(shot.item, x, y, z, (s.dice.roll(201) - 100) / 1000.0, s.dice.roll(150) / 1000.0, (s.dice.roll(201) - 100) / 1000.0, Chips::Look(), s.dice);
         if (shot.item == EGG && s.dice.roll(8) == 0) for (int chicks = s.dice.roll(32) == 0 ? 4 : 1; chicks > 0; --chicks) hatched.push_back({ x, y, z });
         return false;
+    }
+    static bool is_free(uint16_t block) { return block != Physics::Ground::UNKNOWN && !is_solid(block) && liquid_in(block) == Liquid::NONE; }
+    static void fade(Stage &s, double x, double y, double z, bool by_hand) {
+        for (int n = 0; n < 12; ++n) s.chips.mote(x, y, z, s.dice);
+        s.noises.note(Noise::FADES, SPARK, x, y, z, by_hand ? 1.0f : 0.0f);
+    }
+    // Where a spark flies next: along another axis that brings it nearer to the middle of the player, if there is
+    // nothing in the way. Two blocks from them it goes straight on.
+    static void turn(Stage &s, Shot &shot) {
+        const double goal[3] = { std::floor(s.player.x) + 0.5, s.player.y + s.player.high / 2, std::floor(s.player.z) + 0.5 }, at[3] = { shot.x, shot.y, shot.z };
+        double way[3] = { goal[0] - at[0], goal[1] - at[1], goal[2] - at[2] };
+        const int before = shot.axis;
+        shot.axis = -1;
+        if (way[0] * way[0] + way[1] * way[1] + way[2] * way[2] >= 4) {
+            const int here[3] = { int(std::floor(at[0])), int(std::floor(at[1])), int(std::floor(at[2])) };
+            const auto leads_on = [&](int axis, int side) {
+                int next[3] = { here[0], here[1], here[2] };
+                next[axis] += side;
+                return is_free(s.ground.get(next[0], next[1], next[2]));
+            };
+            int good[3], count = 0;
+            for (int a = 0; a < 3; ++a) if (a != before && int(std::floor(goal[a])) != here[a] && leads_on(a, goal[a] > at[a] ? 1 : -1)) good[count++] = a;
+            int axis, side;
+            if (count > 0) {
+                axis = good[s.dice.roll(count)];
+                side = goal[axis] > at[axis] ? 1 : -1;
+            } else {
+                axis = s.dice.roll(3);
+                side = s.dice.roll(2) * 2 - 1;
+                for (int n = 0; n < 5 && !leads_on(axis, side); ++n) { axis = s.dice.roll(3); side = s.dice.roll(2) * 2 - 1; }
+            }
+            shot.axis = axis;
+            for (int a = 0; a < 3; ++a) way[a] = a == axis ? side : 0;
+        }
+        const double length = std::max(std::sqrt(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]), 1e-6);
+        for (int a = 0; a < 3; ++a) shot.drive[a] = way[a] / length * 0.15;
+        shot.goes = 10 + 10 * s.dice.roll(5);
     }
     // An eye of ender goes on its way. It rises, slowly at first, until it is above where it is heading for.
     static bool seek(Stage &s, Shot &shot) {

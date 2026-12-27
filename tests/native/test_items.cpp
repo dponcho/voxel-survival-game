@@ -155,7 +155,7 @@ static void check_recipes() {
         before = have.size();
         std::vector<uint16_t> tools{ AIR };
         for (const uint16_t item : have) if (tool_of(item) != Tool::NONE) tools.push_back(item);
-        for (const Species kind : { COW, PIG, SHEEP, CHICKEN, ZOMBIE, SKELETON, SPIDER, SMOULDER, ENDER_WALKER, BLAZE, CHARRED_SKELETON }) for (int n = 0; n < 60; ++n) {
+        for (const Species kind : { COW, PIG, SHEEP, CHICKEN, ZOMBIE, SKELETON, SPIDER, SMOULDER, ENDER_WALKER, BLAZE, CHARRED_SKELETON, CITY_GUARD }) for (int n = 0; n < 60; ++n) {
             Creature c;
             c.species = kind;
             c.colour = natural_colour(dice);

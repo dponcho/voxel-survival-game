@@ -1,4 +1,4 @@
-"""The pictures of what blazes and ender walkers leave behind, for draw_items.py. In the maps "o" is the
+"""The pictures of what blazes, ender walkers and city guards leave behind, for draw_items.py. In the maps "o" is the
 rim, "l", "m" and "d" are light, middle and dark, and "w" is a glint."""
 
 ROD = """
@@ -111,6 +111,26 @@ ommddo.ss..oo...
 """
 
 
+SHELL = """
+................
+.......oo.......
+......olmo......
+.....ollvmo.....
+....ollvmmdo....
+...ollvmmmmdo...
+..ollvmmvmmmdo..
+..olvmmvvmmmdo..
+..olvmmvvvmmdo..
+..olvmmvvmmmdo..
+..ommvmmvmmddo..
+...ommvmmmddo...
+...oommvmmdoo...
+....ooiiiioo....
+.....oiiiio.....
+......oooo......
+"""
+
+
 def drawings():
     pearl = {"o": "0e3436", "l": "7fd6c2", "m": "2f8f86", "d": "175a5b", "w": "e6fff6", "v": "5b3fae"}
     return {
@@ -119,5 +139,6 @@ def drawings():
         "ENDER_PEARL": (PEARL, pearl),
         "EYE_OF_ENDER": (EYE, {**pearl, "l": "c6f7d4", "m": "6fd8b4", "d": "2f9a8d", "o": "1c3a3f", "k": "0c1420"}),
         "FIRE_CHARGE": (CHARGE, {"o": "2a1712", "k": "3b2620", "y": "f08a22", "F": "ffd45a", "f": "e85a18"}),
+        "GUARD_SHELL": (SHELL, {"o": "4b2f52", "l": "f1e9c6", "m": "d3c897", "d": "a5986c", "v": "8d5f93", "i": "7c3f88"}),
         "NETHER_WART": (WARTS, {"o": "3d0c10", "l": "d65a48", "m": "a82a2a", "d": "701518", "w": "f0988a", "s": "5a1c1c"}),
     }

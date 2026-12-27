@@ -32,9 +32,9 @@ public:
     // are creatures: a table for those that sleep, and those near the player in the text about
     // them, which also knows what they wear, how dangerous the world is and where their bed stands.
     // Since 6 there are portals, since 7 stairs, doors and everything else that houses are built from,
-    // since 8 old places, fields and villagers, and since 9 strongholds, fortresses, the way into the
-    // End and back, and chests that share what is in them.
-    static constexpr int FORMAT = 9;
+    // since 8 old places, fields and villagers, since 9 strongholds, fortresses, the way into the
+    // End and back, and chests that share what is in them, and since 10 cities with their guards.
+    static constexpr int FORMAT = 10;
 
     // One column as the file has it.
     struct Record {

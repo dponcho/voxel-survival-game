@@ -165,12 +165,24 @@ struct Arrival {
     }
 };
 
+// Something that the game sets up on the ground when somebody comes near, in worlds of earlier versions as well.
+// Where somebody has built something, it stands a little farther out.
+struct Spots {
+    int reach, high;    // So far around its middle it changes something, and so high.
+    int spacing, rings; // How far it is to the next place, and how often it may be moved.
+    // Calls visit(x, z) for one possible middle after the other, until it returns true.
+    template <class Visit>
+    bool each(int x, int z, Visit visit) const {
+        for (int ring = 0; ring <= rings; ++ring) for (int k = -ring; k <= ring; ++k) for (int i = -ring; i <= ring; ++i)
+            if (std::max(std::abs(i), std::abs(k)) == ring && visit(x + i * spacing, z + k * spacing)) return true;
+        return false;
+    }
+};
 // There is no dragon to be beaten yet, so the way back stands open from the start: the same ring of
-// frames on the ground in the middle of the main island. Nobody can break it. The game sets it up
-// when somebody comes near, in worlds of earlier versions as well.
+// frames on the ground in the middle of the main island. Nobody can break it.
 struct WayBack {
-    static constexpr int REACH = 3, HIGH = 5; // So far around its middle it changes something, and so high.
-    static constexpr int SPACING = 8, RINGS = 3; // Where somebody has built something, it stands a little farther out.
+    static constexpr int REACH = 3, HIGH = 5;
+    static constexpr Spots SPOTS{ REACH, HIGH, 8, 3 };
     // "y" is the first free cell above the highest ground there (see level_around). "get" gives the blocks that are there.
     template <class Get, class Put>
     static void raise(const Get &get, int x, int y, int z, Put put) {
@@ -184,12 +196,28 @@ struct WayBack {
         each_frame(x, z, [&](int i, int k) { put(i, y, k, uint16_t(END_FRAME_FILLED)); });
         open_ring(x, y, z, put);
     }
-    // Calls visit(x, z) for one possible middle after the other, until it returns true.
-    template <class Visit>
-    static bool each_place(Visit visit) {
-        for (int ring = 0; ring <= RINGS; ++ring) for (int k = -ring; k <= ring; ++k) for (int i = -ring; i <= ring; ++i)
-            if (std::max(std::abs(i), std::abs(k)) == ring && visit(i * SPACING, k * SPACING)) return true;
-        return false;
+};
+// Eight gates stand around it, and each leads to the islands far out on its side, where another one leads back.
+// In Java Edition a gate opens every time that somebody has beaten the dragon, and it hangs in the air.
+struct Gate {
+    static constexpr int REACH = 2, HIGH = 5;
+    static constexpr Spots SPOTS{ REACH, HIGH, 6, 1 };
+    static constexpr int COUNT = 8, AWAY = 76, FAR_AWAY = 840; // How far they are from the middle, and the others at least.
+    static constexpr int PLACES[COUNT][2] = { { 70, 29 }, { 29, 70 }, { -29, 70 }, { -70, 29 }, { -70, -29 }, { -29, -70 }, { 29, -70 }, { 70, -29 } };
+    // Steps lead up to a film from all sides, between four pillars with lights. "y" is the height of the film.
+    template <class Get, class Put>
+    static void raise(const Get &get, int x, int y, int z, Put put) {
+        for (int k = -REACH; k <= REACH; ++k) for (int i = -REACH; i <= REACH; ++i) {
+            const bool is_corner = std::abs(i) == REACH && std::abs(k) == REACH;
+            put(x + i, y - 1, z + k, uint16_t(is_corner ? PURPUR : i == 0 && k == 0 ? OBSIDIAN : END_STONE_BRICKS));
+            for (int j = y - 2; j > y - 2 - HIGH && get(x + i, j, z + k) == AIR; --j) put(x + i, j, z + k, uint16_t(END_STONE));
+            for (int j = y; j < y + HIGH; ++j) put(x + i, j, z + k, uint16_t(!is_corner || j == y + HIGH - 1 ? AIR : j == y + HIGH - 2 ? END_ROD_UP : PURPUR_PILLAR));
+        }
+        const uint16_t steps = first_form(PURPUR_STAIRS_WEST);
+        for (int n = -1; n <= 1; ++n) { put(x + n, y, z - 1, uint16_t(steps + 3)); put(x + n, y, z + 1, uint16_t(steps + 2)); }
+        put(x - 1, y, z, uint16_t(steps + 1));
+        put(x + 1, y, z, steps);
+        put(x, y, z, uint16_t(END_GATEWAY));
     }
 };
 } // namespace cairn

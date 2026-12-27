@@ -288,8 +288,17 @@ static void check_withering() {
     well.withered = Life::LONGEST_WITHER;
     well.eat(MILK_BUCKET, 0);
     assert(well.withered == 0);
+    // The ground lets go of somebody for ten seconds, unless they drink milk.
+    well.lifted = Life::LONGEST_LIFT;
+    for (int t = 0; t < 199; ++t) well.tick(0, false);
+    assert(well.lifted == 1);
+    well.tick(0, false);
+    assert(well.lifted == 0);
+    well.lifted = 100;
+    well.eat(MILK_BUCKET, 0);
+    assert(well.lifted == 0);
     // What the newcomers do is an attack, and grows with the danger of the world.
-    for (const Harm by : { Harm::WALKER, Harm::BLAZE, Harm::FIREBALL, Harm::CHARRED, Harm::SILVERFISH }) assert(is_attack(by) && armour_helps(by));
+    for (const Harm by : { Harm::WALKER, Harm::BLAZE, Harm::FIREBALL, Harm::CHARRED, Harm::SILVERFISH, Harm::SPARK }) assert(is_attack(by) && armour_helps(by));
     assert(is_fiery(Harm::FIREBALL) && !is_fiery(Harm::WITHERING) && !is_attack(Harm::WITHERING));
 }
 

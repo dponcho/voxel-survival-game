@@ -27,7 +27,7 @@ and travel to any place, and a button on the pause screen lets you try survival 
 | Swap what is in your two hands | F |
 | Open the bag, put on armour and craft by hand | E |
 | Throw one away, or the whole stack | Q, or Ctrl with Q |
-| Change the difficulty, open the options or leave. In creative also travel to a biome, another world, the nearest village, stronghold or fortress or any coordinates, skip to an hour of the day, and try survival | Esc |
+| Change the difficulty, open the options or leave. In creative also travel to a biome, another world, the nearest village, stronghold, fortress or End city or any coordinates, skip to an hour of the day, and try survival | Esc |
 
 **Staying alive** works as in Java Edition. You have ten hearts, and ten loaves for how well fed
 you are. Falls of more than three blocks, stalagmites, deep water, lava, fire, magma, cacti,
@@ -99,6 +99,12 @@ make an eye of ender. Let one go, and it flies towards the nearest stronghold; m
 again. The twelve frames in the hall of the portal want an eye each. There is no dragon yet, so the way back
 stands open in the middle of the island. A pearl that you throw takes you along, for two and a half hearts,
 and every ender chest holds the same things, wherever you open one.
+
+**End cities** stand on the islands far out: towers of purpur and pale brick that bridges join high above the
+land, one of them with a treasure in it, and here and there a ship at the end of a bridge. Eight gates around
+the middle of the main island lead to those islands and back. City guards sit in the towers, buds of stone that
+open when you come near. The sparks they send out follow you around corners, and whoever is hit floats upwards
+for ten seconds and then falls. Hit a spark to put it out, hold a shield against it, or drink milk.
 
 **A day** takes 20 minutes, as in Java Edition. Nights are dim and caves are black, so make
 torches from sticks and coal or charcoal. **Water and lava** run, and **sand and gravel**

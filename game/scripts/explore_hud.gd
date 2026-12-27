@@ -37,7 +37,7 @@ const CAUSES: Array[String] = ["", "That was a long way down.", "A stalagmite st
 	"The flames did not go out in time.", "You stayed in the fire for too long.", "That ground was hotter than it looked.", "The cactus was not in the mood for company.",
 	"The thorns were too much.", "The ground closed over your head.", "There was nothing left to eat.", "The snow was too cold and too deep.", "There is no ground down there.",
 	"A zombie got hold of you.", "The spider was faster.", "An arrow found you.", "You stood too close to a smoulder.", "Beds and this place do not get along.", "The poison was too strong.", "That was one blow too many.",
-	"You withered away.", "Some would rather not be looked at.", "The blaze did not like company.", "A ball of fire hit you.", "The charred skeleton swung harder.", "There was more in the walls than stone."]
+	"You withered away.", "Some would rather not be looked at.", "The blaze did not like company.", "A ball of fire hit you.", "The charred skeleton swung harder.", "There was more in the walls than stone.", "The spark of a guard was too bright."]
 const TIPS := ["Hold the left mouse button to mine and the right one to place.", "Hold Shift to lean out over an edge without falling.",
 	"E opens your bag, where you can also craft: planks from wood, then a crafting table.", "Esc opens the menu, where you can travel to any biome."]
 const SURVIVAL_TIPS := ["Hold the left mouse button to mine and the right one to place, to eat, to draw a bow and to raise a shield.",

@@ -234,9 +234,10 @@ private:
     }
 };
 
-// Calls set(x, y, z, block) for everything but air in a box, relative to its corner.
-template <class Set>
-void build_end_box(uint32_t seed, int x, int y, int z, int size_x, int size_y, int size_z, Set set) {
+// Calls set(x, y, z, block) for everything but air in a box, relative to its corner. "may_grow(x, y, z)" says
+// whether there is space for a tree whose foot is there.
+template <class Set, class May>
+void build_end_box(uint32_t seed, int x, int y, int z, int size_x, int size_y, int size_z, Set set, May may_grow) {
     constexpr int S = EndLand::SIZE;
     if (y >= END_TOP || y + size_y <= END_BOTTOM) return;
     const auto pillars = end_pillars(seed);
@@ -250,7 +251,7 @@ void build_end_box(uint32_t seed, int x, int y, int z, int size_x, int size_y, i
             const ChorusTree tree(seed, i, k);
             if (!tree.found || tree.x + R < first_x || tree.z + R < first_z || tree.x - R >= end_x || tree.z - R >= end_z) continue;
             const int ground = end_outer_column(seed, tree.x, tree.z).top;
-            if (y < ground + ChorusTree::TALL && y + size_y > ground) trees.push_back({ tree, ground });
+            if (y < ground + ChorusTree::TALL && y + size_y > ground && may_grow(tree.x, ground, tree.z)) trees.push_back({ tree, ground });
         }
         if (y >= END_STONE_TOP && !by_pillars && trees.empty()) continue;
         const EndLand land(seed, cx, cz);
@@ -273,6 +274,11 @@ void build_end_box(uint32_t seed, int x, int y, int z, int size_x, int size_y, i
             }
         }
     }
+}
+
+template <class Set>
+void build_end_box(uint32_t seed, int x, int y, int z, int size_x, int size_y, int size_z, Set set) {
+    build_end_box(seed, x, y, z, size_x, size_y, size_z, set, [](int, int, int) { return true; });
 }
 
 // The first free block above ground that is level for `side` blocks each way, with
@@ -298,7 +304,9 @@ inline Place end_spawn(uint32_t seed) {
     return {};
 }
 // Where to arrive in the nearest patch of a biome, a little away from its border.
-inline Place find_end_biome(uint32_t seed, Biome wanted, int near_x, int near_z) {
+// "is_free(x, z)" says whether nothing is built there.
+template <class Is>
+Place find_end_biome(uint32_t seed, Biome wanted, int near_x, int near_z, Is is_free) {
     if (wanted == THE_END_BIOME) return end_spawn(seed);
     constexpr int step = 16, edge = 8192 - 32;
     const int inside = wanted == END_BARRENS ? 3 : 10;
@@ -307,9 +315,10 @@ inline Place find_end_biome(uint32_t seed, Biome wanted, int near_x, int near_z)
             const int x = near_x + step * along, z = near_z + step * row;
             if (std::max(std::abs(x), std::abs(z)) > edge) continue;
             const auto is_there = [&](int i, int k) { return end_biome(seed, x + i, z + k) == wanted; };
-            if (!is_there(0, 0) || !is_there(inside, 0) || !is_there(-inside, 0) || !is_there(0, inside) || !is_there(0, -inside)) continue;
+            if (!is_there(0, 0) || !is_there(inside, 0) || !is_there(-inside, 0) || !is_there(0, inside) || !is_there(0, -inside) || !is_free(x, z)) continue;
             if (const int y = end_level_ground(seed, x, z, 3)) return { x, y, z, true };
         }
     return {};
 }
+inline Place find_end_biome(uint32_t seed, Biome wanted, int near_x, int near_z) { return find_end_biome(seed, wanted, near_x, near_z, [](int, int) { return true; }); }
 } // namespace cairn

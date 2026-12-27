@@ -132,6 +132,8 @@ func _run() -> void:
 		await _pearl_checks()
 		await _vault_checks()
 		await _stranger_checks()
+		await _guard_checks()
+		await _city_checks()
 		await _field_checks()
 		await _find_checks()
 		await _village_checks()
@@ -702,7 +704,7 @@ func _end_checks() -> void:
 	var back: Vector3i = game.portals.way_back
 	_expect(_name_at(back + Vector3i.DOWN) == "End portal" and absi(back.x) <= 24 and absi(back.z) <= 24, "The way back stands in the middle of the island")
 	game.portals.way_back = null
-	_expect(game.world.blocks.raise_way_back(game.world.terrain) == back, "There is only one")
+	_expect(game.world.blocks.raise_way_back(game.world.terrain) == back + Vector3i.DOWN, "There is only one")
 	game.player = Vector3(back) + Vector3(0.5, -0.6, 0.5)
 	if not await _passed(): return
 	var start := game.world.spawn_point() if game.world.blocks.dimension == CairnWorld.OVERWORLD else Vector3.INF
@@ -1842,6 +1844,98 @@ func _hurry(times: int) -> void:
 	Engine.physics_ticks_per_second = 60 * times
 	Engine.time_scale = times
 	Engine.max_physics_steps_per_frame = 8 * times
+
+# What a city guard sends out follows the player around, and lets them float.
+func _guard_checks() -> void:
+	var middle := await _back_home(12)
+	var blocks := game.world.blocks
+	_nobody()
+	game.set_difficulty(2)
+	game._change_mode()
+	await _rest(middle)
+	Sounds.main.history.clear()
+	Sounds.main.keeps_history = true
+	var ground := Vector3(middle) + Vector3(0.5, 0, 0.5)
+	var guard := _meet("City guard", ground + Vector3(0, 0, -7))
+	if not await _until(func() -> bool: return _health() < 20, 25, "a spark hits"): return
+	_expect(game.survival.life.get_harm() == CairnLife.SPARK and absf(20 - _health() - 4) < 0.01 and game.survival.life.is_lifted(), "It costs four points, and the ground lets go (%.1f)" % (20 - _health()))
+	game.world.blocks.minds = false
+	await _ticks(60)
+	var low := game.player.y
+	await _ticks(120)
+	_expect(absf(game.player.y - low - 1.81) < 0.12 and not game.grounded, "The player floats upwards, nearly one block in a second (%.2f in two)" % (game.player.y - low))
+	_expect(blocks.get_creature(guard).position.is_equal_approx(ground + Vector3(0, 0, -7)), "The guard stays where it is")
+	_nobody()
+	game.survival.life.eat(_item("Milk bucket"), 99)
+	await _until(func() -> bool: return game.grounded, 10, "milk brings them down")
+	var heard := _heard()
+	_expect("guard_open" in heard and "guard_shoot" in heard and "spark_hit" in heard, "One can hear it open, send out a spark, and the spark strike")
+	# Whoever hits a spark puts it out.
+	_heal()
+	_meet("City guard", ground + Vector3(0, 0, -7))
+	game.world.blocks.minds = true
+	var out := false
+	for tick: int in range(1500):
+		await _ticks(1)
+		game.survival.life.restore({"health": 20, "lifted": 0})
+		for place: Vector3 in blocks.list_sparks():
+			var way := place - game.camera.position
+			if way.length() > 2.8: continue
+			game.camera.rotation = Vector3(atan2(way.y, Vector2(way.x, way.z).length()), atan2(-way.x, -way.z), 0)
+			game._sync_pose()
+			await _click(MOUSE_BUTTON_LEFT)
+			out = "spark_break" in _heard()
+		if out: break
+	_expect(out, "A blow puts out a spark")
+	Sounds.main.keeps_history = false
+	_nobody()
+	game._change_mode()
+	game.set_difficulty(game.difficulty)
+	_clear_away()
+
+# A city on the islands far out in the End, with its treasure, and the gates that lead there and back.
+func _city_checks() -> void:
+	game._pause(true)
+	_press("Travel")
+	await _ticks(2)
+	_press("End city")
+	await _ticks(2)
+	if not await _until(func() -> bool: return not game.hud.loading, 90, "arriving at a city"): return
+	var way := -game.camera.basis.z
+	var door := game.world.blocks.look(game.world.terrain, game.player + Vector3.UP * 5, Vector3(way.x, 0, way.z).normalized() * 40)
+	_expect(game.world.blocks.dimension == CairnWorld.THE_END and Vector2(game.player.x, game.player.z).length() > 700 and not door.is_empty() and _name_at(door[0]) in ["Purpur", "Purpur pillar", "End stone bricks", "Purpur stairs", "Glass pane"], "One arrives before a city far out and sees it")
+	# Its treasure lies high up in one of the towers.
+	var treasure: Array[Vector3i] = []
+	var here := Vector3i(game.player.floor())
+	for x: int in range(-90, 91): for z: int in range(-90, 91): for y: int in range(here.y, 126):
+		var cell := Vector3i(here.x + x, y, here.z + z)
+		if World.BLOCKS[game.world.block_at(cell)].loot: treasure.append(cell)
+	if treasure.size() > 0:
+		var chest := treasure[0]
+		game.flying = true
+		game.player = Vector3(chest) + Vector3(0.5, 1.2, 0.5)
+		await _ticks(5)
+		await _settled()
+		var stores: Array = game.world.open_stores(chest)
+		_expect(treasure.size() in [2, 4] and stores.size() == 1 and stores[0].slots.any(func(stack: Vector3i) -> bool: return stack.y > 0) and _name_at(chest) == "Chest", "There are finds in its chests (%d)" % treasure.size())
+	# A gate of the main island leads far out, and the one there leads back.
+	game.travel(CairnWorld.THE_END)
+	if not await _until(func() -> bool: return not game.hud.loading, 60, "arriving on the main island"): return
+	var near := func() -> Array: return range(8).filter(func(n: int) -> bool: return game.portals.films.size() == 16 and game.portals.films[n] != null)
+	if not await _until(func() -> bool: return not near.call().is_empty(), 10, "a gate stands on the island"): return
+	var gate: int = near.call()[0]
+	var film: Vector3i = game.portals.films[gate]
+	_expect(_name_at(film) == "End gateway" and absf(Vector2(film.x, film.z).length() - 76) < 10, "It is between the pillars and the coast")
+	game.player = Vector3(film) + Vector3(0.5, 0.3, 0.5)
+	if not await _passed(): return
+	var far: Variant = game.portals.films[gate + 8]
+	_expect(far != null and _name_at(far) == "End gateway" and Vector2(game.player.x, game.player.z).length() > 780 and Vector3(far).distance_to(game.player) < 4 and not game.portals.is_under_way(), "It leads to another one on the islands far out")
+	if far == null: return
+	await _ticks(30)
+	_expect(not game.hud.loading and game.grounded, "Whoever comes out of it stands beside it")
+	game.player = Vector3(far) + Vector3(0.5, 0.3, 0.5)
+	if not await _passed(): return
+	_expect(game.portals.films[gate] == film and Vector3(film).distance_to(game.player) < 4, "And that one leads back")
 
 # Nothing has happened to the player yet, and nothing heals by itself.
 func _heal(what: Dictionary = {}) -> void:

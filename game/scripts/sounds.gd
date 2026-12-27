@@ -34,6 +34,9 @@ const ABOUT := {
 	"walker_stare": [Group.MONSTERS, 1.4, 0.04, "An ender walker has seen you staring!"], "vanish": [Group.MONSTERS, 0.8, 0.12, "Somebody vanishes"],
 	"blaze_say": [Group.MONSTERS, 0.8, 0.1, "A blaze breathes"], "blaze_hurt": [Group.MONSTERS, 0.9, 0.1, "A blaze is hurt"], "blaze_death": [Group.MONSTERS, 0.9, 0.08, "A blaze goes out"], "fireball": [Group.MONSTERS, 0.9, 0.1, "A ball of fire"],
 	"silverfish_say": [Group.MONSTERS, 0.6, 0.15, "A silverfish chirrs"], "silverfish_death": [Group.MONSTERS, 0.7, 0.1, "A silverfish dies"], "silverfish_step": [Group.MONSTERS, 0.15, 0.1, "Something scuttles"],
+	"guard_say": [Group.MONSTERS, 0.7, 0.1, "A city guard hums"], "guard_hurt": [Group.MONSTERS, 0.9, 0.1, "A city guard is hurt"], "guard_death": [Group.MONSTERS, 0.9, 0.08, "A city guard falls to pieces"],
+	"guard_open": [Group.MONSTERS, 0.7, 0.08, "A city guard opens its shell"], "guard_close": [Group.MONSTERS, 0.7, 0.08, "A city guard shuts its shell"], "guard_shoot": [Group.MONSTERS, 1.2, 0.08, "A spark is after you!"],
+	"spark_hit": [Group.MONSTERS, 0.9, 0.1, "A spark strikes"], "spark_break": [Group.MONSTERS, 0.8, 0.1, "A spark goes out"],
 	"hurt": [Group.YOU, 0.8, 0.1, ""], "hurt_fire": [Group.YOU, 0.7, 0.1, ""], "hurt_water": [Group.YOU, 0.7, 0.1, ""], "hurt_cold": [Group.YOU, 0.7, 0.1, ""], "hurt_thorn": [Group.YOU, 0.7, 0.1, ""],
 	"fall_small": [Group.YOU, 0.6, 0.05, "Something lands"], "fall_big": [Group.YOU, 0.9, 0.05, "Something lands hard"], "death": [Group.YOU, 0.9, 0.0, ""],
 	"eat": [Group.YOU, 0.5, 0.12, ""], "drink": [Group.YOU, 0.5, 0.06, ""], "burp": [Group.YOU, 0.4, 0.06, ""],
@@ -57,7 +60,7 @@ const ABOUT := {
 const FAR := [Group.WORLD, 0.7, 0.08, "Something far away"] # The sounds of the Nether that end with this.
 const DIG := [Group.BLOCKS, 1.0, 0.04, "Something breaks"] # Of a material.
 const STEP := [Group.YOU, 0.22, 0.05, "Steps"]
-const URGENT: Array[String] = ["smoulder_fuse", "explosion", "hurt", "death", "bow", "fireball", "walker_stare"] # These always get a voice.
+const URGENT: Array[String] = ["smoulder_fuse", "explosion", "hurt", "death", "bow", "fireball", "walker_stare", "guard_shoot"] # These always get a voice.
 
 # Something that hums for as long as it is wanted.
 class Hum:

@@ -517,6 +517,7 @@ static void check_loot() {
     holds(average(BLAZE, true), { { BLAZE_ROD, 0.5 } });
     holds(average(BLAZE, false), {});
     holds(average(CHARRED_SKELETON, false), { { COAL, 1 / 3.0 }, { A_BONE, 1 } });
+    holds(average(CITY_GUARD, false), { { GUARD_SHELL, 0.5 } });
 }
 
 static bool has_heard(const Field &f, Noise what, int kind) { return std::any_of(f.heard.begin(), f.heard.end(), [&](const Noises::Note &n) { return n.what == what && n.kind == kind; }); }
@@ -643,6 +644,96 @@ static void check_guards() {
     assert(f.creatures.woken.empty());
     f.pass(3);
     assert(!f.creatures.woken.empty() && f.at(f.creatures.woken[0][0], f.creatures.woken[0][1], f.creatures.woken[0][2]) == INFESTED_STONE_BRICKS);
+}
+// The guards of End cities never move. They open up for whoever comes near, and what they send out follows them.
+static void check_city_guards() {
+    const auto sparks = [](const Field &f) { return std::count_if(f.shots.all.begin(), f.shots.all.end(), [](const Shots::Shot &shot) { return shot.item == SPARK; }); };
+    Field f;
+    f.put(CITY_GUARD, 48.5, 30.5); // 18 blocks away.
+    int peeks = 0;
+    for (int t = 0; t < 1200; ++t) { f.pass(1); peeks += first(f).opens > 0; assert(first(f).opens <= 0.31f); }
+    assert(sparks(f) == 0 && f.all_attacks.empty() && peeks > 200 && peeks < 1100 && has_heard(f, Noise::OPENS, CITY_GUARD) && has_heard(f, Noise::SHUTS, CITY_GUARD));
+    // Shut in, it takes a fifth of a blow, and arrows bounce off.
+    while (first(f).opens > 0) f.pass(1);
+    Creatures::Stage s = f.stage();
+    const double from[3] = { f.player.x, f.player.y, f.player.z };
+    assert(!f.creatures.hurt(s, first(f), Harm::ARROW, 9, from, true) && first(f).health == 30);
+    assert(f.creatures.hurt(s, first(f), Harm::BLOW, 10, from, true) && is_about(first(f).health, 30 - through_armour(10, 20, 0)) && first(f).speed[0] == 0 && first(f).speed[2] == 0);
+    // Somebody who comes nearer sees it open, and has 20 ticks and then a few seconds between one spark and the next.
+    f.player.z = 42.5;
+    std::vector<int> sent;
+    uint32_t last = 0;
+    for (int t = 0; t < 2400; ++t) {
+        f.pass(1);
+        for (const auto &shot : f.shots.all) if (shot.number > last) { last = shot.number; sent.push_back(t); assert(shot.item == SPARK && shot.shooter == first(f).number); }
+        assert(first(f).x == 48.5 && first(f).z == 30.5 && first(f).y == Field::FLOOR);
+    }
+    assert(first(f).opens == 1 && sent.size() > 24 && sent.size() < 48);
+    for (size_t n = 1; n < sent.size(); ++n) { const int apart = sent[n] - sent[n - 1]; assert(apart >= 20 && apart <= 110 && apart % 10 == 0); }
+    // Nearly all of them get there. They cost four points, and the ground lets go for ten seconds.
+    assert(f.all_attacks.size() + 4 >= sent.size());
+    for (const Attack &a : f.all_attacks) assert(a.by == Harm::SPARK && a.points == 4 && a.lifts == Life::LONGEST_LIFT && !a.blocked);
+    // Open, it is as soft as anybody. With less than half of its health it is somewhere else in one of four cases.
+    first(f).health = 30;
+    first(f).pause = 0;
+    assert(f.creatures.hurt(s, first(f), Harm::ARROW, 9, from, true) && first(f).health == 21);
+    int gone = 0;
+    for (int n = 0; n < 200; ++n) {
+        Field g;
+        g.dice.state = uint32_t(n * 7919 + 1);
+        g.put(CITY_GUARD, 40.5, 40.5).opens = 1;
+        first(g).health = 14;
+        Creatures::Stage t = g.stage();
+        g.creatures.hurt(t, first(g), Harm::BLOW, 1, from, true);
+        const bool has_moved = first(g).x != 40.5 || first(g).z != 40.5;
+        gone += has_moved;
+        assert(std::abs(first(g).x - 40.5) <= 8 && std::abs(first(g).z - 40.5) <= 8);
+    }
+    assert(gone > 30 && gone < 70);
+    // Whoever hits one has the others against them too, also those that cannot see them.
+    Field o;
+    o.put(CITY_GUARD, 48.5, 46.5);
+    o.put(CITY_GUARD, 60.5, 40.5);
+    o.put(CITY_GUARD, 70.5, 46.5);
+    Creatures::Stage hits = o.stage();
+    o.creatures.hurt(hits, first(o), Harm::BLOW, 5, from, true);
+    assert(o.creatures.all[0].angry && o.creatures.all[1].angry && !o.creatures.all[2].angry);
+    // Around a wall a spark finds its way, and a shield keeps it off.
+    Field w;
+    w.put(CITY_GUARD, 44.5, 38.5);
+    first(w).angry = true;
+    w.fill(46, Field::FLOOR, 43, 7, 4, 1, STONE);
+    w.pass(1000);
+    assert(!w.all_attacks.empty() && !first(w).angry); // It cannot see them, and forgets about them.
+    Field b;
+    b.put(CITY_GUARD, 48.5, 38.5);
+    b.player.blocks = true;
+    b.pass(400);
+    assert(b.all_attacks.size() > 1 && std::all_of(b.all_attacks.begin(), b.all_attacks.end(), [](const Attack &a) { return a.blocked && a.lifts == 0; }));
+    // Whoever hits one puts it out, if nothing nearer is in the way.
+    Field h;
+    h.shots.add(SPARK, { 48.5, Field::FLOOR + 1.5, 46.0 }, { 0, 0, 0 }, 0, false, false, 0);
+    Creatures::Stage u = h.stage();
+    assert(!h.shots.put_out(u, { 48.5, Field::FLOOR + 1.62, 48.5 }, { 0, 0, -1.5 }) && !h.shots.put_out(u, { 48.5, Field::FLOOR + 1.62, 48.5 }, { 3, 0, 0 }) && sparks(h) == 1);
+    assert(h.shots.put_out(u, { 48.5, Field::FLOOR + 1.62, 48.5 }, { 0, 0, -3 }) && sparks(h) == 0);
+    h.pass(1);
+    assert(std::any_of(h.heard.begin(), h.heard.end(), [](const Noises::Note &n) { return n.what == Noise::FADES && n.strength == 1; }));
+    // Without anybody to follow it falls down, and on Peaceful there is none.
+    h.shots.add(SPARK, { 40.5, Field::FLOOR + 6.5, 40.5 }, { 0, 0, 0 }, 0, false, false, 0);
+    h.player.is_prey = false;
+    h.pass(60);
+    assert(sparks(h) == 0);
+    h.player.is_prey = true;
+    h.difficulty = PEACEFUL;
+    h.shots.add(SPARK, { 40.5, Field::FLOOR + 6.5, 40.5 }, { 0, 0, 0 }, 0, false, false, 0);
+    h.put(CITY_GUARD, 48.5, 44.5);
+    h.pass(400);
+    assert(sparks(h) == 0 && h.all_attacks.empty() && first(h).opens < 0.4f);
+    // It does not stay where nothing holds it.
+    h.at(48, Field::FLOOR - 1, 44) = AIR;
+    h.pass(2);
+    assert(first(h).x != 48.5 || first(h).z != 44.5);
+    std::cout << "A city guard has sent " << sent.size() << " sparks in two minutes, and " << f.all_attacks.size() << " have hit" << std::endl;
 }
 // What is thrown to find a way, or to be somewhere else.
 static void check_pearls() {
@@ -932,6 +1023,7 @@ int main() {
     check_walkers();
     check_blazes();
     check_guards();
+    check_city_guards();
     check_pearls();
     check_villagers();
     check_cave_spiders();

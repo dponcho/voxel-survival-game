@@ -39,6 +39,8 @@ const VIEW_DEGREES := 75.0 # From the lower edge of the screen to the upper one,
 const FOCUS := 0.15 # and how much less of that is left while a bow is drawn.
 const JUMP_SPEED := 6.9
 const GRAVITY := 18.0
+const LIFT_SPEED := 0.907 # How fast somebody floats upwards who has met a spark, and how soon.
+const LIFT_PULL := 4.87
 const SWIM_SHARE := 0.5 # Of the walking speed.
 const RISE_SPEED := 2.6 # Swimming up, and the speeds of sinking and of diving.
 const SINK_SPEED := 1.4
@@ -136,6 +138,7 @@ var requested_frame := 0
 var change_seconds := 0.0 # Until a moved slider takes effect.
 var catching_up := false # A new render distance is still loading.
 var arriving := false # From a journey or for the first time, with the best way to look still to be found.
+var sight: Variant = null # The middle of what they have come to see, if there is something.
 var floating := false # Someone who arrives in the air stays there.
 var first_full_frame := -1
 var marker := Art.outline()
@@ -330,6 +333,7 @@ func visit(kind: int) -> bool:
 	_enter(dimension)
 	player = World.standing_on(place)
 	arriving = true
+	sight = blocks_of(dimension).find_sight(kind, place)
 	_start_loading()
 	return true
 
@@ -830,6 +834,7 @@ func _finish_loading(delta: float) -> void:
 	_step_out_of_blocks()
 	if arriving: _face_the_open()
 	arriving = false
+	sight = null
 	if floating and not flying and not _has_ground(Vector3.ZERO) and _liquid_at(player) == 0:
 		flying = true
 		notice("Flying. Press Space twice to stop", 4)
@@ -848,6 +853,12 @@ func _step_out_of_blocks() -> void:
 # After a journey the player looks where the view is widest, and not at a wall. If
 # the way they look already is as good as any, they keep looking there.
 func _face_the_open() -> void:
+	if sight != null:
+		var way: Vector3 = Vector3(sight) + Vector3.ONE * 0.5 - camera.position
+		var away := Vector2(way.x, way.z).length()
+		if away > 4:
+			camera.rotation = Vector3(clampf(atan2(way.y, away), -0.4, 0.5), atan2(-way.x, -way.z), 0)
+			return
 	var widest := -INF
 	var yaw := camera.rotation.y
 	for turn: int in range(16):
@@ -897,7 +908,10 @@ func _move(delta: float) -> void:
 		if jumping and grounded:
 			vertical = hold.z
 			if survival.on: survival.life.jump(runs)
-		vertical = maxf(vertical - GRAVITY * delta, -hold.y)
+		if survival.on and survival.life.is_lifted():
+			vertical = lerpf(LIFT_SPEED, vertical, exp(-LIFT_PULL * delta))
+			survival.fallen = 0
+		else: vertical = maxf(vertical - GRAVITY * delta, -hold.y)
 	step.y = vertical * delta
 	step += push
 	if not flying: step += _drift() * delta

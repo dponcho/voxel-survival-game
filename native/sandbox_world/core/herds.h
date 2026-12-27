@@ -86,7 +86,7 @@ public:
     }
     // Everybody who lives now falls asleep, because the player leaves this world.
     void put_to_sleep(Creatures &creatures) {
-        for (Creature &c : creatures.all) if (!c.type().hunts && c.dying == 0) sleep(c);
+        for (Creature &c : creatures.all) if (stays(c.species) && c.dying == 0) sleep(c);
         creatures.all.clear();
     }
 
@@ -138,9 +138,11 @@ private:
         cage.wait = has_come || there >= CAGE_MOST ? 200 + s.dice.roll(600) : 5;
         return true;
     }
-    // Whoever lives in a village, and the animals in its pens.
+    // Who is still there when the player comes back, however long that takes. Others go and make room for new ones.
+    static bool stays(Species species) { return !SPECIES[species].hunts || is_rooted(species); }
+    // Whoever lives in a village, the animals in its pens, and the guards of a city.
     void move_in(Stage &s, Creatures &creatures, const Country &land, const Resident &r) {
-        constexpr Species KINDS[5] = { VILLAGER, COW, PIG, SHEEP, CHICKEN };
+        constexpr Species KINDS[6] = { VILLAGER, COW, PIG, SHEEP, CHICKEN, CITY_GUARD };
         const Species species = KINDS[int(r.who)];
         if (creatures.all.size() >= Creatures::MOST) return;
         const auto live = [&](int x, int y, int z) {
@@ -179,11 +181,11 @@ private:
         for (size_t at = all.size(); at-- > 0;) {
             Creature &c = all[at];
             const double x = c.x - s.player.x, y = c.y - s.player.y, z = c.z - s.player.z, away = x * x + y * y + z * z;
-            const bool hunts = c.type().hunts;
-            const bool goes = hunts ? s.difficulty == PEACEFUL || away > SLEEPS * SLEEPS || (c.idle > 600 && away > WANDERS_OFF * WANDERS_OFF && s.dice.roll(800) == 0)
+            const bool keeps = stays(c.species);
+            const bool goes = !keeps ? s.difficulty == PEACEFUL || away > SLEEPS * SLEEPS || (c.idle > 600 && away > WANDERS_OFF * WANDERS_OFF && s.dice.roll(800) == 0)
                                     : x * x + z * z > SLEEPS * SLEEPS && c.dying == 0;
             if (!goes) continue;
-            if (!hunts) sleep(c);
+            if (keeps) sleep(c);
             all[at] = std::move(all.back());
             all.pop_back();
         }
@@ -206,7 +208,7 @@ private:
     }
     // One square after the other gets its first herds as soon as it is loaded.
     void settle(Stage &s, Creatures &creatures, const Country &land) {
-        if (land.dimension != OVERWORLD || creatures.all.size() >= Creatures::MOST) return;
+        if (land.dimension == NETHER || creatures.all.size() >= Creatures::MOST) return;
         constexpr int REACH = int(WAKES) / SQUARE, WIDE = 2 * REACH + 1;
         const int here_x = floor_div(int(std::floor(s.player.x)), SQUARE), here_z = floor_div(int(std::floor(s.player.z)), SQUARE);
         for (int n = 0; n < 16; ++n) {
@@ -215,12 +217,17 @@ private:
             const int64_t area = key(floor_div(x, ACROSS), floor_div(z, ACROSS));
             const uint16_t bit = uint16_t(1u << ((x & (ACROSS - 1)) + ACROSS * (z & (ACROSS - 1))));
             if (const auto known = areas.find(area); known != areas.end() && (known->second.settled & bit) != 0) continue;
+            const auto is_there = [&](int px, int py, int pz) { return s.ground.get(px, py, pz) != Physics::Ground::UNKNOWN; };
             const int top = land.top(x * SQUARE + 8, z * SQUARE + 8);
-            if (top >= NO_SKY || s.ground.get(x * SQUARE + 8, top - 1, z * SQUARE + 8) == Physics::Ground::UNKNOWN) continue;
+            if (land.dimension == OVERWORLD ? top >= NO_SKY || !is_there(x * SQUARE + 8, top - 1, z * SQUARE + 8) : !is_there(x * SQUARE + 8, s.bottom, z * SQUARE + 8)) continue;
+            std::vector<Resident> residents;
+            if (land.residents) residents = land.residents(x, z);
+            // The towers of a city are high, and not all of one may be there yet.
+            if (land.dimension != OVERWORLD && !std::all_of(residents.begin(), residents.end(), [&](const Resident &r) { return is_there(r.x, r.y, r.z); })) continue;
             areas[area].settled |= bit;
             note(area);
-            populate(s, creatures, land, x, z);
-            if (land.residents) for (const Resident &r : land.residents(x, z)) move_in(s, creatures, land, r);
+            if (land.dimension == OVERWORLD) populate(s, creatures, land, x, z);
+            for (const Resident &r : residents) move_in(s, creatures, land, r);
             return;
         }
     }
@@ -262,7 +269,7 @@ private:
     // Whether one of them fits in with its feet in the middle of this cell.
     static bool has_room(Stage &s, Species species, int x, int y, int z) {
         const SpeciesType &t = SPECIES[species];
-        const double half = t.wide / 2;
+        const double half = t.wide / 2 - 1e-6; // Whoever is as wide as a cell fits into one.
         for (int k = int(std::floor(z + 0.5 - half)); k <= int(std::floor(z + 0.5 + half)); ++k) for (int i = int(std::floor(x + 0.5 - half)); i <= int(std::floor(x + 0.5 + half)); ++i)
             for (int j = y; j < y + t.high; ++j) if (const uint16_t block = s.ground.get(i, j, k); !Paths::is_free(block) || liquid_in(block) != Liquid::NONE) return false;
         return true;

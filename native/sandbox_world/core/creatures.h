@@ -17,10 +17,11 @@ namespace cairn {
 // in a second. Creatures where nothing is loaded wait.
 
 // The numbers are saved: add new ones at the end.
-enum Species : uint8_t { COW, PIG, SHEEP, CHICKEN, ZOMBIE, SKELETON, SPIDER, SMOULDER, VILLAGER, CAVE_SPIDER, ENDER_WALKER, BLAZE, CHARRED_SKELETON, SILVERFISH, SPECIES_COUNT };
+enum Species : uint8_t { COW, PIG, SHEEP, CHICKEN, ZOMBIE, SKELETON, SPIDER, SMOULDER, VILLAGER, CAVE_SPIDER, ENDER_WALKER, BLAZE, CHARRED_SKELETON, SILVERFISH, CITY_GUARD, SPECIES_COUNT };
 constexpr bool is_spider(Species s) { return s == SPIDER || s == CAVE_SPIDER; }
 constexpr bool is_fireproof(Species s) { return s == BLAZE || s == CHARRED_SKELETON; }
 constexpr bool fears_water(Species s) { return s == BLAZE || s == ENDER_WALKER; } // It hurts them.
+constexpr bool is_rooted(Species s) { return s == CITY_GUARD; } // It sits where it is, and stays for good.
 struct SpeciesType {
     const char *name;
     bool hunts;                    // It is after the player.
@@ -45,6 +46,7 @@ inline constexpr SpeciesType SPECIES[SPECIES_COUNT] = {
     { "Blaze", true, 20, 0, 6, 0.6, 1.8, 1.53, 0.23, 1, 48 },
     { "Charred skeleton", true, 20, 0, 8, 0.7, 2.4, 2.1, 0.25, 1, 16 },
     { "Silverfish", true, 8, 0, 1, 0.4, 0.3, 0.13, 0.25, 1, 16 },
+    { "City guard", true, 30, 0, 4, 1, 1, 0.5, 0, 1, 16 },
 };
 constexpr double GRAVITY = 0.08; // Blocks per tick and tick.
 constexpr float TURN = 6.2831853f;
@@ -105,6 +107,8 @@ struct Creature {
     int volley = 0;              // How many balls of fire a blaze has thrown in a row, and one more. It glows meanwhile.
     double hovers = 0.5;         // So far below the player's eyes it lets its own sink.
     int wakes = 0;               // Until a silverfish that somebody has hit calls the others out of the walls.
+    float opens = 0;             // How far a city guard has opened its shell, from 0 to 1,
+    int peeks = 0;               // and for how long it still looks out a little.
 
     // What can be heard of it.
     int quiet = 0;               // Ticks since it could have said something. Below 0 it stays silent.
@@ -164,6 +168,7 @@ void loot(const Creature &c, Dice &dice, Give &&give) {
             some(COAL, -1, 1);
             some(A_BONE, 0, 2);
             break;
+        case CITY_GUARD: some(GUARD_SHELL, 0, 1); break;
         default: break;
     }
 }
@@ -191,7 +196,8 @@ struct Attack {
     bool blocked = false;   // Their shield was in the way.
     int poison = 0;         // For how many ticks it poisons them,
     int withers = 0;        // or lets them wither,
-    int burns = 0;          // or sets them on fire.
+    int burns = 0;          // or sets them on fire,
+    int lifts = 0;          // or lets them float.
 };
 // Something bursts and tears a hole into the land.
 struct Burst { double x, y, z; float power; Harm by; };
@@ -259,7 +265,8 @@ public:
         const auto found = std::find_if(all.begin(), all.end(), [number](const Creature &c) { return c.number == number; });
         return found == all.end() ? nullptr : &*found;
     }
-    size_t count(bool hunters) const { return size_t(std::count_if(all.begin(), all.end(), [hunters](const Creature &c) { return c.type().hunts == hunters && c.dying == 0; })); }
+    // Those who are part of a place do not count.
+    size_t count(bool hunters) const { return size_t(std::count_if(all.begin(), all.end(), [hunters](const Creature &c) { return c.type().hunts == hunters && c.dying == 0 && !is_rooted(c.species); })); }
 
     void tick(Stage &s) {
         s.looks = LOOKS_AT_ONCE;
@@ -281,6 +288,8 @@ public:
             for (int n = 0; n < 64; ++n) if (stray(s, c)) return false;
             return false;
         }
+        const bool is_shut_in = c.species == CITY_GUARD && c.opens < 0.01f;
+        if (is_shut_in && by == Harm::ARROW) return false;
         float more = points;
         const bool anew = c.pause <= Life::PAUSE;
         if (anew) {
@@ -291,7 +300,7 @@ public:
             more = points - c.last_hit;
         }
         c.last_hit = points;
-        if (armour_helps(by)) more = through_armour(more, c.type().armour, 0);
+        if (armour_helps(by)) more = through_armour(more, is_shut_in ? 20 : c.type().armour, 0);
         c.health -= more;
         if (by_player) c.hit_by_player = 100;
         if (from != nullptr) {
@@ -303,9 +312,18 @@ public:
         else if (anew) speak(s, c, Noise::HURTS);
         if (c.dying == 0 && c.species == ENDER_WALKER && from == nullptr && s.dice.roll(10) != 0) stray(s, c);
         if (c.species == SILVERFISH && from != nullptr && c.wakes == 0) c.wakes = 20;
+        // Whoever hits one guard has all of those around it against them.
+        if (c.species == CITY_GUARD && by_player && s.player.is_prey) for (Creature &other : all) {
+            if (other.species != CITY_GUARD || other.angry || other.dying > 0 || std::abs(other.x - c.x) > 16 || std::abs(other.z - c.z) > 16 || std::abs(other.y - c.y) > 10) continue;
+            other.angry = true;
+            other.unseen = 0;
+            other.next_shot = 20;
+        }
+        if (c.dying == 0 && c.species == CITY_GUARD && c.health < c.type().health / 2 && s.dice.roll(4) == 0) for (int n = 0; n < 5 && !stray(s, c, 8); ++n) {}
         return true;
     }
     static void shove(Creature &c, double strength, double x, double z) {
+        if (is_rooted(c.species)) return;
         const double length = std::sqrt(x * x + z * z);
         if (length < 1e-4) return;
         c.speed[0] = c.speed[0] / 2 + x / length * strength;
@@ -387,7 +405,7 @@ private:
                 s.chips.smoke(c.x, c.y + c.high() / 2, c.z, c.wide(), c.high(), 12, c.sun, c.lamp, s.dice);
                 return false;
             }
-            travel(s, c, steps);
+            if (!is_rooted(c.species)) travel(s, c, steps);
             return true;
         }
         const auto get = [&s](int i, int j, int k) { const uint16_t b = s.ground.get(i, j, k); return b == Ground::UNKNOWN ? uint16_t(AIR) : b; };
@@ -397,7 +415,7 @@ private:
         if (c.is_wet && !was_wet) hear(s, c, Noise::SPLASHES, float(std::min(1.0, std::sqrt((c.speed[0] * c.speed[0] + c.speed[2] * c.speed[2]) * 0.2 + c.speed[1] * c.speed[1]) * 0.2)));
         suffer(s, c);
         if (c.dying > 0) return true;
-        if (has_minds && c.species != SMOULDER && s.noises.dice.roll(1000) < c.quiet++) speak(s, c, Noise::SAYS); // Smoulders come in silence.
+        if (has_minds && c.species != SMOULDER && (c.species != CITY_GUARD || c.opens > 0) && s.noises.dice.roll(1000) < c.quiet++) speak(s, c, Noise::SAYS); // Smoulders come in silence.
         const double from_player = s.player.is_there ? away(c, s.player) : 1e9;
         if (++c.idle > 0 && from_player < 32 * 32) c.idle = 0;
         c.rests = std::max(c.rests - 1, 0);
@@ -406,6 +424,11 @@ private:
             if (!hunt(s, c, steps, from_player)) return false;
         } else if (has_minds && c.species == VILLAGER) dwell(s, c);
         else if (has_minds) graze(s, c);
+        if (is_rooted(c.species)) {
+            sit(s, c);
+            look(s, c, from_player);
+            return true;
+        }
         walk(s, c, steps);
         if ((c.felt & (IN_WATER | IN_LAVA)) && c.species != ZOMBIE && c.species != SKELETON && s.dice.roll(10) < 8) steps.jumps = true; // It keeps its head up.
         travel(s, c, steps);
@@ -446,7 +469,7 @@ private:
         c.health = 0;
         c.dying = 1;
         c.way.clear();
-        c.fuse = c.draws = c.volley = 0;
+        c.fuse = c.draws = c.volley = c.peeks = 0;
         c.swells = false;
         speak(s, c, Noise::DIES);
         const auto about = [&s](double middle, double reach) { return middle + reach * (s.dice.roll(2001) - 1000) / 1000.0; };
@@ -608,6 +631,7 @@ private:
         const bool may = p.is_there && p.is_prey && s.difficulty != PEACEFUL;
         const bool in_reach = may && from_player < (c.angry ? c.type().sees : sees_for) * (c.angry ? c.type().sees : sees_for);
         if (c.species == ENDER_WALKER) { walk_by(s, c, steps, in_reach, from_player); return true; }
+        if (c.species == CITY_GUARD) { watch(s, c, may, from_player); return true; }
         const bool visible = in_reach && (c.angry || s.dice.roll(10) == 0) && sees(s, c, p);
         // Spiders leave everybody alone as long as it is bright.
         if (!c.angry && visible && (!is_spider(c.species) || light_on(s, c) < 12)) { c.angry = true; c.unseen = 0; c.next_way = 0; c.next_blow = 0; }
@@ -669,10 +693,11 @@ private:
         hear(s, c, Noise::VANISHES);
         return true;
     }
-    // Anywhere within 32 blocks.
-    static bool stray(Stage &s, Creature &c) {
-        const auto off = [&s](int reach) { return (s.dice.roll(2000 * reach) - 1000 * reach) / 1000.0; };
-        return vanish_to(s, c, c.x + off(32), c.y + off(32), c.z + off(32));
+    // Anywhere within so many blocks.
+    static bool stray(Stage &s, Creature &c, int reach = 32) {
+        const auto off = [&] { return (s.dice.roll(2000 * reach) - 1000 * reach) / 1000.0; };
+        const double x = c.x + off(), y = c.y + off(), z = c.z + off();
+        return vanish_to(s, c, x, y, z);
     }
     // It minds its own business until somebody looks into its eyes. Then it is after them, wherever they go, and
     // stands still only as long as they keep looking.
@@ -736,6 +761,47 @@ private:
             s.shoot(c, { x + off(scatter), y, z + off(scatter) });
             hear(s, c, Noise::SHOOTS);
         }
+    }
+
+    // ---- City guards ----
+
+    // One opens its shell when somebody comes within 16 blocks, about as high as it is itself, and sends out a spark
+    // every few seconds. Otherwise it looks out a little now and then.
+    void watch(Stage &s, Creature &c, bool may, double from_player) {
+        const Player &p = s.player;
+        const double x = p.x - c.x, z = p.z - c.z;
+        const bool is_near = may && std::abs(x) < c.type().sees && std::abs(z) < c.type().sees && p.y < c.y + c.high() + 4 && p.y + p.high > c.y - 4;
+        if (!c.angry) {
+            if (is_near && s.dice.roll(10) == 0 && sees(s, c, p)) { c.angry = true; c.unseen = 0; c.next_shot = 20; }
+        } else {
+            c.unseen = sees(s, c, p) ? std::min(c.unseen, 0) : c.unseen + 1;
+            if (!may || from_player > 256 || c.unseen > 60) calm(c);
+        }
+        if (c.angry && --c.next_shot <= 0) {
+            c.next_shot = 20 + 10 * s.dice.roll(10);
+            s.shoot(c, { x, p.y + p.high / 2 - c.y - c.high() / 2, z });
+            hear(s, c, Noise::SHOOTS);
+        }
+        if (c.angry) c.peeks = 0;
+        else if (c.peeks > 0) --c.peeks;
+        else if (c.opens <= 0 && s.dice.roll(40) == 0) c.peeks = 20 * (1 + s.dice.roll(3));
+    }
+    // It never moves, except when nothing holds it any more.
+    static void sit(Stage &s, Creature &c) {
+        const float was = c.opens, to = c.dying > 0 ? 0.0f : c.angry ? 1.0f : c.peeks > 0 ? 0.3f : 0.0f;
+        c.opens = to > was ? std::min(was + 0.05f, to) : std::max(was - 0.05f, to);
+        if (was <= 0 && c.opens > 0) hear(s, c, Noise::OPENS);
+        if (was > 0 && c.opens <= 0) hear(s, c, Noise::SHUTS);
+        c.swing = c.opens;
+        c.stride += 0.05f + 0.2f * c.opens;
+        c.speed[0] = c.speed[2] = c.fallen = 0;
+        c.grounded = true;
+        const uint16_t below = block_at(s, c.x, c.y - 0.2, c.z);
+        if (below == Ground::UNKNOWN || is_solid(below)) return;
+        for (int n = 0; n < 5; ++n) if (stray(s, c, 8)) return;
+        // There is no other place, so it falls down.
+        c.y -= 0.4;
+        c.y = std::max(c.y, std::floor(c.y) + (is_solid(block_at(s, c.x, c.y, c.z)) ? 1 : 0));
     }
 
     // ---- Silverfish ----
@@ -998,10 +1064,8 @@ private:
                 if (std::abs(a.x - b.x) > 1.5 || std::abs(a.z - b.z) > 1.5 || b.dying > 0 || !overlap(box, b.box())) continue;
                 double x = b.x - a.x, z = b.z - a.z;
                 if (!shares(x, z)) continue;
-                a.speed[0] -= 2 * x;
-                a.speed[2] -= 2 * z;
-                b.speed[0] += 2 * x;
-                b.speed[2] += 2 * z;
+                if (!is_rooted(a.species)) { a.speed[0] -= 2 * x; a.speed[2] -= 2 * z; }
+                if (!is_rooted(b.species)) { b.speed[0] += 2 * x; b.speed[2] += 2 * z; }
             }
             if (!s.player.is_there || !overlap(box, s.player.box())) continue;
             double x = s.player.x - a.x, z = s.player.z - a.z;

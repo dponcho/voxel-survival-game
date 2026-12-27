@@ -204,7 +204,7 @@ Boats, carts and things that show the way.
 
 ## Things from the Nether, the End and the sea: 13
 
-They wait for creatures and places that do not exist yet: slimes, bastions, monuments and the guards of End cities.
+They wait for creatures and places that do not exist yet: slimes, bastions and monuments.
 
 | What | Gives | Needs | Grid |
 |---|---|---|---|

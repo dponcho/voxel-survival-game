@@ -243,6 +243,45 @@ static void check_fortresses() {
     assert(inside >= 12 && kinds[BLAZE] > 0 && kinds[CHARRED_SKELETON] > 0);
 }
 
+// The guards of a city are there from the start, all of them once. They wait while the player is away, and nobody else stays away because of them.
+static void check_cities() {
+    Land land(738, END_CITY);
+    const Player here = land.player;
+    std::set<std::tuple<int, int, int>> expected;
+    constexpr int REACH = int(Herds::WAKES) / 16; // Nobody has come to the towers that are farther away yet.
+    for (int k = -REACH; k <= REACH; ++k) for (int i = -REACH; i <= REACH; ++i) for (const Resident &r : land.world.residents(floor_div(int(here.x), 16) + i, floor_div(int(here.z), 16) + k)) {
+        assert(r.who == Dweller::GUARD);
+        expected.insert({ r.x, r.y, r.z });
+    }
+    const auto guards = [&] {
+        std::set<std::tuple<int, int, int>> found;
+        size_t count = 0;
+        const auto note = [&](const Creature &c) { if (c.species == CITY_GUARD && std::abs(c.x - here.x) < 150) { ++count; found.insert({ int(std::floor(c.x)), int(std::floor(c.y)), int(std::floor(c.z)) }); } };
+        for (const Creature &c : land.creatures.all) note(c);
+        for (const auto &[id, area] : land.herds.areas) for (const Creature &c : area.asleep) note(c);
+        assert(count == found.size());
+        return found;
+    };
+    land.is_waking = true; // They may be right beside the player.
+    land.pass(300);
+    assert(!expected.empty() && guards() == expected);
+    const long awake = std::count_if(land.creatures.all.begin(), land.creatures.all.end(), [](const Creature &c) { return c.species == CITY_GUARD; });
+    land.stand(here.x + 600, here.y, here.z);
+    land.pass(60);
+    assert(std::none_of(land.creatures.all.begin(), land.creatures.all.end(), [](const Creature &c) { return c.species == CITY_GUARD; }) && guards() == expected);
+    // On Peaceful they stay as well, and everybody else goes.
+    land.difficulty = PEACEFUL;
+    land.stand(here.x, here.y, here.z);
+    land.pass(200);
+    assert(guards() == expected && std::count_if(land.creatures.all.begin(), land.creatures.all.end(), [](const Creature &c) { return c.species == CITY_GUARD; }) == awake && land.count(true) == 0);
+    land.difficulty = NORMAL;
+    land.pass(6000);
+    assert(guards() == expected && land.count(true) >= 4);
+    land.herds.put_to_sleep(land.creatures);
+    assert(land.creatures.all.empty() && guards() == expected);
+    std::cout << expected.size() << " guards in a city, " << awake << " of them awake" << std::endl;
+}
+
 // Monsters come out of a cage while somebody is near and it is dark around it, by day too, and never more than a few.
 static void check_cages() {
     struct Case { uint16_t cage; int away; bool is_lit, wakes; };
@@ -310,6 +349,7 @@ int main() {
     check_hunters();
     check_other_worlds();
     check_fortresses();
+    check_cities();
     check_villages();
     check_cages();
     std::cout << "Creatures come, sleep and go as they should" << std::endl;

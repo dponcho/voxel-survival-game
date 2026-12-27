@@ -372,7 +372,7 @@ static Creature stand_up(int species, V3 at, double yaw, uint8_t both) {
     c.yaw = c.body = c.head = float(yaw);
     c.health = SPECIES[species].health;
     c.stride = 1.2f;
-    c.swing = 0.35f;
+    c.swing = species == 14 ? 1 : 0.35f; // City guards open their petals. By number, because older versions do not have them.
     c.sun = both >> 4;
     c.lamp = both & 15;
     c.before = c.pose();

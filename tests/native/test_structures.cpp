@@ -92,11 +92,16 @@ static void check_drawings() {
     for (const auto &[name, room] : { std::pair{ "bridge", &hot.bridge }, { "plaza", &hot.plaza }, { "tower", &hot.tower }, { "stair tower", &hot.stair_tower }, { "blaze platform", &hot.blaze_platform }, { "gatehouse", &hot.gatehouse },
             { "castle hall", &hot.hall }, { "castle crossing", &hot.hall_cross }, { "castle steps", &hot.hall_steps }, { "balcony", &hot.balcony }, { "garden", &hot.garden } }) check_design(name, *room);
     for (int n = 0; n < 4; ++n) check_design("corner " + std::to_string(n), hot.corner[n & 1][n >> 1]);
+    // The rooms of End cities. Storeys and tops begin with a step that belongs to the one below, so nothing has to hold it.
+    const CityRooms &city = CityRooms::all();
+    for (int n = 0; n < 3; ++n) wrong += check_drawing("storey " + std::to_string(n), *city.storeys[n]) + check_drawing("crown " + std::to_string(n), *city.crowns[n]);
+    for (const auto &[name, drawing] : { std::pair{ "entry", &city.entry }, { "vault", &city.vault }, { "city hall", &city.hall }, { "keel", &city.keel }, { "keel of a hall", &city.hall_keel }, { "porch", &city.porch },
+            { "city bridge", &city.bridge }, { "climb", &city.climb }, { "descent", &city.descent }, { "ship of the End", &city.ship }, { "door", &city.door } }) wrong += check_drawing(name, **drawing);
     assert(wrong == 0);
 }
 
 // How many of its rooms somebody can get to on foot, from where they arrive.
-static double share_within_reach(Land &land, const Structure &s) {
+static double share_within_reach(Land &land, const Structure &s, const std::set<const Canvas *> &closed = {}) {
     const Paths::Walker who{ 1, 2, 3, true };
     std::set<std::array<int, 3>> seen;
     std::vector<std::array<int, 3>> next{ { s.place.x, s.place.y, s.place.z } };
@@ -116,7 +121,7 @@ static double share_within_reach(Land &land, const Structure &s) {
     }
     int rooms = 0, reached = 0;
     for (const Piece &p : s.pieces) {
-        if (p.plan->deep < 4 || !land.has(p.x, p.y, p.z) || !land.has(p.x + p.wide() - 1, p.y, p.z + p.deep() - 1)) continue;
+        if (p.plan->deep < 4 || closed.count(p.plan.get()) > 0 || !land.has(p.x, p.y, p.z) || !land.has(p.x + p.wide() - 1, p.y, p.z + p.deep() - 1)) continue;
         ++rooms;
         bool found = false;
         for (int z = p.z; z < p.z + p.deep() && !found; ++z) for (int x = p.x; x < p.x + p.wide() && !found; ++x) for (int y = p.y; y < p.y + p.plan->high && !found; ++y) found = seen.count({ x, y, z }) > 0;
@@ -136,6 +141,11 @@ static std::vector<std::shared_ptr<const Structure>> some_of(StructureKind kind,
     Fortresses fortresses(squares.seed);
     if (kind == FORTRESS) {
         for (int n = 0; found.size() < most; ++n) if (auto s = fortresses.in_field(n / 2 * (n % 2 ? 1 : -1), n % 3 - 1)) found.push_back(s);
+        return found;
+    }
+    if (kind == END_CITY) {
+        Cities cities(squares.seed);
+        for (int ring = 2; found.size() < most; ++ring) for (int k = -ring; k <= ring; ++k) for (int i = -ring; i <= ring; i += (k == -ring || k == ring) ? 1 : 2 * ring) if (auto s = found.size() < most ? cities.in_field(i, k) : nullptr) found.push_back(s);
         return found;
     }
     for (int ring = 0; ring < 500 && found.size() < most; ++ring) for (int k = -ring; k <= ring; ++k) for (int i = -ring; i <= ring; i += (k == -ring || k == ring || ring == 0) ? 1 : 2 * ring) {
@@ -201,6 +211,21 @@ static void check_older_land() {
             const Place found = later.find_structure(FORTRESS, 0, 0);
             assert(later.is_fortress(fort.x, fort.y, fort.z) == (seen == SINCE_MAZES) && found.found && (found.x == fort.x && found.z == fort.z) == (seen == SINCE_MAZES));
         }
+        // A city that would be cut off where somebody has been before is not built at all, and one that they have not reached is.
+        World end(THE_END, seed, 16), end_writer(THE_END, seed, 16);
+        const auto city = end.nearest(END_CITY, 0, 0);
+        assert(!end.residents(floor_div(city->residents[0].x, 16), floor_div(city->residents[0].z, 16)).empty());
+        for (const int seen : { SINCE_CITIES, SINCE_CITIES - 1 }) {
+            World later(THE_END, seed, 16);
+            later.set_recall([&](int square_x, int square_z) -> Memory {
+                if (square_x != floor_div(city->from[0], 16) || square_z != floor_div(city->to[2] - 1, 16)) return {};
+                column = end_writer.write_column(square_x, square_z);
+                return { seen, find_notes(column) };
+            });
+            const auto found = later.nearest(END_CITY, 0, 0);
+            assert(found && (found->place.x == city->place.x && found->place.z == city->place.z) == (seen == SINCE_CITIES));
+            assert(later.residents(floor_div(city->residents[0].x, 16), floor_div(city->residents[0].z, 16)).empty() == (seen != SINCE_CITIES));
+        }
         std::cout << "Seed " << seed << ": a village with " << houses[0] << " residents goes on, and beside older land there are " << houses[1] << std::endl;
     }
 }
@@ -214,15 +239,15 @@ int main() {
     std::map<int, int> counts;
     size_t houses = 0, people = 0, loose = 0, chests = 0, restless = 0, shaded = 0;
     for (const uint32_t seed : { 1u, 20261221u, 77u }) {
-        World worlds[2]{ { OVERWORLD, seed, 64 }, { NETHER, seed, 32 } }, others[2]{ { OVERWORLD, seed, 32 }, { NETHER, seed, 16 } };
+        World worlds[3]{ { OVERWORLD, seed, 64 }, { NETHER, seed, 32 }, { THE_END, seed, 32 } }, others[3]{ { OVERWORLD, seed, 32 }, { NETHER, seed, 16 }, { THE_END, seed, 16 } };
         SquareCache squares(seed);
         for (int k = 0; k < STRUCTURE_KINDS; ++k) {
             const StructureKind kind = StructureKind(k);
             World &world = worlds[dimension_of(kind)], &other = others[dimension_of(kind)];
             const Extent extent = extent_of(dimension_of(kind));
-            for (const auto &s : some_of(kind, squares, kind == VILLAGE ? 3 : 2)) {
+            for (const auto &s : some_of(kind, squares, kind == VILLAGE || kind == END_CITY ? 3 : 2)) {
                 ++counts[k];
-                const int most = kind == STRONGHOLD || kind == FORTRESS ? 280 : 170;
+                const int most = kind == STRONGHOLD || kind == FORTRESS || kind == END_CITY ? 280 : 170;
                 const int x = s->from[0] - 2, z = s->from[2] - 2, wide = std::min(s->to[0] + 2 - x, most), deep = std::min(s->to[2] + 2 - z, most);
                 const int y = kind == FORTRESS ? 0 : std::max(s->from[1] - 6, extent.bottom), high = std::min(s->to[1] + 4, extent.top) - y;
                 assert(s->to[1] <= extent.top && s->from[1] >= extent.bottom + 4 && s->place.found);
@@ -262,6 +287,22 @@ int main() {
                     int frames = 0, cages = 0;
                     for (const uint16_t block : land.blocks) { frames += is_end_frame(block); cages += block == (kind == FORTRESS ? BLAZE_CAGE : SILVERFISH_CAGE); }
                     if (kind == STRONGHOLD && land.has(s->place.x - 20, y, s->place.z - 20) && land.has(s->place.x + 20, y, s->place.z + 20)) assert(frames == 12 && cages == 1);
+                }
+                if (kind == END_CITY) {
+                    // Stairs and bridges lead from the porch into every room of every tower, and aboard the ship if there is one.
+                    const CityRooms &rooms = CityRooms::all();
+                    const double share = share_within_reach(land, *s, { rooms.keel.get(), rooms.hall_keel.get() });
+                    size_t towers = 0, ships = 0, vaults = 0, treasures = 0, lights = 0;
+                    for (const Piece &p : s->pieces) {
+                        for (const Drawing &top : rooms.crowns) towers += p.plan == top;
+                        ships += p.plan == rooms.ship;
+                        vaults += p.plan == rooms.vault;
+                    }
+                    for (const uint16_t block : land.blocks) { treasures += is_loot(block); lights += is_rod(block); }
+                    std::cout << STRUCTURE_NAMES[k] << " with seed " << seed << ": " << s->pieces.size() << " pieces, " << towers << " towers, " << ships << " ships, " << s->residents.size() << " guards, " << int(share * 100) << "% of the rooms within reach" << std::endl;
+                    assert(share == 1 && towers >= 2 && vaults == 1 && ships <= 1 && treasures == 2 + 2 * ships && lights > 40);
+                    assert(tables == std::set<int>{ loot_of(END_CITY_LOOT_WEST) });
+                    for (const Resident &r : s->residents) assert(r.who == Dweller::GUARD && !is_solid(land.get(r.x, r.y, r.z)) && is_solid(land.get(r.x, r.y - 1, r.z)));
                 }
                 if (kind == DESERT_TEMPLE) assert(tables == std::set<int>{ loot_of(DESERT_TEMPLE_LOOT_WEST) });
                 if (kind == VILLAGE) {

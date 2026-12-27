@@ -1,7 +1,7 @@
 #include "cairn_life.h"
 #include "core/object/class_db.h"
 
-static_assert(int(CairnLife::THE_VOID) == int(cairn::Harm::THE_VOID) && int(CairnLife::STARVING) == int(cairn::Harm::STARVING) && int(CairnLife::BLOW) == int(cairn::Harm::BLOW) && int(CairnLife::SILVERFISH) == int(cairn::Harm::SILVERFISH));
+static_assert(int(CairnLife::THE_VOID) == int(cairn::Harm::THE_VOID) && int(CairnLife::STARVING) == int(cairn::Harm::STARVING) && int(CairnLife::BLOW) == int(cairn::Harm::BLOW) && int(CairnLife::SPARK) == int(cairn::Harm::SPARK));
 
 void CairnLife::_bind_methods() {
     ClassDB::bind_method(D_METHOD("tick", "felt", "moves"), &CairnLife::tick);
@@ -33,6 +33,8 @@ void CairnLife::_bind_methods() {
     ClassDB::bind_method(D_METHOD("poison", "ticks"), &CairnLife::poison);
     ClassDB::bind_method(D_METHOD("wither", "ticks"), &CairnLife::wither);
     ClassDB::bind_method(D_METHOD("catch_fire", "ticks"), &CairnLife::catch_fire);
+    ClassDB::bind_method(D_METHOD("lift", "ticks"), &CairnLife::lift);
+    ClassDB::bind_method(D_METHOD("is_lifted"), &CairnLife::is_lifted);
     ClassDB::bind_method(D_METHOD("is_withered"), &CairnLife::is_withered);
     ClassDB::bind_method(D_METHOD("is_dead"), &CairnLife::is_dead);
     ClassDB::bind_method(D_METHOD("can_sprint"), &CairnLife::can_sprint);
@@ -87,11 +89,12 @@ void CairnLife::_bind_methods() {
     BIND_ENUM_CONSTANT(FIREBALL);
     BIND_ENUM_CONSTANT(CHARRED);
     BIND_ENUM_CONSTANT(SILVERFISH);
+    BIND_ENUM_CONSTANT(SPARK);
     ADD_PROPERTY(PropertyInfo(Variant::INT, "difficulty"), "set_difficulty", "get_difficulty");
 }
 
 bool CairnLife::hurt(int by, double points) {
-    ERR_FAIL_COND_V(by <= UNHURT || by > SILVERFISH, false);
+    ERR_FAIL_COND_V(by <= UNHURT || by > SPARK, false);
     return life.hurt(cairn::Harm(by), float(points));
 }
 void CairnLife::wear(double armour, double toughness, bool warm) {
@@ -120,6 +123,7 @@ Dictionary CairnLife::describe() const {
     d["sick"] = life.sick;
     d["poisoned"] = life.poisoned;
     d["withered"] = life.withered;
+    d["lifted"] = life.lifted;
     d["mends"] = life.mends;
     d["lent"] = life.lent;
     d["lent_for"] = life.lent_for;
@@ -141,10 +145,11 @@ void CairnLife::restore(const Dictionary &saved) {
     life.frost = int(read("frost", life.frost, 0, FROZEN));
     life.waited = int(read("waited", life.waited, 0, 80));
     life.spared = int(read("spared", life.spared, 0, Life::SPARED));
-    life.harm = cairn::Harm(int(read("harm", int(life.harm), 0, int(cairn::Harm::SILVERFISH))));
+    life.harm = cairn::Harm(int(read("harm", int(life.harm), 0, int(cairn::Harm::SPARK))));
     life.sick = int(read("sick", life.sick, 0, Life::UPSET_LASTS));
     life.poisoned = int(read("poisoned", life.poisoned, 0, Life::LONGEST_POISON));
     life.withered = int(read("withered", life.withered, 0, Life::LONGEST_WITHER));
+    life.lifted = int(read("lifted", life.lifted, 0, Life::LONGEST_LIFT));
     life.mends = int(read("mends", life.mends, 0, Life::MENDS_FOR));
     life.lent = float(read("lent", life.lent, 0, Life::LENT));
     life.lent_for = int(read("lent_for", life.lent_for, 0, Life::LENT_FOR));

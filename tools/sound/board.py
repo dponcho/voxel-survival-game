@@ -24,6 +24,10 @@ CARDS = {
         "Spider": "spider_say voice, spider_death dies, spider_step steps",
         "Villager": "villager_say voice, villager_hurt hurt, villager_death dies",
         "Smoulder": "smoulder_fuse about to burst, smoulder_hurt hurt, smoulder_death crumbles, explosion bursts",
+        "Silverfish": "silverfish_say voice, silverfish_death dies, silverfish_step scuttles",
+        "Ender walker": "walker_say voice, walker_stare you looked at it, walker_hurt hurt, walker_death dies, vanish is suddenly elsewhere",
+        "Blaze": "blaze_say breathes, blaze_hurt hurt, blaze_death dies, fireball throws fire",
+        "City guard": "guard_say voice, guard_open opens, guard_close shuts, guard_shoot sends out a spark, spark_hit the spark hits, spark_break you put it out, guard_hurt hurt, guard_death dies",
     },
     "You": {
         "Getting hurt": "hurt a blow, hurt_fire fire, hurt_water drowning, hurt_cold frost, hurt_thorn thorns, death death",
@@ -36,7 +40,7 @@ CARDS = {
         "Things": "pop picked up, tool_break a tool breaks",
     },
     "Around you": {
-        "Chest": "chest_open opens, chest_close shuts",
+        "Chest": "chest_open opens, chest_close shuts, vault_open an ender chest opens, vault_close shuts",
         "Doors and gates": "door_open a door, door_close shuts, trapdoor_open a trapdoor, trapdoor_close shuts, gate_open a gate, gate_close shuts",
         "Buckets": "bucket_fill water in, bucket_empty water out, bucket_fill_lava lava in, bucket_empty_lava lava out, milk milk",
         "Sheep and bushes": "shears shears, dye dye, berries berries",
@@ -44,6 +48,7 @@ CARDS = {
         "Fire": "fire burns, fire_out goes out, furnace in a furnace",
         "Lava": "lava gurgles, lava_pop a bubble, fizz meets water",
         "Portals": "strike_flint flint and steel, portal_light lights up, portal hums, portal_pass takes you along",
+        "The way into the End": "eye_throw an eye flies off, eye_break it bursts, frame_fill an eye in its frame, end_portal_open the last one opens the way",
         "Caves": "cave something stirs",
         "Screens": "click a button, page a page of the book",
     },

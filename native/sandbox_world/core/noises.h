@@ -30,6 +30,9 @@ enum class Noise : uint8_t {
     SCREAMS, // An ender walker has noticed that somebody stares at it.
     VANISHES, // It is somewhere else from now on. This is where it was, and then where it is.
     SHATTERS, // An eye of ender has come to its end.
+    OPENS,   // A city guard looks out of its shell,
+    SHUTS,   // and is back in it.
+    FADES,   // A spark has hit something, or somebody has put it out: "strength" is 1 then.
     COUNT
 };
 struct Noises {

@@ -121,6 +121,9 @@ public:
     // The player strikes one. "how" is some of HOW_, and the result some of cairn::Creatures::Outcome.
     enum How { HOW_FALLS = 1, HOW_SPRINTS = 2, HOW_STANDS = 4 };
     int strike(Object *terrain, int64_t number, int item, double recovered, int how, double yaw);
+    // The same for a spark on that way, which goes out. Returns whether there was one.
+    bool put_out_spark(Object *terrain, Vector3 from, Vector3 way);
+    PackedVector3Array list_sparks() const;
     // The player uses something on one: shears or dye on a sheep, a bucket on a cow. Returns
     // what becomes of the thing: 0 for nothing, 1 if it is worn, 2 if it is used up, or the item
     // that takes its place.
@@ -194,9 +197,13 @@ public:
     // made for them.
     Vector3i get_arrival() const;
     void raise_arrival(Object *terrain);
-    // The same for the way back out of it, in the middle of the main island, unless there is one.
-    // Returns the cell above it, or null as long as the land there is not loaded.
+    // Sets up the way back out of it in the middle of the main island, unless there is one.
+    // Returns the cell of its film, or null as long as the land there is not loaded.
     Variant raise_way_back(Object *terrain);
+    // Where the gates on the main island belong, on the ground, and then where each of them comes out far away.
+    // Null where there is no place for one. Setting one up works like that for the way back.
+    Array list_gates();
+    Variant raise_gate(Object *terrain, Vector3i near_position);
 
     // ---- The player's body and hands (see godot/cairn_touch.cpp) ----
 
@@ -244,6 +251,7 @@ public:
     Variant find_biome(int biome, Vector3i near_position) const;
     // The nearest village, temple and so on, by its number in list_structures().
     Variant find_structure(int kind, Vector3i near_position) const;
+    Variant find_sight(int kind, Vector3i near_position) const; // The middle of it, or null for one below the ground.
     static PackedStringArray list_structures();
     static int get_structure_dimension(int kind); // In which world there are such places.
     int get_biome(Vector3i position) const;
@@ -294,6 +302,9 @@ private:
     int ground_at(int x, int z) const; // As cairn::level_around() asks for it.
     // Changes a block for the game, whatever is there. What is in a chest is for the game to spill.
     void replace(Land &land, int x, int y, int z, uint16_t block);
+    // Sets something up near a column, unless it is there already. "film" is the block in its middle.
+    using Put = std::function<void(int x, int y, int z, uint16_t block)>;
+    Variant set_up(Object *terrain, Vector2i middle, const cairn::Spots &spots, uint16_t film, const std::function<void(Land &, Vector3i, const Put &)> &raise);
     void tend_creatures(Land &land);
     void note_running(Vector3i cube);
     void note_left();

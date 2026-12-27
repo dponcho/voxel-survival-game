@@ -142,7 +142,7 @@ void rings() {
 // The platform in the End and the way back out of it, in the real land of the middle and in the middle of a slope.
 void ways_back() {
     std::set<std::pair<int, int>> places;
-    WayBack::each_place([&](int x, int z) { places.insert({ x, z }); return false; });
+    WayBack::SPOTS.each(0, 0, [&](int x, int z) { places.insert({ x, z }); return false; });
     assert(places.size() == 49);
     for (const uint32_t seed : { 1u, 738u, 20261221u, 77u }) {
         World world(THE_END, seed, 16);
@@ -171,6 +171,41 @@ void ways_back() {
             // Its floor lies on the ground everywhere, and there is room above it.
             for (int k = -2; k <= 2; ++k) for (int i = -2; i <= 2; ++i) for (int j = 1; j < 4; ++j) assert(is_solid(land.get(x + i, level - j, z + k)));
             assert(has_room_for(land.view(), { { x - 0.3 + 0.5, double(level + 1), z - 0.3 + 0.5 }, { x + 0.8, level + 2.8, z + 0.8 } }));
+        }
+    }
+}
+
+// The gates of the main island stand on firm ground away from the pillars, and every one of them leads to land far out.
+void gates() {
+    for (const uint32_t seed : { 1u, 738u, 20261221u, 77u, 5u }) {
+        World world(THE_END, seed, 16);
+        const auto ground = [&](int x, int z) { const cairn::Place p = world.ground(x, z); return p.found ? p.y : NO_GROUND; };
+        std::printf("Gates of seed %u lead to", seed);
+        for (int n = 0; n < Gate::COUNT; ++n) {
+            const int near_x = Gate::PLACES[n][0], near_z = Gate::PLACES[n][1];
+            assert(std::abs(std::hypot(near_x, near_z) - Gate::AWAY) < 1);
+            const cairn::Place there = world.far_gate(n);
+            assert(there.found && std::hypot(there.x, there.z) > Gate::FAR_AWAY - 20 && std::abs(there.x) < WORLD_RADIUS - 100 && std::abs(there.z) < WORLD_RADIUS - 100);
+            // On the same side of the middle.
+            assert((near_x * there.x + near_z * there.z) / std::hypot(near_x, near_z) / std::hypot(there.x, there.z) > 0.999);
+            std::printf(" %d %d%s", there.x, there.z, n + 1 < Gate::COUNT ? "," : "\n");
+            for (const auto &[mx, mz] : { std::pair{ near_x, near_z }, { there.x, there.z } }) Gate::SPOTS.each(mx, mz, [&, mx = mx, mz = mz](int x, int z) {
+                const int level = level_around(ground, x, z, Gate::REACH);
+                if (level == NO_GROUND) { assert(x != mx || z != mz); return false; } // Never at the first place.
+                Place land;
+                std::vector<uint16_t> blocks(size_t(12) * 30 * 12);
+                const BlockBox box{ x - 6, level - 16, z - 6, 12, 30, 12, blocks.data() };
+                world.build(box);
+                for (int k = 0; k < 12; ++k) for (int i = 0; i < 12; ++i) for (int j = 0; j < 30; ++j) land.set(box.x + i, box.y + j, box.z + k, box.at(box.x + i, box.y + j, box.z + k));
+                Gate::raise(land.view(), x, level, z, [&](int i, int j, int k, uint16_t block) { assert(std::max(std::abs(i - x), std::abs(k - z)) <= Gate::REACH && j < level + Gate::HIGH); land.set(i, j, k, block); });
+                assert(land.count(END_GATEWAY) == 1 && land.get(x, level, z) == END_GATEWAY && land.count(END_ROD_UP) == 4 && land.count(PURPUR_PILLAR) == 12);
+                // Whoever stands beside it has room, steps lead up to the film, and whoever is in it feels that.
+                assert(has_room_for(land.view(), { { x + 2.2, double(level), z + 0.2 }, { x + 2.8, level + 1.8, z + 0.8 } }) && is_solid(land.get(x + 2, level - 1, z)));
+                for (int k = -1; k <= 1; ++k) for (int i = -1; i <= 1; ++i) assert((i == 0 && k == 0) || shape_of(land.get(x + i, level, z + k)) == Shape::STAIRS);
+                assert(feel(land.view(), x + 0.5, level + 0.5, z + 0.5, 1.62, false) & IN_GATEWAY);
+                for (int k = -2; k <= 2; ++k) for (int i = -2; i <= 2; ++i) for (int j = 1; j < 3; ++j) assert(is_solid(land.get(x + i, level - j, z + k)));
+                return false;
+            });
         }
     }
 }
@@ -230,6 +265,7 @@ int main() {
     sites();
     rings();
     ways_back();
+    gates();
     landings();
     lands();
     std::puts("Portals passed");

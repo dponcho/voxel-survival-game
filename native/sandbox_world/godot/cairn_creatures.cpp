@@ -32,6 +32,8 @@ void CairnWorld::bind_creatures() {
     ClassDB::bind_method(D_METHOD("give_home", "number", "cell"), &CairnWorld::give_home);
     ClassDB::bind_method(D_METHOD("list_homes"), &CairnWorld::list_homes);
     ClassDB::bind_method(D_METHOD("strike", "terrain", "number", "item", "recovered", "how", "yaw"), &CairnWorld::strike);
+    ClassDB::bind_method(D_METHOD("put_out_spark", "terrain", "from", "way"), &CairnWorld::put_out_spark);
+    ClassDB::bind_method(D_METHOD("list_sparks"), &CairnWorld::list_sparks);
     ClassDB::bind_method(D_METHOD("use_on", "terrain", "number", "item"), &CairnWorld::use_on);
     ClassDB::bind_method(D_METHOD("shoot", "item", "from", "way", "own_speed", "speed", "critical"), &CairnWorld::shoot);
     ClassDB::bind_method(D_METHOD("find_arrows", "box"), &CairnWorld::find_arrows);
@@ -75,7 +77,7 @@ void CairnWorld::bind_creatures() {
     // What there is to hear.
     using cairn::Noise;
     static constexpr const char *NAMES[] = { "NOISE_SAYS", "NOISE_HURTS", "NOISE_DIES", "NOISE_STEPS", "NOISE_SHOOTS", "NOISE_HISSES", "NOISE_LAYS", "NOISE_FALLS", "NOISE_SPLASHES", "NOISE_GOES_OUT",
-        "NOISE_BREAKS", "NOISE_STICKS", "NOISE_BURSTS", "NOISE_FIZZES", "NOISE_POPS", "NOISE_SWINGS", "NOISE_SCREAMS", "NOISE_VANISHES", "NOISE_SHATTERS" };
+        "NOISE_BREAKS", "NOISE_STICKS", "NOISE_BURSTS", "NOISE_FIZZES", "NOISE_POPS", "NOISE_SWINGS", "NOISE_SCREAMS", "NOISE_VANISHES", "NOISE_SHATTERS", "NOISE_OPENS", "NOISE_SHUTS", "NOISE_FADES" };
     static_assert(std::size(NAMES) == size_t(Noise::COUNT));
     for (size_t n = 0; n < std::size(NAMES); ++n) ClassDB::bind_integer_constant("CairnWorld", StringName(), NAMES[n], int64_t(n));
 }
@@ -318,6 +320,18 @@ int CairnWorld::strike(Object *object, int64_t number, int item, double recovere
     Creatures::Stage stage = stage_for(land);
     return creatures.strike(stage, uint32_t(number), { uint16_t(item), float(recovered), (how & HOW_FALLS) != 0, (how & HOW_SPRINTS) != 0, (how & HOW_STANDS) != 0 }, float(yaw));
 }
+bool CairnWorld::put_out_spark(Object *object, Vector3 from, Vector3 way) {
+    zylann::voxel::VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_NULL_V(terrain, false);
+    Land land(*this, *terrain);
+    Creatures::Stage stage = stage_for(land);
+    return shots.put_out(stage, { from.x, from.y, from.z }, { way.x, way.y, way.z });
+}
+PackedVector3Array CairnWorld::list_sparks() const {
+    PackedVector3Array found;
+    for (const cairn::Shots::Shot &shot : shots.all) if (shot.item == cairn::SPARK) found.push_back(Vector3(shot.x, shot.y, shot.z));
+    return found;
+}
 int CairnWorld::use_on(Object *object, int64_t number, int item) {
     zylann::voxel::VoxelTerrain *terrain = to_terrain(object, this);
     Creature *c = creatures.find(uint32_t(number));
@@ -350,7 +364,7 @@ PackedInt64Array CairnWorld::find_arrows(AABB box) const {
 }
 Array CairnWorld::take_attacks() {
     Array result;
-    for (const cairn::Attack &a : attacks) result.push_back(varray(int(a.by), a.points, Vector3(a.from[0], a.from[1], a.from[2]), Vector3(a.push[0], a.push[1], a.push[2]), a.blocked, a.poison, a.withers, a.burns));
+    for (const cairn::Attack &a : attacks) result.push_back(varray(int(a.by), a.points, Vector3(a.from[0], a.from[1], a.from[2]), Vector3(a.push[0], a.push[1], a.push[2]), a.blocked, a.poison, a.withers, a.burns, a.lifts));
     attacks.clear();
     return result;
 }

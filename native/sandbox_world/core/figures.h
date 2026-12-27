@@ -28,7 +28,8 @@ namespace cairn {
     X(WALKER_MASK, 5, 7, 1) X(WALKER_EYES, 5, 1, 0) X(WALKER_SHARD, 1, 5, 1) \
     X(BLAZE_CORE, 6, 9, 6) X(BLAZE_MASK, 6, 6, 2) X(BLAZE_CROWN, 8, 6, 8) X(BLAZE_PLATE, 5, 8, 1) X(BLAZE_TAIL, 5, 10, 5) \
     X(BLADE, 1, 11, 3) X(BLADE_GUARD, 2, 1, 5) X(BLADE_GRIP, 1, 4, 1) \
-    X(FISH_HEAD, 4, 3, 3) X(FISH_BACK, 5, 4, 4) X(FISH_WAIST, 4, 3, 4) X(FISH_END, 2, 2, 3) X(FISH_BRISTLE, 1, 0, 6) X(FISH_FEELER, 1, 0, 4)
+    X(FISH_HEAD, 4, 3, 3) X(FISH_BACK, 5, 4, 4) X(FISH_WAIST, 4, 3, 4) X(FISH_END, 2, 2, 3) X(FISH_BRISTLE, 1, 0, 6) X(FISH_FEELER, 1, 0, 4) \
+    X(GUARD_FOOT, 12, 2, 12) X(GUARD_WALL, 12, 8, 2) X(GUARD_FLAP, 12, 9, 1) X(GUARD_STEM, 2, 6, 2) X(GUARD_CORE, 6, 6, 6) X(SPARK_CORE, 3, 3, 3) X(SPARK_RAY, 9, 1, 1)
 
 enum Part : uint8_t {
 #define X(id, wide, high, deep) id,
@@ -117,6 +118,7 @@ public:
             case BLAZE: blaze(f, c, t); break;
             case CHARRED_SKELETON: skeleton(f.grown(1.2), c, t, true); break;
             case SILVERFISH: silverfish(f, c); break;
+            case CITY_GUARD: guard(f); break;
             default: break;
         }
         if (c.burns > 0) {
@@ -130,7 +132,7 @@ public:
         }
     }
     void show(const Shots::Shot &shot, const View &view) {
-        if (shot.item != ARROW) return;
+        if (shot.item != ARROW && shot.item != SPARK) return;
         const auto between = [&view](double from, double to) { return from + (to - from) * view.part; };
         red = white = 0;
         sun = float(shot.sun * 4);
@@ -140,6 +142,18 @@ public:
         f.at[0] = between(shot.before[0], shot.x) - view.origin[0];
         f.at[1] = between(shot.before[1], shot.y) - view.origin[1];
         f.at[2] = between(shot.before[2], shot.z) - view.origin[2];
+        if (shot.item == SPARK) { // It tumbles, and its rays grow and shrink.
+            const double t = shot.age + view.part, wide = 1 + 0.25 * std::sin(t * 0.9);
+            for (double &m : f.way) m /= 16;
+            f = f.about_y(t * 0.31).about_x(t * 0.23);
+            white = 2;
+            box(f, SPARK_CORE, 0, 0, 0, 1.2, 1.2, 1.2);
+            box(f, SPARK_RAY, 0, 0, 0, wide);
+            box(f.about_y(HALF_TURN / 2), SPARK_RAY, 0, 0, 0, 1 + 0.25 * std::sin(t * 0.9 + 2));
+            box(f.about_z(HALF_TURN / 2), SPARK_RAY, 0, 0, 0, 1 + 0.25 * std::sin(t * 0.9 + 4));
+            white = 0;
+            return;
+        }
         f = f.about_y(shot.yaw).about_x(shot.pitch);
         for (double &m : f.way) m *= 0.9 / 16;
         box(f, ARROW_SHAFT, 0, 0, 4);
@@ -462,6 +476,24 @@ private:
         box(end, FISH_END, 0, 0, 1.4);
         for (int n = -1; n <= 1; ++n) box(end.moved(n * 0.6, 0, 2.6).about_y(n * 0.4), FISH_BRISTLE, 0, 0, 2.8);
         (void)c;
+    }
+    // A bud of stone that never moves. Its petals fold out, and the light within rises and looks at somebody.
+    void guard(const Frame &f) {
+        const double open = swing;
+        const Frame g = f.about_y(-body);
+        box(g, GUARD_FOOT, 0, 1, 0);
+        for (int n = 0; n < 4; ++n) {
+            const Frame wall = g.about_y(n * HALF_TURN / 2).moved(0, 2, -6).about_x(-0.62 * open);
+            box(wall, GUARD_WALL, 0, 4, 0);
+            box(wall.moved(0, 7.8, -0.4).about_x(0.86 - 1.25 * open), GUARD_FLAP, 0, 4.5, 0);
+        }
+        if (open < 0.02) return;
+        const float shine = white;
+        white = 2;
+        const double up = 5.5 + 5 * open + 0.5 * open * std::sin(age * 0.12), wide = 0.75 + 0.25 * open;
+        box(g, GUARD_STEM, 0, 2 + (up - 2) / 2, 0, 1, (up - 2) / 6);
+        box(f.moved(0, up, 0).about_y(head).about_x(nod), GUARD_CORE, 0, 0, 0, wide, wide, wide);
+        white = shine;
     }
     // A cairn that walks. Its stones rock from side to side, and drift apart before it bursts.
     void smoulder(const Frame &f, const Creature &c, double t) {

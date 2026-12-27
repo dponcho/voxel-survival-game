@@ -152,7 +152,8 @@ constexpr int SHEARS_USES = 238, BOW_USES = 384, SHIELD_USES = 336, LIGHTER_USES
     X(ENDER_PEARL, "Ender pearl", 16, NONE, OTHERWISE) \
     X(EYE_OF_ENDER, "Eye of ender", 64, NONE, OTHERWISE) \
     X(FIRE_CHARGE, "Fire charge", 64, NONE, OTHERWISE) \
-    X(NETHER_WART, "Nether wart", 64, NONE, OTHERWISE)
+    X(NETHER_WART, "Nether wart", 64, NONE, OTHERWISE) \
+    X(GUARD_SHELL, "Guard's shell", 64, NONE, OTHERWISE)
 
 enum Thing : uint16_t {
     BEFORE_THINGS = FIRST_THING - 1,

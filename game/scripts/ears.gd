@@ -12,8 +12,8 @@ const TICKS := 20.0
 const STEPS_A_METRE := 0.6 # Three on five blocks,
 const DEEP_FALL := 4 # Points from which on a fall sounds bad.
 # The voice of each species, by its number, and those that sound like something else.
-const VOICES: Array[String] = ["cow", "pig", "sheep", "hen", "zombie", "skeleton", "spider", "smoulder", "villager", "spider", "walker", "blaze", "skeleton", "silverfish"]
-const SILENT_FEET: Array[String] = ["smoulder", "villager", "walker", "blaze"] # They have nothing about them but the ground they walk on.
+const VOICES: Array[String] = ["cow", "pig", "sheep", "hen", "zombie", "skeleton", "spider", "smoulder", "villager", "spider", "walker", "blaze", "skeleton", "silverfish", "guard"]
+const SILENT_FEET: Array[String] = ["smoulder", "villager", "walker", "blaze", "guard"] # They have nothing about them but the ground they walk on, or stay where they are.
 const INSTEAD := {"silverfish_hurt": "silverfish_say", "sheep_hurt": "sheep_say", "cow_death": "cow_hurt", "pig_death": "pig_hurt", "sheep_death": "sheep_say", "hen_death": "hen_hurt", "spider_hurt": "spider_say"}
 const HIGHER := {"sheep_hurt": 1.25, "sheep_death": 1.1, "cow_death": 0.85, "pig_death": 0.85, "spider_hurt": 1.2, "silverfish_hurt": 1.3} # So that one can tell them from these.
 const TUNED := {"Cave spider": 1.35, "Charred skeleton": 0.78} # And those of some that are smaller or larger than others with the same voice.
@@ -159,10 +159,13 @@ func _hear(what: int, kind: int, onto: int, young: bool, place: Vector3, strengt
 		CairnWorld.NOISE_STEPS:
 			if not VOICES[kind] in SILENT_FEET: Sounds.play_at(VOICES[kind] + "_step", place, 1, pitch)
 			elif not Materials.OF[onto].is_empty(): Sounds.play_at(Materials.OF[onto] + "_step", place, 1, 1, _group_of(kind))
-		CairnWorld.NOISE_SHOOTS: Sounds.play_at("fireball" if VOICES[kind] == "blaze" else "bow", place, 1, 0.95, Group.MONSTERS)
+		CairnWorld.NOISE_SHOOTS: Sounds.play_at({"blaze": "fireball", "guard": "guard_shoot"}.get(VOICES[kind], "bow"), place, 1, 0.95, Group.MONSTERS)
 		CairnWorld.NOISE_SCREAMS: Sounds.play_at("walker_stare", place)
 		CairnWorld.NOISE_VANISHES: Sounds.play_at("vanish", place)
 		CairnWorld.NOISE_SHATTERS: Sounds.play_at("eye_break", place)
+		CairnWorld.NOISE_OPENS: Sounds.play_at("guard_open", place)
+		CairnWorld.NOISE_SHUTS: Sounds.play_at("guard_close", place)
+		CairnWorld.NOISE_FADES: Sounds.play_at("spark_break" if strength > 0 else "spark_hit", place)
 		CairnWorld.NOISE_LAYS: Sounds.play_at("egg", place)
 		CairnWorld.NOISE_FALLS: Sounds.play_at("fall_big" if strength > DEEP_FALL else "fall_small", place, 1, 1, _group_of(kind))
 		CairnWorld.NOISE_SPLASHES: if strength > 0.07: Sounds.play_at("splash", place, minf(strength * 3, 1), 1, _group_of(kind))

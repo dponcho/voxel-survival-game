@@ -66,7 +66,7 @@ GROUPS = [
      [r"cake", r"melon_seeds", r"pumpkin_seeds", r"rabbit_stew", r"glistering_melon_slice", r"packed_mud", r"mud_bricks", r"fishing_rod", r"lead", r"honey_block", r"honey_bottle", r"honeycomb_block", r"beehive", r"glass_bottle", r"leather_horse_armor", r"turtle_helmet"]),
     ("Getting around", "Boats, carts and things that show the way.",
      [r"(.*)_chest_boat", r"(.*)_boat", r"minecart", r"chest_minecart", r"rail", r"map", r"compass", r"clock", r"recovery_compass", r"spyglass", r"carrot_on_a_stick", r"warped_fungus_on_a_stick", r"writable_book", r"music_disc_5"]),
-    ("Things from the Nether, the End and the sea", "They wait for creatures and places that do not exist yet: slimes, bastions, monuments and the guards of End cities.",
+    ("Things from the Nether, the End and the sea", "They wait for creatures and places that do not exist yet: slimes, bastions and monuments.",
      [r"prismarine", r"prismarine_bricks", r"dark_prismarine", r"sea_lantern", r"netherite_ingot", r"netherite_block", r"magma_cream", r"end_crystal", r"slime_block", r"slime_ball", r"crossbow", r"spectral_arrow", r"firework_rocket"]),
     ("Redstone, after 1.0", "Everything that switches, moves or measures. The design leaves automation for later than version 1.0.",
      [r"(.*)_button", r"(.*)_pressure_plate", r"lever", r"redstone_torch", r"repeater", r"comparator", r"observer", r"piston", r"sticky_piston", r"dispenser", r"dropper", r"hopper", r"hopper_minecart", r"furnace_minecart", r"tnt_minecart", r"daylight_detector", r"redstone_lamp", r"note_block", r"target", r"trapped_chest", r"tripwire_hook", r"powered_rail", r"detector_rail", r"activator_rail"]),

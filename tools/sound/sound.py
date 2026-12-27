@@ -25,6 +25,7 @@ os.environ.setdefault("OMP_NUM_THREADS", "1")  # More threads do not help with a
 import numpy as np  # noqa: E402
 
 import animals  # noqa: E402, F401
+import guards  # noqa: E402, F401
 import materials  # noqa: E402, F401
 import monsters  # noqa: E402, F401
 import player  # noqa: E402, F401
@@ -82,6 +83,14 @@ fireball 2 0.4 1
 silverfish_say 3 0.25 0.7
 silverfish_death 1 0.15 0.6
 silverfish_step 3 0.05 0.25
+guard_say 3 0.6 1.6
+guard_hurt 2 0.2 0.7
+guard_death 1 0.8 1.8
+guard_open 2 0.3 1.2
+guard_close 2 0.15 0.7
+guard_shoot 2 0.4 0.9
+spark_hit 2 0.2 0.8
+spark_break 2 0.15 0.7
 villager_say 5 0.4 1.3
 villager_hurt 2 0.2 0.6
 villager_death 1 0.7 1.6

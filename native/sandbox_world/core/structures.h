@@ -19,7 +19,7 @@ inline constexpr Spread SPREADS[OVERWORLD_KINDS] = {
     { 34, 8, 0x601u, 112 }, { 32, 8, 0x602u, 32 }, { 32, 8, 0x603u, 32 }, { 32, 8, 0x604u, 32 }, { 32, 8, 0x605u, 32 }, { 24, 4, 0x606u, 48 },
     { 40, 15, 0x607u, 32 }, { 1, 0, 0x608u, 112 }, { 1, 0, 0x609u, 16 }, { 1, 0, 0x60au, 16 }, { 1, 0, 0x60bu, 144 },
 };
-inline constexpr const char *STRUCTURE_NAMES[STRUCTURE_KINDS] = { "Village", "Desert temple", "Jungle temple", "Igloo", "Swamp hut", "Shipwreck", "Ruined portal", "Mineshaft", "Desert well", "Monster room", "Stronghold", "Nether fortress" };
+inline constexpr const char *STRUCTURE_NAMES[STRUCTURE_KINDS] = { "Village", "Desert temple", "Jungle temple", "Igloo", "Swamp hut", "Shipwreck", "Ruined portal", "Mineshaft", "Desert well", "Monster room", "Stronghold", "Nether fortress", "End city" };
 
 // The square of a field in which one may begin.
 inline void start_of(StructureKind kind, uint32_t seed, int field_x, int field_z, int &square_x, int &square_z) {

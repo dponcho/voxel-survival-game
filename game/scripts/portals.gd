@@ -5,7 +5,7 @@ extends RefCounted
 # one on the other side, or building it. The world remembers which ones there are, and saves
 # that together with the player. The way into the End is a ring of frames in a stronghold, with
 # an eye in each of them, and eyes that somebody lets go fly towards the nearest one. There is
-# no dragon, so the way back from there stands open.
+# no dragon, so the way back from there stands open, and so do gates to the islands far out.
 const World = preload("res://scripts/explore_world.gd")
 const Items = preload("res://scripts/items.gd")
 const Sounds = preload("res://scripts/sounds.gd")
@@ -13,6 +13,7 @@ const SECONDS := 4.0 # So long one has to stand in the film. In creative mode it
 const COOLS := 4.0 # So many times faster that is undone outside.
 const REACH: Array[int] = [128, 16] # How far aside from where one comes out another portal may stand, in the overworld and in the Nether.
 const EDGE_M := 40.0 # Nobody comes out closer to the edge of a world.
+const GATE_SHOWS_M := 160.0 # Gates in the End are set up when somebody is so near.
 static var LIGHTER := Items.find("Flint and steel")
 static var FIRE_CHARGE := Items.find("Fire charge") # It lights the same, but only once.
 static var EYE := Items.find("Eye of ender")
@@ -31,7 +32,10 @@ var spent := false # They came out of it and have not left it yet.
 var passage: Array = []
 var enters := false # They are on the way into the End.
 var way_back: Variant = null # The cell above the way out of the End, as soon as they have been near it.
-var looks := 0.0 # Until they look for it again.
+var gates: Array = [] # Where the gates in the End belong: first those of the main island, and then where each of them leads.
+var films: Array = [] # The cell of the film of each that they have been near, or null.
+var leaps := -1 # While they are on the way to one of them, which one.
+var looks := 0.0 # Until they look around for these again.
 
 func _init(of: Node3D) -> void:
 	game = of
@@ -79,11 +83,12 @@ func use_eye(slot: int) -> bool:
 
 # Whether the land at the other end has to be made ready before the player arrives.
 func is_under_way() -> bool:
-	return enters or not passage.is_empty()
+	return enters or leaps >= 0 or not passage.is_empty()
 
 func live(delta: float) -> void:
-	_look_for_way_back(delta)
+	_look_around(delta)
 	if game.survival.touches(CairnLife.IN_POOL) and not game.rest.is_down(): return _drop_in()
+	if game.survival.touches(CairnLife.IN_GATEWAY) and not game.rest.is_down(): return _leap()
 	if not game.survival.touches(CairnLife.IN_PORTAL) or game.rest.is_down():
 		inside = maxf(inside - COOLS * delta, 0)
 		spent = false
@@ -108,13 +113,37 @@ func _drop_in() -> void:
 	enters = true
 	game.pass_to(CairnWorld.THE_END, World.standing_on(game.blocks_of(CairnWorld.THE_END).get_arrival()))
 
-# Whoever comes near the middle of the End finds the way back there.
-func _look_for_way_back(delta: float) -> void:
-	if way_back != null or game.world.blocks.dimension != CairnWorld.THE_END: return
+# The film of a gate takes them to the other one that belongs to it.
+func _leap() -> void:
+	_find_gates()
+	var nearest := -1
+	for n: int in range(gates.size()):
+		if gates[n] != null and (nearest < 0 or game.player.distance_squared_to(gates[n]) < game.player.distance_squared_to(gates[nearest])): nearest = n
+	var there := posmod(nearest + gates.size() / 2, gates.size())
+	if nearest < 0 or gates[there] == null: return
+	inside = 0
+	game.close_screen()
+	Sounds.play("portal_pass")
+	leaps = there
+	game.pass_to(CairnWorld.THE_END, World.standing_on(gates[there]))
+
+func _find_gates() -> void:
+	if not gates.is_empty(): return
+	gates = game.blocks_of(CairnWorld.THE_END).list_gates()
+	films.resize(gates.size())
+
+# Whoever comes near the middle of the End finds the way back there, and gates around it.
+func _look_around(delta: float) -> void:
+	if game.world.blocks.dimension != CairnWorld.THE_END: return
 	looks -= delta
 	if looks > 0: return
 	looks = 1
-	way_back = game.world.blocks.raise_way_back(game.world.terrain)
+	if way_back == null:
+		var film: Variant = game.world.blocks.raise_way_back(game.world.terrain)
+		if film != null: way_back = film + Vector3i.UP
+	_find_gates()
+	for n: int in range(gates.size()):
+		if films[n] == null and gates[n] != null and game.player.distance_to(gates[n]) < GATE_SHOWS_M: films[n] = game.world.blocks.raise_gate(game.world.terrain, gates[n])
 
 func _go_through() -> void:
 	var here: int = game.world.blocks.dimension
@@ -156,7 +185,20 @@ func arrive() -> bool:
 		game.player = World.standing_on(world.blocks.get_arrival())
 		game.camera.rotation = Vector3(0, PI / 2, 0) # Towards the middle of the island.
 		game.unsaved_seconds = INF
-		game.notice("The way back stands in the middle of the island", 8)
+		game.notice("The way back stands in the middle of the island, and gates around it lead far out", 10)
+		return true
+	if leaps >= 0:
+		_find_gates()
+		var film: Variant = world.blocks.raise_gate(world.terrain, gates[leaps])
+		films[leaps] = film
+		if film != null:
+			# Beside it: far out with the back to the middle, and on the main island facing it.
+			var out := 1 if leaps >= gates.size() / 2 else -1
+			var off := Vector3i(signi(film.x), 0, 0) if absi(film.x) > absi(film.z) else Vector3i(0, 0, signi(film.z))
+			game.player = World.standing_on(film + off * 2 * out)
+			game.camera.rotation = Vector3(0, atan2(-off.x * out, -off.z * out), 0)
+		leaps = -1
+		game.unsaved_seconds = INF
 		return true
 	var portal: Array = passage[4] if passage.size() > 4 else []
 	if not portal.is_empty() and not world.blocks.has_portal(world.terrain, portal):
@@ -183,7 +225,7 @@ static func _middle(portal: Array) -> Vector3:
 	return Vector3(portal[0] + (half if portal[3] == 1 else 0.5), portal[1] + 0.05, portal[2] + (0.5 if portal[3] == 1 else half))
 
 func describe() -> Dictionary:
-	return {"known": known, "passage": passage, "spent": spent, "enters": enters}
+	return {"known": known, "passage": passage, "spent": spent, "enters": enters, "leaps": leaps}
 
 func restore(saved: Dictionary) -> void:
 	var whole := func(numbers: Array) -> Array: return numbers.map(func(number: Variant) -> Variant: return int(number) if not number is Array else number.map(func(each: float) -> int: return int(each)))
@@ -191,3 +233,4 @@ func restore(saved: Dictionary) -> void:
 	passage = whole.call(saved.get("passage", []))
 	spent = saved.get("spent", false)
 	enters = saved.get("enters", false)
+	leaps = int(saved.get("leaps", -1))

@@ -70,10 +70,20 @@ func aim() -> void:
 func has_prey() -> bool:
 	return ahead != 0 and ahead_m <= REACH
 
+# How far a blow goes before it meets somebody or a block.
+func _reach() -> float:
+	return minf(REACH, game.target.distance if game.target != null else ahead_m)
+
 # The left button goes down. What it hits, if anything, is hit right away.
 func swing() -> void:
 	game.look_ahead()
 	game.hand.strike()
+	# A spark goes out if somebody hits it. What is behind it stays unhurt.
+	if game.world.blocks.put_out_spark(game.world.terrain, game.camera.position, -game.camera.basis.z * _reach()):
+		if game.survival.on: game.survival.life.strike()
+		rested = 0
+		shows = true
+		return
 	if ahead == 0 and game.target != null: return # The player begins to mine.
 	if has_prey(): _strike()
 	rested = 0
@@ -216,6 +226,9 @@ func suffer() -> void:
 		if hurts and blow[5] > 0: game.survival.life.poison(blow[5])
 		if hurts and blow[6] > 0: game.survival.life.wither(blow[6])
 		if hurts and blow[7] > 0: game.survival.life.catch_fire(blow[7])
+		if hurts and blow[8] > 0:
+			if not game.survival.life.is_lifted(): game.notice("The ground lets go of you", 4)
+			game.survival.life.lift(blow[8])
 		if hurts or by in [CairnLife.UNHURT, CairnLife.BURST, CairnLife.BLAST]: _push(blow[3])
 
 func _push(way: Vector3) -> void:
