@@ -43,11 +43,8 @@ struct Field : Physics::Ground {
     }
     Creatures::Stage stage() {
         Creatures::Stage s{ *this, player, drops, chips, dice, 0, darkness, difficulty, [this](int x, int y, int z) { return sees_sky(x, y, z); },
-            [this](const Creature &c, const double(&way)[3]) {
-                const double from[3] = { c.x, c.y + c.eyes() - 0.1, c.z };
-                shots.shoot(ARROW, from, way, 1.6, 14 - 4 * difficulty, 2 + 0.11f * float(difficulty), false, false, c.number, dice);
-            },
-            [this](int x, int y, int z) { at(x, y, z) = SOIL; ++trampled; },
+            [this](const Creature &c, const double(&way)[3]) { shots.shoot_by(c, way, difficulty, dice); },
+            [this](int x, int y, int z) { at(x, y, z) = SOIL; ++trampled; }, [this](int x, int y, int z) { if (get(x, y, z) == AIR) { at(x, y, z) = FIRE; ++fires; } },
             attacks, bursts, noises };
         return s;
     }
@@ -76,7 +73,7 @@ struct Field : Physics::Ground {
             for (Creature &c : creatures.all) { c.sun = sees_sky(int(std::floor(c.x)), int(std::floor(c.y + 0.1)), int(std::floor(c.z))) ? 15 : 0; }
         }
     }
-    int burst = 0, trampled = 0;
+    int burst = 0, trampled = 0, fires = 0;
     // Whether it is partly inside something solid.
     bool is_stuck(const Creature &c) {
         const Box b = c.box();
@@ -516,6 +513,161 @@ static void check_loot() {
     holds(average(SKELETON, false), { { ARROW, 1 }, { A_BONE, 1 } });
     holds(average(SPIDER, true), { { STRING, 1 }, { SPIDER_EYE, 1 / 3.0 } });
     holds(average(SMOULDER, false), { { GUNPOWDER, 1 } });
+    holds(average(ENDER_WALKER, false), { { ENDER_PEARL, 0.5 } });
+    holds(average(BLAZE, true), { { BLAZE_ROD, 0.5 } });
+    holds(average(BLAZE, false), {});
+    holds(average(CHARRED_SKELETON, false), { { COAL, 1 / 3.0 }, { A_BONE, 1 } });
+}
+
+static bool has_heard(const Field &f, Noise what, int kind) { return std::any_of(f.heard.begin(), f.heard.end(), [&](const Noises::Note &n) { return n.what == what && n.kind == kind; }); }
+static void look_at(Field &f, const Creature &c) {
+    const double x = c.x - f.player.x, y = c.y + c.eyes() - f.player.y - f.player.eyes, z = c.z - f.player.z;
+    f.player.yaw = towards(x, z);
+    f.player.pitch = float(std::atan2(y, std::sqrt(x * x + z * z)));
+}
+// Ender walkers mind their own business until somebody looks into their eyes.
+static void check_walkers() {
+    Field f;
+    Creature &c = f.put(ENDER_WALKER, 48.5, 28.5);
+    f.player.yaw = 3.14f; // The player looks the other way.
+    f.pass(900);
+    assert(f.all_attacks.empty() && !first(f).angry && !has_heard(f, Noise::SCREAMS, ENDER_WALKER));
+    // A glance is not enough, and neither is the sight of its feet.
+    look_at(f, first(f));
+    f.pass(1);
+    f.player.pitch = -0.3f;
+    f.pass(60);
+    assert(!first(f).angry);
+    // A stare is. As long as it lasts, it stands still.
+    c = first(f);
+    first(f).x = 48.5;
+    first(f).z = 36.5;
+    for (int n = 0; n < 60; ++n) { look_at(f, first(f)); f.pass(1); if (n == 7) c = first(f); }
+    assert(first(f).angry && has_heard(f, Noise::SCREAMS, ENDER_WALKER) && std::abs(first(f).x - c.x) < 0.2 && std::abs(first(f).z - c.z) < 0.2 && f.all_attacks.empty());
+    // And then it comes.
+    f.player.yaw = 3.14f;
+    f.player.pitch = 0;
+    f.pass(200);
+    assert(!f.all_attacks.empty() && f.all_attacks[0].by == Harm::WALKER && f.all_attacks[0].points == 7 && at_difficulty(7, EASY) == 4.5f && at_difficulty(7, HARD) == 10.5f);
+    // No arrow hits it, and a sword does.
+    const double x = first(f).x, z = first(f).z;
+    Creatures::Stage s = f.stage();
+    const double from[3] = { f.player.x, f.player.y, f.player.z };
+    assert(!f.creatures.hurt(s, first(f), Harm::ARROW, 9, from, true) && first(f).health == 40 && (first(f).x != x || first(f).z != z) && has_heard(f, Noise::VANISHES, ENDER_WALKER) == false);
+    f.pass(1);
+    assert(has_heard(f, Noise::VANISHES, ENDER_WALKER));
+    assert(f.creatures.hurt(s, first(f), Harm::BLOW, 7, from, true) && first(f).health == 33);
+    // It follows them wherever they go.
+    first(f).x = 4.5;
+    first(f).z = 4.5;
+    f.all_attacks.clear();
+    f.pass(300);
+    assert(!f.all_attacks.empty());
+    // In the sun it goes somewhere else and forgets about them, and in water it cannot bear to stay.
+    f.darkness = 0;
+    first(f).sun = 15;
+    f.all_attacks.clear();
+    f.pass(400);
+    assert(!first(f).angry);
+    Field wet;
+    wet.fill(20, Field::FLOOR - 1, 20, 56, 1, 56, WATER_TOP);
+    wet.put(ENDER_WALKER, 40.5, 40.5);
+    wet.player.yaw = 3.14f;
+    wet.pass(300);
+    assert(first(wet).health < 40 && !(first(wet).felt & IN_WATER));
+}
+// Blazes throw fire, three balls at a time.
+static void check_blazes() {
+    Field f;
+    f.put(BLAZE, 48.5, 34.5);
+    f.pass(60);
+    int balls = 0, tick = 0;
+    std::vector<int> thrown;
+    uint32_t last = 0;
+    for (const auto &shot : f.shots.all) last = std::max(last, shot.number);
+    for (; tick < 600; ++tick) {
+        f.pass(1);
+        for (const auto &shot : f.shots.all) if (shot.number > last) { last = shot.number; ++balls; thrown.push_back(tick); assert(shot.item == FIRE_CHARGE && shot.shooter == first(f).number); }
+    }
+    assert(balls >= 9 && balls <= 15);
+    for (size_t n = 1; n < thrown.size(); ++n) { const int apart = thrown[n] - thrown[n - 1]; assert(apart == 6 || (apart >= 160 && apart <= 170)); }
+    int hits = 0;
+    for (const Attack &a : f.all_attacks) { assert(a.by == Harm::FIREBALL && a.points == 5 && a.burns == 100); ++hits; }
+    assert(hits > 0 && f.fires > 0);
+    // It rises above somebody who is higher up.
+    f.player.y = Field::FLOOR + 9;
+    f.pass(300);
+    assert(first(f).y > Field::FLOOR + 1.5);
+    f.player.y = Field::FLOOR;
+    f.player.is_prey = false;
+    f.pass(400);
+    assert(first(f).y < Field::FLOOR + 0.6 && first(f).health == 20); // It sinks slowly, and never lands hard.
+    // Neither fire nor lava does anything to it, but snow and water do.
+    Creatures::Stage s = f.stage();
+    f.at(int(first(f).x), Field::FLOOR, int(first(f).z)) = LAVA;
+    f.pass(40);
+    assert(first(f).health == 20 && first(f).burns == 0);
+    f.at(int(first(f).x), Field::FLOOR, int(first(f).z)) = AIR;
+    f.creatures.has_minds = false;
+    f.pass(20);
+    const Creature at = first(f);
+    f.shots.shoot(SNOWBALL, { at.x + 4, at.y + 1, at.z }, { -1, 0, 0 }, 1.5, 0, 0, false, true, 0, f.dice);
+    f.pass(20);
+    assert(first(f).health == 17);
+    f.fill(int(at.x) - 6, Field::FLOOR, int(at.z) - 6, 13, 1, 13, WATER_TOP);
+    f.pass(40);
+    assert(first(f).health < 17);
+    // Whoever comes too near gets burnt.
+    Field g;
+    g.put(BLAZE, 48.5, 47.3);
+    g.pass(60);
+    assert(std::any_of(g.all_attacks.begin(), g.all_attacks.end(), [](const Attack &a) { return a.by == Harm::BLAZE && a.points == 6; }));
+}
+static void check_guards() {
+    Field f;
+    f.put(CHARRED_SKELETON, 48.5, 40.5);
+    f.pass(200);
+    assert(!f.all_attacks.empty());
+    for (const Attack &a : f.all_attacks) assert(a.by == Harm::CHARRED && a.points == 8 && a.withers == 200 && a.poison == 0);
+    f.put(SILVERFISH, 50.5, 44.5);
+    f.all_attacks.clear();
+    f.creatures.all.erase(f.creatures.all.begin());
+    f.pass(200);
+    assert(!f.all_attacks.empty() && f.all_attacks[0].by == Harm::SILVERFISH && f.all_attacks[0].points == 1);
+    // One that is hit calls others out of the walls.
+    f.fill(52, Field::FLOOR, 44, 1, 3, 6, INFESTED_STONE_BRICKS);
+    Creatures::Stage s = f.stage();
+    const double from[3] = { f.player.x, f.player.y, f.player.z };
+    f.creatures.hurt(s, first(f), Harm::BLOW, 1, from, true);
+    f.pass(19);
+    assert(f.creatures.woken.empty());
+    f.pass(3);
+    assert(!f.creatures.woken.empty() && f.at(f.creatures.woken[0][0], f.creatures.woken[0][1], f.creatures.woken[0][2]) == INFESTED_STONE_BRICKS);
+}
+// What is thrown to find a way, or to be somewhere else.
+static void check_pearls() {
+    Field f;
+    f.shots.shoot(ENDER_PEARL, { 48.5, Field::FLOOR + 1.5, 48.5 }, { 0, 0.4, -1 }, Shots::THROWN, 0, 0, false, true, 0, f.dice);
+    f.pass(80);
+    assert(f.shots.all.empty() && f.shots.landed.size() == 1);
+    const std::array<double, 3> at = f.shots.landed[0];
+    assert(at[2] < 30 && at[2] > 2 && at[1] >= Field::FLOOR && at[1] < Field::FLOOR + 1.6 && std::abs(at[0] - 48.5) < 0.1);
+    int whole = 0;
+    double farthest = 0, highest = 0;
+    for (int n = 0; n < 200; ++n) {
+        f.shots.send({ 48.5, Field::FLOOR + 1, 48.5 }, { 48.5, -20, -2000 }, f.dice);
+        for (int t = 0; t < 80; ++t) f.pass(1);
+        assert(f.shots.all.size() == 1);
+        const Shots::Shot &eye = f.shots.all[0];
+        farthest = std::max(farthest, 48.5 - eye.z);
+        highest = std::max(highest, eye.y - Field::FLOOR - 1);
+        assert(std::abs(eye.x - 48.5) < 0.01);
+        f.pass(1);
+        assert(f.shots.all.empty());
+        whole += int(!f.drops.all.empty() && f.drops.all.back().what.item == EYE_OF_ENDER);
+        f.drops.all.clear();
+    }
+    assert(is_about(whole / 200.0, 0.8, 0.09) && farthest > 9 && farthest < 14 && highest > 6 && highest < 12);
 }
 
 // Many of them at once, in rough land with everything that can get in the way.
@@ -587,7 +739,8 @@ static void check_figures() {
         for (size_t row = 0; row < figures.rows.size(); row += Figures::NUMBERS) {
             const float *n = &figures.rows[row];
             for (int i = 0; i < Figures::NUMBERS; ++i) assert(std::isfinite(n[i]));
-            assert(std::abs(n[3] - 0.5f) < 2.2f && n[7] > -1.2f && n[7] < 2.6f && std::abs(n[11] + 0.5f) < 2.2f);
+            const float tall = float(c.high()) + 0.2f; // Whoever dies falls over.
+            assert(std::abs(n[3] - 0.5f) < std::max(2.2f, tall) && n[7] > -1.2f && n[7] < std::max(2.6f, tall) && std::abs(n[11] + 0.5f) < std::max(2.2f, tall));
             assert(n[16] >= 0 && n[16] < PART_COUNT && n[16] == std::floor(n[16]) && n[17] >= 0 && n[17] <= 60 && n[18] >= 0 && n[18] <= 60 && n[12] >= 0 && n[12] <= 1);
         }
         // Nobody behind the player is drawn, and nobody far away.
@@ -776,6 +929,10 @@ static void check_fields() {
 }
 
 int main() {
+    check_walkers();
+    check_blazes();
+    check_guards();
+    check_pearls();
     check_villagers();
     check_cave_spiders();
     check_fields();

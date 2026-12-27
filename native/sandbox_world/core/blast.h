@@ -9,6 +9,9 @@ namespace cairn {
 // How well a block withstands that.
 constexpr float resistance_of(uint16_t block) {
     if (block == AIR || is_portal(block)) return 0;
+    if (is_pool(block) || is_end_frame(block)) return 3600000;
+    if (is_infested(block)) return 0.75f;
+    if (is_ender_chest(block)) return 600;
     if (lies(block)) return resistance_of(first_form(block));
     if (block >= FIRST_FORMS) {
         const BlockType &type = BLOCKS[block];

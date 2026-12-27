@@ -12,9 +12,9 @@ namespace cairn {
 class Chips {
 public:
     // What there is besides pieces of a block, each with four pictures one after the other in
-    // art/specks.png: the first three share one picture of 16 x 16 pixels, a row for each, then
+    // art/specks.png: the first four share one picture of 16 x 16 pixels, a row for each, then
     // comes smoke with one, and the others have four of their own.
-    enum Speck : uint8_t { PIECE, SPARK, HEART, EMBER, SMOKE, ARC, FIREBALL };
+    enum Speck : uint8_t { PIECE, SPARK, HEART, EMBER, MOTE, SMOKE, ARC, FIREBALL };
     static constexpr int SPECK_PICTURES = 10, FRAMES = 4;
     struct Chip {
         double x, y, z, speed[3], before[3];
@@ -82,7 +82,7 @@ public:
     static Shown shown(const Chip &c) {
         if (c.speck == PIECE) return { c.picture, c.left, c.top, 0 };
         const int first = tiles().count + THING_COUNT, frame = std::min(c.age * FRAMES / std::max(c.lasts, 1), FRAMES - 1);
-        if (c.speck <= EMBER) return { first, 4 * frame, 4 * (c.speck - SPARK), 0 };
+        if (c.speck <= MOTE) return { first, 4 * frame, 4 * (c.speck - SPARK), 0 };
         if (c.speck == SMOKE) return { first + 1, 8 * (frame & 1), 8 * (frame >> 1), 1 };
         return { first + (c.speck == ARC ? 2 : 6) + frame, 0, 0, 2 };
     }
@@ -107,6 +107,11 @@ public:
     void drift(double x, double y, double z, Dice &dice) {
         const auto about = [&dice](double reach) { return reach * (dice.roll(2001) - 1000) / 1000.0; };
         speck(EMBER, x + about(0.6), y + about(0.5), z + about(0.6), about(0.02), 0.015 + about(0.015), about(0.02), 0.06f, 24 + dice.roll(24), -0.0005f, 0.98f);
+    }
+    // One around everything that comes from the End.
+    void mote(double x, double y, double z, Dice &dice) {
+        const auto about = [&dice](double reach) { return reach * (dice.roll(2001) - 1000) / 1000.0; };
+        speck(MOTE, x + about(0.15), y + about(0.15), z + about(0.15), about(0.03), about(0.03), about(0.03), 0.06f, 16 + dice.roll(20), 0.0008f, 0.94f);
     }
     // A small flame in the cage that a monster is about to come out of.
     void flicker(double x, double y, double z, Dice &dice) { speck(EMBER, x, y, z, 0, 0.012, 0, 0.05f, 10 + dice.roll(10), -0.0005f, 0.96f); }

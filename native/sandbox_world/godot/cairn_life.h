@@ -27,10 +27,12 @@ public:
         IN_THE_VOID = cairn::IN_THE_VOID,
         IN_PORTAL = cairn::IN_PORTAL,
         IN_WEB = cairn::IN_WEB,
+        IN_POOL = cairn::IN_POOL,
+        IN_GATEWAY = cairn::IN_GATEWAY,
     };
     // What hurt last.
     enum Harm { UNHURT, FALL, SPIKE, DROWNING, LAVA, BURNING, FLAMES, MAGMA, CACTUS, THORNS, SMOTHERING, STARVING, FREEZING, THE_VOID,
-        ZOMBIE, SPIDER, ARROW, BURST, BLAST, POISON, BLOW };
+        ZOMBIE, SPIDER, ARROW, BURST, BLAST, POISON, BLOW, WITHERING, WALKER, BLAZE, FIREBALL, CHARRED, SILVERFISH };
     static constexpr int FULL = cairn::Life::FULL, BREATH = cairn::Life::BREATH, FROZEN = cairn::Life::FROZEN;
 
     // One tick passes for somebody who feels this, and who moves sideways or not.
@@ -58,6 +60,9 @@ public:
     void eat(int item, int luck) { life.eat(uint16_t(item), luck); }
     // Something poisons the player for so many ticks, or for longer if they are poisoned already.
     void poison(int ticks) { if (!life.is_dead()) life.poisoned = MAX(life.poisoned, MIN(ticks, cairn::Life::LONGEST_POISON)); }
+    // The same for withering, and for flames.
+    void wither(int ticks) { if (!life.is_dead()) life.withered = MAX(life.withered, MIN(ticks, cairn::Life::LONGEST_WITHER)); }
+    void catch_fire(int ticks) { if (!life.is_dead()) life.burns = MAX(life.burns, MIN(ticks, cairn::Life::LAVA_LASTS)); }
     // A blow is tiring as well.
     void strike() { life.exert(cairn::Life::HIT); }
     // As on the first day, and safe for a moment.
@@ -73,6 +78,7 @@ public:
     bool is_burning() const { return life.is_burning(); }
     bool is_sick() const { return life.sick > 0; }
     bool is_poisoned() const { return life.poisoned > 0; }
+    bool is_withered() const { return life.withered > 0; }
     // What a golden apple has lent them, in points.
     double get_lent() const { return life.lent; }
     double get_armour() const { return life.armour; }

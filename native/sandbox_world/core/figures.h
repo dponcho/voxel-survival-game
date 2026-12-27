@@ -23,7 +23,12 @@ namespace cairn {
     X(ARROW_SHAFT, 1, 1, 10) X(ARROW_HEAD, 2, 2, 2) X(ARROW_FLETCH_FLAT, 3, 0, 4) X(ARROW_FLETCH_TALL, 0, 3, 4) \
     X(FLAME_1, 16, 16, 0) X(FLAME_2, 16, 16, 0) X(FLAME_3, 16, 16, 0) X(FLAME_4, 16, 16, 0) \
     X(VILLAGER_HEAD, 7, 7, 7) X(VILLAGER_HAIR, 8, 6, 8) X(VILLAGER_BUN, 4, 3, 3) X(VILLAGER_BEARD, 6, 5, 2) X(VILLAGER_HOOD, 9, 9, 9) X(VILLAGER_BRIM, 13, 1, 13) X(VILLAGER_CROWN, 7, 3, 7) \
-    X(VILLAGER_BODY, 8, 9, 5) X(VILLAGER_SKIRT, 9, 9, 6) X(VILLAGER_BELT, 9, 2, 6) X(VILLAGER_APRON, 6, 12, 1) X(VILLAGER_SLEEVE, 3, 7, 3) X(VILLAGER_HAND, 3, 4, 3) X(VILLAGER_BOOT, 3, 8, 4)
+    X(VILLAGER_BODY, 8, 9, 5) X(VILLAGER_SKIRT, 9, 9, 6) X(VILLAGER_BELT, 9, 2, 6) X(VILLAGER_APRON, 6, 12, 1) X(VILLAGER_SLEEVE, 3, 7, 3) X(VILLAGER_HAND, 3, 4, 3) X(VILLAGER_BOOT, 3, 8, 4) \
+    X(WALKER_THIGH, 2, 11, 2) X(WALKER_SHIN, 2, 12, 2) X(WALKER_BODY, 6, 14, 4) X(WALKER_MANTLE, 10, 8, 7) X(WALKER_ARM, 2, 12, 2) X(WALKER_CLAW, 2, 11, 2) X(WALKER_HEAD, 6, 7, 6) \
+    X(WALKER_MASK, 5, 7, 1) X(WALKER_EYES, 5, 1, 0) X(WALKER_SHARD, 1, 5, 1) \
+    X(BLAZE_CORE, 6, 9, 6) X(BLAZE_MASK, 6, 6, 2) X(BLAZE_CROWN, 8, 6, 8) X(BLAZE_PLATE, 5, 8, 1) X(BLAZE_TAIL, 5, 10, 5) \
+    X(BLADE, 1, 11, 3) X(BLADE_GUARD, 2, 1, 5) X(BLADE_GRIP, 1, 4, 1) \
+    X(FISH_HEAD, 4, 3, 3) X(FISH_BACK, 5, 4, 4) X(FISH_WAIST, 4, 3, 4) X(FISH_END, 2, 2, 3) X(FISH_BRISTLE, 1, 0, 6) X(FISH_FEELER, 1, 0, 4)
 
 enum Part : uint8_t {
 #define X(id, wide, high, deep) id,
@@ -87,7 +92,7 @@ public:
         red = c.hurts > 0 || c.dying > 0 ? 1 : 0;
         white = 0;
         sun = float(c.sun * 4);
-        lamp = float(c.lamp * 4);
+        lamp = c.species == BLAZE ? 60.0f : float(c.lamp * 4); // It lights itself up.
         tint[0] = tint[1] = tint[2] = 1;
         Frame f;
         f.at[0] = between(b.x, c.x) - view.origin[0];
@@ -108,6 +113,10 @@ public:
             case SMOULDER: smoulder(f, c, t); break;
             case VILLAGER: villager(f, c); break;
             case CAVE_SPIDER: dye(0xa8c878); spider(f); break; // The green of its poison.
+            case ENDER_WALKER: walker(f, c, t); break;
+            case BLAZE: blaze(f, c, t); break;
+            case CHARRED_SKELETON: skeleton(f.grown(1.2), c, t, true); break;
+            case SILVERFISH: silverfish(f, c); break;
             default: break;
         }
         if (c.burns > 0) {
@@ -125,7 +134,7 @@ public:
         const auto between = [&view](double from, double to) { return from + (to - from) * view.part; };
         red = white = 0;
         sun = float(shot.sun * 4);
-        lamp = float(shot.lamp * 4);
+        lamp = shot.item == FIRE_CHARGE ? 60.0f : float(shot.lamp * 4);
         tint[0] = tint[1] = tint[2] = 1;
         Frame f;
         f.at[0] = between(shot.before[0], shot.x) - view.origin[0];
@@ -328,17 +337,32 @@ private:
             box(b.moved(side * 5.3, 10, 0).about_y(c.angry ? side * 0.08 : 0).about_x(lifted), ZOMBIE_ARM, 0, -5, 0);
         }
     }
-    void skeleton(const Frame &f, const Creature &c, double t) {
+    // One that has been through fire is black, taller, and has a sword instead of a bow.
+    void skeleton(const Frame &f, const Creature &c, double t, bool charred = false) {
+        if (charred) dye(0x4c4644);
         for (const int side : { -1, 1 }) box(f.moved(side * 2.2, 12, 0).about_x(leg(side > 0 ? 0 : HALF_TURN)), SKELETON_LEG, 0, -6, 0);
         box(f, SKELETON_HIPS, 0, 13, 0);
         box(f, SKELETON_SPINE, 0, 18, 0.4);
         box(f, SKELETON_RIBS, 0, 18.7, -0.3);
         const Frame q = f.moved(1.2, 19, 3.6).about_z(0.35);
-        box(q, QUIVER, 0, -1, 0);
-        box(q, QUIVER_ARROWS, 0, 4.2, 0);
+        if (!charred) box(q, QUIVER, 0, -1, 0);
+        if (!charred) box(q, QUIVER_ARROWS, 0, 4.2, 0);
         const Frame h = head_at(f, 0, 23, 0);
         box(h, SKELETON_SKULL, 0, 4, 0);
         box(h, SKELETON_JAW, 0, 0.6, -0.7);
+        if (charred) {
+            const double blow = c.strikes > 0 ? std::sin((Creature::STRIKES_FOR - c.strikes + t) / Creature::STRIKES_FOR * HALF_TURN) : 0;
+            box(f.moved(-5, 21.5, 0).about_x(0.1 + 0.6 * leg(0)), SKELETON_ARM, 0, -5.5, 0);
+            // It lifts its sword as soon as it has noticed somebody.
+            const Frame arm = f.moved(5, 21.5, 0).about_x(c.angry ? 1.1 + 0.05 * std::sin(age * 0.09) + 0.9 * blow : 0.1 + 0.6 * leg(HALF_TURN));
+            box(arm, SKELETON_ARM, 0, -5.5, 0);
+            plain();
+            const Frame hilt = arm.moved(0, -11, 0).about_x(1.2);
+            box(hilt, BLADE_GRIP, 0, 0, 0);
+            box(hilt, BLADE_GUARD, 0, 2.4, 0);
+            box(hilt, BLADE, 0, 8.4, 0);
+            return;
+        }
         // The left hand holds the bow, and the right one draws it.
         const double aims = c.angry ? 1 : 0, draws = c.draws > 0 ? std::min((c.draws + t) / DRAWN, 1.0) : 0;
         const Frame left = f.moved(-5, 21.5, 0).about_y(aims * (head * 0.5 - 0.1)).about_x(aims > 0 ? 1.5 + nod : 0.1 + 0.6 * leg(0));
@@ -373,6 +397,71 @@ private:
             box(thigh, SPIDER_THIGH, side * 4.5, 0, 0);
             box(thigh.moved(side * 8.6, 0, 0).about_z(side * (-1.52 - lift * 0.6)), SPIDER_SHIN, side * 5, 0, 0, 1.16);
         }
+    }
+    // Very tall and thin, with a pale mask, and with shards of something that circle around its head. Once somebody has
+    // looked into its eyes its mask splits open, and the shards spin.
+    void walker(const Frame &f, const Creature &c, double t) {
+        const double rage = c.angry ? 1 : std::min(c.stared / 5.0, 1.0) * 0.4, shiver = rage * 0.25 * std::sin(age * 2.9);
+        for (const int side : { -1, 1 }) {
+            const double step = 0.85 * leg(side > 0 ? 0 : HALF_TURN), bend = std::max(0.0, 0.7 * std::sin(stride + (side > 0 ? 0 : HALF_TURN))) * swing;
+            const Frame thigh = f.moved(side * 1.8, 23, 0).about_x(step);
+            box(thigh, WALKER_THIGH, 0, -5.5, 0);
+            box(thigh.moved(0, -11, 0).about_x(-bend), WALKER_SHIN, 0, -6 + 0.5 * bend, 0);
+        }
+        const Frame b = f.moved(shiver, 23, 0).about_x(-0.05 - 0.1 * rage).about_z(0.02 * std::sin(age * 0.05));
+        box(b, WALKER_BODY, 0, 6.5, 0);
+        box(b.about_x(0.04 * std::sin(age * 0.06)), WALKER_MANTLE, 0, 10.4, 0.3);
+        const double blow = c.strikes > 0 ? std::sin((Creature::STRIKES_FOR - c.strikes + t) / Creature::STRIKES_FOR * HALF_TURN) : 0;
+        for (const int side : { -1, 1 }) {
+            const Frame arm = b.moved(side * 5.2, 13, 0).about_z(side * (0.06 + 0.1 * rage)).about_x(0.05 * std::sin(age * 0.05 + side) + 0.6 * leg(side > 0 ? HALF_TURN : 0) + (c.angry ? 0.35 : 0) + 1.3 * blow);
+            box(arm, WALKER_ARM, 0, -5.5, 0);
+            box(arm.moved(0, -11, 0).about_x(0.18 + 0.3 * rage), WALKER_CLAW, 0, -5.5, 0);
+        }
+        const Frame h = head_at(b, 0, 14, 0);
+        box(h, WALKER_HEAD, 0, 4, 0);
+        // The mask is in two halves only when it is torn open: its lower part hangs down.
+        const Frame m = h.moved(0, 4 + 0.6 * rage, -3.4);
+        box(m, WALKER_MASK, 0, 0, 0);
+        white = 2;
+        box(m, WALKER_EYES, 0, 0.6, -0.55, 1, 1 + 0.6 * rage);
+        for (int n = 0; n < 6; ++n) {
+            const double around = age * (0.035 + 0.2 * rage) + n * HALF_TURN / 3;
+            box(h.moved(6.4 * std::sin(around), 5 + 1.2 * std::sin(age * 0.07 + n * 1.9), 6.4 * std::cos(around)).about_y(around).about_z(0.3), WALKER_SHARD, 0, 0, 0);
+        }
+        white = 0;
+    }
+    // A fire that has found a mask, and wears pieces of the fortress around it. While it throws, they fly apart.
+    void blaze(const Frame &f, const Creature &c, double t) {
+        const double heat = c.volley > 0 ? 1 : c.angry ? 0.35 : 0, floats = 1.2 * std::sin(age * 0.09);
+        const Frame b = f.moved(0, 15 + floats, 0).about_z(0.05 * std::sin(age * 0.07));
+        white = 2; // It shines by itself.
+        box(b, BLAZE_CORE, 0, 0, 0, 1 + 0.06 * std::sin(age * 0.6), 1, 1 + 0.06 * std::sin(age * 0.6));
+        box(b.about_y(0.6 + age * 0.05), BLAZE_CROWN, 0, 6.6 + 0.4 * std::sin(age * 0.5), 0, 0.8 + 0.25 * heat, 1 + 0.35 * heat, 0.8 + 0.25 * heat);
+        box(b.moved(0.4 * std::sin(age * 0.23), -4, 0.6).about_x(-0.2 - 0.5 * swing).about_y(age * 0.07), BLAZE_TAIL, 0, -5, 0, 1, 1 + 0.12 * std::sin(age * 0.41));
+        box(b.moved(-0.5 * std::sin(age * 0.19), -11.5, 1.4).about_y(-age * 0.09), BLAZE_TAIL, 0, 0, 0, 0.55, 0.6, 0.55);
+        white = 0;
+        box(b.about_y(head).about_x(nod), BLAZE_MASK, 0, 1.4, -3.9);
+        for (int n = 0; n < 5; ++n) {
+            const double around = age * (0.05 + 0.12 * heat) + n * HALF_TURN * 0.4, off = 6.6 + 2.2 * heat;
+            box(b.moved(off * std::sin(around), -1.5 + 2 * std::sin(age * 0.1 + n * 2.4), off * std::cos(around)).about_y(around).about_x(0.15 + 0.25 * heat), BLAZE_PLATE, 0, 0, 0);
+        }
+        (void)t;
+    }
+    // It wriggles from its head to its bristles.
+    void silverfish(const Frame &f, const Creature &c) {
+        const double quick = 0.25 + 0.9 * swing;
+        const auto bend = [&](double phase) { return (0.1 + 0.35 * swing) * std::sin(age * quick - phase); };
+        const Frame back = f.moved(0, 2.2, 0).about_y(bend(1.1) * 0.5);
+        box(back, FISH_BACK, 0, 0, 0);
+        const Frame h = back.moved(0, -0.2, -2).about_y(bend(0) + 0.5 * head);
+        box(h, FISH_HEAD, 0, 0, -1.2);
+        for (const int side : { -1, 1 }) box(h.moved(side * 1.4, 0.8, -2.6).about_y(side * -0.45 + 0.2 * std::sin(age * 0.3 + side)).about_x(0.25), FISH_FEELER, 0, 0, -2);
+        const Frame waist = back.moved(0, -0.3, 1.8).about_y(-bend(2.2));
+        box(waist, FISH_WAIST, 0, 0, 1.8);
+        const Frame end = waist.moved(0, -0.3, 3.4).about_y(-bend(3.3));
+        box(end, FISH_END, 0, 0, 1.4);
+        for (int n = -1; n <= 1; ++n) box(end.moved(n * 0.6, 0, 2.6).about_y(n * 0.4), FISH_BRISTLE, 0, 0, 2.8);
+        (void)c;
     }
     // A cairn that walks. Its stones rock from side to side, and drift apart before it bursts.
     void smoulder(const Frame &f, const Creature &c, double t) {

@@ -86,6 +86,22 @@ inline constexpr LootList LOOT[] = {
     { FISHER_LOOT_WEST, 1, 5, { { EMERALD, 1, 1, 1 }, { WATER_BUCKET, 1, 1, 3 }, { WHEAT_SEEDS, 3, 1, 3 }, { COAL, 2, 1, 3 }, { AIR, 4, 0, 0 } } },
     // MAP_MAKER
     { MAP_MAKER_LOOT_WEST, 1, 5, { { PAPER, 15, 1, 5 }, { BREAD, 15, 1, 4 }, { STICK, 5, 1, 2 }, { AIR, 15, 0, 0 } } },
+    // STRONGHOLD_HALL
+    { STRONGHOLD_HALL_LOOT_WEST, 2, 3, { { ENDER_PEARL, 10, 1, 1 }, { DIAMOND, 3, 1, 3 }, { IRON_INGOT, 10, 1, 5 }, { GOLD_INGOT, 5, 1, 3 }, { REDSTONE, 5, 4, 9 }, { BREAD, 15, 1, 3 }, { APPLE, 15, 1, 3
+            }, { IRON_PICKAXE, 5, 1, 1 }, { IRON_SWORD, 5, 1, 1 }, { IRON_CHESTPLATE, 5, 1, 1 }, { IRON_HELMET, 5, 1, 1 }, { IRON_LEGGINGS, 5, 1, 1 }, { IRON_BOOTS, 5, 1, 1 }, { GOLDEN_APPLE, 1, 1, 1 }, {
+            AIR, 6, 0, 0 } } },
+    // STRONGHOLD_STORE
+    { STRONGHOLD_STORE_LOOT_WEST, 1, 4, { { IRON_INGOT, 10, 1, 5 }, { GOLD_INGOT, 5, 1, 3 }, { REDSTONE, 5, 4, 9 }, { COAL, 10, 3, 8 }, { BREAD, 15, 1, 3 }, { APPLE, 15, 1, 3 }, { IRON_PICKAXE, 1, 1, 1
+            }, { AIR, 1, 0, 0 } } },
+    // STRONGHOLD_LIBRARY
+    { STRONGHOLD_LIBRARY_LOOT_WEST, 2, 10, { { BOOK, 20, 1, 3 }, { PAPER, 20, 2, 7 }, { AIR, 12, 0, 0 } } },
+    // FORTRESS
+    { FORTRESS_LOOT_WEST, 2, 4, { { DIAMOND, 5, 1, 3 }, { IRON_INGOT, 5, 1, 5 }, { GOLD_INGOT, 15, 1, 3 }, { GOLDEN_SWORD, 5, 1, 1 }, { GOLDEN_CHESTPLATE, 5, 1, 1 }, { FLINT_AND_STEEL, 5, 1, 1 }, {
+            NETHER_WART, 5, 3, 7 }, { OBSIDIAN, 2, 2, 4 }, { AIR, 26, 0, 0 } } },
+    // END_CITY
+    { END_CITY_LOOT_WEST, 2, 6, { { DIAMOND, 5, 2, 7 }, { IRON_INGOT, 10, 4, 8 }, { GOLD_INGOT, 15, 2, 7 }, { EMERALD, 2, 2, 6 }, { BEETROOT_SEEDS, 5, 1, 10 }, { DIAMOND_SWORD, 3, 1, 1 }, { DIAMOND_BOOTS,
+            3, 1, 1 }, { DIAMOND_CHESTPLATE, 3, 1, 1 }, { DIAMOND_LEGGINGS, 3, 1, 1 }, { DIAMOND_HELMET, 3, 1, 1 }, { DIAMOND_PICKAXE, 3, 1, 1 }, { DIAMOND_SHOVEL, 3, 1, 1 }, { IRON_SWORD, 3, 1, 1 }, {
+            IRON_BOOTS, 3, 1, 1 }, { IRON_CHESTPLATE, 3, 1, 1 }, { IRON_LEGGINGS, 3, 1, 1 }, { IRON_HELMET, 3, 1, 1 }, { IRON_PICKAXE, 3, 1, 1 }, { IRON_SHOVEL, 3, 1, 1 }, { AIR, 6, 0, 0 } } },
 };
 
 constexpr int CHEST_ROOM = 27;

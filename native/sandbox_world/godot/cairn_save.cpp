@@ -414,13 +414,14 @@ CairnSave::Found CairnSave::find(int64_t id) {
 cairn::Recall CairnSave::recall(int dimension) {
     if (!has_older) return {};
     auto held = std::make_shared<Found>();
-    return [this, dimension, held](int square_x, int square_z) -> const uint8_t * {
+    return [this, dimension, held](int square_x, int square_z) -> cairn::Memory {
         *held = find(key(dimension, square_x, square_z));
-        if (*held == nullptr || (*held)->generator == cairn::GENERATOR_VERSION) return nullptr;
+        if (*held == nullptr || (*held)->generator == cairn::GENERATOR_VERSION) return {};
         const Bytes &bytes = (*held)->bytes;
         const uint8_t *notes = cairn::find_notes(bytes);
         const size_t size = dimension == cairn::OVERWORLD ? cairn::SQUARE_NOTES : cairn::BIOME_NOTES;
-        return notes != nullptr && size_t(bytes.data() + bytes.size() - notes) == size ? notes : nullptr;
+        if (notes == nullptr || size_t(bytes.data() + bytes.size() - notes) != size) return {};
+        return { (*held)->generator, notes };
     };
 }
 

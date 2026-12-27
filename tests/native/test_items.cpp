@@ -155,7 +155,7 @@ static void check_recipes() {
         before = have.size();
         std::vector<uint16_t> tools{ AIR };
         for (const uint16_t item : have) if (tool_of(item) != Tool::NONE) tools.push_back(item);
-        for (const Species kind : { COW, PIG, SHEEP, CHICKEN, ZOMBIE, SKELETON, SPIDER, SMOULDER }) for (int n = 0; n < 60; ++n) {
+        for (const Species kind : { COW, PIG, SHEEP, CHICKEN, ZOMBIE, SKELETON, SPIDER, SMOULDER, ENDER_WALKER, BLAZE, CHARRED_SKELETON }) for (int n = 0; n < 60; ++n) {
             Creature c;
             c.species = kind;
             c.colour = natural_colour(dice);
@@ -166,7 +166,8 @@ static void check_recipes() {
         for (int b = 1; b < OAK_PLANKS; ++b) for (const uint16_t held : tools) for (int n = 0; n < 60; ++n) harvest(uint16_t(b), held, dice, [&](uint16_t item, int) { have.insert(item); });
         // What grows in the gardens of villages, and what lies in the chests of old places.
         for (int b = WHEAT_0; b <= BEETROOTS_3; ++b) for (int n = 0; n < 60; ++n) harvest(uint16_t(b), AIR, dice, [&](uint16_t item, int) { have.insert(item); });
-        for (int chest = DUNGEON_LOOT_WEST; chest <= MAP_MAKER_LOOT_WEST; chest += 4) for (int n = 0; n < 200; ++n) for (const Stack &found : fill_chest(uint16_t(chest), uint32_t(n), n, 60, chest)) if (found.item != AIR) have.insert(found.item);
+        for (int b = NETHER_WART_0; b <= NETHER_WART_3; ++b) for (int n = 0; n < 60; ++n) harvest(uint16_t(b), AIR, dice, [&](uint16_t item, int) { have.insert(item); });
+        for (int chest = DUNGEON_LOOT_WEST; chest <= END_CITY_LOOT_WEST; chest += 4) if (is_loot(uint16_t(chest)) && loot_side(uint16_t(chest)) == 0) for (int n = 0; n < 200; ++n) for (const Stack &found : fill_chest(uint16_t(chest), uint32_t(n), n, 60, chest)) if (found.item != AIR) have.insert(found.item);
         const auto has = [&](uint16_t need) { return need == AIR || std::any_of(have.begin(), have.end(), [&](uint16_t item) { return fits(need, item); }); };
         for (const Recipe &r : RECIPES) if (has(r.needs[0]) && has(r.needs[1]) && has(r.needs[2])) have.insert(r.makes);
         for (const uint16_t item : std::vector<uint16_t>(have.begin(), have.end())) if (smelts_into(item) != AIR && have.count(FURNACE_WEST)) have.insert(smelts_into(item));

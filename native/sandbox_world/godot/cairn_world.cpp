@@ -81,6 +81,11 @@ void CairnWorld::_bind_methods() {
     bind_creatures();
     bind_touch();
     ClassDB::bind_static_method("CairnWorld", D_METHOD("list_blocks"), &CairnWorld::list_blocks);
+    ClassDB::bind_method(D_METHOD("fill_frame", "terrain", "position"), &CairnWorld::fill_frame);
+    ClassDB::bind_method(D_METHOD("get_arrival"), &CairnWorld::get_arrival);
+    ClassDB::bind_method(D_METHOD("raise_arrival", "terrain"), &CairnWorld::raise_arrival);
+    ClassDB::bind_method(D_METHOD("raise_way_back", "terrain"), &CairnWorld::raise_way_back);
+    ClassDB::bind_static_method("CairnWorld", D_METHOD("get_structure_dimension", "kind"), &CairnWorld::get_structure_dimension);
     ClassDB::bind_static_method("CairnWorld", D_METHOD("list_tiles"), &CairnWorld::list_tiles);
     ClassDB::bind_static_method("CairnWorld", D_METHOD("list_biomes"), &CairnWorld::list_biomes);
     ClassDB::bind_static_method("CairnWorld", D_METHOD("matches_reference"), &CairnWorld::matches_reference);
@@ -136,7 +141,7 @@ Array CairnWorld::list_blocks() {
     for (int b = 0; b < cairn::BLOCK_COUNT; ++b) {
         const cairn::BlockType &type = cairn::BLOCKS[b];
         Dictionary d;
-        d["name"] = type.name;
+        d["name"] = cairn::BLOCKS[cairn::host_of(uint16_t(b))].name; // Nobody can tell which blocks have silverfish in them.
         d["solid"] = cairn::is_solid(uint16_t(b));
         d["full"] = cairn::is_cube(uint16_t(b));
         d["loose"] = cairn::is_loose(uint16_t(b));
@@ -253,6 +258,10 @@ PackedStringArray CairnWorld::list_structures() {
     PackedStringArray result;
     for (const char *name : cairn::STRUCTURE_NAMES) result.push_back(name);
     return result;
+}
+int CairnWorld::get_structure_dimension(int kind) {
+    ERR_FAIL_INDEX_V(kind, int(cairn::STRUCTURE_KINDS), 0);
+    return int(cairn::dimension_of(cairn::StructureKind(kind)));
 }
 int CairnWorld::get_biome(Vector3i position) const { return main_world->biome(position.x, position.y, position.z); }
 int CairnWorld::get_depth(Vector3i position) const { return main_world->depth(position.x, position.y, position.z); }
@@ -495,6 +504,7 @@ void CairnWorld::drop(int item, int count, int wear, Vector3 position, Vector3 s
 void CairnWorld::harvest(Vector3i position, int block, int held) {
     ERR_FAIL_INDEX(block, int(cairn::BLOCK_COUNT));
     cairn::harvest(uint16_t(block), uint16_t(held), dice, [&](uint16_t item, int count) { drops.pop({ item, count, 0 }, position.x, position.y, position.z, dice); });
+    if (cairn::is_infested(uint16_t(block))) let_out(position);
 }
 Array CairnWorld::find_drops(AABB box, bool also_new) const {
     Array result;
@@ -699,13 +709,70 @@ Array CairnWorld::raise_portal(Object *object, Vector3i position, bool along_x) 
     Land land(*this, *terrain, true);
     const cairn::Site site = cairn::find_site([&land](int x, int y, int z) { return land.get(x, y, z); }, position.x, position.y, position.z, along_x,
             land.bounds.position.y + 1, land.bounds.position.y + land.bounds.size.y - 1);
-    cairn::raise(site, [&](int x, int y, int z, uint16_t block) {
-        const uint16_t before = land.get(x, y, z);
-        if (before == block || !land.set(x, y, z, block)) return;
-        physics->notice(land, x, y, z);
-        if (cairn::is_furnace(before) || cairn::is_chest(before) || cairn::is_loot(before)) ruins.push_back({ Vector3i(x, y, z), before });
-    });
+    cairn::raise(site, [&](int x, int y, int z, uint16_t block) { replace(land, x, y, z, block); });
     return describe(site.portal);
+}
+void CairnWorld::replace(Land &land, int x, int y, int z, uint16_t block) {
+    const uint16_t before = land.get(x, y, z);
+    if (before == block || !land.set(x, y, z, block)) return;
+    physics->notice(land, x, y, z);
+    if (cairn::is_furnace(before) || cairn::is_chest(before) || cairn::is_loot(before)) ruins.push_back({ Vector3i(x, y, z), before });
+}
+int CairnWorld::fill_frame(Object *object, Vector3i at) {
+    VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_NULL_V(terrain, 0);
+    Land land(*this, *terrain, true);
+    if (land.get(at.x, at.y, at.z) != cairn::END_FRAME || !land.set(at.x, at.y, at.z, cairn::END_FRAME_FILLED)) return 0;
+    int middle[2]{};
+    if (!cairn::ring_around([&land](int x, int y, int z) { return land.get(x, y, z); }, at.x, at.y, at.z, middle)) return 1;
+    cairn::open_ring(middle[0], at.y, middle[1], [&](int x, int y, int z, uint16_t block) { replace(land, x, y, z, block); });
+    return 2;
+}
+int CairnWorld::ground_at(int x, int z) const {
+    const cairn::Place ground = main_world->ground(x, z);
+    return ground.found ? ground.y : cairn::NO_GROUND;
+}
+Vector3i CairnWorld::get_arrival() const {
+    const cairn::Arrival at = cairn::Arrival::find([this](int x, int z) { return ground_at(x, z); });
+    return Vector3i(at.x, at.y, at.z);
+}
+void CairnWorld::raise_arrival(Object *object) {
+    VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_COND(terrain == nullptr || dimension != THE_END);
+    Land land(*this, *terrain, true);
+    const Vector3i at = get_arrival();
+    cairn::Arrival{ at.x, at.y, at.z }.raise([&](int x, int y, int z, uint16_t block) { replace(land, x, y, z, block); });
+}
+Variant CairnWorld::raise_way_back(Object *object) {
+    using cairn::WayBack;
+    VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_COND_V(terrain == nullptr || dimension != THE_END, Variant());
+    Land land(*this, *terrain, true);
+    constexpr int REACH = WayBack::RINGS * WayBack::SPACING + WayBack::REACH + 1;
+    const Vector3i low(-REACH, land.bounds.position.y, -REACH), high(REACH, land.bounds.position.y + land.bounds.size.y - 1, REACH);
+    if (!land.data.has_all_blocks_in_area(Box3i::from_min_max(low, high + Vector3i(1, 1, 1)).downscaled(land.data.get_block_size()), 0)) return Variant();
+    Vector3i found; // The first cell above its frames.
+    const auto look_at_place = [&](int x, int z) {
+        const int level = cairn::level_around([this](int i, int k) { return ground_at(i, k); }, x, z, WayBack::REACH);
+        found = Vector3i(x, level + 1, z);
+        return level != cairn::NO_GROUND;
+    };
+    const auto stands_there = [&](int x, int z) { return look_at_place(x, z) && land.get(x, found.y - 1, z) == cairn::END_PORTAL; };
+    // Where everything is as it was made, or free, nobody has built anything.
+    const auto is_untouched = [&](int x, int z) {
+        constexpr int SIDE = 2 * WayBack::REACH + 1, HIGH = WayBack::HIGH + 1;
+        if (!look_at_place(x, z)) return false;
+        std::vector<uint16_t> natural(SIDE * HIGH * SIDE);
+        const cairn::BlockBox box{ x - WayBack::REACH, found.y - 2, z - WayBack::REACH, SIDE, HIGH, SIDE, natural.data() };
+        main_world->build(box);
+        for (int k = box.z; k < box.z + SIDE; ++k) for (int i = box.x; i < box.x + SIDE; ++i) for (int j = box.y; j < box.y + HIGH; ++j)
+            if (const uint16_t now = land.get(i, j, k); now != cairn::AIR && now != box.at(i, j, k)) return false;
+        return true;
+    };
+    if (WayBack::each_place(stands_there)) return found;
+    if (!WayBack::each_place(is_untouched)) look_at_place(0, 0); // Then it takes the first place all the same.
+    WayBack::raise([&land](int x, int y, int z) { return land.get(x, y, z); }, found.x, found.y - 1, found.z, [&](int x, int y, int z, uint16_t block) { replace(land, x, y, z, block); });
+    return found;
 }
 Vector2i CairnWorld::get_light(Object *object, Vector3i position) {
     VoxelTerrain *terrain = to_terrain(object, this);

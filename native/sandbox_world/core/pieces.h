@@ -7,7 +7,8 @@
 namespace cairn {
 // What people have built, or left behind, in the world. Where such a place is and what it looks
 // like follows from the seed alone, and any box of the world can be filled in by itself.
-enum StructureKind : uint8_t { VILLAGE, DESERT_TEMPLE, JUNGLE_TEMPLE, IGLOO_HOUSE, SWAMP_HUT, SHIPWRECK, RUINED_PORTAL, MINESHAFT, DESERT_WELL, MONSTER_ROOM, STRUCTURE_KINDS };
+enum StructureKind : uint8_t { VILLAGE, DESERT_TEMPLE, JUNGLE_TEMPLE, IGLOO_HOUSE, SWAMP_HUT, SHIPWRECK, RUINED_PORTAL, MINESHAFT, DESERT_WELL, MONSTER_ROOM, STRONGHOLD, OVERWORLD_KINDS,
+    FORTRESS = OVERWORLD_KINDS, STRUCTURE_KINDS };
 
 struct Rect {
     int x = 0, z = 0, wide = 0, deep = 0;
@@ -78,10 +79,13 @@ inline Biome biome_of_land(SquareCache &squares, int x, int z) {
     const Square &s = squares.around(x, z);
     return s.biome_at(x - s.x, z - s.z);
 }
-// Whether the land in a rectangle is as this version of the generator makes it. What an older one made stays as it is.
-inline bool is_fresh(SquareCache &squares, const Rect &r) {
+// Since these versions the generator builds what people have left in the overworld, strongholds, and
+// fortresses. Land that an earlier one has made stays as it is, so there is nothing of it there.
+constexpr int SINCE_RUINS = 7, SINCE_MAZES = 8;
+// Whether the land in a rectangle has been made since then, or has not been seen at all yet.
+inline bool is_fresh(SquareCache &squares, const Rect &r, int since = SINCE_RUINS) {
     for (int sz = floor_div(r.z, Square::SIZE); sz * Square::SIZE < r.z + r.deep; ++sz) for (int sx = floor_div(r.x, Square::SIZE); sx * Square::SIZE < r.x + r.wide; ++sx)
-        if (squares.at(sx, sz).is_old) return false;
+        if (squares.at(sx, sz).version < since) return false;
     return true;
 }
 struct Lie { int low = WORLD_TOP, high = WORLD_BOTTOM, middle = 0, wet = 0, open = 0; }; // Of all columns, how many lie under water and how many are cave mouths.

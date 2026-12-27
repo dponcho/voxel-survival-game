@@ -31,6 +31,7 @@ static var RIPE_BUSH := BLOCKS.find_custom(_is_called.bind("Sweet berry bush"))
 static var BUSH := BLOCKS.rfind_custom(_is_called.bind("Sweet berry bush"))
 static var RIPE_VINE := BLOCKS.find_custom(_is_called.bind("Glow berries"))
 static var VINE := BLOCKS.find_custom(_is_called.bind("Cave vines"))
+static var WART := BLOCKS.find_custom(_is_called.bind("Nether wart plant"))
 static var BERRIES := Items.find("Sweet berries")
 static var GLOW_BERRIES := Items.find("Glow berries")
 static var FEEDS_BUSHES: Array = ["Turf", "Snowy turf", "Soil", "Coarse soil", "Rooted soil", "Podzol", "Mycelium", "Moss", "Mud"].map(Items.find)
@@ -39,6 +40,7 @@ static var FEEDS_BUSHES: Array = ["Turf", "Snowy turf", "Soil", "Coarse soil", "
 # the left and for the right half of a wide one.
 static var FURNACE := Items.find("Furnace")
 static var CHEST := Items.find("Chest")
+static var VAULT := Items.find("Ender chest")
 const TO_THE_RIGHT: Array[int] = [3, 2, 0, 1] # Of somebody who looks at a front on each side.
 const DOOR_HALF := 16 # The upper halves of doors have numbers so much higher.
 
@@ -240,6 +242,10 @@ static func is_furnace(block: int) -> bool:
 
 static func is_chest(block: int) -> bool:
 	return block >= CHEST and block < CHEST + 12
+
+# All ender chests have the same things in them, which belong to the player.
+static func is_vault(block: int) -> bool:
+	return block >= VAULT and block < VAULT + 4
 
 static func is_store(block: int) -> bool:
 	return is_furnace(block) or is_chest(block) or BLOCKS[block].loot

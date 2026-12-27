@@ -59,6 +59,8 @@ uint16_t form_placed(const Get &get, int x, int y, int z, uint16_t block, int fa
             const auto holds = [&](int up) { const uint16_t b = get(x, y + up, z); return b < BLOCK_COUNT && bears(b, up > 0 ? 1 : 0); };
             return (face == 1 && holds(1)) || !holds(-1) ? hangs_as(first) : first;
         }
+        // It points away from what it is put on.
+        case Shape::ROD: return face == 0 ? uint16_t(END_ROD_UP) : face == 1 ? uint16_t(END_ROD_DOWN) : uint16_t(first + side_behind(face));
         default: return face < 2 ? first : laid(first, face < 4 ? 1 : 2);
     }
 }

@@ -1,7 +1,7 @@
 # Crafting recipes of Java Edition that Cairn does not have yet
 
-Java Edition 1.19 has recipes for 667 things. Cairn makes 394 of them today, each exactly as
-there, and 273 are missing. The last group is about more ways to make some of the 394. The user wants
+Java Edition 1.19 has recipes for 667 things. Cairn makes 404 of them today, each exactly as
+there, and 263 are missing. The last group is about more ways to make some of the 404. The user wants
 almost all recipes in the end. This list is made by `tools/missing_recipes.py`, which also checks that
 Cairn has every recipe that it has all the parts for. Run it again after adding recipes.
 
@@ -9,28 +9,28 @@ Cairn has every recipe that it has all the parts for. Run it again after adding 
 between them: A is the first thing under **Needs**, B the second, and a dot is an empty place. Any kind of
 planks, wool or dye will do where no kind is named.
 
-- [Slabs, stairs and walls](#slabs-stairs-and-walls-13): 13
+- [Slabs, stairs and walls](#slabs-stairs-and-walls-10): 10
 - [Things on walls and tables](#things-on-walls-and-tables-16): 16
-- [Light and fire](#light-and-fire-25): 25
-- [Workshops and stores](#workshops-and-stores-20): 20
+- [Light and fire](#light-and-fire-23): 23
+- [Workshops and stores](#workshops-and-stores-19): 19
 - [Coloured glass and banners](#coloured-glass-and-banners-53): 53
 - [Copper that ages](#copper-that-ages-26): 26
 - [Farming, food and bees](#farming-food-and-bees-16): 16
 - [Getting around](#getting-around-26): 26
-- [Things from the Nether, the End and the sea](#things-from-the-nether-the-end-and-the-sea-16): 16
+- [Things from the Nether, the End and the sea](#things-from-the-nether-the-end-and-the-sea-13): 13
 - [Redstone, after 1.0](#redstone-after-10-46): 46
 - [Enchanting and brewing, after 1.0](#enchanting-and-brewing-after-10-3): 3
-- [Other ways to something that is there already](#other-ways-to-something-that-is-there-already-24): 24
+- [Other ways to something that is there already](#other-ways-to-something-that-is-there-already-23): 23
 
-## Slabs, stairs and walls: 13
+## Slabs, stairs and walls: 10
 
 The blocks that these are cut from are missing.
 
 | What | Gives | Needs | Grid |
 |---|---|---|---|
-| Slab, 5 kinds: dark prismarine, mud brick, prismarine, prismarine brick, red nether brick | 6 | 3 of the material | `AAA` |
-| Stairs, 5 kinds: dark prismarine, mud brick, prismarine, prismarine brick, red nether brick | 4 | 6 of the material | `A../AA./AAA` |
-| Wall, 3 kinds: mud brick, prismarine, red nether brick | 6 | 6 of the material | `AAA/AAA` |
+| Slab, 4 kinds: dark prismarine, mud brick, prismarine, prismarine brick | 6 | 3 of the material | `AAA` |
+| Stairs, 4 kinds: dark prismarine, mud brick, prismarine, prismarine brick | 4 | 6 of the material | `A../AA./AAA` |
+| Wall, 2 kinds: mud brick, prismarine | 6 | 6 of the material | `AAA/AAA` |
 
 ## Things on walls and tables: 16
 
@@ -47,7 +47,7 @@ Small things with a shape of their own. Everything for most of these is there.
 | Flower pot | 1 | 3 bricks | `A.A/.A.` |
 | Armour stand | 1 | 6 sticks, 1 smooth stone slab | `AAA/.A./ABA` |
 
-## Light and fire: 25
+## Light and fire: 23
 
 Lamps, candles, and ways to light a fire.
 
@@ -69,13 +69,10 @@ Lamps, candles, and ways to light a fire.
 | Jack o'lantern | 1 | 1 carved pumpkin, 1 torch | `A/B` |
 | Candle | 1 | 1 string, 1 honeycomb | `A/B` |
 | Candle, 16 kinds: black, blue, brown, cyan, green, grey, light blue, light grey, lime, magenta, orange, pink, purple, red, white, yellow | 1 | 1 candle, 1 dye | any order |
-| End rod | 4 | 1 blaze rod, 1 popped chorus fruit | `A/B` |
-| Fire charge | 3 | 1 gunpowder, 1 blaze powder, 1 coal | any order |
-|  | 3 | 1 gunpowder, 1 blaze powder, 1 charcoal | any order |
 | TNT | 1 | 5 gunpowder, 4 sand | `ABA/BAB/ABA` |
 |  | 1 | 5 gunpowder, 4 red sand | `ABA/BAB/ABA` |
 
-## Workshops and stores: 20
+## Workshops and stores: 19
 
 Blocks with a page of their own, or that hold something.
 
@@ -95,7 +92,6 @@ Blocks with a page of their own, or that hold something.
 | Composter | 1 | 7 wooden slabs | `A.A/A.A/AAA` |
 | Cauldron | 1 | 7 iron ingots | `A.A/A.A/AAA` |
 | Lectern | 1 | 4 wooden slabs, 1 bookshelf | `AAA/.B./.A.` |
-| Ender chest | 1 | 8 obsidian, 1 ender eye | `AAA/ABA/AAA` |
 | Shulker box | 1 | 2 shulker shells, 1 chest | `A/B/A` |
 | Jukebox | 1 | 8 planks, 1 diamond | `AAA/ABA/AAA` |
 | Lodestone | 1 | 8 chiseled stone bricks, 1 netherite ingot | `AAA/ABA/AAA` |
@@ -206,9 +202,9 @@ Boats, carts and things that show the way.
 | Writable book | 1 | 1 book, 1 ink sac, 1 feather | any order |
 | Music disc 5 | 1 | 9 disc fragment 5 | `AAA/AAA/AAA` |
 
-## Things from the Nether, the End and the sea: 16
+## Things from the Nether, the End and the sea: 13
 
-They wait for creatures and places that do not exist yet: blazes, endermen, slimes, fortresses and monuments.
+They wait for creatures and places that do not exist yet: slimes, bastions, monuments and the guards of End cities.
 
 | What | Gives | Needs | Grid |
 |---|---|---|---|
@@ -216,14 +212,11 @@ They wait for creatures and places that do not exist yet: blazes, endermen, slim
 | Prismarine bricks | 1 | 9 prismarine shards | `AAA/AAA/AAA` |
 | Dark prismarine | 1 | 8 prismarine shards, 1 dye | `AAA/ABA/AAA` |
 | Sea lantern | 1 | 4 prismarine shards, 5 prismarine crystals | `ABA/BBB/ABA` |
-| Red nether bricks | 1 | 2 nether bricks, 2 nether wart | `AB/BA` |
 | Netherite ingot | 1 | 4 netherite scrap, 4 gold ingots | any order |
 |  | 9 | 1 netherite block | any order |
 | Netherite block | 1 | 9 netherite ingots | `AAA/AAA/AAA` |
-| Blaze powder | 2 | 1 blaze rod | any order |
 | Magma cream | 1 | 1 blaze powder, 1 slime ball | any order |
-| Ender eye | 1 | 1 ender pearl, 1 blaze powder | any order |
-| End crystal | 1 | 7 glass, 1 ender eye, 1 ghast tear | `AAA/ABA/ACA` |
+| End crystal | 1 | 7 glass, 1 eye of ender, 1 ghast tear | `AAA/ABA/ACA` |
 | Slime block | 1 | 9 slime balls | `AAA/AAA/AAA` |
 | Slime ball | 9 | 1 slime block | any order |
 | Crossbow | 1 | 3 sticks, 1 iron ingot, 2 string, 1 tripwire hook | `ABA/CDC/.A.` |
@@ -277,7 +270,7 @@ The design leaves these for later than version 1.0 as well.
 |  | 1 | 1 blaze rod, 3 cobbled deepslate | `.A./BBB` |
 | Fermented spider eye | 1 | 1 spider eye, 1 brown mushroom, 1 sugar | any order |
 
-## Other ways to something that is there already: 24
+## Other ways to something that is there already: 23
 
 Cairn has these things, and makes them in another way or finds them. Only the ways named here are missing.
 
@@ -288,7 +281,6 @@ Cairn has these things, and makes them in another way or finds them. Only the wa
 | Copper ingot | 9 | 1 waxed copper block | any order |
 | Leather | 1 | 4 rabbit hides | `AA/AA` |
 | Magma | 1 | 4 magma cream | `AA/AA` |
-| Crimson wart | 1 | 9 nether wart | `AAA/AAA/AAA` |
 | Sugar | 3 | 1 honey bottle | any order |
 | Black dye | 1 | 1 ink sac | any order |
 |  | 1 | 1 wither rose | any order |

@@ -46,7 +46,7 @@ The initial product is single-player and offline. The following decisions bound 
 
 The horizontal world is deliberately finite for 1.0. It is not preallocated and is not described as infinite. A distant impassable storm boundary signals its edge; safe movement limits prevent walking into missing space. Deep bedrock and a construction ceiling define vertical limits. Expanding coordinates or adding a floating origin is a later architecture decision.
 
-The user explicitly defers automation circuits, enchanting, brewing and boss progression until after 1.0. How the player reaches the Nether and the End in ordinary play (portals, fortresses, strongholds) is designed when those structures are generated; until then the pause screen offers travel. Multiplayer, mod loading, moving voxel vehicles, a fully simulated economy, structural collapse, unlimited creature swarms and general-purpose fluid simulation are also outside 1.0. Deliver core survival/building first; these exclusions do not permit omitting ordinary crafting, furnace cooking, farming, beds or bounded water/lava behaviour.
+The user explicitly defers automation circuits, enchanting, brewing and boss progression until after 1.0. Portals lead to the Nether and the End as in Java Edition. As there is no dragon before 1.0, the way back out of the End stands open from the start. Multiplayer, mod loading, moving voxel vehicles, a fully simulated economy, structural collapse, unlimited creature swarms and general-purpose fluid simulation are also outside 1.0. Deliver core survival/building first; these exclusions do not permit omitting ordinary crafting, furnace cooking, farming, beds or bounded water/lava behaviour.
 
 ## 4. Core loop and pacing
 

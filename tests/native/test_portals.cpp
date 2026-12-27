@@ -7,6 +7,7 @@
 #include <cassert>
 #include <cstdio>
 #include <map>
+#include <set>
 #include <tuple>
 
 using namespace cairn;
@@ -120,6 +121,83 @@ void sites() {
     assert(nowhere.needs_platform);
 }
 
+// The film of a portal into the End is there once the last of twelve frames gets its eye, whichever that is.
+void rings() {
+    std::vector<std::pair<int, int>> frames;
+    each_frame(7, -3, [&](int x, int z) { frames.push_back({ x, z }); });
+    assert(frames.size() == 12 && (std::set<std::pair<int, int>>(frames.begin(), frames.end()).size() == 12));
+    for (size_t last = 0; last < frames.size(); ++last) {
+        Place hall;
+        for (const auto &[x, z] : frames) hall.set(x, 0, z, END_FRAME_FILLED);
+        hall.set(frames[last].first, 0, frames[last].second, END_FRAME);
+        int middle[2]{};
+        for (const auto &[x, z] : frames) assert(!ring_around(hall.view(), x, 0, z, middle));
+        hall.set(frames[last].first, 0, frames[last].second, END_FRAME_FILLED);
+        assert(ring_around(hall.view(), frames[last].first, 0, frames[last].second, middle) && middle[0] == 7 && middle[1] == -3);
+        open_ring(middle[0], 0, middle[1], [&](int x, int y, int z, uint16_t block) { hall.set(x, y, z, block); });
+        assert(hall.count(END_PORTAL) == 9 && hall.get(7, 0, -3) == END_PORTAL && hall.get(5, 0, -5) == AIR);
+    }
+}
+
+// The platform in the End and the way back out of it, in the real land of the middle and in the middle of a slope.
+void ways_back() {
+    std::set<std::pair<int, int>> places;
+    WayBack::each_place([&](int x, int z) { places.insert({ x, z }); return false; });
+    assert(places.size() == 49);
+    for (const uint32_t seed : { 1u, 738u, 20261221u, 77u }) {
+        World world(THE_END, seed, 16);
+        const auto ground = [&](int x, int z) { const cairn::Place p = world.ground(x, z); return p.found ? p.y : NO_GROUND; };
+        // One arrives on firm ground at the coast.
+        const Arrival arrival = Arrival::find(ground);
+        assert(arrival.x > 70 && arrival.x <= 100 && arrival.y >= END_LOWEST_TOP);
+        int count = 0;
+        arrival.raise([&](int x, int y, int z, uint16_t block) {
+            ++count;
+            assert(std::abs(x - arrival.x) <= 2 && std::abs(z - arrival.z) <= 2 && block == (y == arrival.y - 1 ? OBSIDIAN : AIR) && ground(x, z) <= arrival.y);
+        });
+        assert(count == 100);
+        for (const auto &[x, z] : { std::pair{ 0, 0 }, { 8, 0 }, { -24, 24 } }) {
+            const int level = level_around(ground, x, z, WayBack::REACH);
+            assert(level != NO_GROUND);
+            Place land;
+            std::vector<uint16_t> blocks(size_t(16) * 40 * 16);
+            const BlockBox box{ x - 8, level - 20, z - 8, 16, 40, 16, blocks.data() };
+            world.build(box);
+            for (int k = 0; k < 16; ++k) for (int i = 0; i < 16; ++i) for (int j = 0; j < 40; ++j) land.set(box.x + i, box.y + j, box.z + k, box.at(box.x + i, box.y + j, box.z + k));
+            WayBack::raise(land.view(), x, level, z, [&](int i, int j, int k, uint16_t block) { land.set(i, j, k, block); });
+            int middle[2]{};
+            assert(ring_around(land.view(), x + 2, level, z, middle) && middle[0] == x && middle[1] == z);
+            assert(land.count(END_PORTAL) == 9 && land.count(END_FRAME_FILLED) == 12 && land.count(END_ROD_UP) == 4);
+            // Its floor lies on the ground everywhere, and there is room above it.
+            for (int k = -2; k <= 2; ++k) for (int i = -2; i <= 2; ++i) for (int j = 1; j < 4; ++j) assert(is_solid(land.get(x + i, level - j, z + k)));
+            assert(has_room_for(land.view(), { { x - 0.3 + 0.5, double(level + 1), z - 0.3 + 0.5 }, { x + 0.8, level + 2.8, z + 0.8 } }));
+        }
+    }
+}
+
+// Whoever has thrown a pearl ends up beside the wall, the ceiling or the ground that it has met.
+void landings() {
+    Place hall;
+    for (int x = -10; x <= 10; ++x) for (int z = -10; z <= 10; ++z) { hall.set(x, 4, z, STONE); hall.set(x, -1, z, STONE); }
+    for (int z = -10; z <= 10; ++z) for (int y = 0; y < 4; ++y) hall.set(3, y, z, STONE);
+    hall.set(0, 0, 5, OAK_FENCE);
+    const auto lands = [&](double x, double y, double z, double most) {
+        double feet[3] = { x, y, z };
+        assert(make_room(hall.view(), feet, 0.6, 1.8));
+        assert(has_room_for(hall.view(), { { feet[0] - 0.3, feet[1], feet[2] - 0.3 }, { feet[0] + 0.3, feet[1] + 1.8, feet[2] + 0.3 } }));
+        assert(std::sqrt((feet[0] - x) * (feet[0] - x) + (feet[1] - y) * (feet[1] - y) + (feet[2] - z) * (feet[2] - z)) <= most);
+        return feet[1];
+    };
+    lands(0.5, 1, 0.5, 1e-9);
+    lands(2.9, 1, 0.5, 0.31);
+    assert(lands(0.5, 3.8, 0.5, 1.7) >= 2);
+    lands(0.5, 0.02, 0.5, 1e-9);
+    lands(0.5, 0.5, 5.1, 1.1);
+    double none[3] = { 0.5, 20.5, 0.5 };
+    for (int y = 5; y < 40; ++y) for (int x = -3; x <= 3; ++x) for (int z = -3; z <= 3; ++z) hall.set(x, y, z, STONE);
+    assert(!make_room(hall.view(), none, 0.6, 1.8));
+}
+
 // In real land: a portal comes out near, whole, and whoever steps out has ground.
 void lands() {
     int platforms = 0, all = 0;
@@ -150,6 +228,9 @@ int main() {
     films();
     flames();
     sites();
+    rings();
+    ways_back();
+    landings();
     lands();
     std::puts("Portals passed");
 }

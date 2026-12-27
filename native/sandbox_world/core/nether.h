@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
+#include <functional>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -461,13 +462,17 @@ public:
     explicit NetherSquares(uint32_t world_seed, int side = 8) : seed(world_seed), veins(world_seed, NETHER_LODES, side), mask(std::max(side, 4) - 1), slots(size_t(mask + 1) * (mask + 1)) {}
     const uint32_t seed;
     VeinCache veins; // What lies in the rock of the squares.
+    std::function<bool(const NetherFeature &)> is_in_the_way; // Of something that is built there.
 
     // The square stays valid until one a whole cache width away is asked for.
     const NetherSquare &around(int x, int z) {
         const int square_x = floor_div(x, NetherSquare::SIZE), square_z = floor_div(z, NetherSquare::SIZE);
         auto &slot = slots[size_t(square_z & mask) * (mask + 1) + size_t(square_x & mask)];
         if (!slot) slot = std::make_unique<NetherSquare>();
-        if (slot->x != square_x * NetherSquare::SIZE || slot->z != square_z * NetherSquare::SIZE) slot->build(seed, square_x, square_z);
+        if (slot->x != square_x * NetherSquare::SIZE || slot->z != square_z * NetherSquare::SIZE) {
+            slot->build(seed, square_x, square_z);
+            if (is_in_the_way) slot->features.erase(std::remove_if(slot->features.begin(), slot->features.end(), is_in_the_way), slot->features.end());
+        }
         return *slot;
     }
     bool is_rock(int x, int y, int z) {

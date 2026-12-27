@@ -8,7 +8,8 @@ Updated 2026-12-26 on branch `playable-world`.
   and five each in the Nether and the End. The user asked for them on 2026-12-22.
 - **The world is generated the way Java Edition does it since 1.18:** slow fields for
   temperature, humidity, distance from the sea, erosion and rivers decide the shape of the
-  land and its biome. This is version 7 of the generator, which brought villages and old places.
+  land and its biome. This is version 8 of the generator. Version 7 brought villages and old places, and 8
+  strongholds and fortresses.
 - **Underground** there are tunnels and ravines that open to the surface every 50 to 100
   blocks, wide halls with pillars and ponds, lava at the bottom, deepslate, geodes, ores and
   lumps of other rock. Next to water caves stay closed, so that nothing in new land has to
@@ -59,7 +60,7 @@ Updated 2026-12-26 on branch `playable-world`.
   When and how loud follows Java Edition; the sounds themselves are synthesised by `tools/sound`. They
   were judged by measuring and by models of what sounds mean, because the agent that made them cannot
   hear, so the user's ears decide. On 2026-12-26 the user turned down five of all 142, and those are done
-  anew. The voices of villagers and the doors came later, and nobody has judged them yet. [SOUND.md](SOUND.md) says how to change them. There is no music, and nobody has asked for any.
+  anew. The voices of villagers, the doors and everything in `strangers.py` came later, and nobody has judged them yet. [SOUND.md](SOUND.md) says how to change them. There is no music, and nobody has asked for any.
 - **There are villages and old places** in the overworld since 2026-12-26: villages in five styles with
   people, gardens and workshops, temples, igloos, huts, wells, ships, ruined portals, mines and rooms with a
   cage. Where they are and what lies in their chests follows Java Edition; the buildings are our own. The
@@ -67,9 +68,15 @@ Updated 2026-12-26 on branch `playable-world`.
   [ARCHITECTURE.md, section 5](../ARCHITECTURE.md#5-deterministic-generation). With them came fields and
   seeds, cave spiders, webs, lanterns and golden apples. The travel page of creative worlds leads to the
   nearest of each kind.
+- **Strongholds and fortresses** followed on the same day, with blazes, charred skeletons, ender walkers and
+  silverfish, pearls, eyes of ender, ender chests and nether wart. The code is in `core/strongholds.h` and
+  `core/fortresses.h`. The creatures have the part and the numbers of Java Edition and looks of our own.
+- **Worlds go on without seams** from version 7 of the generator to 8, because every square knows which version
+  has made it. See "Land of earlier versions" in [ARCHITECTURE.md, section 5](../ARCHITECTURE.md#5-deterministic-generation).
 - **Portals lead to the Nether and back**, by Java Edition's rules, since 2026-12-26. The user asked for
   structures and portals on that day. The code is in `core/portals.h` and `portals.gd`. The way to the End
-  comes with the strongholds. Travel stays on the pause screen of creative worlds.
+  leads through a stronghold. There is no dragon, because bosses come after 1.0, so the way back stands open.
+  Travel stays on the pause screen of creative worlds.
 - **Houses can be built** since 2026-12-26, because the structures need the same parts: stairs, slabs,
   fences, walls, doors, gates, trapdoors, ladders, bars, panes, chiselled and cracked stone, and logs
   that lie. The rules are in `core/building.h`, the shapes in `core/touch.h`. Iron doors wait for
@@ -81,7 +88,7 @@ Updated 2026-12-26 on branch `playable-world`.
   2026-12-23 the user called it beautiful.
 - **There is crafting:** 36 slots with stacks, drops that pop out and fly to the player,
   cracks and flying pieces, tools of five kinds that wear out and decide what a block leaves,
-  the 2 × 2 and 3 × 3 grids with a recipe book and 446 recipes, furnaces, chests and buckets. See
+  the 2 × 2 and 3 × 3 grids with a recipe book and 456 recipes, furnaces, chests and buckets. See
   [ARCHITECTURE.md, section 8](../ARCHITECTURE.md#8-collision-and-simulation). The user asked
   for it on 2026-12-23 and played it on 2026-12-24. What still differs from Java Edition is at
   the end of [JAVA_CORE_REFERENCE.md](JAVA_CORE_REFERENCE.md#implemented-so-far).
@@ -111,8 +118,8 @@ Updated 2026-12-26 on branch `playable-world`.
 This order was sent to the user on 2026-12-22, and they have followed it so far. After creatures
 they asked for ores and sounds.
 
-1. **The other half of the structures:** strongholds with the portal to the End, Nether fortresses with
-   blazes, endermen with their pearls, and End cities. It needs `GENERATOR_VERSION` 8 and format 9. After
+1. **End cities** with their ships and guards, and gateways to the islands far out where they stand. The blocks
+   are there already (`END_GATEWAY`, `END_CITY_LOOT_WEST`, purpur, end rods). It needs `GENERATOR_VERSION` 9. After
    that monuments, bastions, outposts, mansions, ocean ruins, buried treasure and ancient cities.
 2. **A living world:** weather, trading with villagers, feeding and breeding animals, fire that spreads,
    leaves that wither once their trunk is gone.
@@ -121,7 +128,7 @@ they asked for ores and sounds.
 
 Small things that are missing: springs, saplings, carts and rails in mines, traps in temples,
 iron golems and cats. Squid, for ink and with it black and grey dye. Monsters that wear or hold something,
-endermen, slimes and what lives in the Nether. Leather boots that walk on powder snow. A setting
+slimes, and piglins, ghasts and whoever else lives in the Nether. Leather boots that walk on powder snow. A setting
 for the sharpness of the 3D picture (`scaling_3d_scale`) would help whoever plays maximised on a
 slow computer.
 
@@ -134,6 +141,7 @@ slow computer.
   creatures cost.
 - How building with stairs, slabs, doors and fences feels compared with Java Edition.
 - How villages and old places look, whether there are enough of them, and what villages cost on the laptop.
+- How strongholds, fortresses and the End look and play, above all whether blazes and ender walkers are fair.
 - How mining, crafting and the bag feel compared with Java Edition.
 - How the new world looks and feels, and which biomes need work.
 - Whether biomes should be larger. Rivers and mountains have about Java Edition's size, but

@@ -137,9 +137,9 @@ static void check_notes() {
     for (int d = 0; d < DIMENSIONS; ++d) {
         World world(Dimension(d), 738, 16), writer(Dimension(d), 738, 16), later(Dimension(d), 5, 16);
         Bytes column;
-        later.set_recall([&](int square_x, int square_z) {
+        later.set_recall([&](int square_x, int square_z) -> Memory {
             column = writer.write_column(square_x, square_z);
-            return find_notes(column);
+            return { SAME_LAND_SINCE - 1, find_notes(column) };
         });
         std::mt19937 random(8);
         for (int n = 0; n < 12; ++n) {

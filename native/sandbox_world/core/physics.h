@@ -140,7 +140,7 @@ public:
         }
         if (shape_of(block) == Shape::CROP) {
             const uint16_t soil = ground.get(x, y - 1, z);
-            return soil == Ground::UNKNOWN || soil == FARMLAND || soil == MOIST_FARMLAND;
+            return soil == Ground::UNKNOWN || (block >= NETHER_WART_0 && block <= NETHER_WART_3 ? soil == SOUL_SAND : soil == FARMLAND || soil == MOIST_FARMLAND);
         }
         if (hangs(block)) return carries(0, 1, 0, 1) || hangs(ground.get(x, y + 1, z));
         if (!needs_ground(block)) return true;
@@ -280,7 +280,7 @@ private:
     // Whether a liquid can be where this block is now, and does not have to go around it.
     static bool holds(uint16_t block) {
         const Shape s = shape_of(block);
-        return block != Ground::UNKNOWN && !is_solid(block) && s != Shape::WATER_PLANT && s != Shape::PORTAL && s != Shape::FENCE_GATE && block != SUGAR_CANE;
+        return block != Ground::UNKNOWN && !is_solid(block) && s != Shape::WATER_PLANT && s != Shape::PORTAL && s != Shape::POOL && s != Shape::FENCE_GATE && block != SUGAR_CANE;
     }
     // Whether it takes the place of this block. Water does not push water away.
     static bool enters(Liquid kind, uint16_t block, bool from_above) {

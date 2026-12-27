@@ -30,6 +30,10 @@ const ABOUT := {
 	"skeleton_say": [Group.MONSTERS, 0.8, 0.12, "Bones rattle"], "skeleton_hurt": [Group.MONSTERS, 0.9, 0.12, "A skeleton is hurt"], "skeleton_death": [Group.MONSTERS, 0.9, 0.1, "A skeleton falls apart"], "skeleton_step": [Group.MONSTERS, 0.22, 0.06, "Bones on the ground"],
 	"spider_say": [Group.MONSTERS, 0.8, 0.12, "A spider hisses"], "spider_death": [Group.MONSTERS, 0.9, 0.1, "A spider dies"], "spider_step": [Group.MONSTERS, 0.22, 0.08, "Many legs"],
 	"smoulder_fuse": [Group.MONSTERS, 1.0, 0.0, "A smoulder is about to burst!"], "smoulder_hurt": [Group.MONSTERS, 0.9, 0.1, "A smoulder cracks"], "smoulder_death": [Group.MONSTERS, 0.9, 0.1, "A smoulder crumbles"],
+	"walker_say": [Group.MONSTERS, 0.8, 0.1, "An ender walker whispers"], "walker_hurt": [Group.MONSTERS, 0.9, 0.1, "An ender walker is hurt"], "walker_death": [Group.MONSTERS, 0.9, 0.08, "An ender walker falls to dust"],
+	"walker_stare": [Group.MONSTERS, 1.4, 0.04, "An ender walker has seen you staring!"], "vanish": [Group.MONSTERS, 0.8, 0.12, "Somebody vanishes"],
+	"blaze_say": [Group.MONSTERS, 0.8, 0.1, "A blaze breathes"], "blaze_hurt": [Group.MONSTERS, 0.9, 0.1, "A blaze is hurt"], "blaze_death": [Group.MONSTERS, 0.9, 0.08, "A blaze goes out"], "fireball": [Group.MONSTERS, 0.9, 0.1, "A ball of fire"],
+	"silverfish_say": [Group.MONSTERS, 0.6, 0.15, "A silverfish chirrs"], "silverfish_death": [Group.MONSTERS, 0.7, 0.1, "A silverfish dies"], "silverfish_step": [Group.MONSTERS, 0.15, 0.1, "Something scuttles"],
 	"hurt": [Group.YOU, 0.8, 0.1, ""], "hurt_fire": [Group.YOU, 0.7, 0.1, ""], "hurt_water": [Group.YOU, 0.7, 0.1, ""], "hurt_cold": [Group.YOU, 0.7, 0.1, ""], "hurt_thorn": [Group.YOU, 0.7, 0.1, ""],
 	"fall_small": [Group.YOU, 0.6, 0.05, "Something lands"], "fall_big": [Group.YOU, 0.9, 0.05, "Something lands hard"], "death": [Group.YOU, 0.9, 0.0, ""],
 	"eat": [Group.YOU, 0.5, 0.12, ""], "drink": [Group.YOU, 0.5, 0.06, ""], "burp": [Group.YOU, 0.4, 0.06, ""],
@@ -40,6 +44,8 @@ const ABOUT := {
 	"bucket_fill": [Group.BLOCKS, 0.7, 0.05, ""], "bucket_empty": [Group.BLOCKS, 0.7, 0.05, ""], "bucket_fill_lava": [Group.BLOCKS, 0.7, 0.05, ""], "bucket_empty_lava": [Group.BLOCKS, 0.7, 0.05, ""],
 	"milk": [Group.YOU, 0.6, 0.06, ""], "shears": [Group.YOU, 0.6, 0.06, ""], "dye": [Group.YOU, 0.6, 0.06, ""], "berries": [Group.BLOCKS, 0.6, 0.12, ""],
 	"strike_flint": [Group.YOU, 0.6, 0.12, ""], "portal_light": [Group.BLOCKS, 1.0, 0.0, "A portal opens"], "portal_pass": [Group.YOU, 0.6, 0.0, ""],
+	"eye_throw": [Group.YOU, 0.6, 0.04, ""], "eye_break": [Group.BLOCKS, 0.8, 0.05, "An eye of ender shatters"], "frame_fill": [Group.BLOCKS, 0.8, 0.04, "An eye goes into its frame"], "end_portal_open": [Group.BLOCKS, 1.0, 0.0, ""],
+	"vault_open": [Group.BLOCKS, 0.6, 0.05, ""], "vault_close": [Group.BLOCKS, 0.6, 0.05, ""],
 	"chest_open": [Group.BLOCKS, 0.5, 0.05, ""], "chest_close": [Group.BLOCKS, 0.5, 0.05, ""], "door_open": [Group.BLOCKS, 0.7, 0.08, "A door opens"], "door_close": [Group.BLOCKS, 0.7, 0.08, "A door shuts"],
 	"trapdoor_open": [Group.BLOCKS, 0.6, 0.08, "A trapdoor opens"], "trapdoor_close": [Group.BLOCKS, 0.6, 0.08, "A trapdoor shuts"], "gate_open": [Group.BLOCKS, 0.6, 0.08, "A gate opens"], "gate_close": [Group.BLOCKS, 0.6, 0.08, "A gate shuts"], "click": [Group.SCREEN, 0.3, 0.0, ""], "page": [Group.SCREEN, 0.4, 0.06, ""],
 	"fizz": [Group.BLOCKS, 0.5, 0.1, "Lava turns to stone"], "fire_out": [Group.BLOCKS, 0.6, 0.1, "Flames go out"], "lava_pop": [Group.BLOCKS, 0.35, 0.12, "Lava bubbles"], "explosion": [Group.BLOCKS, 4.0, 0.1, "Something bursts"], "furnace": [Group.BLOCKS, 0.5, 0.08, "A furnace crackles"],
@@ -51,7 +57,7 @@ const ABOUT := {
 const FAR := [Group.WORLD, 0.7, 0.08, "Something far away"] # The sounds of the Nether that end with this.
 const DIG := [Group.BLOCKS, 1.0, 0.04, "Something breaks"] # Of a material.
 const STEP := [Group.YOU, 0.22, 0.05, "Steps"]
-const URGENT: Array[String] = ["smoulder_fuse", "explosion", "hurt", "death", "bow"] # These always get a voice.
+const URGENT: Array[String] = ["smoulder_fuse", "explosion", "hurt", "death", "bow", "fireball", "walker_stare"] # These always get a voice.
 
 # Something that hums for as long as it is wanted.
 class Hum:

@@ -14,6 +14,7 @@ const Hand = preload("res://scripts/hand.gd")
 const Survival = preload("res://scripts/survival.gd")
 const Fight = preload("res://scripts/fight.gd")
 const Rest = preload("res://scripts/rest.gd")
+const Store = preload("res://scripts/store.gd")
 const Portals = preload("res://scripts/portals.gd")
 const Fields = preload("res://scripts/fields.gd")
 const Aim = preload("res://scripts/aim.gd")
@@ -103,6 +104,7 @@ var living: Array = [[], [], []] # The creatures near the player in each, and th
 var arrows: Array = [[], [], []]
 var stores: Array = [{}, {}, {}] # What is in the chests and furnaces of each,
 var touched: Array = [{}, {}, {}] # and which of them may differ from what the file has.
+var vault := Store.new(Store.CHEST_SLOTS) # What is in all ender chests. It belongs to the player.
 var probe := CairnProbe.new()
 var player: Vector3
 var eye_m := EYE_M
@@ -123,7 +125,9 @@ var death: Array = [0, 0, 0, 0, 0, 0] # In which world the player died last, at 
 var dead_seconds := 0.0 # Since then.
 var lies_dead := false # Everything has fallen out already, and the player has not come back yet.
 var is_away := false # Another window is in front meanwhile.
-var coming_back := false # After dying, with a safe place still to be found.
+# Beside the bed or where the world began, a safe place still has to be found for somebody who comes back.
+enum Return { NOT, FROM_DEATH, FROM_THE_END }
+var coming_back := Return.NOT
 var blocked_moves := 0
 var camera := Camera3D.new()
 var env := Environment.new()
@@ -320,9 +324,10 @@ func travel(dimension: CairnWorld.Dimension, biome: int = -1) -> bool:
 
 # To the nearest village, temple and so on, by its number in CairnWorld.list_structures().
 func visit(kind: int) -> bool:
-	var place: Variant = blocks_of(CairnWorld.OVERWORLD).find_structure(kind, Vector3i(player.floor()))
+	var dimension := CairnWorld.get_structure_dimension(kind) as CairnWorld.Dimension
+	var place: Variant = blocks_of(dimension).find_structure(kind, Vector3i(player.floor()))
 	if place == null: return false
-	_enter(CairnWorld.OVERWORLD)
+	_enter(dimension)
 	player = World.standing_on(place)
 	arriving = true
 	_start_loading()
@@ -563,7 +568,7 @@ func _describe_player() -> String:
 		living[dimension] = visited[dimension].describe_creatures()
 		arrows[dimension] = visited[dimension].describe_shots()
 	return JSON.stringify({"world": world.blocks.dimension, "position": [player.x, player.y, player.z], "view": [camera.rotation.x, camera.rotation.y],
-		"flying": flying, "falling": vertical, "survival": survival.describe(), "death": death, "coming_back": coming_back, "home": rest.home, "difficulty": difficulty, "portals": portals.describe(),
+		"flying": flying, "falling": vertical, "survival": survival.describe(), "death": death, "coming_back": coming_back, "vault": vault.slots.map(Items.pack), "home": rest.home, "difficulty": difficulty, "portals": portals.describe(),
 		"slot": slot, "bag": bag.describe(), "time": day_seconds, "motion": world.blocks.describe_motion(), "running": running, "lying": lying, "living": living, "arrows": arrows}, "", true, true)
 
 # Takes up play where such a text says.
@@ -575,7 +580,9 @@ func _return_to(saved: Dictionary) -> void:
 	vertical = float(saved.get("falling", 0))
 	survival.restore(saved.get("survival", {}))
 	death = saved.get("death", death)
-	coming_back = saved.get("coming_back", false)
+	coming_back = int(saved.get("coming_back", Return.NOT)) as Return
+	var kept: Array = saved.get("vault", [])
+	for at: int in range(mini(kept.size(), Store.CHEST_SLOTS)): vault.slots[at] = Items.unpack(kept[at])
 	rest.home = saved.get("home", []).map(func(number: float) -> int: return int(number)) # A file does not know whole numbers.
 	set_difficulty(int(saved.get("difficulty", difficulty)))
 	portals.restore(saved.get("portals", {}))
@@ -777,10 +784,11 @@ func look_ahead() -> void:
 func _live(delta: float) -> void:
 	var state := CairnWorld.IS_THERE | (CairnWorld.SNEAKS if sneaking else 0) | (CairnWorld.BLOCKS if fight.is_blocking() else 0)
 	if survival.on and not lies_dead: state |= CairnWorld.IS_PREY
-	world.blocks.set_player(player, eye_m, camera.rotation.y, state)
+	world.blocks.set_player(player, eye_m, Vector2(camera.rotation.x, camera.rotation.y), state)
 	# There is neither sun nor day in the other two worlds.
 	world.blocks.darkness = int((1 - Heavens.day_share(day_seconds)) * NIGHT) if world.blocks.dimension == CairnWorld.OVERWORLD else NIGHT
 	world.live(delta, camera.position, player + Vector3.UP * 0.9, -camera.basis.z)
+	for place: Vector3 in world.blocks.take_landings(): fight.follow_pearl(place)
 	ears.live(delta)
 
 func _show_hands(delta: float) -> void:
@@ -813,8 +821,8 @@ func _finish_loading(delta: float) -> void:
 		first_full_frame = Engine.get_process_frames()
 	# Draw everything a few times behind the loading screen before it shows.
 	if Engine.get_process_frames() < first_full_frame + 4: return
-	if coming_back and not _find_footing(): return
-	if not portals.passage.is_empty() and not portals.arrive(): return
+	if coming_back != Return.NOT and not _find_footing(): return
+	if portals.is_under_way() and not portals.arrive(): return
 	samples.hide()
 	if sample_screen != null: sample_screen.queue_free()
 	sample_screen = null
@@ -1056,7 +1064,8 @@ func _use(at: int) -> int:
 			placing = false
 			return DONE
 		if item == BUCKET or item in FULL_BUCKETS: return DONE if _use_bucket(at) else AGAIN
-		if item == Portals.LIGHTER: return DONE if portals.strike(at) else NOTHING
+		if item == Portals.LIGHTER or item == Portals.FIRE_CHARGE: return DONE if portals.strike(at) else NOTHING
+		if item == Portals.EYE: return DONE if portals.use_eye(at) else NOTHING
 		if fields.use(at): return DONE
 		if fight.use(at): return DONE
 	elif item in Fight.THROWS: return DONE if fight.use(at) else NOTHING
@@ -1075,7 +1084,7 @@ func _use(at: int) -> int:
 		var form := world.form_for(cell, block, against, _side_to_me(), point)
 		if target == null: place_refusal = "Aim at a nearby block"
 		elif cell != target.position and (cell - target.position).length_squared() != 1: place_refusal = "Aim at the side of a block"
-		elif not world.has_support(cell, form): place_refusal = "That only grows on soil" if block == World.BUSH else "That only grows on tilled soil" if World.BLOCKS[block].crop > 0 else "That needs a block %s it" % ("beside" if World.BLOCKS[block].clings_to >= 0 else "above" if World.BLOCKS[block].hangs else "below")
+		elif not world.has_support(cell, form): place_refusal = "That only grows on soil" if block == World.BUSH else "That only grows on soul sand" if block == World.WART else "That only grows on tilled soil" if World.BLOCKS[block].crop > 0 else "That needs a block %s it" % ("beside" if World.BLOCKS[block].clings_to >= 0 else "above" if World.BLOCKS[block].hangs else "below")
 		elif World.is_half(form) and not World.BLOCKS[world.block_at(World.place_of_half(cell, form))].loose: place_refusal = "A %s needs room for two blocks" % ("bed" if World.is_bed(form) else "door")
 		else: place_refusal = _who_is_in_the_way(cell, form)
 		if place_refusal.is_empty():
@@ -1119,6 +1128,11 @@ func _side_to_me() -> int:
 func _open_target() -> bool:
 	if target == null or (sneaking and (in_hand() != 0 or bag.slots[Bag.OTHER].y > 0)): return false
 	if target_block == World.TABLE: open_screen(BagScreen.Kind.TABLE)
+	elif World.is_vault(target_block):
+		if World.BLOCKS[world.block_at(target.position + Vector3i.UP)].full: notice("Something lies on the lid")
+		else:
+			vault.cell = target.position
+			open_screen(BagScreen.Kind.CHEST, [vault])
 	elif World.is_store(target_block):
 		var opened := world.open_stores(target.position)
 		if opened.is_empty(): notice("Something lies on the lid")
@@ -1239,13 +1253,16 @@ func come_back() -> void:
 	eye_m = EYE_M
 	camera.rotation.z = 0
 	hud.show_death(false)
-	coming_back = true
+	go_home(Return.FROM_DEATH)
+	if not scripted: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func go_home(from: Return) -> void:
+	coming_back = from
 	if rest.home.is_empty(): travel(CairnWorld.OVERWORLD)
 	else:
 		_enter(CairnWorld.OVERWORLD)
 		player = World.standing_on(Vector3i(rest.home[0], rest.home[1], rest.home[2]))
 		_start_loading()
-	if not scripted: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 # The bed may be gone, and the starting place may have been dug up or built over in the
 # meantime. False if the player has to go somewhere else.
@@ -1261,9 +1278,9 @@ func _find_footing() -> bool:
 	else:
 		var place: Variant = world.find_footing(Vector3i(player.floor()), EYE_M)
 		if place != null: player = World.standing_on(place)
-	coming_back = false
+	if coming_back == Return.FROM_DEATH and not describe_loss().is_empty(): notice(describe_loss(), 12)
+	coming_back = Return.NOT
 	_sync_pose()
-	if not describe_loss().is_empty(): notice(describe_loss(), 12)
 	return true
 
 # Where the things are that fell out when the player died.

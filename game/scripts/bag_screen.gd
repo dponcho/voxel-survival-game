@@ -354,7 +354,7 @@ func _finish_spreading() -> void:
 # Something moved. The stack that can be made follows from what lies in the grid.
 func _changed() -> void:
 	ghost.clear()
-	for store: Store in stores: game.world.touch(store)
+	for store: Store in stores: if store != game.vault: game.world.touch(store)
 	for piece: int in range(wore.size()): if bag.worn[piece].x != wore[piece].x: game.ears.dress(bag.worn[piece].x)
 	wore = bag.worn.duplicate()
 	if bag.held.y == 0: bag.settle()
@@ -476,7 +476,7 @@ func _text(words: String, at: Vector2, size_px: int, tint: Color = LIGHT) -> voi
 func _draw() -> void:
 	draw_rect(Rect2(0, 0, 1280, 720), Color("0a161c99"))
 	draw_rect(panel, PANEL)
-	_text("Large chest" if stores.size() > 1 else TITLES[kind], panel.position + Vector2(18, 30), 18, GOLD)
+	_text("Large chest" if stores.size() > 1 else "Ender chest" if stores.has(game.vault) else TITLES[kind], panel.position + Vector2(18, 30), 18, GOLD)
 	var below := panel.end.y - 4 * PITCH - 32
 	if kind != Kind.BAG: _text(TITLES[Kind.BAG], Vector2(panel.position.x + 18, below), 14, Menu.PALE)
 	if not bag.rest.is_empty(): draw_string(ThemeDB.fallback_font, Vector2(panel.position.x, below), "%d more things wait for free slots" % bag.count_rest(), HORIZONTAL_ALIGNMENT_RIGHT, panel.size.x - 18, 14, GOLD)

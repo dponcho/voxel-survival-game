@@ -191,7 +191,7 @@ func renew() -> void:
 # For somebody whom nothing hurts any more: no flames, no frost, and enough to breathe.
 func calm() -> void:
 	life.put_out()
-	life.restore({"frost": 0, "air": CairnLife.BREATH, "sick": 0, "poisoned": 0})
+	life.restore({"frost": 0, "air": CairnLife.BREATH, "sick": 0, "poisoned": 0, "withered": 0})
 	_forget()
 
 # What happened a moment ago does not go on.

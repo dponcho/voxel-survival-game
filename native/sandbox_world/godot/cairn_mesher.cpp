@@ -165,7 +165,7 @@ int CairnMesher::get_item_picture(int item) {
     if (cairn::is_thing(uint16_t(item))) return cairn::tiles().count + item - cairn::FIRST_THING;
     ERR_FAIL_INDEX_V(item, int(cairn::BLOCK_COUNT), -1);
     switch (cairn::shape_of(uint16_t(item))) {
-        case Shape::CUBE: case Shape::CACTUS: case Shape::LATTICE: case Shape::SLAB: case Shape::STAIRS: case Shape::FENCE: case Shape::WALL: case Shape::FENCE_GATE: case Shape::TRAPDOOR: case Shape::BRANCH: case Shape::POD: case Shape::CHEST: case Shape::POWDER: case Shape::BED: return -1;
+        case Shape::CUBE: case Shape::CACTUS: case Shape::LATTICE: case Shape::SLAB: case Shape::STAIRS: case Shape::FENCE: case Shape::WALL: case Shape::FENCE_GATE: case Shape::TRAPDOOR: case Shape::BRANCH: case Shape::POD: case Shape::CHEST: case Shape::POWDER: case Shape::BED: case Shape::FRAME: case Shape::ROD: return -1;
         case Shape::COVER: if (cairn::BLOCKS[item].side[0] != 0) return -1; break;
         default: break;
     }

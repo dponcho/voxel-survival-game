@@ -37,7 +37,7 @@ constexpr int stands_at(uint16_t door) {
 // How high a crop stands above the soil, by its steps towards the harvest.
 constexpr double height_of_crop(uint16_t block) {
     const int step = form_of(block);
-    return (block >= BEETROOTS_0 && block <= BEETROOTS_3 ? 2 + 2 * step : block <= WHEAT_7 ? 2 + 2 * step : 2 + step) / 16.0;
+    return (block >= NETHER_WART_0 && block <= NETHER_WART_3 ? 5 + 3 * step : (block >= BEETROOTS_0 && block <= BEETROOTS_3) || block <= WHEAT_7 ? 2 + 2 * step : 2 + step) / 16.0;
 }
 
 // The room that a block takes up by itself. What joins others beside it takes up more; see below.
@@ -69,6 +69,19 @@ constexpr Box box_of(uint16_t block) {
         case Shape::TRAPDOOR: return is_open(block) ? board_at(side_of(block)) : hangs_upside_down(block) ? narrow(0, 1 - BOARD, 1) : narrow(0, 0, BOARD);
         case Shape::BED: return narrow(0, 0, 9 * THIN);
         case Shape::TILLED: return narrow(0, 0, 15 * THIN);
+        case Shape::FRAME: return narrow(0, 0, 13 * THIN);
+        case Shape::POOL: return narrow(0, 0, 12 * THIN);
+        case Shape::ROD: {
+            Box box = narrow(6 * THIN, 0, 1);
+            if (block <= END_ROD_SOUTH) {
+                const int along = (block - END_ROD_WEST) < 2 ? 0 : 2;
+                box.from[1] = 6 * THIN;
+                box.to[1] = 10 * THIN;
+                box.from[along] = 0;
+                box.to[along] = 1;
+            }
+            return box;
+        }
         case Shape::CROP: return narrow(0, 0, height_of_crop(block));
         case Shape::LANTERN: return narrow(5 * THIN, 0, hangs(block) ? 1 : 11 * THIN);
         case Shape::CACTUS: return narrow(THIN, 0, 1);
@@ -197,6 +210,10 @@ void boxes_of(const Get &get, int x, int y, int z, uint16_t block, bool tall, Bo
             box.to[1] = high;
             return out.add(box);
         }
+        case Shape::FRAME:
+            out.add(box_of(block));
+            if (block == END_FRAME_FILLED) put(0.25, 0.8125, 0.25, 0.75, 1, 0.75);
+            return;
         default: return out.add(box_of(block));
     }
 }
@@ -241,6 +258,49 @@ void slide(const Get &get, const Box &body, double (&way)[3], const Margin &marg
         }
         moved[a] = way[a];
     }
+}
+
+// Whether a body has room there. What is not loaded counts as solid.
+template <class Get>
+bool has_room_for(const Get &get, const Box &body) {
+    constexpr double HAIR = 1e-4;
+    int low[3], high[3];
+    for (int a = 0; a < 3; ++a) { low[a] = int(std::floor(body.from[a] + HAIR)); high[a] = int(std::floor(body.to[a] - HAIR)); }
+    for (int z = low[2]; z <= high[2]; ++z) for (int x = low[0]; x <= high[0]; ++x) for (int y = low[1] - 1; y <= high[1]; ++y) {
+        const uint16_t block = get(x, y, z);
+        if (!is_solid(block) || (y < low[1] && !is_tall(block))) continue;
+        Boxes boxes;
+        boxes_of(get, x, y, z, block, true, boxes);
+        const int at[3] = { x, y, z };
+        for (int n = 0; n < boxes.count; ++n) {
+            bool meets = true;
+            for (int a = 0; a < 3; ++a) meets = meets && body.to[a] - HAIR > boxes.list[n].from[a] + at[a] && body.from[a] + HAIR < boxes.list[n].to[a] + at[a];
+            if (meets) return false;
+        }
+    }
+    return true;
+}
+// Moves the feet of a body from a free point beside walls, a ceiling or the ground to the nearest
+// place where all of it has room. False if there is none.
+template <class Get>
+bool make_room(const Get &get, double (&feet)[3], double wide, double high) {
+    constexpr double FINE = 0.1;
+    constexpr int ASIDE = 4, UP = 10;
+    const int down = int(high / FINE) + 1;
+    double best = 1e9, found[3]{};
+    for (int j = -down; j <= UP; ++j) for (int k = -ASIDE; k <= ASIDE; ++k) for (int i = -ASIDE; i <= ASIDE; ++i) {
+        const double away = (i * i + j * j + k * k) * FINE * FINE;
+        if (away >= best) continue;
+        const double x = feet[0] + i * FINE, y = feet[1] + j * FINE, z = feet[2] + k * FINE;
+        if (!has_room_for(get, { { x - wide / 2, y, z - wide / 2 }, { x + wide / 2, y + high, z + wide / 2 } })) continue;
+        best = away;
+        found[0] = x;
+        found[1] = y;
+        found[2] = z;
+    }
+    if (best > 1e8) return false;
+    for (int a = 0; a < 3; ++a) feet[a] = found[a];
+    return true;
 }
 
 constexpr double STEP = 0.6; // Bodies walk up onto what is no higher, such as slabs and stairs.

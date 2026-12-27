@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstdlib>
 #include <vector>
 
 namespace cairn {
@@ -26,6 +27,7 @@ constexpr int side_in_name(uint16_t block) {
     if (const int side = clings_to(block); side >= 0) return side;
     if (const int side = front_of(block); side >= 0) return side;
     if (is_bed(block)) return bed_way(block);
+    if (is_rod(block)) return block <= END_ROD_SOUTH ? block - END_ROD_WEST : -1;
     const Shape s = shape_of(block);
     return s == Shape::STAIRS || s == Shape::FENCE_GATE || s == Shape::DOOR || s == Shape::TRAPDOOR ? side_of(block) : -1;
 }
@@ -160,14 +162,14 @@ public:
 
 // ---- What the years have done to a wall ----
 
-enum class Wear : uint8_t { NONE, MOSSY, CRACKED, RUINED };
+enum class Wear : uint8_t { NONE, MOSSY, CRACKED, RUINED, OLD };
 // "roll" is a random number of the cell.
 constexpr uint16_t worn(uint16_t block, Wear wear, uint32_t roll) {
     if (wear == Wear::NONE) return block;
     const uint32_t luck = roll % 100;
     switch (block) {
         case COBBLE: return luck < (wear == Wear::CRACKED ? 20u : 55u) ? uint16_t(MOSSY_COBBLE) : block;
-        case STONE_BRICKS: return luck < 30 ? uint16_t(MOSSY_STONE_BRICKS) : luck < 50 ? uint16_t(CRACKED_STONE_BRICKS) : block;
+        case STONE_BRICKS: return luck < 30 ? uint16_t(MOSSY_STONE_BRICKS) : luck < 50 ? uint16_t(CRACKED_STONE_BRICKS) : luck < 55 && wear == Wear::OLD ? uint16_t(INFESTED_STONE_BRICKS) : block;
         case OBSIDIAN: return wear == Wear::RUINED && luck < 15 ? uint16_t(CRYING_OBSIDIAN) : block;
         default: return block;
     }

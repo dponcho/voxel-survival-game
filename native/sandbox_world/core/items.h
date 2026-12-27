@@ -146,7 +146,13 @@ constexpr int SHEARS_USES = 238, BOW_USES = 384, SHIELD_USES = 336, LIGHTER_USES
     X(COOKIE, "Cookie", 64, NONE, OTHERWISE) \
     X(PUMPKIN_PIE, "Pumpkin pie", 64, NONE, OTHERWISE) \
     X(GOLDEN_APPLE, "Golden apple", 64, NONE, OTHERWISE) \
-    X(GOLDEN_CARROT, "Golden carrot", 64, NONE, OTHERWISE)
+    X(GOLDEN_CARROT, "Golden carrot", 64, NONE, OTHERWISE) \
+    X(BLAZE_ROD, "Blaze rod", 64, NONE, OTHERWISE) \
+    X(BLAZE_POWDER, "Blaze powder", 64, NONE, OTHERWISE) \
+    X(ENDER_PEARL, "Ender pearl", 16, NONE, OTHERWISE) \
+    X(EYE_OF_ENDER, "Eye of ender", 64, NONE, OTHERWISE) \
+    X(FIRE_CHARGE, "Fire charge", 64, NONE, OTHERWISE) \
+    X(NETHER_WART, "Nether wart", 64, NONE, OTHERWISE)
 
 enum Thing : uint16_t {
     BEFORE_THINGS = FIRST_THING - 1,
@@ -184,12 +190,13 @@ constexpr const Make &make_of(uint16_t item) { return MAKES[is_thing(item) ? int
 // What a crop grows from: carrots and potatoes from themselves, the others from seeds.
 constexpr bool is_crop(uint16_t block) { return shape_of(block) == Shape::CROP; }
 constexpr uint16_t seed_of(uint16_t crop) {
-    switch (first_form(crop)) { case WHEAT_0: return WHEAT_SEEDS; case CARROTS_0: return CARROT; case POTATOES_0: return POTATO; case BEETROOTS_0: return BEETROOT_SEEDS; default: return AIR; }
+    switch (first_form(crop)) { case WHEAT_0: return WHEAT_SEEDS; case CARROTS_0: return CARROT; case POTATOES_0: return POTATO; case BEETROOTS_0: return BEETROOT_SEEDS; case NETHER_WART_0: return NETHER_WART; default: return AIR; }
 }
 constexpr uint16_t sown(uint16_t item) {
-    switch (item) { case WHEAT_SEEDS: return WHEAT_0; case CARROT: return CARROTS_0; case POTATO: return POTATOES_0; case BEETROOT_SEEDS: return BEETROOTS_0; default: return AIR; }
+    switch (item) { case WHEAT_SEEDS: return WHEAT_0; case CARROT: return CARROTS_0; case POTATO: return POTATOES_0; case BEETROOT_SEEDS: return BEETROOTS_0; case NETHER_WART: return NETHER_WART_0; default: return AIR; }
 }
-constexpr bool is_ripe(uint16_t block) { return block == WHEAT_7 || block == CARROTS_7 || block == POTATOES_7 || block == BEETROOTS_3; }
+constexpr bool is_ripe(uint16_t block) { return block == WHEAT_7 || block == CARROTS_7 || block == POTATOES_7 || block == BEETROOTS_3 || block == NETHER_WART_3; }
+constexpr bool is_wart(uint16_t block) { return block >= NETHER_WART_0 && block <= NETHER_WART_3; } // It grows on soul sand, in any light.
 
 // What somebody who wants a block takes into their hand for it. Berries stand for what they
 // grow on. Before format 4 of the file the plants themselves were carried.
@@ -273,6 +280,7 @@ void harvest(uint16_t block, uint16_t held, Dice &dice, Give &&give) {
         const uint16_t seed = seed_of(block);
         const auto more = [&dice] { int count = 1; for (int n = 0; n < 3; ++n) count += dice.roll(7) < 4; return count; };
         if (!is_ripe(block)) return give(seed, 1);
+        if (is_wart(block)) return give(seed, some(2, 4));
         give(seed == WHEAT_SEEDS ? uint16_t(WHEAT) : seed == BEETROOT_SEEDS ? uint16_t(BEETROOT) : seed, 1);
         give(seed, more());
         if (seed == POTATO && dice.roll(50) == 0) give(uint16_t(POISONOUS_POTATO), 1);
@@ -292,6 +300,7 @@ void harvest(uint16_t block, uint16_t held, Dice &dice, Give &&give) {
         case CLAY: return give(uint16_t(CLAY_BALL), 4);
         case GRAVEL: return give(uint16_t(dice.roll(10) == 0 ? uint16_t(FLINT) : block), 1);
         case BOOKSHELF: return give(uint16_t(BOOK), 3);
+        case ENDER_CHEST_WEST: case ENDER_CHEST_EAST: case ENDER_CHEST_NORTH: case ENDER_CHEST_SOUTH: return give(uint16_t(OBSIDIAN), 8);
         case SNOW: return give(uint16_t(SNOWBALL), 4);
         case SNOW_COVER: if (tool_of(held) == Tool::SHOVEL) give(uint16_t(SNOWBALL), 1); return;
         case GLOWSTONE: return give(uint16_t(GLOWSTONE_DUST), some(2, 4));
@@ -332,7 +341,7 @@ void harvest(uint16_t block, uint16_t held, Dice &dice, Give &&give) {
         // These need an enchantment.
         case ICE: case PACKED_ICE: case BLUE_ICE: case GLASS: case MUSHROOM_STEM: case BEE_NEST: case SCULK: case SCULK_VEIN: case SCULK_SENSOR: case SCULK_SHRIEKER: case SCULK_CATALYST:
         case BLUE_CORAL: case PINK_CORAL: case PURPLE_CORAL: case RED_CORAL: case YELLOW_CORAL: case BLUE_FAN: case PINK_FAN: case PURPLE_FAN: case RED_FAN: case YELLOW_FAN:
-        case GLASS_PANE:
+        case GLASS_PANE: case INFESTED_STONE: case INFESTED_COBBLE: case INFESTED_STONE_BRICKS: case INFESTED_MOSSY_STONE_BRICKS: case INFESTED_CRACKED_STONE_BRICKS: case INFESTED_CHISELED_STONE_BRICKS:
             return;
         // Only one half of a bed or a door leaves one. Two slabs on each other are two.
         default: if (item_of(block) != AIR && (!is_bed(block) || is_bed_head(block)) && !is_upper_door(block)) give(item_of(block), is_both_slabs(block) ? 2 : 1);

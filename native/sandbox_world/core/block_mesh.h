@@ -506,7 +506,7 @@ void mesh_region(const uint16_t *blocks, const uint8_t *light, const Surrounding
                 if (face == 1 && (latch || is_cube(blocks[step_to(x, y - 1, z)]))) continue;
                 if (wide && !latch && face == FACE_ON[inside]) continue;
                 const bool ahead = face == FACE_ON[front], behind = face == FACE_ON[front ^ 1];
-                const int number = latch ? tile.bottom[CHEST_WEST] : face < 2 ? tile.top[b] : wide && !ahead && !behind ? tile.bottom[b] : tile.side[b];
+                const int number = latch ? tile.bottom[is_ender_chest(b) ? b : uint16_t(CHEST_WEST)] : face < 2 ? tile.top[b] : wide && !ahead && !behind ? tile.bottom[b] : tile.side[b];
                 FaceCorner corners[4];
                 for (int i = 0; i < 4; ++i) {
                     const int *p = f.corners[i];
@@ -702,6 +702,27 @@ void mesh_region(const uint16_t *blocks, const uint8_t *light, const Surrounding
                     break;
                 }
                 case Shape::LANTERN: add_lantern(x, y, z, b); break;
+                case Shape::FRAME: {
+                    add_part(SOLID, x, y, z, { { 0, 0, 0 }, { 1, 0.8125, 1 } }, { tile.top[b], tile.side[b], 0, 0, false }, 0b10);
+                    if (face_shows(b, blocks[at - 1], 1)) add_side(SOLID, x, y, z, b, 1, 0, 0, 1);
+                    // The eye looks out of its socket.
+                    if (b == END_FRAME_FILLED) add_part(SOLID, x, y, z, { { 0.25, 0.8125, 0.25 }, { 0.75, 1, 0.75 } }, { tile.top[b], tile.top[b], 0, 0, false }, 0b10);
+                    break;
+                }
+                case Shape::ROD: {
+                    // A thin rod on a small foot.
+                    const Box rod = box_of(b);
+                    const int side = b <= END_ROD_SOUTH ? b - END_ROD_WEST : -1, along = side < 0 ? 1 : side < 2 ? 0 : 2;
+                    const bool from_high = side < 0 ? b == END_ROD_DOWN : (side & 1) != 0;
+                    Box foot = rod, stem = rod;
+                    for (int a = 0; a < 3; ++a) if (a != along) { stem.from[a] = 0.4375; stem.to[a] = 0.5625; }
+                    (from_high ? foot.from : foot.to)[along] = from_high ? 0.9375 : 0.0625;
+                    (from_high ? stem.to : stem.from)[along] = from_high ? 0.9375 : 0.0625;
+                    const Paint paint{ tile.top[b], tile.side[b], 0, 0, false };
+                    add_part(SOLID, x, y, z, foot, paint, 0);
+                    add_part(SOLID, x, y, z, stem, paint, 0);
+                    break;
+                }
                 case Shape::SPIKE: {
                     const uint32_t roll = hash_cell(position_seed, x, z);
                     add_crossed(x, float(y - 1), z, float(int(roll & 7) - 3) / 24.0f, float(int(roll >> 3 & 7) - 3) / 24.0f, tile.top[b], type.tint, glow_in(at));
@@ -832,6 +853,24 @@ void mesh_region(const uint16_t *blocks, const uint8_t *light, const Surrounding
                         add(GATEWAY, corners);
                     }
                     break;
+                case Shape::POOL: {
+                    // One film that lies flat, seen from above and from below. Without any colour it shows stars instead of a swirl.
+                    FaceCorner corners[4];
+                    for (int i = 0; i < 4; ++i) {
+                        const int *p = FACES[0].corners[i];
+                        FaceCorner &c = corners[i];
+                        c.x = float(x - 1 + p[0]);
+                        c.y = float(y - 1) + 0.75f;
+                        c.z = float(z - 1 + p[2]);
+                        picture(c, c.x, c.z, STILL);
+                        c.r = c.g = 0;
+                        c.b = b == END_GATEWAY ? 255 : 0;
+                        c.shade = 255;
+                        put_glow(c, glow_in(at));
+                    }
+                    add(GATEWAY, corners);
+                    break;
+                }
                 case Shape::NONE: break;
             }
         }

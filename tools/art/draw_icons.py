@@ -15,7 +15,7 @@ ROOT = lists.ROOT
 TILE, ICON, ACROSS = 16, 32, 16
 TINTS = {"PLAIN": (255, 255, 255), "GRASS": (143, 187, 88), "LEAVES": (88, 156, 56), "WATER": (63, 116, 212)}
 FLAT = ("PLANT", "WATER_PLANT", "TALL_PLANT", "VINE", "HANGING", "SPIKE", "PAD", "TORCH", "PANE", "DOOR", "LADDER")
-BUILT = ("STAIRS", "FENCE", "WALL", "FENCE_GATE", "TRAPDOOR")  # The game's own code gives them their shape.
+BUILT = ("STAIRS", "FENCE", "WALL", "FENCE_GATE", "TRAPDOOR", "FRAME", "ROD")  # The game's own code gives them their shape.
 FORMS_AFTER = "PORTAL_Z"  # Up to this one, every block has a place for its icon.
 
 
@@ -111,8 +111,8 @@ def main():
     rows = lists.blocks()
     blocks, shown = [(row[0], *row[2:]) for row in rows], carried(rows)
     built = [number for number in shown if blocks[number][1] in BUILT]
-    # Stairs lead away, and gates and fences run from left to right.
-    turned = {"STAIRS": 2, "FENCE_GATE": 2, "TRAPDOOR": 2}
+    # Stairs lead away, gates and fences run from left to right, and rods stand.
+    turned = {"STAIRS": 2, "FENCE_GATE": 2, "TRAPDOOR": 2, "ROD": 4}
     models = dict(zip(built, art.icons_of([number + turned.get(blocks[number][1], 0) for number in built])))
     numbers = {}
     for block in blocks:
@@ -130,7 +130,7 @@ def main():
     result = Image.new("RGBA", (ACROSS * ICON, -(-(len(shown) + count) // ACROSS) * ICON))
     for place, number in enumerate(shown):
         name, shape, tint, top, side, bottom = blocks[number]
-        if shape in ("NONE", "PORTAL"):  # Nobody can carry these.
+        if shape in ("NONE", "PORTAL", "POOL"):  # Nobody can carry these.
             continue
         if number in models:
             result.paste(models[number], (place % ACROSS * ICON, place // ACROSS * ICON))
@@ -151,8 +151,8 @@ def main():
             missing = {"COVER": 0.8, "SLAB": 0.5}.get(shape, 0.0)
             front = tile(bottom, tint, False) if "FURNACE" in name else None
             if shape == "CHEST":
-                front = tile("chest_side", tint, False)
-                front.paste(tile("chest_latch", tint, False).crop((7, 5, 9, 9)), (7, 5))
+                front = tile(side.replace("wide_", ""), tint, False)
+                front.paste(tile(bottom if "latch" in bottom else "chest_latch", tint, False).crop((7, 5, 9, 9)), (7, 5))
             icon = cube(first, tile(side, tint, shape == "LATTICE"), missing, {"BRANCH": 0.75, "POD": 0.6, "CHEST": 0.9}.get(shape, 1.0), front)
         result.paste(icon, (place % ACROSS * ICON, place // ACROSS * ICON))
     for n in range(count):

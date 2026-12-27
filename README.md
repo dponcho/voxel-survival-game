@@ -27,7 +27,7 @@ and travel to any place, and a button on the pause screen lets you try survival 
 | Swap what is in your two hands | F |
 | Open the bag, put on armour and craft by hand | E |
 | Throw one away, or the whole stack | Q, or Ctrl with Q |
-| Change the difficulty, open the options or leave. In creative also travel to a biome, another world, the nearest village or temple or any coordinates, skip to an hour of the day, and try survival | Esc |
+| Change the difficulty, open the options or leave. In creative also travel to a biome, another world, the nearest village, stronghold or fortress or any coordinates, skip to an hour of the day, and try survival | Esc |
 
 **Staying alive** works as in Java Edition. You have ten hearts, and ten loaves for how well fed
 you are. Falls of more than three blocks, stalagmites, deep water, lava, fire, magma, cacti,
@@ -42,9 +42,10 @@ where the world began.
 **Animals** live on green land: cows, pigs, sheep and chickens. They leave meat to cook in a
 furnace, leather, wool, feathers and eggs. **Monsters** come out of the dark, so they are in
 every cave, and at night everywhere: zombies, skeletons with bows, spiders that climb walls,
-and smoulders, heaps of stones with embers inside that come close and burst. The pause screen
-sets how dangerous they are, from Peaceful, without any, to Hard. A **bed** from three wool and
-three planks takes you through the night.
+and smoulders, heaps of stones with embers inside that come close and burst. Ender walkers, dark
+and very tall, mind their own business until you look into their eyes. The pause screen
+sets how dangerous all of them are, from Peaceful, without any, to Hard. A **bed** from three wool
+and three planks takes you through the night.
 
 **Fighting** works as in Java Edition since 1.9. After every blow your arm has to recover. The
 bar under the crosshair shows it, and a blow before it is full is weak. Hit on the way down
@@ -76,8 +77,9 @@ people walk about by day, open doors, go home when it gets dark, and run from mo
 **Old places** are all over the overworld, and what lies in their chests is as rare as in Java Edition:
 temples in deserts and jungles, igloos, huts in swamps, wells, ships on the bottom of the sea, and portals
 that fell to ruin. Far below, mines wind through the rock, full of webs and with torches here and there, and
-in small rooms of cobblestone monsters come out of a cage as long as it is dark. All of it only appears in
-land that nobody has seen yet.
+in small rooms of cobblestone monsters come out of a cage as long as it is dark. The largest are the
+strongholds, mazes of halls, stairs, cells and libraries deep in the rock, where silverfish wait in some of
+the stones. All of it only appears in land that nobody has seen yet.
 
 **Fields**: seeds are in the grass. A hoe tills the soil, water within four blocks keeps it moist, and wheat,
 carrots, potatoes and beetroots grow there while they have light. Bone meal helps them along, and whoever
@@ -87,6 +89,16 @@ jumps on a field treads it down. Three wheat make a loaf of bread.
 blocks or more, lit with flint and steel. Obsidian forms where water meets a source of lava, and
 only a diamond pickaxe breaks it. Stand in the portal for four seconds. One block in the Nether is
 as far as eight in the overworld, and the portal you come out of also takes you back.
+
+**Fortresses** of dark bricks stand there on long legs above the lava. Blazes guard them, three balls of
+fire at a time, and whoever a charred skeleton hits withers for a while. Blazes leave the rods with which
+the way into the End begins. Nether wart grows in their halls, and on soul sand anywhere.
+
+**To the End** leads a portal in a stronghold. The powder of a blaze's rod and the pearl of an ender walker
+make an eye of ender. Let one go, and it flies towards the nearest stronghold; most of them can be picked up
+again. The twelve frames in the hall of the portal want an eye each. There is no dragon yet, so the way back
+stands open in the middle of the island. A pearl that you throw takes you along, for two and a half hearts,
+and every ender chest holds the same things, wherever you open one.
 
 **A day** takes 20 minutes, as in Java Edition. Nights are dim and caves are black, so make
 torches from sticks and coal or charcoal. **Water and lava** run, and **sand and gravel**

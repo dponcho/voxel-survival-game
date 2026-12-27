@@ -271,6 +271,28 @@ static void check_food() {
     assert(ill.sick == 0 && ill.poisoned == 0);
 }
 
+// Whoever a charred skeleton has hit withers for ten seconds. That costs half a heart every two seconds, no
+// armour helps against it, and unlike poison it can be the end of somebody.
+static void check_withering() {
+    Life life = hungry();
+    life.armour = 20;
+    life.withered = Life::LONGEST_WITHER;
+    for (int t = 0; t < 400; ++t) life.tick(0, false);
+    assert(life.withered == 0 && is_about(life.health, 15) && life.harm == Harm::WITHERING && life.worn == 0);
+    Life weak = hungry();
+    weak.health = 2;
+    weak.withered = Life::LONGEST_WITHER;
+    for (int t = 0; t < 200 && !weak.is_dead(); ++t) weak.tick(0, false);
+    assert(weak.is_dead() && weak.harm == Harm::WITHERING);
+    Life well = hungry();
+    well.withered = Life::LONGEST_WITHER;
+    well.eat(MILK_BUCKET, 0);
+    assert(well.withered == 0);
+    // What the newcomers do is an attack, and grows with the danger of the world.
+    for (const Harm by : { Harm::WALKER, Harm::BLAZE, Harm::FIREBALL, Harm::CHARRED, Harm::SILVERFISH }) assert(is_attack(by) && armour_helps(by));
+    assert(is_fiery(Harm::FIREBALL) && !is_fiery(Harm::WITHERING) && !is_attack(Harm::WITHERING));
+}
+
 // Blows of creatures, armour, and how dangerous a world is.
 static void check_blows() {
     const auto cost = [](int difficulty, Harm by, float points) {
@@ -324,6 +346,7 @@ int main() {
     check_cold();
     check_hunger();
     check_food();
+    check_withering();
     check_blows();
     std::cout << "Everything hurts, feeds and heals as much as it should" << std::endl;
 }

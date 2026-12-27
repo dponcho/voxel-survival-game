@@ -14,7 +14,7 @@ public:
     using Stage = Creatures::Stage;
     static constexpr double WAKES = 72, SLEEPS = 88;       // How near an animal has to be to live, in blocks, and how far to fall asleep.
     static constexpr double KEEPS_OFF = 24, WANDERS_OFF = 32; // Nobody appears nearer than this, or disappears.
-    static constexpr int MOST_HUNTERS = 20, MOST_IN_THE_NETHER = 8, MOST_NEW_ANIMALS = 3;
+    static constexpr int MOST_HUNTERS = 20, MOST_IN_THE_NETHER = 8, MOST_IN_A_FORTRESS = 14, MOST_IN_THE_END = 14, MOST_NEW_ANIMALS = 3;
     static constexpr int AREA = 64, SQUARE = 16, ACROSS = AREA / SQUARE;
     static constexpr int TRIES = 80; // Places to look at in every tick. How light it is there takes longer, so that is for one of them.
     static constexpr int ANIMALS_EVERY = 400;
@@ -29,6 +29,7 @@ public:
         std::function<std::array<int, 2>(int, int, int)> light;
         Place start; // Where the player first set foot. No hunter appears near it.
         std::function<std::vector<Resident>(int, int)> residents; // Of a square of 16 x 16.
+        std::function<bool(int, int, int)> is_fortress; // Whether a place lies in a fortress of the Nether.
     };
     // An area of 64 x 64 blocks: which of its 16 squares have had their first herds, and who
     // sleeps there because the player is far away.
@@ -53,9 +54,16 @@ public:
     }
     // Those that come in the dark.
     static const std::vector<Kind> &hunters_of(Biome biome) {
-        static const std::vector<Kind> none, usual{ { SPIDER, 4, 4, 100 }, { ZOMBIE, 4, 4, 100 }, { SKELETON, 4, 4, 100 }, { SMOULDER, 4, 4, 100 } }, valley{ { SKELETON, 5, 5, 1 } };
+        static const std::vector<Kind> none, usual{ { SPIDER, 4, 4, 100 }, { ZOMBIE, 4, 4, 100 }, { SKELETON, 4, 4, 100 }, { SMOULDER, 4, 4, 100 }, { ENDER_WALKER, 1, 4, 10 } }, valley{ { SKELETON, 5, 5, 1 } },
+                walkers{ { ENDER_WALKER, 4, 4, 1 } };
         if (biome == SOUL_SAND_VALLEY) return valley;
-        return dimension_of(biome) != 0 || biome == MUSHROOM_FIELDS || biome == DEEP_DARK ? none : usual;
+        if (biome == WARPED_FOREST || dimension_of(biome) == THE_END) return walkers;
+        return dimension_of(biome) != OVERWORLD || biome == MUSHROOM_FIELDS || biome == DEEP_DARK ? none : usual;
+    }
+    // Those that haunt the fortresses of the Nether, instead of the ones around them.
+    static const std::vector<Kind> &guards() {
+        static const std::vector<Kind> all{ { BLAZE, 2, 3, 10 }, { CHARRED_SKELETON, 5, 5, 8 }, { SKELETON, 5, 5, 2 } };
+        return all;
     }
 
     // One tick passes: whoever is too far away goes or falls asleep, and others come.
@@ -67,7 +75,8 @@ public:
         if (!is_open) return;
         settle(s, creatures, land);
         for (size_t at = cages.size(); at-- > 0;) if (!stir(s, creatures, land, cages[at])) { cages[at] = cages.back(); cages.pop_back(); }
-        const size_t most = s.difficulty == PEACEFUL ? 0 : land.dimension == OVERWORLD ? MOST_HUNTERS : land.dimension == NETHER ? MOST_IN_THE_NETHER : 0;
+        const bool in_fortress = land.dimension == NETHER && land.is_fortress && land.is_fortress(int(std::floor(s.player.x)), int(std::floor(s.player.y)), int(std::floor(s.player.z)));
+        const size_t most = s.difficulty == PEACEFUL ? 0 : land.dimension == OVERWORLD ? MOST_HUNTERS : land.dimension == THE_END ? MOST_IN_THE_END : in_fortress ? MOST_IN_A_FORTRESS : MOST_IN_THE_NETHER;
         if (coming.empty() && creatures.count(true) < most) for (int n = 0; n < TRIES && coming.empty(); ++n) look_for_places(s, land, true);
         if (coming.empty() && age % ANIMALS_EVERY == 0 && land.dimension == OVERWORLD && creatures.count(false) < MOST_NEW_ANIMALS) for (int n = 0; n < TRIES && coming.empty(); ++n) look_for_places(s, land, false);
         if (coming.empty()) return;
@@ -91,7 +100,8 @@ public:
     static constexpr int CAGE_WAKES = 16, CAGE_MOST = 6, CAGES = 64;
     std::vector<Cage> cages; // Those in loaded land.
     static Species kept_in(uint16_t cage) {
-        switch (cage) { case ZOMBIE_CAGE: return ZOMBIE; case SKELETON_CAGE: return SKELETON; case SPIDER_CAGE: return SPIDER; case CAVE_SPIDER_CAGE: return CAVE_SPIDER; default: return SPECIES_COUNT; }
+        switch (cage) { case ZOMBIE_CAGE: return ZOMBIE; case SKELETON_CAGE: return SKELETON; case SPIDER_CAGE: return SPIDER; case CAVE_SPIDER_CAGE: return CAVE_SPIDER;
+            case SILVERFISH_CAGE: return SILVERFISH; case BLAZE_CAGE: return BLAZE; default: return SPECIES_COUNT; }
     }
     void note_cage(int x, int y, int z) {
         if (cages.size() < CAGES && std::none_of(cages.begin(), cages.end(), [&](const Cage &c) { return c.x == x && c.y == y && c.z == z; })) cages.push_back({ x, y, z, 20 });
@@ -120,7 +130,7 @@ private:
         for (int n = 0; n < 4 && there < CAGE_MOST; ++n) {
             const double px = cage.x + 0.5 + (s.dice.roll(1000) - s.dice.roll(1000)) / 1000.0 * 4, pz = cage.z + 0.5 + (s.dice.roll(1000) - s.dice.roll(1000)) / 1000.0 * 4;
             const int x = int(std::floor(px)), y = cage.y + s.dice.roll(3) - 1, z = int(std::floor(pz));
-            if (creatures.all.size() >= Creatures::MOST || s.ground.get(x, y, z) == Physics::Ground::UNKNOWN || !has_room(s, species, x, y, z) || !is_dark(s, land, land.light(x, y, z))) continue;
+            if (creatures.all.size() >= Creatures::MOST || s.ground.get(x, y, z) == Physics::Ground::UNKNOWN || !has_room(s, species, x, y, z) || !suits(s, land, species, land.light(x, y, z))) continue;
             Creature &one = creatures.add(species, x + 0.5, y, z + 0.5, s.dice);
             s.chips.smoke(one.x, one.y + one.high() / 2, one.z, one.wide(), one.high(), 8, 8, 4, s.dice);
             has_come = true;
@@ -257,6 +267,11 @@ private:
             for (int j = y; j < y + t.high; ++j) if (const uint16_t block = s.ground.get(i, j, k); !Paths::is_free(block) || liquid_in(block) != Liquid::NONE) return false;
         return true;
     }
+    static const std::vector<Kind> &those_of(const Country &land, int x, int y, int z, bool hunters) {
+        if (hunters && land.dimension == NETHER && land.is_fortress && land.is_fortress(x, y, z)) return guards();
+        const Biome biome = land.biome(x, y, z);
+        return hunters ? hunters_of(biome) : animals_of(biome);
+    }
     // Looks at one place around the player, and if it will do, at a few more beside it for others
     // of the same kind.
     void look_for_places(Stage &s, const Country &land, bool hunters) {
@@ -280,14 +295,17 @@ private:
                 const double d = x - land.start.x, e = y - land.start.y, f = z - land.start.z;
                 if (hunters && land.start.found && d * d + e * e + f * f < KEEPS_OFF * KEEPS_OFF) continue;
                 if (kind == nullptr) {
-                    const Biome biome = land.biome(x, y, z);
-                    const std::vector<Kind> &kinds = hunters ? hunters_of(biome) : animals_of(biome);
+                    const std::vector<Kind> &kinds = those_of(land, x, y, z, hunters);
                     if (kinds.empty()) return;
                     kind = &choose(kinds, s.dice);
                     count = kind->least + s.dice.roll(kind->most - kind->least + 1);
                 }
                 const uint16_t below = s.ground.get(x, y - 1, z);
                 if (below == Physics::Ground::UNKNOWN || (hunters ? !carries(below) : below != TURF) || !has_room(s, kind->species, x, y, z)) continue;
+                // All of them have to be where their kind belongs.
+                const Species species = kind->species;
+                const std::vector<Kind> &here = those_of(land, x, y, z, hunters);
+                if (std::none_of(here.begin(), here.end(), [&](const Kind &one) { return one.species == species; })) continue;
                 coming.push_back({ kind->species, x, y, z, n > 0 });
                 if (coming.size() >= 4) return;
             }
@@ -298,7 +316,7 @@ private:
         if (s.ground.get(guest.x, guest.y, guest.z) == Physics::Ground::UNKNOWN || creatures.all.size() >= Creatures::MOST) return;
         const bool hunts = SPECIES[guest.species].hunts;
         const std::array<int, 2> light = land.light(guest.x, guest.y, guest.z);
-        if (hunts ? !is_dark(s, land, light) : std::max(light[0] - s.darkness, light[1]) <= 8) return;
+        if (hunts ? !suits(s, land, guest.species, light) : std::max(light[0] - s.darkness, light[1]) <= 8) return;
         Creature &one = creatures.add(guest.species, guest.x + 0.5, guest.y, guest.z + 0.5, s.dice);
         one.sun = uint8_t(light[0]);
         one.lamp = uint8_t(light[1]);
@@ -308,6 +326,8 @@ private:
     }
     // Nobody appears on leaves, glass or bedrock.
     static bool carries(uint16_t block) { return (is_cube(block) || (hangs_upside_down(block) && shape_of(block) != Shape::TRAPDOOR)) && !is_leaves(block) && block != BEDROCK && block != ICE && !Paths::hurts(block); }
+    // Blazes do not mind their own light.
+    static bool suits(Stage &s, const Country &land, Species species, const std::array<int, 2> &light) { return species == BLAZE ? std::max(light[0] - s.darkness, light[1]) <= 11 : is_dark(s, land, light); }
     static bool is_dark(Stage &s, const Country &land, const std::array<int, 2> &light) {
         if (land.dimension == NETHER) return light[1] <= 7;
         return light[1] == 0 && light[0] <= s.dice.roll(32) && std::max(light[0] - s.darkness, 0) <= s.dice.roll(8);

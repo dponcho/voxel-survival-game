@@ -26,16 +26,18 @@ const DIFFICULTIES: Array[String] = ["Peaceful", "Easy", "Normal", "Hard"] # By 
 const PANEL := Color("10242eef")
 const LIGHT := Color("fff9e5")
 const GOLD := Color("ffcf82")
-const COLUMNS := 5 # Of the list of places.
+const COLUMNS := 6 # Of the list of places.
+const COLUMN := 195.0
 const ROW := 28.0
 const PREY := Color("ff9d7a") # The crosshair on a creature that a blow would reach.
 const GAUGE := 22 # The size of a heart. The picture has these beside each other:
-enum { NO_HEART, LIT, HEART, LOST_HEART, COLD_HEART, NO_LOAF, LOAF, BUBBLE, BURST, NO_PLATE, PLATE, NO_SICK_LOAF, SICK_LOAF, POISONED_HEART, GOLD_HEART }
+enum { NO_HEART, LIT, HEART, LOST_HEART, COLD_HEART, NO_LOAF, LOAF, BUBBLE, BURST, NO_PLATE, PLATE, NO_SICK_LOAF, SICK_LOAF, POISONED_HEART, GOLD_HEART, WITHERED_HEART }
 # What it was, by the numbers of CairnLife.Harm.
 const CAUSES: Array[String] = ["", "That was a long way down.", "A stalagmite stood where you landed.", "There was no air left.", "Nothing stays whole in lava.",
 	"The flames did not go out in time.", "You stayed in the fire for too long.", "That ground was hotter than it looked.", "The cactus was not in the mood for company.",
 	"The thorns were too much.", "The ground closed over your head.", "There was nothing left to eat.", "The snow was too cold and too deep.", "There is no ground down there.",
-	"A zombie got hold of you.", "The spider was faster.", "An arrow found you.", "You stood too close to a smoulder.", "Beds and this place do not get along.", "The poison was too strong.", "That was one blow too many."]
+	"A zombie got hold of you.", "The spider was faster.", "An arrow found you.", "You stood too close to a smoulder.", "Beds and this place do not get along.", "The poison was too strong.", "That was one blow too many.",
+	"You withered away.", "Some would rather not be looked at.", "The blaze did not like company.", "A ball of fire hit you.", "The charred skeleton swung harder.", "There was more in the walls than stone."]
 const TIPS := ["Hold the left mouse button to mine and the right one to place.", "Hold Shift to lean out over an edge without falling.",
 	"E opens your bag, where you can also craft: planks from wood, then a crafting table.", "Esc opens the menu, where you can travel to any biome."]
 const SURVIVAL_TIPS := ["Hold the left mouse button to mine and the right one to place, to eat, to draw a bow and to raise a shield.",
@@ -167,11 +169,12 @@ func _show_travel() -> void:
 				var biome: Dictionary = World.BIOMES[there[i]]
 				_place_button(biome.name, i, top).pressed.connect(_travel_to.bind(dimension, there[i]))
 			top += ceili(there.size() / float(COLUMNS)) * ROW + 3
-			if dimension != CairnWorld.OVERWORLD: continue
 			# Villages and what else people have left there.
-			var kinds := CairnWorld.list_structures()
-			for i: int in range(kinds.size()): _place_button(kinds[i], i, top + 4, GOLD).pressed.connect(func() -> void:
-				visit_requested.emit(i)
+			var names := CairnWorld.list_structures()
+			var kinds := range(names.size()).filter(func(kind: int) -> bool: return CairnWorld.get_structure_dimension(kind) == dimension)
+			if kinds.is_empty(): continue
+			for i: int in range(kinds.size()): _place_button(names[kinds[i]], i, top + 4, GOLD).pressed.connect(func() -> void:
+				visit_requested.emit(kinds[i])
 				resume.emit())
 			top += ceili(kinds.size() / float(COLUMNS)) * ROW + 7
 		var goal := LineEdit.new()
@@ -214,10 +217,10 @@ func _show_travel() -> void:
 	queue_redraw()
 
 func _place_button(caption: String, number: int, top: float, tint: Color = LIGHT) -> Button:
-	var item := Menu.button(travel_page, caption, Vector2(60 + number % COLUMNS * 234, top + number / COLUMNS * ROW))
+	var item := Menu.button(travel_page, caption, Vector2(60 + number % COLUMNS * COLUMN, top + number / COLUMNS * ROW))
 	item.add_theme_font_size_override("font_size", 14)
 	item.add_theme_color_override("font_color", tint)
-	item.size = Vector2(224, ROW - 3)
+	item.size = Vector2(COLUMN - 10, ROW - 3)
 	return item
 
 func _travel_to(dimension: int, biome: int) -> void:
@@ -250,7 +253,7 @@ func _draw() -> void:
 		_draw_gauges()
 		_draw_death()
 		draw_rect(Rect2(0, 0, 1280, 720), Menu.INK)
-		_line("Building the world…" if game.portals.passage.is_empty() else "Through the portal…", 340, 30, GOLD)
+		_line("Through the portal…" if game.portals.is_under_way() else "Building the world…", 340, 30, GOLD)
 		var tips: Array = SURVIVAL_TIPS if game.survival.on else TIPS
 		for number: int in range(tips.size()): _line(tips[number], 386 + 28 * number, 18)
 
@@ -353,7 +356,7 @@ func _draw_gauges() -> void:
 		if health <= 4: at.y += 2 * (hash(ticks * 10 + i) % 2) # Close to the end they tremble.
 		_draw_gauge(LIT if blinks else NO_HEART, at)
 		if blinks: _draw_gauge(LOST_HEART, at, had - i * 2)
-		_draw_gauge(COLD_HEART if frozen else POISONED_HEART if life.is_poisoned() else HEART, at, health - i * 2)
+		_draw_gauge(WITHERED_HEART if life.is_withered() else COLD_HEART if frozen else POISONED_HEART if life.is_poisoned() else HEART, at, health - i * 2)
 	# What a golden apple has lent.
 	for i: int in range(2): _draw_gauge(GOLD_HEART, Vector2(365 - (i + 1) * GAUGE, 566), ceili(life.get_lent()) - i * 2 if not loading else 2)
 	var armour := roundi(life.get_armour())

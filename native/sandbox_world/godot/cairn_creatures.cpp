@@ -12,7 +12,7 @@ using cairn::Creatures;
 using cairn::Herds;
 
 void CairnWorld::bind_creatures() {
-    ClassDB::bind_method(D_METHOD("set_player", "position", "eyes_m", "yaw", "state"), &CairnWorld::set_player);
+    ClassDB::bind_method(D_METHOD("set_player", "position", "eyes_m", "view", "state"), &CairnWorld::set_player);
     ClassDB::bind_method(D_METHOD("set_darkness", "value"), &CairnWorld::set_darkness);
     ClassDB::bind_method(D_METHOD("get_darkness"), &CairnWorld::get_darkness);
     ClassDB::bind_method(D_METHOD("set_difficulty", "value"), &CairnWorld::set_difficulty);
@@ -37,6 +37,8 @@ void CairnWorld::bind_creatures() {
     ClassDB::bind_method(D_METHOD("find_arrows", "box"), &CairnWorld::find_arrows);
     ClassDB::bind_method(D_METHOD("take_arrow", "number"), &CairnWorld::take_arrow);
     ClassDB::bind_method(D_METHOD("take_attacks"), &CairnWorld::take_attacks);
+    ClassDB::bind_method(D_METHOD("take_landings"), &CairnWorld::take_landings);
+    ClassDB::bind_method(D_METHOD("send_eye", "from", "to"), &CairnWorld::send_eye);
     ClassDB::bind_method(D_METHOD("take_ruins"), &CairnWorld::take_ruins);
     ClassDB::bind_method(D_METHOD("blast", "terrain", "position", "power"), &CairnWorld::blast);
     ClassDB::bind_method(D_METHOD("take_noises"), &CairnWorld::take_noises);
@@ -73,7 +75,7 @@ void CairnWorld::bind_creatures() {
     // What there is to hear.
     using cairn::Noise;
     static constexpr const char *NAMES[] = { "NOISE_SAYS", "NOISE_HURTS", "NOISE_DIES", "NOISE_STEPS", "NOISE_SHOOTS", "NOISE_HISSES", "NOISE_LAYS", "NOISE_FALLS", "NOISE_SPLASHES", "NOISE_GOES_OUT",
-        "NOISE_BREAKS", "NOISE_STICKS", "NOISE_BURSTS", "NOISE_FIZZES", "NOISE_POPS", "NOISE_SWINGS" };
+        "NOISE_BREAKS", "NOISE_STICKS", "NOISE_BURSTS", "NOISE_FIZZES", "NOISE_POPS", "NOISE_SWINGS", "NOISE_SCREAMS", "NOISE_VANISHES", "NOISE_SHATTERS" };
     static_assert(std::size(NAMES) == size_t(Noise::COUNT));
     for (size_t n = 0; n < std::size(NAMES); ++n) ClassDB::bind_integer_constant("CairnWorld", StringName(), NAMES[n], int64_t(n));
 }
@@ -99,13 +101,14 @@ PackedFloat32Array CairnWorld::list_parts() {
 
 // ---- Their life -----------------------------------------------------------
 
-void CairnWorld::set_player(Vector3 position, double eyes_m, double yaw, int state) {
+void CairnWorld::set_player(Vector3 position, double eyes_m, Vector2 view, int state) {
     player.x = position.x;
     player.y = position.y;
     player.z = position.z;
     player.eyes = eyes_m;
     player.high = eyes_m < 1.4 ? 1.5 : cairn::BODY_HIGH;
-    player.yaw = float(yaw);
+    player.yaw = float(view.y);
+    player.pitch = float(view.x);
     player.is_there = (state & IS_THERE) != 0;
     player.is_prey = (state & IS_PREY) != 0;
     player.sneaks = (state & SNEAKS) != 0;
@@ -118,12 +121,13 @@ cairn::Creatures::Stage CairnWorld::stage_for(Land &land) {
         const int16_t *open_from = skylines == nullptr ? nullptr : skylines->column(x, z);
         return open_from != nullptr && y >= *open_from;
     };
-    const auto shoot_at = [this](const Creature &c, const double(&way)[3]) {
-        const double from[3] = { c.x, c.y + c.eyes() - 0.1, c.z };
-        shots.shoot(cairn::ARROW, from, way, 1.6, 14 - 4 * difficulty, cairn::ARROW_POINTS + 0.11f * float(difficulty), false, false, c.number, dice);
-    };
+    const auto shoot_at = [this](const Creature &c, const double(&way)[3]) { shots.shoot_by(c, way, difficulty, dice); };
     const auto trample = [this, &land](int x, int y, int z) { if (land.set(x, y, z, cairn::SOIL)) physics->notice(land, x, y, z); };
-    return { land, player, drops, chips, dice, land.bounds.position.y, darkness, difficulty, sees_sky, shoot_at, trample, attacks, bursts, noises };
+    const auto ignite = [this, &land](int x, int y, int z) {
+        const uint16_t below = land.get(x, y - 1, z), fire = below == cairn::SOUL_SAND || below == cairn::SOUL_SOIL ? cairn::SOUL_FIRE : cairn::FIRE;
+        if (land.get(x, y, z) == cairn::AIR && cairn::Physics::is_held(land, x, y, z, fire) && land.set(x, y, z, fire)) physics->notice(land, x, y, z);
+    };
+    return { land, player, drops, chips, dice, land.bounds.position.y, darkness, difficulty, sees_sky, shoot_at, trample, ignite, attacks, bursts, noises };
 }
 
 void CairnWorld::live(Land &land) {
@@ -140,12 +144,13 @@ void CairnWorld::live(Land &land) {
     const auto light = [this, &land](int x, int y, int z) { const Vector2i l = light_at(land, Vector3i(x, y, z)); return std::array<int, 2>{ l.x, l.y }; };
     herds.is_open = populated;
     herds.tick(stage, creatures, { cairn::Dimension(dimension), world_seed, [this](int x, int y, int z) { return main_world->biome(x, y, z); }, top, light, start,
-            [this](int square_x, int square_z) { return main_world->residents(square_x, square_z); } });
+            [this](int square_x, int square_z) { return main_world->residents(square_x, square_z); }, [this](int x, int y, int z) { return main_world->is_fortress(x, y, z); } });
     figures.ticks += 1;
     creatures.tick(stage);
     shots.tick(stage, creatures);
     for (const std::array<double, 3> &at : shots.hatched) creatures.add(cairn::CHICKEN, at[0], at[1], at[2], dice).young = Creature::GROWS_FOR;
     shots.hatched.clear();
+    break_out(land);
     const std::vector<cairn::Burst> now = std::move(bursts);
     bursts.clear();
     for (const cairn::Burst &b : now) tear_open(land, b);
@@ -170,6 +175,7 @@ void CairnWorld::tear_open(Land &land, const cairn::Burst &at) {
     for (const cairn::Blast::Cell &c : cells) {
         if (!patient.set(c.x, c.y, c.z, cairn::AIR)) continue;
         if (cairn::is_furnace(c.block) || cairn::is_chest(c.block) || cairn::is_loot(c.block)) ruins.push_back({ Vector3i(c.x, c.y, c.z), c.block });
+        if (cairn::is_infested(c.block)) let_out(Vector3i(c.x, c.y, c.z));
         // Of all that would be left, only so much is.
         cairn::harvest(c.block, cairn::BLOCKS[c.block].grade == cairn::Grade::ANY ? uint16_t(cairn::AIR) : uint16_t(cairn::DIAMOND_PICKAXE), dice, [&](uint16_t item, int count) {
             int left = 0;
@@ -186,6 +192,25 @@ void CairnWorld::blast(Object *object, Vector3 position, double power) {
     ERR_FAIL_NULL(terrain);
     Land land(*this, *terrain);
     tear_open(land, { position.x, position.y, position.z, float(power), cairn::Harm::BLAST });
+}
+
+void CairnWorld::let_out(Vector3i cell) {
+    if (difficulty == cairn::PEACEFUL || creatures.all.size() >= Creatures::MOST) return;
+    const Creature &c = creatures.add(cairn::SILVERFISH, cell.x + 0.5, cell.y, cell.z + 0.5, dice);
+    chips.smoke(c.x, c.y + 0.2, c.z, 0.5, 0.4, 8, 8, 6, dice);
+}
+void CairnWorld::break_out(Land &land) {
+    const std::vector<std::array<int, 3>> cells = std::move(creatures.woken);
+    creatures.woken.clear();
+    for (const auto &[x, y, z] : cells) {
+        const Vector3i at(x, y, z);
+        const uint16_t block = land.get(x, y, z);
+        if (block >= cairn::BLOCK_COUNT || !cairn::is_infested(block) || !land.set(x, y, z, cairn::AIR)) continue;
+        physics->notice(land, x, y, z);
+        chips.burst(block, x, y, z, look_at(land, at, block), dice);
+        noises.note(cairn::Noise::BREAKS, block, x + 0.5, y + 0.5, z + 0.5);
+        let_out(at);
+    }
 }
 
 // How light it is around one of them. Under the open sky by day nobody has to look for that.
@@ -325,10 +350,17 @@ PackedInt64Array CairnWorld::find_arrows(AABB box) const {
 }
 Array CairnWorld::take_attacks() {
     Array result;
-    for (const cairn::Attack &a : attacks) result.push_back(varray(int(a.by), a.points, Vector3(a.from[0], a.from[1], a.from[2]), Vector3(a.push[0], a.push[1], a.push[2]), a.blocked, a.poison));
+    for (const cairn::Attack &a : attacks) result.push_back(varray(int(a.by), a.points, Vector3(a.from[0], a.from[1], a.from[2]), Vector3(a.push[0], a.push[1], a.push[2]), a.blocked, a.poison, a.withers, a.burns));
     attacks.clear();
     return result;
 }
+PackedVector3Array CairnWorld::take_landings() {
+    PackedVector3Array result;
+    for (const std::array<double, 3> &at : shots.landed) result.push_back(Vector3(at[0], at[1], at[2]));
+    shots.landed.clear();
+    return result;
+}
+void CairnWorld::send_eye(Vector3 from, Vector3 to) { shots.send({ from.x, from.y, from.z }, { to.x, to.y, to.z }, dice); }
 Array CairnWorld::take_ruins() {
     Array result;
     for (const Ruin &r : ruins) result.push_back(varray(r.cell, r.block));
@@ -406,24 +438,36 @@ void CairnWorld::resume_creatures(const Array &rows) {
         if (creatures.all.size() < Creatures::MOST) creatures.join(std::move(c));
     }
 }
+// Whatever the player would miss: arrows, pearls and eyes. What is only in the air for a moment and
+// belongs to nobody any more does not matter.
 Array CairnWorld::describe_shots() const {
     Array rows;
-    for (const cairn::Shots::Shot &shot : shots.all) if (shot.item == cairn::ARROW) rows.push_back(varray(shot.item, parts_of(shot.x, 1000), parts_of(shot.y, 1000), parts_of(shot.z, 1000), parts_of(shot.speed[0], 1000), parts_of(shot.speed[1], 1000), parts_of(shot.speed[2], 1000),
-            shot.by_player ? 1 : 0, shot.stuck ? 1 : 0, shot.in, shot.cell[0], shot.cell[1], shot.cell[2], shot.age, parts_of(shot.yaw, 100), parts_of(shot.pitch, 100)));
+    for (const cairn::Shots::Shot &shot : shots.all) {
+        if (shot.item != cairn::ARROW && shot.item != cairn::ENDER_PEARL && shot.item != cairn::EYE_OF_ENDER) continue;
+        Array row{ shot.item, parts_of(shot.x, 1000), parts_of(shot.y, 1000), parts_of(shot.z, 1000), parts_of(shot.speed[0], 1000), parts_of(shot.speed[1], 1000), parts_of(shot.speed[2], 1000),
+            shot.by_player ? 1 : 0, shot.stuck ? 1 : 0, shot.in, shot.cell[0], shot.cell[1], shot.cell[2], shot.age, parts_of(shot.yaw, 100), parts_of(shot.pitch, 100) };
+        if (shot.item == cairn::EYE_OF_ENDER) { for (const double aim : shot.aim) row.push_back(parts_of(aim, 1000)); row.push_back(shot.lasts ? 1 : 0); }
+        rows.push_back(row);
+    }
     return rows;
 }
 void CairnWorld::resume_shots(const Array &rows) {
     for (const Variant &each : rows) {
         const Array row = each;
-        ERR_CONTINUE(row.size() != 16 || int(row[0]) != cairn::ARROW);
+        const uint16_t item = row.is_empty() ? uint16_t(0) : uint16_t(int(row[0]));
+        const bool is_eye = item == cairn::EYE_OF_ENDER;
+        ERR_CONTINUE(row.size() != (is_eye ? 20 : 16) || !(is_eye || item == cairn::ARROW || item == cairn::ENDER_PEARL));
         const double at[3] = { double(row[1]) / 1000, double(row[2]) / 1000, double(row[3]) / 1000 }, speed[3] = { double(row[4]) / 1000, double(row[5]) / 1000, double(row[6]) / 1000 };
-        cairn::Shots::Shot &shot = shots.add(cairn::ARROW, at, speed, cairn::ARROW_POINTS, false, int(row[7]) != 0, 0);
+        cairn::Shots::Shot &shot = shots.add(item, at, speed, item == cairn::ARROW ? cairn::ARROW_POINTS : 0, false, int(row[7]) != 0, 0);
         shot.stuck = int(row[8]) != 0;
         shot.in = uint16_t(int(row[9]));
         for (int a = 0; a < 3; ++a) shot.cell[a] = int(row[10 + a]);
         shot.age = int(row[13]);
         shot.yaw = float(double(row[14]) / 100);
         shot.pitch = float(double(row[15]) / 100);
+        if (!is_eye) continue;
+        for (int a = 0; a < 3; ++a) shot.aim[a] = double(row[16 + a]) / 1000;
+        shot.lasts = int(row[19]) != 0;
     }
 }
 Dictionary CairnWorld::describe_herds() const {
@@ -457,6 +501,9 @@ void CairnWorld::leave_creatures() {
     herds.put_to_sleep(creatures);
     player.is_there = false;
     attacks.clear();
+    // A pearl does not bring anybody back from another world.
+    shots.all.erase(std::remove_if(shots.all.begin(), shots.all.end(), [](const cairn::Shots::Shot &shot) { return shot.item == cairn::ENDER_PEARL; }), shots.all.end());
+    shots.landed.clear();
     noises.all.clear();
     murmurs.forget();
 }

@@ -74,10 +74,10 @@ template <class Get>
 Meeting first_solid(const Get &get, const double (&from)[3], const double (&way)[3]) {
     return first_on_line(get, from, way, [](uint16_t block) { return is_solid(block); });
 }
-// Whether somebody can aim at a block: at everything but liquids, plants in water and the film of a portal.
+// Whether somebody can aim at a block: at everything but liquids, plants in water and the films of portals.
 constexpr bool can_be_aimed_at(uint16_t block) {
     const Shape s = shape_of(block);
-    return s != Shape::NONE && s != Shape::LIQUID && s != Shape::WATER_PLANT && s != Shape::PORTAL;
+    return s != Shape::NONE && s != Shape::LIQUID && s != Shape::WATER_PLANT && s != Shape::PORTAL && s != Shape::POOL;
 }
 // What somebody aims at. Whoever has their eyes inside of a block has that one before them, and
 // sees the side of it that lies behind them.

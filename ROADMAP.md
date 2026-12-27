@@ -59,7 +59,7 @@ The test terrain was simple, and there was no saving, lighting or wildlife. The 
 | Edit admission and detail limit | Done, including unloading and coming back |
 | Render distance setting | Done: 4 to 24 chunks, six unless the player changes it |
 | Eight ores, deepslate and other rock at the heights of Java Edition | Done |
-| Structures such as villages, mineshafts and fortresses | Not started |
+| Structures such as villages, mineshafts and fortresses | Villages, old places, mines, strongholds and fortresses are done, and portals lead to the Nether and the End. End cities come next |
 | Sunlight and lamps, day and night, dark caves, torches | Done, by Java Edition's rules |
 | Same output when requests are reordered or cancelled | Done. Each block depends only on the seed and its position, and a test builds all three worlds whole and in uneven pieces |
 

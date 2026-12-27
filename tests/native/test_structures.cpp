@@ -68,13 +68,76 @@ static void check_drawings() {
     }
     wrong += check_drawing("desert temple", *desert_temple_drawing()) + check_drawing("jungle temple", *jungle_temple_drawing()) + check_drawing("well", *well_drawing()) + check_drawing("hut", *swamp_hut_drawing()) +
             check_drawing("igloo", *igloo_drawing(false)) + check_drawing("igloo with a cellar", *igloo_drawing(true));
+    // Rooms of strongholds and fortresses. The ways out of each lead through its outer walls, and are high enough.
+    const auto check_design = [&](const std::string &name, const Design &d) {
+        const Canvas &c = *d.drawing;
+        wrong += check_drawing(name, c);
+        std::vector<Exit> ways = d.exits;
+        ways.push_back({ c.door, d.floor, c.deep - 1, 3 });
+        for (const Exit &e : ways) {
+            assert(e.side == 0 ? e.x == 0 : e.side == 1 ? e.x == c.wide - 1 : e.side == 2 ? e.z == 0 : e.z == c.deep - 1);
+            const int in_x = e.x + (e.side == 0) - (e.side == 1), in_z = e.z + (e.side == 2) - (e.side == 3);
+            if (!is_solid(c.get(e.x, e.y - 1, e.z)) || !is_solid(c.get(in_x, e.y - 1, in_z)) || (c.get(e.x, e.y, e.z) == AIR) == d.has_walls) { ++wrong; std::cout << name << " has no way out at " << e.x << " " << e.y << " " << e.z << std::endl; }
+            for (int up = 0; up < 2; ++up) if (!Paths::is_free(c.get(in_x, e.y + up, in_z))) { ++wrong; std::cout << name << " is blocked at " << in_x << " " << e.y + up << " " << in_z << std::endl; }
+        }
+    };
+    const StrongholdRooms old;
+    for (int n = 0; n < 4; ++n) check_design("hall " + std::to_string(n), old.hall[n]);
+    for (int n = 0; n < 2; ++n) { check_design("turn " + std::to_string(n), old.turn[n]); check_design("library " + std::to_string(n), old.library[n]); }
+    for (int n = 0; n < 3; ++n) check_design("crossing " + std::to_string(n), old.crossing[n]);
+    for (const auto &[name, room] : { std::pair{ "steps", &old.steps }, { "spiral", &old.spiral }, { "gallery", &old.gallery }, { "prison", &old.prison }, { "treasury", &old.treasury } }) check_design(name, *room);
+    Chance chance{ 5 };
+    check_design("portal room", portal_room(chance));
+    const FortressRooms hot;
+    for (const auto &[name, room] : { std::pair{ "bridge", &hot.bridge }, { "plaza", &hot.plaza }, { "tower", &hot.tower }, { "stair tower", &hot.stair_tower }, { "blaze platform", &hot.blaze_platform }, { "gatehouse", &hot.gatehouse },
+            { "castle hall", &hot.hall }, { "castle crossing", &hot.hall_cross }, { "castle steps", &hot.hall_steps }, { "balcony", &hot.balcony }, { "garden", &hot.garden } }) check_design(name, *room);
+    for (int n = 0; n < 4; ++n) check_design("corner " + std::to_string(n), hot.corner[n & 1][n >> 1]);
     assert(wrong == 0);
+}
+
+// How many of its rooms somebody can get to on foot, from where they arrive.
+static double share_within_reach(Land &land, const Structure &s) {
+    const Paths::Walker who{ 1, 2, 3, true };
+    std::set<std::array<int, 3>> seen;
+    std::vector<std::array<int, 3>> next{ { s.place.x, s.place.y, s.place.z } };
+    while (!Paths::fits(land, who, next[0][0], next[0][1], next[0][2])) ++next[0][1];
+    seen.insert(next[0]);
+    while (!next.empty()) {
+        const std::array<int, 3> at = next.back();
+        next.pop_back();
+        for (int side = 0; side < 4; ++side) for (int up = -3; up <= 1; ++up) {
+            const std::array<int, 3> to{ at[0] + SIDE_WAYS[side][0], at[1] + up, at[2] + SIDE_WAYS[side][1] };
+            if (seen.count(to) || !Paths::fits(land, who, to[0], to[1], to[2]) || !Paths::carries(land.get(to[0], to[1] - 1, to[2]))) continue;
+            const uint16_t over = land.get(up > 0 ? at[0] : to[0], std::max(at[1], to[1]) + 1, up > 0 ? at[2] : to[2]);
+            if (!Paths::is_free(over) && !(is_door(over) && opens_by_hand(over))) continue;
+            seen.insert(to);
+            next.push_back(to);
+        }
+    }
+    int rooms = 0, reached = 0;
+    for (const Piece &p : s.pieces) {
+        if (p.plan->deep < 4 || !land.has(p.x, p.y, p.z) || !land.has(p.x + p.wide() - 1, p.y, p.z + p.deep() - 1)) continue;
+        ++rooms;
+        bool found = false;
+        for (int z = p.z; z < p.z + p.deep() && !found; ++z) for (int x = p.x; x < p.x + p.wide() && !found; ++x) for (int y = p.y; y < p.y + p.plan->high && !found; ++y) found = seen.count({ x, y, z }) > 0;
+        reached += found;
+    }
+    return double(reached) / rooms;
 }
 
 // The first few of each kind around the middle of a world.
 static std::vector<std::shared_ptr<const Structure>> some_of(StructureKind kind, SquareCache &squares, size_t most) {
     std::vector<std::shared_ptr<const Structure>> found;
     if (!squares.structures) squares.structures = std::make_shared<Structures>();
+    if (kind == STRONGHOLD) {
+        for (const SquarePlace &at : squares.structures->strongholds(squares.seed)) if (auto s = found.size() < most ? squares.structures->begin_in(STRONGHOLD, squares, at.x, at.z) : nullptr) found.push_back(s);
+        return found;
+    }
+    Fortresses fortresses(squares.seed);
+    if (kind == FORTRESS) {
+        for (int n = 0; found.size() < most; ++n) if (auto s = fortresses.in_field(n / 2 * (n % 2 ? 1 : -1), n % 3 - 1)) found.push_back(s);
+        return found;
+    }
     for (int ring = 0; ring < 500 && found.size() < most; ++ring) for (int k = -ring; k <= ring; ++k) for (int i = -ring; i <= ring; i += (k == -ring || k == ring || ring == 0) ? 1 : 2 * ring) {
         int sx, sz;
         if (std::abs(i * SPREADS[kind].spacing) > 500 || std::abs(k * SPREADS[kind].spacing) > 500) continue;
@@ -84,23 +147,85 @@ static std::vector<std::shared_ptr<const Structure>> some_of(StructureKind kind,
     return found;
 }
 
+// Half of the land has been seen with an earlier version of the generator. What that version knew goes on
+// beyond it as if nothing had changed, and what it did not know begins only where nobody has been.
+static void check_older_land() {
+    for (const uint32_t seed : { 1u, 77u }) {
+        World writer(OVERWORLD, seed, 32), fresh(OVERWORLD, seed, 64);
+        SquareCache squares(seed);
+        Bytes column;
+        int version = 0, from_x = 0;
+        const auto remember = [&](int square_x, int square_z) -> Memory {
+            if (square_x >= from_x) return {};
+            column = writer.write_column(square_x, square_z);
+            return { version, find_notes(column) };
+        };
+        const auto sum = [](World &world, int square_x, int square_z) {
+            std::vector<uint16_t> blocks(size_t(16) * (WORLD_TOP - WORLD_BOTTOM) * 16, AIR);
+            world.build({ square_x * 16, WORLD_BOTTOM, square_z * 16, 16, WORLD_TOP - WORLD_BOTTOM, 16, blocks.data() });
+            return blocks;
+        };
+        const std::shared_ptr<const Structure> village = some_of(VILLAGE, squares, 1)[0], maze = some_of(STRONGHOLD, squares, 1)[0];
+        int same[2]{}, houses[2]{};
+        for (const int seen : { SINCE_RUINS, SINCE_RUINS - 1 }) {
+            version = seen;
+            from_x = floor_div(village->place.x, 16);
+            World later(OVERWORLD, seed, 64);
+            later.set_recall(remember);
+            const int at_z = floor_div(village->place.z, 16);
+            for (int z = at_z - 3; z <= at_z + 3; ++z) for (int x = from_x; x < from_x + 4; ++x) same[seen < SINCE_RUINS] += sum(later, x, z) == sum(fresh, x, z);
+            for (int z = at_z - 5; z <= at_z + 5; ++z) for (int x = from_x - 5; x <= from_x + 5; ++x) houses[seen < SINCE_RUINS] += int(later.residents(x, z).size());
+        }
+        // The rest of the village is there, with everybody who lives in it. Around land without any it stands on the other side alone, or not at all.
+        assert(same[0] == 28 && houses[0] == int(village->residents.size()) && same[1] < 28 && houses[1] < houses[0]);
+        // Eyes of ender lead to strongholds that are there.
+        for (const int seen : { SINCE_MAZES, SINCE_MAZES - 1 }) {
+            version = seen;
+            from_x = floor_div(maze->place.x, 16) + 2;
+            World later(OVERWORLD, seed, 64);
+            later.set_recall(remember);
+            const Place found = later.find_structure(STRONGHOLD, maze->place.x, maze->place.z);
+            assert(found.found && (found.x == maze->place.x && found.z == maze->place.z) == (seen == SINCE_MAZES));
+        }
+        // The guards of a fortress haunt only what is there.
+        World nether(NETHER, seed, 16), nether_writer(NETHER, seed, 16);
+        const Place fort = nether.find_structure(FORTRESS, 0, 0);
+        assert(nether.is_fortress(fort.x, fort.y, fort.z));
+        for (const int seen : { SINCE_MAZES, SINCE_MAZES - 1 }) {
+            World later(NETHER, seed, 16);
+            later.set_recall([&](int square_x, int square_z) -> Memory {
+                if (square_x < floor_div(fort.x, 16) - 1 || square_x > floor_div(fort.x, 16) + 1) return {};
+                column = nether_writer.write_column(square_x, square_z);
+                return { seen, find_notes(column) };
+            });
+            const Place found = later.find_structure(FORTRESS, 0, 0);
+            assert(later.is_fortress(fort.x, fort.y, fort.z) == (seen == SINCE_MAZES) && found.found && (found.x == fort.x && found.z == fort.z) == (seen == SINCE_MAZES));
+        }
+        std::cout << "Seed " << seed << ": a village with " << houses[0] << " residents goes on, and beside older land there are " << houses[1] << std::endl;
+    }
+}
+
 int main() {
     int differences = 0;
     check_turns();
     check_drawings();
+    check_older_land();
     const auto began = std::chrono::steady_clock::now();
     std::map<int, int> counts;
     size_t houses = 0, people = 0, loose = 0, chests = 0, restless = 0, shaded = 0;
     for (const uint32_t seed : { 1u, 20261221u, 77u }) {
-        World world(OVERWORLD, seed, 64), other(OVERWORLD, seed, 32);
+        World worlds[2]{ { OVERWORLD, seed, 64 }, { NETHER, seed, 32 } }, others[2]{ { OVERWORLD, seed, 32 }, { NETHER, seed, 16 } };
         SquareCache squares(seed);
         for (int k = 0; k < STRUCTURE_KINDS; ++k) {
             const StructureKind kind = StructureKind(k);
+            World &world = worlds[dimension_of(kind)], &other = others[dimension_of(kind)];
+            const Extent extent = extent_of(dimension_of(kind));
             for (const auto &s : some_of(kind, squares, kind == VILLAGE ? 3 : 2)) {
                 ++counts[k];
-                const int x = s->from[0] - 2, z = s->from[2] - 2, wide = std::min(s->to[0] + 2 - x, 170), deep = std::min(s->to[2] + 2 - z, 170);
-                const int y = std::max(s->from[1] - 6, WORLD_BOTTOM), high = std::min(s->to[1] + 4, WORLD_TOP) - y;
-                assert(s->to[1] <= WORLD_TOP && s->from[1] >= WORLD_BOTTOM + 4 && s->place.found);
+                const int most = kind == STRONGHOLD || kind == FORTRESS ? 280 : 170;
+                const int x = s->from[0] - 2, z = s->from[2] - 2, wide = std::min(s->to[0] + 2 - x, most), deep = std::min(s->to[2] + 2 - z, most);
+                const int y = kind == FORTRESS ? 0 : std::max(s->from[1] - 6, extent.bottom), high = std::min(s->to[1] + 4, extent.top) - y;
+                assert(s->to[1] <= extent.top && s->from[1] >= extent.bottom + 4 && s->place.found);
                 Land land(world, x, y, z, wide, high, deep);
                 // Whoever builds it piece by piece gets the same, whatever they begin with.
                 std::vector<uint16_t> part;
@@ -128,6 +253,15 @@ int main() {
                     if (liquid != Liquid::NONE) for (const auto &d : { std::array<int, 3>{ -1, 0, 0 }, { 1, 0, 0 }, { 0, 0, -1 }, { 0, 0, 1 }, { 0, -1, 0 } }) if (land.get(a + d[0], b + d[1], c + d[2]) == AIR) is_calm = false;
                     if (is_calm) continue;
                     if (++restless < 12) std::cout << STRUCTURE_NAMES[k] << " seed " << seed << ": " << BLOCKS[block].name << " " << block << " at " << a << " " << b << " " << c << " on " << BLOCKS[land.get(a, b - 1, c)].name << std::endl;
+                }
+                if (kind == STRONGHOLD || kind == FORTRESS) {
+                    // Somebody who gets in there finds nearly everything. Some rooms lie behind ladders, and in the Nether some bridges begin at others that lie too high.
+                    const double share = share_within_reach(land, *s);
+                    std::cout << STRUCTURE_NAMES[k] << " with seed " << seed << ": " << s->pieces.size() << " pieces, " << int(share * 100) << "% of the rooms within reach" << std::endl;
+                    assert(share > 0.85);
+                    int frames = 0, cages = 0;
+                    for (const uint16_t block : land.blocks) { frames += is_end_frame(block); cages += block == (kind == FORTRESS ? BLAZE_CAGE : SILVERFISH_CAGE); }
+                    if (kind == STRONGHOLD && land.has(s->place.x - 20, y, s->place.z - 20) && land.has(s->place.x + 20, y, s->place.z + 20)) assert(frames == 12 && cages == 1);
                 }
                 if (kind == DESERT_TEMPLE) assert(tables == std::set<int>{ loot_of(DESERT_TEMPLE_LOOT_WEST) });
                 if (kind == VILLAGE) {

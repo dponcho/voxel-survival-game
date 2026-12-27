@@ -109,6 +109,7 @@ struct Structure;
 // Everything the generator knows about a 16 x 16 square of the world. Boxes of
 // blocks are cut from it, so it must not depend on which box asked first.
 struct Square {
+    static constexpr int NEWEST = 1 << 20;
     static constexpr int SIZE = 16, CORNERS = SIZE / GRID + 3, WIDE = SIZE + 2;
     int x = 0, z = 0;                  // Its first block.
     Corner corners[CORNERS * CORNERS]; // From four blocks before it to four after it.
@@ -128,6 +129,7 @@ struct Square {
     std::vector<Feature> features;
     std::vector<int16_t> canopy;       // The top of the trees over each column. Filled in when snow needs it.
     bool is_old = false;               // It comes from a file, and nothing can be built from it.
+    int version = NEWEST;              // Of the generator that has made it.
     bool is_cleared = false;           // Nothing grows any more where something is built.
     bool is_surveyed = false;          // Whether "built" is known.
     std::vector<std::shared_ptr<const Structure>> built; // All that people have built in it, or right beside it.
@@ -707,9 +709,14 @@ inline void read_notes(const uint8_t *notes, int square_x, int square_z, Square 
     s.highest = *std::max_element(std::begin(s.top), std::end(s.top));
     s.deep = std::min(SEA - 8, s.lowest - 10);
 }
-// Gives the notes of a square that another version of the generator made, or null. They
-// are valid until it is asked again.
-using Recall = std::function<const uint8_t *(int square_x, int square_z)>;
+// What a file knows about a square that another version of the generator has made: which one, and
+// its notes, which are valid until somebody asks again. Without notes it is as good as never seen.
+struct Memory { int version = Square::NEWEST; const uint8_t *notes = nullptr; };
+using Recall = std::function<Memory(int square_x, int square_z)>;
+// Since this version the land itself has stayed the same, and only what people have left there has
+// been added. So a square of one of these can be worked out again, and trees and buildings go on
+// from it into land that nobody has seen yet.
+constexpr int SAME_LAND_SINCE = 6;
 
 class Structures;
 // Keeps the squares worked on lately, because the boxes above and below each other
@@ -729,8 +736,10 @@ public:
         auto &slot = slots[size_t(square_z & mask) * (mask + 1) + size_t(square_x & mask)];
         if (slot && slot->x == square_x * Square::SIZE && slot->z == square_z * Square::SIZE) return *slot;
         if (!slot) slot = std::make_unique<Square>();
-        if (const uint8_t *notes = recall ? recall(square_x, square_z) : nullptr) read_notes(notes, square_x, square_z, *slot);
+        const Memory known = recall ? recall(square_x, square_z) : Memory();
+        if (known.notes != nullptr && known.version < SAME_LAND_SINCE) read_notes(known.notes, square_x, square_z, *slot);
         else build_square(*slot, seed, square_x, square_z);
+        slot->version = known.notes != nullptr ? known.version : Square::NEWEST;
         return *slot;
     }
     Square &around(int x, int z) { return at(floor_div(x, Square::SIZE), floor_div(z, Square::SIZE)); }

@@ -303,11 +303,25 @@ static void portals() {
     }
 }
 
+// The portal of a stronghold lies flat a little below the top of its frame, and only the colour tells it from a gateway.
+static void pools() {
+    for (const uint16_t film : { END_PORTAL, END_GATEWAY }) {
+        Region r;
+        r.at(8, 8, 8) = film;
+        const auto faces = r.faces();
+        assert(faces.size() == 1 && faces[0].material == GATEWAY);
+        double n[3];
+        normal_of(faces[0], n);
+        assert(std::abs(n[1]) > 1 - 1e-6);
+        for (const FaceCorner &c : faces[0].corners) assert(std::abs(c.y - 7.75) < 1e-6 && c.r == 0 && c.g == 0 && c.b == (film == END_GATEWAY ? 255 : 0));
+    }
+}
+
 static void pictures() {
     const TileTable &t = tiles();
     assert(t.count > 90 && t.count < 1000); // With more, the place in a picture would get lost in its number.
     for (int b = 1; b < BLOCK_COUNT; ++b) {
-        assert(is_portal(uint16_t(b)) ? BLOCKS[b].top[0] == 0 : std::string(t.names[t.top[b]]) == BLOCKS[b].top);
+        assert(is_portal(uint16_t(b)) || is_pool(uint16_t(b)) ? BLOCKS[b].top[0] == 0 : std::string(t.names[t.top[b]]) == BLOCKS[b].top);
         if (BLOCKS[b].side[0]) assert(std::string(t.names[t.side[b]]) == BLOCKS[b].side);
         assert(BLOCKS[b].hardness >= -1 && BLOCKS[b].name[0]);
     }
@@ -325,6 +339,7 @@ int main() {
     other_shapes();
     posts();
     portals();
+    pools();
     pictures();
     std::cout << "Block faces, shades and pictures verified\n";
 }

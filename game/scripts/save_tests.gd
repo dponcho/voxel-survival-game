@@ -6,7 +6,8 @@ extends Node
 # wakes up again, and a breastplate is put on and off. Every start counts all of it first.
 # Nothing may be lost or doubled, and nothing that was reported as saved may be missing. A
 # pickaxe that wears with every move counts the moves, and is saved with them. Old chests are
-# opened for the first time, one by one: each is either still closed, or open and full.
+# opened for the first time, one by one: each is either still closed, or open and full. Some of
+# the stones lie in the ender chest, which belongs to the player.
 const Explore = preload("res://scripts/explore.gd")
 const World = preload("res://scripts/explore_world.gd")
 const Worlds = preload("res://scripts/worlds.gd")
@@ -20,6 +21,8 @@ const EXHIBIT := Vector3i(0, 10, 0) # From the corner of the stones.
 const YARD := Vector3i(0, 20, 0) # The same, for what houses are built from.
 const VILLAGE := Vector3i(0, 10, 20) # And for old chests, a field and somebody who lives there.
 const FINDS := 30
+const TREASURES := 5 # And chests from strongholds, fortresses and the End, in a row beside them.
+const JEWEL := 3 # In this slot of the ender chest lie diamonds that nobody touches.
 const CHESTS: Array[Vector3i] = [Vector3i(-2, 1, -2), Vector3i(ACROSS + 1, 1, ACROSS + 1)] # The same.
 const COUNTER_SLOT := 35
 const FLOCK := Vector3i(ACROSS / 2, 10, 2) # Where the first sheep stands, also from the corner.
@@ -65,6 +68,7 @@ func _run() -> void:
 			await _put(under, World.STONE)
 			game.world.blocks.use_on(game.world.terrain, game.world.blocks.add_creature(2, Vector3(under) + Vector3(0.5, 1, 0.5)), Items.find("White dye") + COLOUR)
 		await _build_village(corner + VILLAGE)
+		game.vault.slots[JEWEL] = Vector3i(Items.find("Diamond"), 9, 0)
 		game.bag.worn[1] = Vector3i(plate, 1, 0)
 		game.bag.slots[COUNTER_SLOT] = Vector3i(pickaxe, 1, 0)
 		game.bag.add(Vector3i(cobble, STONES, 0))
@@ -75,7 +79,7 @@ func _run() -> void:
 		"land": _sum_up(), "message": game.hud.message, "exhibit": _sum_up_exhibit(corner + EXHIBIT), "chest": _describe_chest(corner + EXHIBIT),
 		"day": int(game.day_seconds / game.Heavens.DAY_SECONDS), "torches": game.bag.count(World.TORCH),
 		"sheep": game.world.blocks.count_all(2, COLOUR), "plates": game.bag.count(plate) + _count_lying(plate), "portals": _count_portals(),
-		"house": _sum_up_yard(corner + YARD), "finds": _count_finds(), "field": _sum_up_field(corner + VILLAGE), "people": str(game.world.blocks.list_homes()),
+		"house": _sum_up_yard(corner + YARD), "finds": _count_finds(), "treasures": _count_treasures(), "vault": str(game.vault.slots[JEWEL]), "field": _sum_up_field(corner + VILLAGE), "people": str(game.world.blocks.list_homes()),
 		"missing": game.probe.missing_terrain(game.world.terrain, game.camera).missing})
 	if finishing:
 		title.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
@@ -92,6 +96,7 @@ func _run() -> void:
 		if randi() % 40 == 0: game.world.blocks.leave_creatures() # They wake up again one after the other.
 		if randi() % 20 == 0 and not game.lies_dead: _change_clothes()
 		if randi() % 12 == 0: game.world.open_stores(corner + VILLAGE + Vector3i(randi() % FINDS, 0, 0))
+		if randi() % 60 == 0: game.world.open_stores(corner + VILLAGE + Vector3i(randi() % TREASURES, 0, 2))
 		# This only succeeds once everything handed over before is in the file.
 		if game._hand_over():
 			_say("SAVED", handed)
@@ -126,13 +131,14 @@ func _count_stones() -> int:
 	for index: int in range(ACROSS * ACROSS * LAYERS): stones += int(game.world.block_at(corner + _cell(index)) in kinds)
 	for heap: Array in game.world.blocks.describe_drops(): if int(heap[0]) in kinds: stones += int(heap[1])
 	for cell: Vector3i in game.world.stores: if not _is_find(cell): for stack: Vector3i in game.world.stores[cell].slots: if stack.x in kinds: stones += stack.y
+	for stack: Vector3i in game.vault.slots: if stack.x in kinds: stones += stack.y
 	return stones
 
 # One of the ways of a stone: into the world and out of it again, up from the ground, or
 # between bag and chest.
 func _move() -> void:
 	var done := false
-	match randi() % 4:
+	match randi() % 5:
 		0:
 			var at := game.bag.slots.find_custom(func(stack: Vector3i) -> bool: return stack.x == cobble)
 			var cell := corner + _cell(randi() % (ACROSS * ACROSS * LAYERS))
@@ -151,8 +157,9 @@ func _move() -> void:
 				game.world.blocks.take_drop(heap[0], heap[2] - left.y)
 				done = true
 				if randi() % 3 == 0: break
-		3:
-			var store := game.world.store_at(corner + CHESTS[randi() % CHESTS.size()])
+		3, 4:
+			var number := randi() % (CHESTS.size() + 1)
+			var store: Store = game.vault if number == CHESTS.size() else game.world.store_at(corner + CHESTS[number])
 			var from: Array[Vector3i] = store.slots if randi() % 2 == 0 else game.bag.slots
 			var to: Array[Vector3i] = game.bag.slots if from == store.slots else store.slots
 			var at := from.find_custom(func(stack: Vector3i) -> bool: return stack.x == cobble)
@@ -160,7 +167,7 @@ func _move() -> void:
 			if at >= 0 and free >= 0 and not game.lies_dead: # The dead carry nothing.
 				to[free] = from[at]
 				from[at] = Items.NOTHING
-				game.world.touch(store)
+				if store != game.vault: game.world.touch(store)
 				done = true
 	var counter := game.bag.slots.find_custom(func(stack: Vector3i) -> bool: return stack.x == pickaxe)
 	if done and counter >= 0: game.bag.slots[counter].z += 1 # On the ground it does not count.
@@ -207,7 +214,7 @@ func _build_portal(at: Vector3i) -> void:
 # Everything that houses are built from, in all its forms: doors that stand on the ground, some of
 # them open, ladders around a post, and above them whatever holds in the air by itself.
 func _build_yard(at: Vector3i) -> void:
-	var needs_more := ["Ladder", "Lantern", "Farmland", "Wheat plant", "Carrot plant", "Potato plant", "Beetroot plant"]
+	var needs_more := ["Ladder", "Lantern", "Farmland", "Wheat plant", "Carrot plant", "Potato plant", "Beetroot plant", "Nether wart plant"]
 	var forms := range(_number("Oak stairs"), Items.BLOCKS.size()).filter(func(block: int) -> bool: return not Items.BLOCKS[block].is_door and not Items.BLOCKS[block].name in needs_more)
 	for index: int in range(forms.size()): await _put(at + Vector3i(index % 16, 4 + index / 256, index / 16 % 16), forms[index])
 	for x: int in range(9): for z: int in range(9): await _put(at + Vector3i(x, 0, z), World.STONE)
@@ -228,6 +235,7 @@ func _sum_up_yard(at: Vector3i) -> String:
 # itself, a lantern of each kind, and a villager with a home.
 func _build_village(at: Vector3i) -> void:
 	for n: int in range(FINDS): await _put(at + Vector3i(n, 0, 0), _old_chest(n))
+	for n: int in range(TREASURES): await _put(at + Vector3i(n, 0, 2), _treasure(n))
 	for x: int in range(-1, 9): for z: int in range(5, 8): await _put(at + Vector3i(x, 0, z), World.STONE)
 	for x: int in range(8): await _put(at + Vector3i(x, -1, 6), World.STONE)
 	for x: int in range(8): await _put(at + Vector3i(x, 0, 6), World.WATER_TOP)
@@ -244,15 +252,25 @@ func _build_village(at: Vector3i) -> void:
 func _old_chest(n: int) -> int:
 	return World.BLOCKS.find_custom(func(block: Dictionary) -> bool: return block.loot) + n * 7 % 96
 
+# The last blocks among the old chests, a different side of each.
+func _treasure(n: int) -> int:
+	return World.BLOCKS.rfind_custom(func(block: Dictionary) -> bool: return block.loot) - 4 * n - n % 4
+
 func _is_find(cell: Vector3i) -> bool:
-	return cell.x >= corner.x and cell.x < corner.x + FINDS and cell.y == corner.y + VILLAGE.y and cell.z == corner.z + VILLAGE.z
+	return cell.x >= corner.x and cell.x < corner.x + FINDS and cell.y == corner.y + VILLAGE.y and cell.z in [corner.z + VILLAGE.z, corner.z + VILLAGE.z + 2]
 
 # How many of the old chests are either closed, with nothing noted about them, or open and full of what luck has put there.
 func _count_finds() -> int:
+	return _count_whole(FINDS, 0, _old_chest)
+
+func _count_treasures() -> int:
+	return _count_whole(TREASURES, 2, _treasure)
+
+func _count_whole(count: int, row: int, kind: Callable) -> int:
 	var whole := 0
-	for n: int in range(FINDS):
-		var cell := corner + VILLAGE + Vector3i(n, 0, 0)
-		var old := _old_chest(n)
+	for n: int in range(count):
+		var cell := corner + VILLAGE + Vector3i(n, 0, row)
+		var old: int = kind.call(n)
 		var found := game.world.block_at(cell)
 		if found == old: whole += int(not game.world.stores.has(cell))
 		elif found == World.CHEST + World.BLOCKS[old].front and game.world.stores.has(cell):

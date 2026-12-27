@@ -127,6 +127,11 @@ func _run() -> void:
 		await _cave_checks()
 		await _travel_checks()
 		await _portal_checks()
+		await _eye_checks()
+		await _end_checks()
+		await _pearl_checks()
+		await _vault_checks()
+		await _stranger_checks()
 		await _field_checks()
 		await _find_checks()
 		await _village_checks()
@@ -622,6 +627,222 @@ func _portal_checks() -> void:
 	_expect(game.world.blocks.dimension == CairnWorld.OVERWORLD and _in_film() and portals.known[0].size() == 1 and game.world.blocks.has_portal(game.world.terrain, portals.known[0][0]), "Another one is built when the old one is gone")
 	Sounds.main.keeps_history = false
 	portals.known = [[], [], []]
+
+# An eye that somebody lets go shows the way to the nearest stronghold, and is still whole afterwards, or not.
+func _eye_checks() -> void:
+	var middle := await _back_home(6)
+	_hurry(4)
+	var blocks := game.world.blocks
+	Sounds.main.history.clear()
+	Sounds.main.keeps_history = true
+	var eye := _item("Eye of ender")
+	var goal: Vector3i = blocks.find_structure(CairnWorld.list_structures().find("Stronghold"), middle)
+	var way := Vector2(goal.x - middle.x, goal.z - middle.z).normalized()
+	var whole := 0
+	for n: int in range(6):
+		_clear_away()
+		_choose(eye, 2)
+		await _look(1.0, 0.9)
+		await _click(MOUSE_BUTTON_RIGHT)
+		var rows: Array = blocks.describe_shots()
+		if n == 0:
+			_expect(_have(eye) == 1 and rows.size() == 1 and rows[0].size() == 20 and "eye_throw" in _heard(), "An eye of ender leaves the hand")
+			await _ticks(60)
+			var at := Vector3(blocks.describe_shots()[0][1], 0, blocks.describe_shots()[0][3]) / 1000
+			var gone := Vector2(at.x - game.player.x, at.z - game.player.z)
+			_expect(gone.length() > 1 and gone.normalized().dot(way) > 0.99, "It flies towards the nearest stronghold (%.1f m, %.3f)" % [gone.length(), gone.normalized().dot(way)])
+			# In the middle of its flight the file can keep it.
+			rows = JSON.parse_string(JSON.stringify(blocks.describe_shots()))
+			blocks.clear_creatures()
+			blocks.resume_shots(rows)
+			_expect(blocks.describe_shots() == Array(rows).map(func(row: Array) -> Array: return row.map(func(number: float) -> int: return int(number))), "It goes on after the world was closed")
+		await _until(func() -> bool: return blocks.describe_shots().is_empty(), 8, "the eye comes to its end")
+		if _lying(eye) == 1: whole += 1
+	_expect("eye_break" in _heard() and whole >= 2, "Most of them can be picked up again (%d of 6)" % whole)
+	Sounds.main.keeps_history = false
+	_clear_away()
+	_hurry(1)
+
+# Through a stronghold into the End, and out of it again.
+func _end_checks() -> void:
+	game._pause(true)
+	_press("Travel")
+	await _ticks(2)
+	_press("Stronghold")
+	await _ticks(2)
+	if not await _until(func() -> bool: return not game.hud.loading, 90, "arriving in a stronghold"): return
+	var here := Vector3i(game.player.floor())
+	var empty: Array[Vector3i] = []
+	var full: Array[Vector3i] = []
+	for x: int in range(-14, 15): for z: int in range(-14, 15): for y: int in range(-6, 8):
+		var cell := here + Vector3i(x, y, z)
+		if _name_at(cell) == "End portal frame": (empty if game.world.block_at(cell) == game.portals.FRAME else full).append(cell)
+	_expect(empty.size() + full.size() == 12, "Twelve frames stand in the hall of the portal (%d)" % (empty.size() + full.size()))
+	if empty.size() + full.size() != 12: return
+	var sum: Vector3i = (empty + full).reduce(func(all: Vector3i, cell: Vector3i) -> Vector3i: return all + cell, Vector3i.ZERO)
+	var middle := Vector3i(sum.x / 12, sum.y / 12, sum.z / 12)
+	Sounds.main.history.clear()
+	Sounds.main.keeps_history = true
+	game.flying = true
+	game.player = Vector3(middle) + Vector3(0.5, 1.3, 0.5)
+	await _ticks(5)
+	await _settled()
+	var film := _number("End portal")
+	var inside := func() -> int: return range(9).filter(func(n: int) -> bool: return game.world.block_at(middle + Vector3i(n % 3 - 1, 0, n / 3 - 1)) == film).size()
+	for n: int in range(empty.size()):
+		_expect(inside.call() == 0, "The portal is shut as long as a frame is empty")
+		await _use_at(Vector3(empty[n]) + Vector3(0.5, 0.8, 0.5), "Eye of ender", 3)
+		_expect(game.world.block_at(empty[n]) == game.portals.FRAME + 1 and _have(_item("Eye of ender")) == 2, "An eye goes into a frame (%d)" % n)
+	var heard := _heard()
+	_expect(inside.call() == 9 and heard.count("frame_fill") == empty.size() and heard.count("end_portal_open") == 1, "The last one opens the portal")
+	game.player = Vector3(middle) + Vector3(0.5, 0.3, 0.5)
+	if not await _passed(): return
+	_expect(game.world.blocks.dimension == CairnWorld.THE_END and _name_at(Vector3i(game.player.floor()) + Vector3i.DOWN) == "Obsidian" and not game.portals.is_under_way() and "portal_pass" in _heard(), "It leads to a platform of obsidian in the End")
+	if not await _until(func() -> bool: return game.portals.way_back != null, 10, "the way back is there"): return
+	var back: Vector3i = game.portals.way_back
+	_expect(_name_at(back + Vector3i.DOWN) == "End portal" and absi(back.x) <= 24 and absi(back.z) <= 24, "The way back stands in the middle of the island")
+	game.portals.way_back = null
+	_expect(game.world.blocks.raise_way_back(game.world.terrain) == back, "There is only one")
+	game.player = Vector3(back) + Vector3(0.5, -0.6, 0.5)
+	if not await _passed(): return
+	var start := game.world.spawn_point() if game.world.blocks.dimension == CairnWorld.OVERWORLD else Vector3.INF
+	_expect(game.player.distance_to(start) < 32 and game.coming_back == game.Return.NOT, "And leads home (%.0f m)" % game.player.distance_to(start))
+	Sounds.main.keeps_history = false
+
+# Whoever throws a pearl is where it comes down.
+func _pearl_checks() -> void:
+	var middle := await _back_home(12)
+	var pearl := _item("Ender pearl")
+	game._change_mode()
+	await _rest(middle + Vector3i(0, 0, 9))
+	_choose(pearl, 5)
+	await _look(0, 0.35)
+	var from := game.player
+	await _click(MOUSE_BUTTON_RIGHT)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(_have(pearl) == 4, "One pearl a second is all that anybody can throw")
+	await _until(func() -> bool: return game.player.distance_to(from) > 4, 8, "the pearl comes down")
+	await _ticks(3)
+	_expect(_health() == 15 and game.survival.life.get_harm() == CairnLife.FALL, "To follow it costs as much as a fall (%.1f)" % (20 - _health()))
+	_expect(absf(game.player.x - from.x) < 2 and game.player.z < from.z - 4, "The player is where it came down (%.1f m)" % (from.z - game.player.z))
+	# Beside a wall there is room for all of them.
+	for y: int in range(4): for x: int in range(-2, 3): await _edit(middle + Vector3i(x, y, -4), World.STONE)
+	await _settled()
+	await _rest(middle + Vector3i(0, 0, 2))
+	await _ticks(40)
+	await _look(0, 0.05)
+	from = game.player
+	await _click(MOUSE_BUTTON_RIGHT)
+	await _until(func() -> bool: return game.player.distance_to(from) > 2, 8, "the pearl meets the wall")
+	await _until(func() -> bool: return game.grounded, 5, "the player lands before it")
+	_expect(game.player.z > middle.z - 3 + 0.29 and game.player.z < middle.z - 1, "Nobody ends up in the wall (%.2f m before it)" % (game.player.z - middle.z + 3))
+	game._change_mode()
+	_clear_away()
+
+# All ender chests hold the same things, and nobody else gets at them.
+func _vault_checks() -> void:
+	var middle := await _back_home(6)
+	var here := Vector3(middle)
+	var vault := _item("Ender chest")
+	var cells: Array[Vector3i] = [middle + Vector3i(-1, 0, -2), middle + Vector3i(1, 0, -2)]
+	for cell: Vector3i in cells: await _place(cell, vault)
+	_choose(_item("Diamond"), 7)
+	await _aim(Vector3(cells[0]) + Vector3(0.5, 0.6, 0.9))
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(game.screen != null and game.screen.stores == [game.vault], "An ender chest opens")
+	if game.screen == null: return
+	_on(Part.HAND, 0, MOUSE_BUTTON_LEFT, true)
+	_expect(game.vault.slots[0] == Vector3i(_item("Diamond"), 7, 0) and _have(_item("Diamond")) == 0, "And takes in what it is given")
+	game.close_screen()
+	_choose(World.SOIL)
+	await _aim(Vector3(cells[1]) + Vector3(0.5, 0.6, 0.9))
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(game.screen != null and _slot(Part.STORE, 0).stack == Vector3i(_item("Diamond"), 7, 0), "Another one has the same in it")
+	game.close_screen()
+	var saved: Dictionary = JSON.parse_string(game._describe_player())
+	_expect(saved.vault.size() == 27 and Items.unpack(saved.vault[0]) == Vector3i(_item("Diamond"), 7, 0) and not game.world.stores.has(cells[0]) and not game.world.touched.has(cells[0]), "The file keeps it with the player")
+	_clear_away()
+	await _mine(cells[0], game.world.block_at(cells[0]), _item("Diamond pickaxe"))
+	await _ticks(5)
+	_expect(_lying(_item("Obsidian")) + _have(_item("Obsidian")) == 8 and _lying(_item("Diamond")) == 0 and game.vault.slots[0].y == 7, "A broken one leaves obsidian, and nothing falls out")
+	game.vault.slots.fill(Items.NOTHING)
+	await _edit(cells[1], World.AIR)
+	_clear_away()
+	# What else came with the Nether: charges that light a fire, and wart that only grows on soul sand.
+	_choose(_item("Fire charge"), 2)
+	await _use_at(here + Vector3(0.5, 0, -1.5))
+	_expect(_name_at(middle + Vector3i(0, 0, -2)) == "Fire" and _have(_item("Fire charge")) == 1, "A fire charge sets a fire, once")
+	await _edit(middle + Vector3i(0, 0, -2), World.AIR)
+	await _use_at(here + Vector3(0.5, 0, -1.5), "Nether wart", 3)
+	_expect(game.world.block_at(middle + Vector3i(0, 0, -2)) == World.AIR and game.hud.message.contains("soul sand"), "Nether wart does not grow on turf")
+	await _edit(middle + Vector3i(0, -1, -2), _number("Soul sand"))
+	await _use_at(here + Vector3(0.5, -0.13, -1.5))
+	_expect(_name_at(middle + Vector3i(0, 0, -2)) == "Nether wart plant" and _have(_item("Nether wart")) == 2, "But on soul sand")
+	_clear_away()
+
+# Those who came with the Nether and the End.
+func _stranger_checks() -> void:
+	var middle := await _back_home(12)
+	_hurry(4)
+	_nobody()
+	var ground := Vector3(middle) + Vector3(0.5, 0, 0.5)
+	var noon := game.day_seconds
+	game.day_seconds = game.Heavens.next(noon, 22)
+	game.set_difficulty(2)
+	# Silverfish wait in blocks that look like any others.
+	var walls: Array = range(World.BLOCKS.size()).filter(func(b: int) -> bool: return World.BLOCKS[b].name == "Stone bricks" and World.BLOCKS[b].full)
+	_expect(walls.size() == 2 and _item("Stone bricks") == walls[0], "Nobody can tell which stone bricks have silverfish in them")
+	var cell := middle + Vector3i(0, 0, -3)
+	game.world.blocks.minds = false
+	for block: int in walls:
+		await _edit(cell, block)
+		await _mine(cell, block, _item("Iron pickaxe"))
+		await _ticks(3)
+		_expect(game.world.blocks.count_creatures(_species("Silverfish")) == int(block == walls[1]), "Only one of them has one")
+	_nobody()
+	game.world.blocks.minds = true
+	game._change_mode()
+	# An ender walker does not mind anybody who looks elsewhere.
+	await _rest(middle)
+	var walker := _meet("Ender walker", ground + Vector3(0, 0, -9))
+	game.camera.rotation = Vector3(0, PI, 0)
+	await _ticks(90)
+	_expect(not game.world.blocks.get_creature(walker).get("angry", true), "An ender walker leaves alone whoever looks away")
+	await _until(func() -> bool:
+		var about := game.world.blocks.get_creature(walker)
+		if about.is_empty(): return true
+		var way: Vector3 = about.position + Vector3.UP * 2.55 - game.camera.position
+		game.camera.rotation = Vector3(atan2(way.y, Vector2(way.x, way.z).length()), atan2(-way.x, -way.z), 0)
+		return about.angry, 6, "a look into its eyes makes it angry")
+	game.camera.rotation = Vector3(-1.2, 0, 0)
+	await _until(func() -> bool: return _health() < 20, 20, "it comes and strikes")
+	_expect(game.survival.life.get_harm() == CairnLife.WALKER and absf(20 - _health() - 7) < 0.01, "It hits hard (%.1f)" % (20 - _health()))
+	_nobody()
+	# A blaze throws fire.
+	await _rest(middle)
+	_meet("Blaze", ground + Vector3(0, 0, -9))
+	await _until(func() -> bool: return game.survival.life.get_harm() == CairnLife.FIREBALL and _health() < 20, 20, "a ball of fire hits")
+	await _ticks(2)
+	_expect(game.survival.life.is_burning() and 20 - _health() >= 5, "It costs five points and sets the player on fire (%.1f)" % (20 - _health()))
+	_nobody()
+	game.world.blocks.minds = false
+	# A charred skeleton lets wither whom it hits. Milk helps.
+	await _rest(middle)
+	game.world.blocks.minds = true
+	_meet("Charred skeleton", ground + Vector3(0, 0, -1.4))
+	await _until(func() -> bool: return _health() < 20, 10, "the charred skeleton strikes")
+	_nobody()
+	await _ticks(3)
+	_expect(absf(20 - _health() - 8) < 0.01 and game.survival.life.is_withered(), "It costs eight points, and the player withers (%.1f)" % (20 - _health()))
+	await _until(func() -> bool: return game.survival.life.get_harm() == CairnLife.WITHERING, 6, "withering hurts")
+	game.survival.life.eat(_item("Milk bucket"), 99)
+	_expect(not game.survival.life.is_withered(), "Milk ends that")
+	game._change_mode()
+	game.set_difficulty(game.difficulty)
+	game.day_seconds = noon
+	_nobody()
+	_clear_away()
+	_hurry(1)
 
 # ---- Fields, and what people have left ---------------------------------------
 
@@ -2468,7 +2689,7 @@ func _sound_checks() -> void:
 	for material: String in Materials.OF: if not material.is_empty(): for part: String in ["_step", "_dig"]: needed[material + part] = true
 	for land: String in Ears.NETHER.values(): needed[land + "_far"] = true
 	for voice: String in Ears.VOICES: for what: String in ["_say", "_hurt", "_death", "_step"]:
-		if voice == "villager" and what == "_step": continue # One hears the ground under their feet.
+		if voice in Ears.SILENT_FEET and what == "_step": continue # One hears the ground under their feet.
 		if voice != "smoulder" or what in ["_hurt", "_death"]: needed[Ears.INSTEAD.get(voice + what, voice + what)] = true
 	var missing := needed.keys().filter(func(sound: String) -> bool: return not Sounds.main.sounds.has(sound))
 	var idle: Array = Sounds.main.sounds.keys().filter(func(sound: String) -> bool: return not needed.has(sound))

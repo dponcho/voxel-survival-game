@@ -94,6 +94,7 @@ GAUGES = [
     (LOAF, {"o": "333f10", "l": "a8b551", "m": "8f9c3f", "d": "69752a", "w": "d8e08c"}),
     (HEART, {"o": "23300c", "l": "b4c94e", "m": "8aa32f", "d": "61761f", "w": "ecf5b0"}),  # and of somebody who is poisoned.
     (HEART, {"o": "5e4210", "l": "ffe07a", "m": "f0bb35", "d": "c48a1e", "w": "fffbe0"}),  # What a golden apple lends.
+    (HEART, {"o": "0b090b", "l": "5d525a", "m": "3c353b", "d": "272227", "w": "93858e"}),  # Of somebody who withers.
 ]
 
 

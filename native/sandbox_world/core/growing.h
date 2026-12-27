@@ -60,6 +60,7 @@ public:
             if (block == MOIST_FARMLAND) return dice.roll(7) == 0 ? FARMLAND : MOIST_FARMLAND;
             return is_crop(ground.get(x, y + 1, z)) ? FARMLAND : SOIL;
         }
+        if (is_wart(block)) return dice.roll(10) == 0 ? uint16_t(block + 1) : block;
         if (light(x, y, z) < NEEDS_LIGHT) return block;
         if (block == BERRY_BUSH) return SWEET_BERRIES;
         if (block >= BEETROOTS_0 && dice.roll(3) == 0) return block;

@@ -32,8 +32,8 @@ static void forms() {
         if (b >= FIRST_FORMS && !is_loot(block)) assert((first_form(block) == block) == (first.count(BLOCKS[b].name) == 0));
         first.emplace(BLOCKS[b].name, b);
         if (b < FIRST_FORMS) { assert(icon_of(block) == b); continue; }
-        // Whoever breaks a chest full of finds has a chest in their hands, tilled soil is soil again, and nobody picks up a cage or a plant that grows.
-        const uint16_t kept = is_loot(block) ? uint16_t(CHEST_WEST) : shape_of(block) == Shape::TILLED ? uint16_t(SOIL) : is_cage(block) || shape_of(block) == Shape::CROP ? uint16_t(AIR) : first_form(block);
+        // Whoever breaks a chest full of finds has a chest in their hands, tilled soil is soil again, and nobody picks up a cage, a film or a plant that grows.
+        const uint16_t kept = is_loot(block) ? uint16_t(CHEST_WEST) : shape_of(block) == Shape::TILLED ? uint16_t(SOIL) : is_cage(block) || is_pool(block) || shape_of(block) == Shape::CROP ? uint16_t(AIR) : first_form(block);
         assert(std::string(BLOCKS[first_form(block)].name) == BLOCKS[b].name && item_of(block) == kept);
         assert(icon_of(block) == icon_of(first_form(block)));
         if (opens(block)) assert(with_open(block, true) != with_open(block, false) && is_open(with_open(block, true)) && !is_open(with_open(block, false)) && side_of(with_open(block, true)) == side_of(block) && first_form(with_open(block, true)) == first_form(block));
@@ -42,6 +42,8 @@ static void forms() {
     std::set<int> icons;
     for (int b = 0; b < BLOCK_COUNT; ++b) if (b < FIRST_FORMS || first_form(uint16_t(b)) == b) assert(icons.insert(icon_of(uint16_t(b))).second);
     assert(*icons.rbegin() == int(icons.size()) - 1); // Without gaps.
+    for (const uint16_t host : HOSTS) assert(is_infested(infested(host)) && host_of(infested(host)) == host);
+    assert(infested(SOIL) == SOIL && host_of(SOIL) == SOIL && !is_infested(CHISELED_STONE_BRICKS) && loot_of(STRONGHOLD_HALL_LOOT_EAST) == loot_of(MAP_MAKER_LOOT_WEST) + 1 && loot_side(END_CITY_LOOT_SOUTH) == S);
     assert(side_of(OAK_STAIRS_NORTH) == N && hangs_upside_down(OAK_STAIRS_HUNG_NORTH) && !hangs_upside_down(OAK_STAIRS_NORTH) && form_of(IRON_DOOR_UPPER_RIGHT_OPEN_SOUTH) == 31);
     assert(is_slab(OAK_SLAB) && is_both_slabs(OAK_SLAB_BOTH) && !is_slab(SCULK_SENSOR) && !is_slab(OAK_PLANKS) && !is_both_slabs(OAK_SLAB));
     assert(lies(OAK_WOOD_X) == 1 && lies(BASALT_Z) == 2 && lies(OAK_WOOD) == 0 && laid(OAK_WOOD, 1) == OAK_WOOD_X && laid(PURPUR_PILLAR, 2) == PURPUR_PILLAR_Z && laid(OAK_WOOD_X, 0) == OAK_WOOD && laid(STONE, 1) == STONE);
@@ -67,6 +69,8 @@ static void placing() {
     // Trunks lie the way of the face that somebody aims at.
     assert(put(s, OAK_WOOD, UP, 0, S) == OAK_WOOD && put(s, OAK_WOOD, WEST, 0.5, E) == OAK_WOOD_X && put(s, QUARTZ_PILLAR, SOUTH, 0.5, S) == QUARTZ_PILLAR_Z && put(s, STONE, EAST, 0.5, E) == STONE);
     assert(put(s, OAK_GATE_WEST, UP, 0, S) == OAK_GATE_NORTH && put(s, OAK_FENCE, UP, 0, S) == OAK_FENCE && put(s, GLASS_PANE, EAST, 0.5, S) == GLASS_PANE);
+    // Rods point away from what they are put on.
+    assert(put(s, END_ROD_WEST, UP, 0, S) == END_ROD_UP && put(s, END_ROD_WEST, DOWN, 1, S) == END_ROD_DOWN && put(s, END_ROD_WEST, EAST, 0.5, E) == END_ROD_WEST && put(s, END_ROD_WEST, NORTH, 0.5, N) == END_ROD_SOUTH);
     // Trapdoors hang on the wall, or on the far side.
     assert(put(s, OAK_TRAPDOOR_WEST, EAST, 0.2, S) == OAK_TRAPDOOR_WEST && put(s, OAK_TRAPDOOR_WEST, NORTH, 0.8, N) == OAK_TRAPDOOR_HUNG_SOUTH && put(s, OAK_TRAPDOOR_WEST, UP, 0, S) == OAK_TRAPDOOR_NORTH && put(s, OAK_TRAPDOOR_WEST, DOWN, 1, W) == OAK_TRAPDOOR_HUNG_EAST);
     // Ladders lean on the wall before them, or on any there is.
@@ -345,13 +349,13 @@ static void drawing() {
         int faces = 0;
         mesh_region(blocks.data(), light.data(), plain, 7, [&](Material material, const FaceCorner (&c)[4]) {
             ++faces;
-            assert(material == SOLID || material == CUTOUT);
+            assert(material == (is_pool(uint16_t(b)) ? GATEWAY : CUTOUT) || (material == SOLID && !is_pool(uint16_t(b))));
             for (const FaceCorner &corner : c) {
                 // Gates hang a little lower between walls, and the wings of open ones reach out of what one bumps into.
                 // Plants are drawn as whole pictures, of which only the lower part is there to aim at, and a chest has a latch.
                 if (const Shape shape = shape_of(uint16_t(b)); shape != Shape::FENCE_GATE && shape != Shape::CROP && shape != Shape::CHEST) assert(corner.x > low[0] - 1e-5 && corner.x < high[0] + 1e-5 && corner.y > low[1] - 1e-5 && corner.y < high[1] + 1e-5 && corner.z > low[2] - 1e-5 && corner.z < high[2] + 1e-5);
                 const double v = corner.v - 64 * std::floor(corner.v / 64);
-                assert(corner.u >= 0 && corner.u <= 1 && v >= 0 && v <= 1);
+                assert(is_pool(uint16_t(b)) || (corner.u >= 0 && corner.u <= 1 && v >= 0 && v <= 1)); // Pools go on from block to block.
             }
         }, detail::step_to(5, 5, 5));
         assert(faces > 0 && faces < 80);

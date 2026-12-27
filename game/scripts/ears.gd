@@ -12,10 +12,11 @@ const TICKS := 20.0
 const STEPS_A_METRE := 0.6 # Three on five blocks,
 const DEEP_FALL := 4 # Points from which on a fall sounds bad.
 # The voice of each species, by its number, and those that sound like something else.
-const VOICES: Array[String] = ["cow", "pig", "sheep", "hen", "zombie", "skeleton", "spider", "smoulder", "villager", "spider"]
-const INSTEAD := {"sheep_hurt": "sheep_say", "cow_death": "cow_hurt", "pig_death": "pig_hurt", "sheep_death": "sheep_say", "hen_death": "hen_hurt", "spider_hurt": "spider_say"}
-const HIGHER := {"sheep_hurt": 1.25, "sheep_death": 1.1, "cow_death": 0.85, "pig_death": 0.85, "spider_hurt": 1.2} # So that one can tell them from these.
-const SMALL := {"Cave spider": 1.35} # And those of some small ones.
+const VOICES: Array[String] = ["cow", "pig", "sheep", "hen", "zombie", "skeleton", "spider", "smoulder", "villager", "spider", "walker", "blaze", "skeleton", "silverfish"]
+const SILENT_FEET: Array[String] = ["smoulder", "villager", "walker", "blaze"] # They have nothing about them but the ground they walk on.
+const INSTEAD := {"silverfish_hurt": "silverfish_say", "sheep_hurt": "sheep_say", "cow_death": "cow_hurt", "pig_death": "pig_hurt", "sheep_death": "sheep_say", "hen_death": "hen_hurt", "spider_hurt": "spider_say"}
+const HIGHER := {"sheep_hurt": 1.25, "sheep_death": 1.1, "cow_death": 0.85, "pig_death": 0.85, "spider_hurt": 1.2, "silverfish_hurt": 1.3} # So that one can tell them from these.
+const TUNED := {"Cave spider": 1.35, "Charred skeleton": 0.78} # And those of some that are smaller or larger than others with the same voice.
 const YOUNG := 1.5 # So much higher are the voices of the little ones.
 const MURMURS: Array[String] = ["water", "lava", "fire", "portal"] # As they come from the world.
 const DARK_SECONDS := 300.0 # Whoever has nothing but darkness around them for so long hears a cave stir.
@@ -24,7 +25,7 @@ const BEHIND := 2.0 # and the sound comes from this much farther away.
 const FAR_EVERY := 4.5 # Something can be heard in the distance about this often in the Nether, in seconds.
 const NETHER := {"Nether wastes": "nether_wastes", "Crimson forest": "crimson_forest", "Warped forest": "warped_forest", "Soul sand valley": "soul_valley", "Basalt deltas": "basalt_deltas"}
 const HURT := {CairnLife.DROWNING: "hurt_water", CairnLife.LAVA: "hurt_fire", CairnLife.BURNING: "hurt_fire", CairnLife.FLAMES: "hurt_fire", CairnLife.MAGMA: "hurt_fire", CairnLife.CACTUS: "hurt_thorn",
-	CairnLife.THORNS: "hurt_thorn", CairnLife.FREEZING: "hurt_cold"}
+	CairnLife.THORNS: "hurt_thorn", CairnLife.FREEZING: "hurt_cold", CairnLife.FIREBALL: "hurt_fire"}
 const STROKE_SECONDS := 0.2 # While the player mines.
 const MOST_AT_ONCE := 16 # Nobody can tell more noises apart in one moment, for example when a slope full of flowers comes loose.
 
@@ -36,7 +37,8 @@ var clock := 0.0
 var was_wet := true # Nobody has looked yet.
 var was_under := false
 var burnt := false
-var lid := Vector3.ZERO # Of the chest that is open.
+var lid := Vector3.ZERO # Of the chest that is open,
+var box := "chest" # and what it sounds like.
 var hummed := "" # What the land around the player hums now.
 var dice := RandomNumberGenerator.new()
 
@@ -108,13 +110,14 @@ func blow(outcome: int) -> void:
 	if outcome & CairnWorld.BLOW_CRITICAL: Sounds.play("blow_crit")
 	if not outcome & (CairnWorld.BLOW_SWEPT | CairnWorld.BLOW_CRITICAL): Sounds.play("blow" if outcome & CairnWorld.BLOW_STRONG else "blow_weak")
 
-# A chest opens, or it falls shut again.
+# A chest opens, or it falls shut again. The lids of ender chests are of stone.
 func open_lid(cell: Vector3i) -> void:
 	lid = _middle(cell)
-	Sounds.play_at("chest_open", lid)
+	box = "vault" if World.is_vault(game.world.block_at(cell)) else "chest"
+	Sounds.play_at(box + "_open", lid)
 
 func shut_lid() -> void:
-	Sounds.play_at("chest_close", lid)
+	Sounds.play_at(box + "_close", lid)
 
 # A door, a trapdoor or a gate that was like this has been opened or shut.
 func swing(cell: Vector3i, number: int) -> void:
@@ -147,17 +150,19 @@ func live(delta: float) -> void:
 
 func _hear(what: int, kind: int, onto: int, young: bool, place: Vector3, strength: float) -> void:
 	var pitch := YOUNG if young else 1.0
-	if what <= CairnWorld.NOISE_STEPS: pitch *= SMALL.get(game.Fight.SPECIES[kind].name, 1.0)
+	if what <= CairnWorld.NOISE_STEPS: pitch *= TUNED.get(game.Fight.SPECIES[kind].name, 1.0)
 	match what:
 		CairnWorld.NOISE_SAYS: _speak(VOICES[kind] + "_say", place, pitch)
 		CairnWorld.NOISE_HURTS: _speak(VOICES[kind] + "_hurt", place, pitch)
 		CairnWorld.NOISE_DIES: _speak(VOICES[kind] + "_death", place, pitch)
 		CairnWorld.NOISE_HISSES: Sounds.play_at("smoulder_fuse", place)
 		CairnWorld.NOISE_STEPS:
-			# Smoulders and villagers have nothing about them but the ground under their feet.
-			if not VOICES[kind] in ["smoulder", "villager"]: Sounds.play_at(VOICES[kind] + "_step", place, 1, pitch)
+			if not VOICES[kind] in SILENT_FEET: Sounds.play_at(VOICES[kind] + "_step", place, 1, pitch)
 			elif not Materials.OF[onto].is_empty(): Sounds.play_at(Materials.OF[onto] + "_step", place, 1, 1, _group_of(kind))
-		CairnWorld.NOISE_SHOOTS: Sounds.play_at("bow", place, 1, 0.95, Group.MONSTERS)
+		CairnWorld.NOISE_SHOOTS: Sounds.play_at("fireball" if VOICES[kind] == "blaze" else "bow", place, 1, 0.95, Group.MONSTERS)
+		CairnWorld.NOISE_SCREAMS: Sounds.play_at("walker_stare", place)
+		CairnWorld.NOISE_VANISHES: Sounds.play_at("vanish", place)
+		CairnWorld.NOISE_SHATTERS: Sounds.play_at("eye_break", place)
 		CairnWorld.NOISE_LAYS: Sounds.play_at("egg", place)
 		CairnWorld.NOISE_FALLS: Sounds.play_at("fall_big" if strength > DEEP_FALL else "fall_small", place, 1, 1, _group_of(kind))
 		CairnWorld.NOISE_SPLASHES: if strength > 0.07: Sounds.play_at("splash", place, minf(strength * 3, 1), 1, _group_of(kind))

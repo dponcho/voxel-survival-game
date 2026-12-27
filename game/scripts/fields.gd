@@ -54,6 +54,7 @@ func _change(cell: Vector3i, before: int, after: int) -> bool:
 	return game.world.blocks.try_edit(game.world.terrain, cell, before, after) == CairnWorld.EDIT_DONE
 
 func _feed(cell: Vector3i, block: int) -> bool:
+	if World.BLOCKS[block].name == World.BLOCKS[World.WART].name: return false # It takes its time.
 	if World.BLOCKS[block].crop == 1: # It still grows.
 		var next := CairnItems.feed(block)
 		if next != block and not _change(cell, block, next): return false

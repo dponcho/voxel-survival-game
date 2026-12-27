@@ -36,7 +36,7 @@ public:
             const Square &s = squares.around(out.land.x + i, out.land.z + k);
             const int a = out.land.x + i - s.x, c = out.land.z + k - s.z;
             natural[size_t(k) * WIDE + size_t(i)] = int16_t(s.top_at(a, c));
-            blocked[size_t(k) * WIDE + size_t(i)] = s.is_old || s.mouth[c * Square::SIZE + a];
+            blocked[size_t(k) * WIDE + size_t(i)] = s.version < SINCE_RUINS || s.mouth[c * Square::SIZE + a];
         }
         level(middle, lie.middle);
         out.add({ middle_drawing(kind, uint32_t(chance.roll(1 << 20))), middle.x, lie.middle, middle.z, 0, Wear::NONE, foundation() });

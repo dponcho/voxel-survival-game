@@ -1,4 +1,5 @@
 #pragma once
+#include "fortresses.h"
 #include "nether.h"
 #include "overworld.h"
 #include "skyline.h"
@@ -8,9 +9,10 @@ namespace cairn {
 // Saved worlds remember which version of the generator made each piece of them. Any
 // change to what it builds, which changes REFERENCE_FINGERPRINT too, needs a new number
 // here. Land that was seen before then stays as it was.
-constexpr int GENERATOR_VERSION = 7;
+constexpr int GENERATOR_VERSION = 8;
 
 enum Dimension { OVERWORLD, NETHER, THE_END, DIMENSIONS };
+constexpr Dimension dimension_of(StructureKind kind) { return kind == FORTRESS ? NETHER : OVERWORLD; }
 struct Extent { int bottom, top; };
 constexpr Extent extent_of(Dimension d) {
     return d == NETHER ? Extent{ NETHER_BOTTOM, NETHER_TOP } : d == THE_END ? Extent{ END_BOTTOM, END_TOP } : Extent{ WORLD_BOTTOM, WORLD_TOP };
@@ -21,7 +23,13 @@ constexpr Extent extent_of(Dimension d) {
 class World {
 public:
     World(Dimension which, uint32_t world_seed, int cached_squares_across) : dimension(which), seed(world_seed),
-            squares(world_seed, which == OVERWORLD ? std::max(cached_squares_across, SquareCache::LEAST) : 1), nether_squares(world_seed, which == NETHER ? std::min(cached_squares_across, 32) : 1) {}
+            squares(world_seed, which == OVERWORLD ? std::max(cached_squares_across, SquareCache::LEAST) : 1), nether_squares(world_seed, which == NETHER ? std::min(cached_squares_across, 32) : 1), fortresses(world_seed) {
+        if (which == NETHER) nether_squares.is_in_the_way = [this](const NetherFeature &f) {
+            const Fortresses::Found found = fortresses.around(f.x - 2, f.z - 2, 5, 5);
+            return std::any_of(found.begin(), found.end(), [&](const auto &plan) { return cairn::is_in_the_way(*plan, f); });
+        };
+    }
+    World(const World &) = delete;
     const Dimension dimension;
     const uint32_t seed;
 
@@ -32,7 +40,9 @@ public:
     void build(const BlockBox &box) {
         const auto set = [&](int i, int j, int k, uint16_t block) { box.blocks[j + box.size_y * (i + box.size_x * k)] = block; };
         switch (dimension) {
-            case NETHER: return build_nether_box(nether_squares, box.x, box.y, box.z, box.size_x, box.size_y, box.size_z, set);
+            case NETHER:
+                build_nether_box(nether_squares, box.x, box.y, box.z, box.size_x, box.size_y, box.size_z, set);
+                return build_fortresses(fortresses, nether_squares, box);
             case THE_END: return build_end_box(seed, box.x, box.y, box.z, box.size_x, box.size_y, box.size_z, set);
             default: return build_overworld_box(squares, box);
         }
@@ -46,7 +56,7 @@ public:
     Biome biome(int x, int y, int z) {
         if (dimension != OVERWORLD) {
             const int square_x = floor_div(x, Square::SIZE), square_z = floor_div(z, Square::SIZE);
-            if (const uint8_t *notes = squares.recall ? squares.recall(square_x, square_z) : nullptr) return Biome(notes[(z - square_z * Square::SIZE) * Square::SIZE + x - square_x * Square::SIZE]);
+            if (const uint8_t *notes = squares.recall ? squares.recall(square_x, square_z).notes : nullptr) return Biome(notes[(z - square_z * Square::SIZE) * Square::SIZE + x - square_x * Square::SIZE]);
             return dimension == NETHER ? nether_biome(seed, x, z) : end_biome(seed, x, z);
         }
         const Square &s = squares.around(x, z);
@@ -86,21 +96,36 @@ public:
             for (const Resident &r : plan->residents) if (floor_div(r.x, Square::SIZE) == square_x && floor_div(r.z, Square::SIZE) == square_z) found.push_back(r);
         return found;
     }
+    // Whether a place lies in a fortress of the Nether.
+    bool is_fortress(int x, int y, int z) { return dimension == NETHER && fortresses.contains(x, y, z) && has_fortresses(x, z); }
     // The nearest structure of a kind, and where to arrive to see it.
     Place find_structure(StructureKind kind, int x, int z) {
         Place best;
-        if (dimension != OVERWORLD) return best;
+        if (dimension != dimension_of(kind)) return best;
         if (!squares.structures) squares.structures = std::make_shared<Structures>();
-        const int field = SPREADS[kind].spacing * Square::SIZE, fields = 2 * WORLD_RADIUS / field + 1, here_x = floor_div(x, field), here_z = floor_div(z, field);
+        if (kind == STRONGHOLD) {
+            // In the order of their distance, until one of them has a portal that somebody can get to.
+            std::vector<SquarePlace> all = squares.structures->strongholds(seed);
+            const auto away = [&](const SquarePlace &at) { const int64_t a = at.x * Square::SIZE - x, b = at.z * Square::SIZE - z; return a * a + b * b; };
+            std::sort(all.begin(), all.end(), [&](const SquarePlace &a, const SquarePlace &b) { return away(a) < away(b); });
+            for (const SquarePlace &at : all) if (const auto plan = squares.structures->begin_in(STRONGHOLD, squares, at.x, at.z)) return plan->place;
+            return best;
+        }
+        const bool in_nether = kind == FORTRESS;
+        const int field = (in_nether ? Fortresses::SPACING : SPREADS[kind].spacing) * Square::SIZE, fields = 2 * WORLD_RADIUS / field + 1, here_x = floor_div(x, field), here_z = floor_div(z, field);
         double least = 1e18;
         for (int ring = 0; ring <= fields; ++ring) {
             // Nothing farther out can be nearer.
             if (best.found && least < double(ring - 1) * field * double(ring - 1) * field) break;
             for (int k = -ring; k <= ring; ++k) for (int i = -ring; i <= ring; i += (k == -ring || k == ring || ring == 0) ? 1 : 2 * ring) {
-                int sx, sz;
-                start_of(kind, seed, here_x + i, here_z + k, sx, sz);
-                const auto plan = squares.structures->begin_in(kind, squares, sx, sz);
-                if (!plan) continue;
+                std::shared_ptr<const Structure> plan;
+                if (in_nether) plan = fortresses.in_field(here_x + i, here_z + k);
+                else {
+                    int sx, sz;
+                    start_of(kind, seed, here_x + i, here_z + k, sx, sz);
+                    plan = squares.structures->begin_in(kind, squares, sx, sz);
+                }
+                if (!plan || (in_nether && !has_fortresses(plan->place.x, plan->place.z))) continue;
                 const double a = plan->place.x - x, b = plan->place.z - z;
                 if (a * a + b * b < least) { least = a * a + b * b; best = plan->place; }
             }
@@ -111,7 +136,7 @@ public:
     Place arrive_at(StructureKind kind, int x, int z) {
         Place p = find_structure(kind, x, z);
         if (!p.found) return p;
-        if (kind == MINESHAFT || kind == MONSTER_ROOM) return room(p.x, p.y, p.z);
+        if (kind == MINESHAFT || kind == MONSTER_ROOM || kind == STRONGHOLD || kind == FORTRESS) return room(p.x, p.y, p.z);
         const Column c(*this, p.x, p.z);
         for (int y = c.top - 1; y > c.bottom; --y) if (is_solid(c.at(y)) || liquid_in(c.at(y)) != Liquid::NONE) return { p.x, y + 1, p.z, true };
         return p;
@@ -154,6 +179,8 @@ public:
     }
 
 private:
+    // Not where somebody has been before there were any.
+    bool has_fortresses(int x, int z) const { return !squares.recall || squares.recall(floor_div(x, Square::SIZE), floor_div(z, Square::SIZE)).version >= SINCE_MAZES; }
     // All natural blocks above each other at one place.
     struct Column {
         Column(World &world, int x, int z) : bottom(extent_of(world.dimension).bottom), top(extent_of(world.dimension).top), blocks(size_t(top - bottom), AIR) {
@@ -165,6 +192,7 @@ private:
     };
     SquareCache squares;
     NetherSquares nether_squares;
+    Fortresses fortresses;
 };
 
 // A checksum over sample boxes from three seeds, both sides of zero and the far
@@ -192,11 +220,11 @@ inline uint64_t world_fingerprint() {
         if (p.found) add(world, p.x - 16, p.z - 16);
     }
     for (int k = 0; k < STRUCTURE_KINDS; ++k) {
-        World world(OVERWORLD, 738, 8);
+        World world(dimension_of(StructureKind(k)), 738, 8);
         const Place p = world.find_structure(StructureKind(k), 0, 0);
         if (p.found) add(world, p.x - 16, p.z - 16);
     }
     return hash;
 }
-constexpr uint64_t REFERENCE_FINGERPRINT = 0x6d123ee357f85cf5u;
+constexpr uint64_t REFERENCE_FINGERPRINT = 0x6ee42679849820eau;
 } // namespace cairn

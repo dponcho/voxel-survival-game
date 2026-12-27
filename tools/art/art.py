@@ -32,7 +32,7 @@ ART = ROOT / "game/art"
 WORK = ROOT / ".work/art"
 PER_ROW, SIZE, ICON = 16, 16, 32
 BACKDROP = (92, 104, 118)
-SPECIES = ["cow", "pig", "sheep", "chicken", "zombie", "skeleton", "spider", "smoulder", "villager", "cave_spider"]  # As in creatures.h.
+SPECIES = ["cow", "pig", "sheep", "chicken", "zombie", "skeleton", "spider", "smoulder", "villager", "cave_spider", "ender_walker", "blaze", "charred_skeleton", "silverfish"]  # As in creatures.h.
 OTHER_NAMES = {"hen": "chicken"}
 # In the order in which they have to run: the icons show the blocks and things.
 SCRIPTS = ["draw_blocks", "draw_creatures", "draw_items", "draw_specks", "draw_gauges", "draw_icons"]
@@ -228,7 +228,7 @@ def stand(index, row, across):
     if shape in ("VINE", "POD"):
         return ["front", numbers[stem + "_NORTH"], number("JUNGLE_WOOD") if shape == "POD" else number("STONE"), 0]
     if shape == "CHEST":
-        return ["one", numbers["CHEST_SOUTH"], 0, number(GROUND[shape])]
+        return ["one", numbers["ENDER_CHEST_SOUTH" if row[0].startswith("ENDER") else "CHEST_SOUTH"], 0, number(GROUND[shape])]
     ground = GROUND.get(shape, "TURF")
     for start, under in (("CRIMSON", "CRIMSON_TURF"), ("WARPED", "WARPED_TURF"), ("NETHER", "WARPED_TURF"), ("TWISTING", "WARPED_TURF"), ("DEAD", "SAND"), ("CHORUS", "END_STONE"),
                          ("CRYSTALS", "AMETHYST"), ("SCULK", "STONE"), ("LICHEN", "STONE"), ("SOUL_FIRE", "SOUL_SOIL")):

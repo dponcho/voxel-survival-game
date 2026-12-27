@@ -88,7 +88,8 @@ public:
 
     // What they can notice of the player: some of these.
     enum PlayerState { IS_THERE = 1, IS_PREY = 2, SNEAKS = 4, BLOCKS = 8 };
-    void set_player(Vector3 position, double eyes_m, double yaw, int state);
+    // "view" is how far up they look, and which way.
+    void set_player(Vector3 position, double eyes_m, Vector2 view, int state);
     // How dark the sky is, from 0 by day to 11 at night, how dangerous the world is, as in
     // cairn::Difficulty, and whether anybody new comes at all.
     void set_darkness(int value) { darkness = value; }
@@ -130,8 +131,13 @@ public:
     PackedInt64Array find_arrows(AABB box) const;
     void take_arrow(int64_t number) { shots.take(uint32_t(number)); }
     // What has hit the player since the last question: for each the kind of harm, the points,
-    // where it came from, how it throws them in blocks per tick, and whether a shield was in the way.
+    // where it came from, how it throws them in blocks per tick, whether a shield was in the way, and
+    // for how many ticks it poisons them, lets them wither and sets them on fire.
     Array take_attacks();
+    // Where pearls have come down since then that the player has thrown.
+    PackedVector3Array take_landings();
+    // An eye of ender leaves the player's hands on its way to a place.
+    void send_eye(Vector3 from, Vector3 to);
     // Chests and furnaces that have been torn apart since then: the place and the block of each.
     Array take_ruins();
     // Something bursts at a place.
@@ -181,6 +187,16 @@ public:
     bool has_portal(Object *terrain, const Array &portal);
     // Builds one as near to a place as possible. The land around it has to be loaded.
     Array raise_portal(Object *terrain, Vector3i near_position, bool along_x);
+    // Puts an eye into the frame at a place. Returns 0 if there is no empty one, 1 if it is in, and 2 if
+    // the portal into the End has opened with it.
+    int fill_frame(Object *terrain, Vector3i position);
+    // Everybody who comes into the End through a portal arrives in this cell, on a platform that is
+    // made for them.
+    Vector3i get_arrival() const;
+    void raise_arrival(Object *terrain);
+    // The same for the way back out of it, in the middle of the main island, unless there is one.
+    // Returns the cell above it, or null as long as the land there is not loaded.
+    Variant raise_way_back(Object *terrain);
 
     // ---- The player's body and hands (see godot/cairn_touch.cpp) ----
 
@@ -199,6 +215,8 @@ public:
     static bool takes_in(int there, int slab, Vector3i side, double height);
     // Whether a block would meet the player's body there (1), somebody else (2), or nobody (0).
     int who_is_in_the_way(Object *terrain, Vector3i position, int block, AABB body);
+    // The nearest place beside a point in the open where the player's whole body has room, or null.
+    Variant make_room(Object *terrain, Vector3 feet);
     // Opens or shuts a door, a trapdoor or a gate. False if hands cannot do that.
     bool open_by_hand(Object *terrain, Vector3i position, int facing);
 
@@ -227,6 +245,7 @@ public:
     // The nearest village, temple and so on, by its number in list_structures().
     Variant find_structure(int kind, Vector3i near_position) const;
     static PackedStringArray list_structures();
+    static int get_structure_dimension(int kind); // In which world there are such places.
     int get_biome(Vector3i position) const;
     // How much natural land lies above a place. Zero under the open sky.
     int get_depth(Vector3i position) const;
@@ -269,6 +288,12 @@ private:
     cairn::Creatures::Stage stage_for(Land &land);
     void live(Land &land);
     void tear_open(Land &land, const cairn::Burst &at);
+    // The silverfish that has been in a block, and all of those that others have woken.
+    void let_out(Vector3i cell);
+    void break_out(Land &land);
+    int ground_at(int x, int z) const; // As cairn::level_around() asks for it.
+    // Changes a block for the game, whatever is there. What is in a chest is for the game to spill.
+    void replace(Land &land, int x, int y, int z, uint16_t block);
     void tend_creatures(Land &land);
     void note_running(Vector3i cube);
     void note_left();

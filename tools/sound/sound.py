@@ -28,6 +28,7 @@ import animals  # noqa: E402, F401
 import materials  # noqa: E402, F401
 import monsters  # noqa: E402, F401
 import player  # noqa: E402, F401
+import strangers  # noqa: E402, F401
 import surroundings  # noqa: E402, F401
 import things  # noqa: E402, F401
 import villagers  # noqa: E402, F401
@@ -69,6 +70,18 @@ spider_step 4 0.08 0.35
 smoulder_fuse 1 1.5 1.5
 smoulder_hurt 2 0.2 0.7
 smoulder_death 1 0.7 1.8
+walker_say 4 0.7 1.8
+walker_hurt 2 0.3 1.2
+walker_death 1 1 2.8
+walker_stare 1 1.6 2.8
+vanish 2 0.3 0.9
+blaze_say 4 0.9 1.6
+blaze_hurt 2 0.2 0.7
+blaze_death 1 0.9 1.9
+fireball 2 0.4 1
+silverfish_say 3 0.25 0.7
+silverfish_death 1 0.15 0.6
+silverfish_step 3 0.05 0.25
 villager_say 5 0.4 1.3
 villager_hurt 2 0.2 0.6
 villager_death 1 0.7 1.6
@@ -128,6 +141,12 @@ explosion 3 1.5 2.5
 furnace 3 1 1.5
 dive 2 0.3 0.9
 surface 2 0.3 0.9
+eye_throw 1 0.4 0.9
+eye_break 1 0.4 1.6
+frame_fill 2 0.4 1.6
+end_portal_open 1 2 3.8
+vault_open 1 0.4 1.2
+vault_close 1 0.2 0.9
 portal_light 1 1.2 2.6
 portal_pass 1 2 3.4
 fire 1 4 4

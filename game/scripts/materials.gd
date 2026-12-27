@@ -29,10 +29,10 @@ const WORDS := [
 	["copper", ["Block of copper", "Cut copper"]],
 	["deepslate", ["eepslate"]],
 	["netherrack", ["Nether rock", "Quartz ore", "Nether gold ore", "Magma"]],
-	["nether_brick", ["Nether brick", "nether bricks", "Ancient debris"]],
+	["nether_brick", ["Nether brick", "nether brick", "Ancient debris"]],
 	["basalt", ["asalt"]],
 	["bone", ["Bone"]],
-	["crystal", ["Amethyst"]],
+	["crystal", ["Amethyst", "End rod"]],
 	["sculk", ["Sculk"]],
 	["coral", [" coral"]],
 	["wood", ["Ladder"]],
@@ -41,7 +41,8 @@ const WORDS := [
 	["turf", ["Dirt path", "Hay bale"]],
 	["soil", ["Farmland"]],
 	["cloth", ["Cobweb"]],
-	["", ["Air", "Fire", "Soul fire"]],
+	["", ["Air", "Fire", "Soul fire", "End portal", "End gateway"]],
+	["stone", ["End portal frame"]],
 ]
 static var OF: Array[String] = _sort() # The material of each block, by its number. Empty where nothing is to be heard.
 

@@ -31,6 +31,12 @@ struct Land : Physics::Ground {
         stand(p.x + 0.5, p.y, p.z + 0.5);
         player.is_there = true;
     }
+    Land(uint32_t seed, StructureKind kind) : world(dimension_of(kind), seed, 64), dice{ seed * 7 + 1 } {
+        const Place p = world.arrive_at(kind, 0, 0);
+        assert(p.found);
+        stand(p.x + 0.5, p.y, p.z + 0.5);
+        player.is_there = true;
+    }
     void stand(double x, double y, double z) { player.x = x; player.y = y; player.z = z; }
     std::vector<uint16_t> &cube(int a, int b, int c) {
         auto &found = cubes[{ a, b, c }];
@@ -62,9 +68,9 @@ struct Land : Physics::Ground {
     std::array<int, 2> light(int x, int y, int z) {
         return finder.find([&](int i, int j, int k) { return get(i, j, k); }, [&](int i, int j, int k) { return j >= top(i, k); }, x, y, z);
     }
-    Creatures::Stage stage() { return { *this, player, drops, chips, dice, WORLD_BOTTOM, darkness, difficulty, [this](int x, int y, int z) { return y >= top(x, z); }, [](const Creature &, const double (&)[3]) {}, [](int, int, int) {}, attacks, bursts, noises }; }
+    Creatures::Stage stage() { return { *this, player, drops, chips, dice, WORLD_BOTTOM, darkness, difficulty, [this](int x, int y, int z) { return y >= top(x, z); }, [](const Creature &, const double (&)[3]) {}, [](int, int, int) {}, [](int, int, int) {}, attacks, bursts, noises }; }
     Herds::Country country() {
-        return { Dimension(world.dimension), world.seed, [this](int x, int y, int z) { return world.biome(x, y, z); }, [this](int x, int z) { return top(x, z); }, [this](int x, int y, int z) { return light(x, y, z); }, {}, [this](int x, int z) { return world.residents(x, z); } };
+        return { Dimension(world.dimension), world.seed, [this](int x, int y, int z) { return world.biome(x, y, z); }, [this](int x, int z) { return top(x, z); }, [this](int x, int y, int z) { return light(x, y, z); }, {}, [this](int x, int z) { return world.residents(x, z); }, [this](int x, int y, int z) { return world.is_fortress(x, y, z); } };
     }
     // Lets time pass. Whoever is new has to be in a good place.
     void pass(int ticks) {
@@ -85,7 +91,7 @@ struct Land : Physics::Ground {
                 if (c.type().hunts) {
                     ++hunters;
                     const std::array<int, 2> l = light(x, y, z);
-                    assert((away >= Herds::KEEPS_OFF || may_be_near) && away <= Herds::WAKES + 1 && l[1] <= (world.dimension == NETHER ? 7 : 0) && (world.dimension == NETHER || l[0] - darkness <= 7));
+                    assert((away >= Herds::KEEPS_OFF || may_be_near) && away <= Herds::WAKES + 1 && l[1] <= (c.species == BLAZE ? 11 : world.dimension == NETHER ? 7 : 0) && (world.dimension == NETHER || l[0] - darkness <= 7));
                 } else assert(c.has_home || get(x, y - 1, z) == TURF || lives_here(x, z));
             }
         }
@@ -208,11 +214,39 @@ static void check_other_worlds() {
     std::cout << valley.count(true) << " skeletons in the soul sand valley" << std::endl;
     assert(valley.count(true) > 0 && valley.count(true) <= size_t(Herds::MOST_IN_THE_NETHER) && valley.count(false) == 0);
     for (const Creature &c : valley.creatures.all) assert(c.species == SKELETON);
+
+    // The islands of the End belong to one kind alone.
+    Land isles(12, THE_END, THE_END_BIOME);
+    isles.pass(6000);
+    std::cout << isles.count(true) << " walkers in the End" << std::endl;
+    assert(isles.count(true) >= 8 && isles.count(true) <= size_t(Herds::MOST_IN_THE_END) + 3 && isles.count(false) == 0);
+    for (const Creature &c : isles.creatures.all) assert(c.species == ENDER_WALKER);
+}
+
+// A fortress has guards of its own, and those of the land around it stay outside.
+static void check_fortresses() {
+    std::map<int, int> kinds;
+    int inside = 0;
+    for (const uint32_t seed : { 1u, 738u, 99u }) {
+        Land land(seed, FORTRESS);
+        land.pass(6000);
+        assert(land.count(true) >= 4 && land.count(true) <= size_t(Herds::MOST_IN_A_FORTRESS) + 5 && land.count(false) == 0);
+        for (const Creature &c : land.creatures.all) {
+            const int x = int(std::floor(c.x)), y = int(std::floor(c.y)), z = int(std::floor(c.z));
+            const std::vector<Herds::Kind> &may = land.world.is_fortress(x, y, z) ? Herds::guards() : Herds::hunters_of(land.world.biome(x, y, z));
+            assert(std::any_of(may.begin(), may.end(), [&](const Herds::Kind &kind) { return kind.species == c.species; }));
+            inside += land.world.is_fortress(x, y, z) ? 1 : 0;
+            ++kinds[c.species];
+        }
+    }
+    std::cout << inside << " guards in three fortresses: " << kinds[BLAZE] << " blazes, " << kinds[CHARRED_SKELETON] << " charred skeletons, " << kinds[SKELETON] << " skeletons" << std::endl;
+    assert(inside >= 12 && kinds[BLAZE] > 0 && kinds[CHARRED_SKELETON] > 0);
 }
 
 // Monsters come out of a cage while somebody is near and it is dark around it, by day too, and never more than a few.
 static void check_cages() {
-    for (const auto &[away, is_lit] : std::initializer_list<std::pair<int, bool>>{ { 5, false }, { 25, false }, { 5, true } }) {
+    struct Case { uint16_t cage; int away; bool is_lit, wakes; };
+    for (const auto &[cage, away, is_lit, wakes] : { Case{ CAVE_SPIDER_CAGE, 5, false, true }, { CAVE_SPIDER_CAGE, 25, false, false }, { CAVE_SPIDER_CAGE, 5, true, false }, { SILVERFISH_CAGE, 5, false, true }, { BLAZE_CAGE, 5, false, true } }) {
         Land cave(5, OVERWORLD, PLAINS);
         cave.darkness = 0;
         const int x = int(std::floor(cave.player.x)), z = int(std::floor(cave.player.z)), floor = -20;
@@ -221,14 +255,15 @@ static void check_cages() {
             const bool hall = std::abs(i) <= 30 && std::abs(k) <= 30 && y >= floor && y < floor + 3;
             cave.set(x + i, y, z + k, hall ? (is_lit && y == floor && (i + 60) % 6 == 3 && (k + 60) % 6 == 3 ? TORCH : AIR) : STONE);
         }
-        cave.set(x, floor, z, CAVE_SPIDER_CAGE);
+        cave.set(x, floor, z, cage);
         cave.herds.note_cage(x, floor, z);
         cave.herds.note_cage(x, floor, z);
         assert(cave.herds.cages.size() == 1);
-        const auto spiders = [&] { return std::count_if(cave.creatures.all.begin(), cave.creatures.all.end(), [](const Creature &c) { return c.species == CAVE_SPIDER; }); };
+        const Species species = Herds::kept_in(cage);
+        const auto there = [&] { return std::count_if(cave.creatures.all.begin(), cave.creatures.all.end(), [&](const Creature &c) { return c.species == species; }); };
         cave.may_be_near = true;
         cave.pass(3000);
-        assert(away < Herds::CAGE_WAKES && !is_lit ? spiders() >= 2 && spiders() <= Herds::CAGE_MOST + 3 : spiders() == 0);
+        assert(wakes ? there() >= 2 && there() <= Herds::CAGE_MOST + 3 : there() == 0);
         // Whoever breaks it has peace.
         cave.set(x, floor, z, AIR);
         cave.pass(1);
@@ -274,6 +309,7 @@ int main() {
     check_animals();
     check_hunters();
     check_other_worlds();
+    check_fortresses();
     check_villages();
     check_cages();
     std::cout << "Creatures come, sleep and go as they should" << std::endl;

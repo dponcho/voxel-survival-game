@@ -50,7 +50,12 @@ What he said so far: a creak needs ticks slow enough to count, about 18 in a sec
 make water of everything, so mud and what is large does without them. **Nothing drips or bubbles in the
 Nether but lava**, and there it is thick and slow. Single clicks with an echo sound like drops, too.
 
-Not judged yet: the doors (`things.py`) and the voices of villagers (`villagers.py`), which hum and murmur
+Not judged yet: everything in `strangers.py`, which came with the Nether's fortresses and the End. The model takes the
+breath of a blaze for "Darth Vader breathing" and "a dragon breathing fire", the speech of an ender walker, which runs
+backwards, for "a monster breathing heavily", its cry for "a scary creature screaming", and the last frame for "a portal
+opening". Stone that is pushed over stone needs dry noise alone: with short tones in it the model hears bubbles.
+
+Neither are the doors (`things.py`) and the voices of villagers (`villagers.py`), which hum and murmur
 without words. The model puts "a person humming" first for them, but "a robot voice" is close behind, and
 for the longest one it says "a zombie groaning". What helped: air that goes through one tone of the throat
 after the other instead of all at once, and a little echo from the walls around.

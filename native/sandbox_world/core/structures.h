@@ -2,6 +2,7 @@
 #include "mineshafts.h"
 #include "pieces.h"
 #include "ruins.h"
+#include "strongholds.h"
 #include "villages.h"
 #include <unordered_map>
 
@@ -14,11 +15,11 @@ struct Spread {
     uint32_t salt;
     int reach; // How many blocks beyond its first square it can go on.
 };
-inline constexpr Spread SPREADS[STRUCTURE_KINDS] = {
+inline constexpr Spread SPREADS[OVERWORLD_KINDS] = {
     { 34, 8, 0x601u, 112 }, { 32, 8, 0x602u, 32 }, { 32, 8, 0x603u, 32 }, { 32, 8, 0x604u, 32 }, { 32, 8, 0x605u, 32 }, { 24, 4, 0x606u, 48 },
-    { 40, 15, 0x607u, 32 }, { 1, 0, 0x608u, 112 }, { 1, 0, 0x609u, 16 }, { 1, 0, 0x60au, 16 },
+    { 40, 15, 0x607u, 32 }, { 1, 0, 0x608u, 112 }, { 1, 0, 0x609u, 16 }, { 1, 0, 0x60au, 16 }, { 1, 0, 0x60bu, 144 },
 };
-inline constexpr const char *STRUCTURE_NAMES[STRUCTURE_KINDS] = { "Village", "Desert temple", "Jungle temple", "Igloo", "Swamp hut", "Shipwreck", "Ruined portal", "Mineshaft", "Desert well", "Monster room" };
+inline constexpr const char *STRUCTURE_NAMES[STRUCTURE_KINDS] = { "Village", "Desert temple", "Jungle temple", "Igloo", "Swamp hut", "Shipwreck", "Ruined portal", "Mineshaft", "Desert well", "Monster room", "Stronghold", "Nether fortress" };
 
 // The square of a field in which one may begin.
 inline void start_of(StructureKind kind, uint32_t seed, int field_x, int field_z, int &square_x, int &square_z) {
@@ -37,7 +38,7 @@ inline bool may_begin(StructureKind kind, SquareCache &squares, int square_x, in
     constexpr int FARTHEST = (WORLD_RADIUS - 160) / Square::SIZE;
     if (std::abs(square_x) > FARTHEST || std::abs(square_z) > FARTHEST) return false;
     if (!is_lucky(kind, squares.seed, square_x, square_z)) return false;
-    if (kind == MONSTER_ROOM) return true;
+    if (kind == MONSTER_ROOM || kind == STRONGHOLD) return true;
     const Biome b = biome_of(climate_at(squares.seed, square_x * Square::SIZE + 8, square_z * Square::SIZE + 8));
     switch (kind) {
         case VILLAGE: return b == PLAINS || b == MEADOW || b == DESERT || b == SAVANNA || b == SNOWY_PLAINS || b == TAIGA;
@@ -64,6 +65,7 @@ inline bool plan_structure(StructureKind kind, SquareCache &squares, int square_
         case MINESHAFT: return plan_mineshaft(squares, x, z, chance, out);
         case DESERT_WELL: return plan_well(squares, x, z, chance, out);
         case MONSTER_ROOM: return plan_monster_rooms(squares, x, z, chance, out);
+        case STRONGHOLD: return plan_stronghold(squares.seed, x, z, chance, out) && is_fresh(squares, { out.place.x - 8, out.place.z - 8, 16, 16 }, SINCE_MAZES); // A portal that nobody can get to is of no use.
         default: return false;
     }
 }
@@ -99,18 +101,25 @@ public:
     Found around(SquareCache &squares, int x, int z, int wide, int deep, bool only_on_surface = false) {
         if (plans.size() > MOST) plans.clear();
         Found found;
-        for (int k = 0; k < STRUCTURE_KINDS; ++k) {
+        const auto look = [&](StructureKind kind, int sx, int sz) { if (auto plan = begin_in(kind, squares, sx, sz); plan && plan->touches(x, z, wide, deep)) found.push_back(std::move(plan)); };
+        for (int k = 0; k < STRONGHOLD; ++k) {
             const StructureKind kind = StructureKind(k);
             if (only_on_surface && !is_on_surface(kind)) continue;
-            each_start(kind, squares.seed, { x, z, wide, deep }, [&](int sx, int sz) {
-                if (auto plan = begin_in(kind, squares, sx, sz); plan && plan->touches(x, z, wide, deep)) found.push_back(std::move(plan));
-            });
+            each_start(kind, squares.seed, { x, z, wide, deep }, [&](int sx, int sz) { look(kind, sx, sz); });
         }
+        if (only_on_surface) return found;
+        // There are so few of these that all of them are known.
+        constexpr int REACH = SPREADS[STRONGHOLD].reach;
+        for (const SquarePlace &at : strongholds(squares.seed)) if (Rect{ at.x * Square::SIZE - REACH, at.z * Square::SIZE - REACH, 2 * REACH, 2 * REACH }.touches({ x, z, wide, deep })) look(STRONGHOLD, at.x, at.z);
         return found;
+    }
+    const std::vector<SquarePlace> &strongholds(uint32_t seed) {
+        if (mazes.empty()) mazes = stronghold_squares(seed);
+        return mazes;
     }
 
 private:
-    static bool is_on_surface(StructureKind kind) { return kind != MINESHAFT && kind != MONSTER_ROOM; }
+    static bool is_on_surface(StructureKind kind) { return kind < MINESHAFT || kind == DESERT_WELL; }
     // The squares in which one of a kind may begin that would reach into a rectangle.
     template <class Use>
     static void each_start(StructureKind kind, uint32_t seed, const Rect &r, Use &&use) {
@@ -123,6 +132,7 @@ private:
         }
     }
     std::unordered_map<uint64_t, std::shared_ptr<const Structure>> plans;
+    std::vector<SquarePlace> mazes; // Where the strongholds are.
 };
 inline Structures::Found structures_near(SquareCache &squares, int x, int z, int wide, int deep, bool only_on_surface = false) {
     if (!squares.structures) squares.structures = std::make_shared<Structures>();
@@ -191,7 +201,7 @@ public:
                 if (!bears(block, 0) && y + 1 < box.y + box.size_y && p.block(x, y + 1, z) == KEEP) if (uint16_t &above = box.at(x, y + 1, z); needs_ground(above) && !is_water(above)) above = AIR;
                 if (y < box.y) continue;
                 uint16_t &cell = box.at(x, y, z);
-                if (block == AIR && is_water(cell)) continue;
+                if (block == AIR && is_water(cell) && p.wear != Wear::OLD) continue;
                 if (trails(block) && cell != AIR && !is_loose(cell)) continue; // Vines do not grow in the ground.
                 cell = block;
             }
@@ -220,6 +230,7 @@ private:
     uint16_t block_at(int x, int y, int z) const {
         const uint16_t block = p.block(x, y, z);
         if (block == KEEP) return KEEP;
+        if (p.wear == Wear::OLD) return worn(block, p.wear, hash_cell(squares.seed ^ 0x60fu, x, y, z)); // It has walls all around.
         if (block == AIR) return is_at_water(x, y, z) ? KEEP : block;
         if (p.wear == Wear::NONE) return block;
         if (p.wear == Wear::RUINED) {

@@ -106,4 +106,90 @@ void raise(const Site &site, Put put) {
     for (int b = -1; b <= p.high; ++b) for (int a = -1; a <= p.wide; ++a) if (a < 0 || a == p.wide || b < 0 || b == p.high) put(p.x + (p.along_x ? a : 0), p.y + b, p.z + (p.along_x ? 0 : a), uint16_t(OBSIDIAN));
     for (int b = 0; b < p.high; ++b) for (int a = 0; a < p.wide; ++a) put(p.x + (p.along_x ? a : 0), p.y + b, p.z + (p.along_x ? 0 : a), p.film());
 }
+
+// ---- The End ----
+
+// The portal into the End, as in Java Edition: twelve frames stand around 3 x 3 cells, without corners.
+// Once there is an eye in every one of them, the film fills the middle.
+template <class Visit>
+void each_frame(int x, int z, Visit visit) {
+    for (int i = -1; i <= 1; ++i) { visit(x + i, z - 2); visit(x + i, z + 2); visit(x - 2, z + i); visit(x + 2, z + i); }
+}
+// The middle of the ring that a frame belongs to, if there is an eye in all of its frames.
+template <class Get>
+bool ring_around(const Get &get, int x, int y, int z, int (&middle)[2]) {
+    bool found = false;
+    // The middle is as far from a frame as that is from the middle.
+    each_frame(x, z, [&](int i, int k) {
+        bool is_whole = !found;
+        if (is_whole) each_frame(i, k, [&](int a, int c) { is_whole = is_whole && get(a, y, c) == END_FRAME_FILLED; });
+        if (!is_whole) return;
+        found = true;
+        middle[0] = i;
+        middle[1] = k;
+    });
+    return found;
+}
+template <class Put>
+void open_ring(int x, int y, int z, Put put) {
+    for (int k = -1; k <= 1; ++k) for (int i = -1; i <= 1; ++i) put(x + i, y, z + k, uint16_t(END_PORTAL));
+}
+
+// Whoever goes through it arrives on the coast of the island, on a platform of 5 x 5 blocks of obsidian
+// that is made anew every time, with three free blocks above it. In Java Edition it is always at X 100,
+// Y 49 and Z 0, and in our land that would be below the island.
+constexpr int NO_GROUND = -1;
+// The highest first free cell above the ground in a square around a place, or NO_GROUND if the ground
+// is missing somewhere in it. "ground(x, z)" gives the same for one column.
+template <class Ground>
+int level_around(const Ground &ground, int x, int z, int reach) {
+    int level = NO_GROUND;
+    for (int k = -reach; k <= reach; ++k) for (int i = -reach; i <= reach; ++i) {
+        const int here = ground(x + i, z + k);
+        if (here == NO_GROUND) return NO_GROUND;
+        level = std::max(level, here);
+    }
+    return level;
+}
+struct Arrival {
+    static constexpr int FROM = 100, REACH = 2;
+    int x = FROM, y = 49, z = 0; // The cell in which one stands.
+    template <class Ground>
+    static Arrival find(const Ground &ground) {
+        for (int x = FROM; x > 0; --x) if (const int y = level_around(ground, x, 0, REACH); y != NO_GROUND) return { x, y, 0 };
+        return {};
+    }
+    template <class Put>
+    void raise(Put put) const {
+        for (int j = -1; j < 3; ++j) for (int k = -REACH; k <= REACH; ++k) for (int i = -REACH; i <= REACH; ++i) put(x + i, y + j, z + k, uint16_t(j < 0 ? OBSIDIAN : AIR));
+    }
+};
+
+// There is no dragon to be beaten yet, so the way back stands open from the start: the same ring of
+// frames on the ground in the middle of the main island. Nobody can break it. The game sets it up
+// when somebody comes near, in worlds of earlier versions as well.
+struct WayBack {
+    static constexpr int REACH = 3, HIGH = 5; // So far around its middle it changes something, and so high.
+    static constexpr int SPACING = 8, RINGS = 3; // Where somebody has built something, it stands a little farther out.
+    // "y" is the first free cell above the highest ground there (see level_around). "get" gives the blocks that are there.
+    template <class Get, class Put>
+    static void raise(const Get &get, int x, int y, int z, Put put) {
+        for (int k = -REACH; k <= REACH; ++k) for (int i = -REACH; i <= REACH; ++i) {
+            if (std::abs(i) == REACH && std::abs(k) == REACH) continue;
+            put(x + i, y - 1, z + k, uint16_t(OBSIDIAN));
+            for (int j = y - 2; j > y - 2 - HIGH && get(x + i, j, z + k) == AIR; --j) put(x + i, j, z + k, uint16_t(END_STONE));
+            for (int j = y; j < y + HIGH; ++j) put(x + i, j, z + k, uint16_t(AIR));
+        }
+        for (const int k : { -2, 2 }) for (const int i : { -2, 2 }) { put(x + i, y, z + k, uint16_t(OBSIDIAN)); put(x + i, y + 1, z + k, uint16_t(END_ROD_UP)); }
+        each_frame(x, z, [&](int i, int k) { put(i, y, k, uint16_t(END_FRAME_FILLED)); });
+        open_ring(x, y, z, put);
+    }
+    // Calls visit(x, z) for one possible middle after the other, until it returns true.
+    template <class Visit>
+    static bool each_place(Visit visit) {
+        for (int ring = 0; ring <= RINGS; ++ring) for (int k = -ring; k <= ring; ++k) for (int i = -ring; i <= ring; ++i)
+            if (std::max(std::abs(i), std::abs(k)) == ring && visit(i * SPACING, k * SPACING)) return true;
+        return false;
+    }
+};
 } // namespace cairn

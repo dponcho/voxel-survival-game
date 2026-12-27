@@ -27,6 +27,9 @@ enum class Noise : uint8_t {
     FIZZES,  // Lava has met water.
     POPS,    // A bubble in lava.
     SWINGS,  // Somebody opens a door, or shuts it: "strength" is 1 or 0.
+    SCREAMS, // An ender walker has noticed that somebody stares at it.
+    VANISHES, // It is somewhere else from now on. This is where it was, and then where it is.
+    SHATTERS, // An eye of ender has come to its end.
     COUNT
 };
 struct Noises {
@@ -64,11 +67,11 @@ public:
             const uint16_t block = get(at[0], at[1], at[2]);
             Kind kind = KINDS;
             if (block == FIRE || block == SOUL_FIRE) kind = FIRE_BURNS;
-            else if (is_portal(block)) kind = PORTAL_HUMS;
+            else if (is_portal(block) || is_pool(block)) kind = PORTAL_HUMS;
             else if (liquid_in(block) == Liquid::WATER && !is_source(block)) kind = WATER_RUNS;
             else if (liquid_in(block) == Liquid::LAVA && get(at[0], at[1] + 1, at[2]) == AIR) kind = LAVA_BOILS;
             if (kind == KINDS) continue;
-            if (kind == PORTAL_HUMS && films.size() < 32) films.push_back({ { at[0], at[1], at[2] } });
+            if (is_portal(block) && films.size() < 32) films.push_back({ { at[0], at[1], at[2] } });
             const double a = at[0] + 0.5 - x, b = at[1] + 0.5 - y, c = at[2] + 0.5 - z, close = 1 - std::sqrt(a * a + b * b + c * c) / (WIDE + 1);
             if (close <= 0) continue;
             const double weight = close * close;

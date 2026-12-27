@@ -26,17 +26,19 @@ constexpr int dims(uint16_t block) {
 }
 constexpr int shines(uint16_t block) {
     switch (block) {
-        case GLOWSTONE: case FUNGUS_LIGHT: case FIRE: case LANTERN: case LANTERN_HUNG: return 15;
+        case GLOWSTONE: case FUNGUS_LIGHT: case FIRE: case LANTERN: case LANTERN_HUNG: case END_PORTAL: case END_GATEWAY: return 15;
         case TORCH: case TORCH_WEST: case TORCH_EAST: case TORCH_NORTH: case TORCH_SOUTH: case GLOW_BERRIES: return 14;
+        case END_ROD_WEST: case END_ROD_EAST: case END_ROD_NORTH: case END_ROD_SOUTH: case END_ROD_UP: case END_ROD_DOWN: return 14;
         case BURNING_FURNACE_WEST: case BURNING_FURNACE_EAST: case BURNING_FURNACE_NORTH: case BURNING_FURNACE_SOUTH: return 13;
         case SEA_PICKLES: return 12;
         case PORTAL_X: case PORTAL_Z: return 11;
         case SOUL_FIRE: case CRYING_OBSIDIAN: return 10;
         case LICHEN: case LICHEN_WEST: case LICHEN_EAST: case LICHEN_NORTH: case LICHEN_SOUTH: case LICHEN_ABOVE: return 7;
+        case ENDER_CHEST_WEST: case ENDER_CHEST_EAST: case ENDER_CHEST_NORTH: case ENDER_CHEST_SOUTH: return 7;
         case SCULK_CATALYST: return 6;
         case CRYSTALS: case HANGING_CRYSTALS: return 5;
         case MAGMA: return 3;
-        case BROWN_MUSHROOM: case SCULK_SENSOR: return 1;
+        case BROWN_MUSHROOM: case SCULK_SENSOR: case END_FRAME: case END_FRAME_FILLED: return 1;
         default: return is_lava(block) ? 15 : 0;
     }
 }

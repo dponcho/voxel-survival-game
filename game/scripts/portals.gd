@@ -3,7 +3,9 @@ extends RefCounted
 # Portals between the overworld and the Nether, by the rules of Java Edition (see
 # core/portals.h): lighting one with flint and steel, standing in its film, and finding the
 # one on the other side, or building it. The world remembers which ones there are, and saves
-# that together with the player.
+# that together with the player. The way into the End is a ring of frames in a stronghold, with
+# an eye in each of them, and eyes that somebody lets go fly towards the nearest one. There is
+# no dragon, so the way back from there stands open.
 const World = preload("res://scripts/explore_world.gd")
 const Items = preload("res://scripts/items.gd")
 const Sounds = preload("res://scripts/sounds.gd")
@@ -12,6 +14,10 @@ const COOLS := 4.0 # So many times faster that is undone outside.
 const REACH: Array[int] = [128, 16] # How far aside from where one comes out another portal may stand, in the overworld and in the Nether.
 const EDGE_M := 40.0 # Nobody comes out closer to the edge of a world.
 static var LIGHTER := Items.find("Flint and steel")
+static var FIRE_CHARGE := Items.find("Fire charge") # It lights the same, but only once.
+static var EYE := Items.find("Eye of ender")
+static var FRAME := Items.find("End portal frame")
+static var STRONGHOLD := CairnWorld.list_structures().find("Stronghold")
 static var FIRE := World.BLOCKS.find_custom(func(block: Dictionary) -> bool: return block.name == "Fire")
 static var SOUL_FIRE := World.BLOCKS.find_custom(func(block: Dictionary) -> bool: return block.name == "Soul fire")
 static var FEEDS_SOUL_FIRE: Array = ["Soul sand", "Soul soil"].map(Items.find)
@@ -23,6 +29,9 @@ var inside := 0.0 # For how many seconds the player has stood in one.
 var spent := false # They came out of it and have not left it yet.
 # While the player is on the way: X, Y and Z of where they should come out, 1 if the portal behind them runs along X, and then the portal they are taken to, if there is one already.
 var passage: Array = []
+var enters := false # They are on the way into the End.
+var way_back: Variant = null # The cell above the way out of the End, as soon as they have been near it.
+var looks := 0.0 # Until they look for it again.
 
 func _init(of: Node3D) -> void:
 	game = of
@@ -41,12 +50,40 @@ func strike(slot: int) -> bool:
 	else:
 		_remember(world.blocks.dimension, made)
 		Sounds.play_at("portal_light", _middle(made))
-	Sounds.play("strike_flint")
-	game.wear_out(slot, 1)
+	if game.bag.slots[slot].x == FIRE_CHARGE:
+		Sounds.play("fireball")
+		game.bag.use(slot)
+	else:
+		Sounds.play("strike_flint")
+		game.wear_out(slot, 1)
 	game.strike_with(slot)
 	return true
 
+# Puts an eye into a frame, or lets it fly. Returns whether there was anything to do.
+func use_eye(slot: int) -> bool:
+	var world: World = game.world
+	if game.target != null and game.target_block == FRAME:
+		var cell: Vector3i = game.target.position
+		var outcome := world.blocks.fill_frame(world.terrain, cell)
+		if outcome == 0: return false
+		Sounds.play_at("frame_fill", Vector3(cell) + Vector3.ONE * 0.5)
+		if outcome == 2: Sounds.play("end_portal_open")
+	else:
+		var goal: Variant = world.blocks.find_structure(STRONGHOLD, Vector3i(game.player.floor())) if world.blocks.dimension == CairnWorld.OVERWORLD else null
+		if goal == null: return false
+		world.blocks.send_eye(game.player + Vector3.UP * 0.9, World.standing_on(goal))
+		Sounds.play("eye_throw")
+	game.bag.use(slot)
+	game.strike_with(slot)
+	return true
+
+# Whether the land at the other end has to be made ready before the player arrives.
+func is_under_way() -> bool:
+	return enters or not passage.is_empty()
+
 func live(delta: float) -> void:
+	_look_for_way_back(delta)
+	if game.survival.touches(CairnLife.IN_POOL) and not game.rest.is_down(): return _drop_in()
 	if not game.survival.touches(CairnLife.IN_PORTAL) or game.rest.is_down():
 		inside = maxf(inside - COOLS * delta, 0)
 		spent = false
@@ -61,6 +98,23 @@ func share() -> float:
 # The view sways a little meanwhile.
 func sway() -> float:
 	return share() * share() * 0.09 * sin(inside * 2.7)
+
+# The film that lies flat takes along whoever touches it at once: into the End, and from there home.
+func _drop_in() -> void:
+	inside = 0
+	game.close_screen()
+	Sounds.play("portal_pass")
+	if game.world.blocks.dimension == CairnWorld.THE_END: return game.go_home(game.Return.FROM_THE_END)
+	enters = true
+	game.pass_to(CairnWorld.THE_END, World.standing_on(game.blocks_of(CairnWorld.THE_END).get_arrival()))
+
+# Whoever comes near the middle of the End finds the way back there.
+func _look_for_way_back(delta: float) -> void:
+	if way_back != null or game.world.blocks.dimension != CairnWorld.THE_END: return
+	looks -= delta
+	if looks > 0: return
+	looks = 1
+	way_back = game.world.blocks.raise_way_back(game.world.terrain)
 
 func _go_through() -> void:
 	var here: int = game.world.blocks.dimension
@@ -96,6 +150,14 @@ func _head_for(there: CairnWorld.Dimension) -> void:
 func arrive() -> bool:
 	var world: World = game.world
 	var there := world.blocks.dimension
+	if enters:
+		enters = false
+		world.blocks.raise_arrival(world.terrain)
+		game.player = World.standing_on(world.blocks.get_arrival())
+		game.camera.rotation = Vector3(0, PI / 2, 0) # Towards the middle of the island.
+		game.unsaved_seconds = INF
+		game.notice("The way back stands in the middle of the island", 8)
+		return true
 	var portal: Array = passage[4] if passage.size() > 4 else []
 	if not portal.is_empty() and not world.blocks.has_portal(world.terrain, portal):
 		known[there].erase(portal)
@@ -121,10 +183,11 @@ static func _middle(portal: Array) -> Vector3:
 	return Vector3(portal[0] + (half if portal[3] == 1 else 0.5), portal[1] + 0.05, portal[2] + (0.5 if portal[3] == 1 else half))
 
 func describe() -> Dictionary:
-	return {"known": known, "passage": passage, "spent": spent}
+	return {"known": known, "passage": passage, "spent": spent, "enters": enters}
 
 func restore(saved: Dictionary) -> void:
 	var whole := func(numbers: Array) -> Array: return numbers.map(func(number: Variant) -> Variant: return int(number) if not number is Array else number.map(func(each: float) -> int: return int(each)))
 	if saved.has("known"): known = saved.known.map(func(some: Array) -> Array: return some.map(whole))
 	passage = whole.call(saved.get("passage", []))
 	spent = saved.get("spent", false)
+	enters = saved.get("enters", false)

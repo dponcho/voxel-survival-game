@@ -28,6 +28,7 @@ void CairnWorld::bind_touch() {
     ClassDB::bind_static_method("CairnWorld", D_METHOD("takes_in", "there", "slab", "side", "height"), &CairnWorld::takes_in);
     ClassDB::bind_method(D_METHOD("who_is_in_the_way", "terrain", "position", "block", "body"), &CairnWorld::who_is_in_the_way);
     ClassDB::bind_method(D_METHOD("open_by_hand", "terrain", "position", "facing"), &CairnWorld::open_by_hand);
+    ClassDB::bind_method(D_METHOD("make_room", "terrain", "feet"), &CairnWorld::make_room);
 }
 
 Vector3 CairnWorld::move_body(Object *object, Vector3 feet, Vector3 step, bool on_ground) {
@@ -105,6 +106,15 @@ int CairnWorld::who_is_in_the_way(Object *object, Vector3i at, int block, AABB b
         for (const cairn::Creature &c : creatures.all) if (c.dying == 0 && cairn::overlap(box, c.box())) found = 2;
     }
     return found;
+}
+Variant CairnWorld::make_room(Object *object, Vector3 place) {
+    VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_NULL_V(terrain, Variant());
+    Land land(*this, *terrain);
+    double feet[3] = { place.x, place.y, place.z };
+    // A little wider than the body is, so that nobody gets stuck.
+    if (!cairn::make_room([&land](int x, int y, int z) { return land.get(x, y, z); }, feet, cairn::BODY_WIDE + 2 * MARGIN.gap, cairn::BODY_HIGH + MARGIN.gap)) return Variant();
+    return Vector3(real_t(feet[0]), real_t(feet[1] + MARGIN.gap), real_t(feet[2]));
 }
 bool CairnWorld::open_by_hand(Object *object, Vector3i at, int facing) {
     VoxelTerrain *terrain = to_terrain(object, this);

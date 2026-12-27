@@ -24,7 +24,10 @@ static var SPECIES: Array = CairnWorld.list_creatures()
 static var BOW := Items.find("Bow")
 static var SHIELD := Items.find("Shield")
 static var ARROW := Items.find("Arrow")
-static var THROWS: Array[int] = [Items.find("Egg"), Items.find("Snowball")]
+static var PEARL := Items.find("Ender pearl")
+static var THROWS: Array[int] = [Items.find("Egg"), Items.find("Snowball"), PEARL]
+const PEARL_TICKS := 20.0 # Until one can throw the next one,
+const PEARL_HURTS := 5.0 # and what it costs to follow one, as a fall.
 
 var game: Node3D
 var rested := INF # Ticks since the last blow, or since something else came into the hand,
@@ -38,6 +41,7 @@ var resting := 0.0
 var drawn := -1.0 # For how many ticks the player has been drawing a bow. Below 0 they are not.
 var raised := -1.0 # The same for a shield.
 var at := 0 # In which slot the bow or the shield is.
+var since_pearl := INF # Ticks since the last pearl.
 
 func _init(of: Node3D) -> void:
 	game = of
@@ -113,6 +117,7 @@ func focus() -> float:
 
 func live(delta: float) -> void:
 	rested += delta * TICKS
+	since_pearl += delta * TICKS
 	if with != game.in_hand():
 		with = game.in_hand()
 		rested = 0
@@ -161,6 +166,9 @@ func use(slot: int) -> bool:
 		raised = 0
 		at = slot
 	elif item in THROWS:
+		if item == PEARL:
+			if since_pearl < PEARL_TICKS: return true
+			since_pearl = 0
 		_send(item, THROWN, false)
 		Sounds.play("throw")
 		game.bag.use(slot)
@@ -206,11 +214,27 @@ func suffer() -> void:
 		var hurts: bool = by != CairnLife.UNHURT and game.survival.life.hurt(by, blow[1])
 		if hurts: game.survival.lean(blow[2])
 		if hurts and blow[5] > 0: game.survival.life.poison(blow[5])
+		if hurts and blow[6] > 0: game.survival.life.wither(blow[6])
+		if hurts and blow[7] > 0: game.survival.life.catch_fire(blow[7])
 		if hurts or by in [CairnLife.UNHURT, CairnLife.BURST, CairnLife.BLAST]: _push(blow[3])
 
 func _push(way: Vector3) -> void:
 	pushed = (pushed / 2 + Vector2(way.x, way.z) * TICKS * CARRIED).limit_length(HARDEST * 3)
 	if way.y > 0: game.vertical = maxf(game.vertical, minf(way.y, 1.0) / JUMP * game.JUMP_SPEED)
+
+# A pearl has come down, and whoever has thrown it is there.
+func follow_pearl(place: Vector3) -> void:
+	var there: Variant = game.world.blocks.make_room(game.world.terrain, place)
+	if there == null or game.survival.is_dead() or game.rest.is_down(): return
+	Sounds.play_at("vanish", game.player + Vector3.UP)
+	game.player = there
+	game.vertical = 0
+	game.eye_lag = 0
+	game.survival.fallen = 0
+	pushed = Vector2.ZERO
+	game._sync_pose()
+	Sounds.play("vanish")
+	if game.survival.on: game.survival.life.hurt(CairnLife.FALL, PEARL_HURTS)
 
 # How much of the player's own will is left while something throws them.
 func will() -> float:

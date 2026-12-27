@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Draws what flies through the air besides pieces of blocks into game/art/specks.png: sparks,
-hearts and embers, smoke, the arc of a blow that sweeps, and the fire of something that bursts.
+hearts, embers and the motes of the End, smoke, the arc of a blow that sweeps, and the fire of something that
+bursts.
 
 Ten pictures lie beside each other, 16 pixels each, in the order in which chips.h counts them:
-one with a row of four small ones each for sparks, hearts and embers, one with four puffs of
+one with a row of four small ones each for sparks, hearts, embers and motes, one with four puffs of
 smoke, four of the arc and four of the fire. In each row time goes from left to right.
 
 All of it is original work. Run it with: python3 tools/art/draw_specks.py
@@ -19,6 +20,7 @@ SIZE, PICTURES = 16, 10
 SPARKS = [("w..w .ww. .ww. w..w", {"w": "fff3b8"}), (".y.. ywy. .y.. ....", {"w": "fffbe6", "y": "f7d060"}), (".... .y.. .... ....", {"y": "f7d060"}), (".... .y.. .... ....", {"y": "c98a2c"})]
 HEARTS = [("r..r rrrr .rr. ....", {"r": "b3202c"}), ("r..r rrrr .rr. ....", {"r": "8e1722"}), ("r..r .rr. .... ....", {"r": "701019"}), (".... .rr. .... ....", {"r": "4e0b12"})]
 EMBERS = [(".yy. ywwy ywwy .yy.", {"w": "fff0a8", "y": "ffab3a"}), (".yy. yooy yooy .yy.", {"o": "ffc454", "y": "f0701e"}), (".oo. .oo. .... ....", {"o": "d8481a"}), (".... .o.. .... ....", {"o": "7c2412"})]
+MOTES = [(".vv. vwtv vtwv .vv.", {"w": "effff9", "t": "9ff0de", "v": "8f6fe0"}), (".v.. vtv. .v.. ....", {"t": "9ff0de", "v": "7a5bd0"}), (".v.. vv.. .... ....", {"v": "6a4cc0"}), (".... .v.. .... ....", {"v": "4d3692"})]
 
 
 def smoke(sheet, left):
@@ -70,7 +72,7 @@ def fireball(sheet, left, step):
 
 def main():
     sheet = Image.new("RGBA", (SIZE * PICTURES, SIZE))
-    for row, frames in enumerate((SPARKS, HEARTS, EMBERS)):
+    for row, frames in enumerate((SPARKS, HEARTS, EMBERS, MOTES)):
         for step, (rows, colours) in enumerate(frames):
             for y, line in enumerate(rows.split()):
                 for x, letter in enumerate(line):
