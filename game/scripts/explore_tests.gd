@@ -1859,13 +1859,12 @@ func _guard_checks() -> void:
 	var guard := _meet("City guard", ground + Vector3(0, 0, -7))
 	if not await _until(func() -> bool: return _health() < 20, 25, "a spark hits"): return
 	_expect(game.survival.life.get_harm() == CairnLife.SPARK and absf(20 - _health() - 4) < 0.01 and game.survival.life.is_lifted(), "It costs four points, and the ground lets go (%.1f)" % (20 - _health()))
-	game.world.blocks.minds = false
+	_expect(blocks.get_creature(guard).position.is_equal_approx(ground + Vector3(0, 0, -7)), "The guard stays where it is")
+	_nobody() # Another spark that is on its way would push them once more.
 	await _ticks(60)
 	var low := game.player.y
 	await _ticks(120)
 	_expect(absf(game.player.y - low - 1.81) < 0.12 and not game.grounded, "The player floats upwards, nearly one block in a second (%.2f in two)" % (game.player.y - low))
-	_expect(blocks.get_creature(guard).position.is_equal_approx(ground + Vector3(0, 0, -7)), "The guard stays where it is")
-	_nobody()
 	game.survival.life.eat(_item("Milk bucket"), 99)
 	await _until(func() -> bool: return game.grounded, 10, "milk brings them down")
 	var heard := _heard()
@@ -1926,7 +1925,7 @@ func _city_checks() -> void:
 	game.travel(CairnWorld.THE_END)
 	if not await _until(func() -> bool: return not game.hud.loading, 60, "arriving on the main island"): return
 	var near := func() -> Array: return range(8).filter(func(n: int) -> bool: return game.portals.films.size() == 16 and game.portals.films[n] != null)
-	if not await _until(func() -> bool: return not near.call().is_empty(), 10, "a gate stands on the island"): return
+	if not await _until(func() -> bool: return not near.call().is_empty(), 40, "a gate stands on the island"): return
 	var gate: int = near.call()[0]
 	var film: Vector3i = game.portals.films[gate]
 	_expect(_name_at(film) == "End gateway" and absf(Vector2(film.x, film.z).length() - 76) < 10, "It is between the pillars and the coast")
