@@ -1,82 +1,91 @@
 extends Control
 
-const REQUIRED_CLASSES: Array[StringName] = [
-	&"VoxelTerrain", &"VoxelMesherBlocky", &"VoxelBoxMover", &"SandboxWorld"
-]
+# Opens the menu and starts what the player picks. Automated checks use the same
+# entry points through a command-line option after "--".
+const Menu = preload("res://scripts/explore_menu.gd")
+const Explore = preload("res://scripts/explore.gd")
+const PerformanceCheck = preload("res://scripts/performance_check.gd")
+const Settings = preload("res://scripts/settings.gd")
+const WorldMenu = preload("res://scripts/world_menu.gd")
+const Worlds = preload("res://scripts/worlds.gd")
+const Sounds = preload("res://scripts/sounds.gd")
+var home: Menu
+var worlds: WorldMenu
+var session: Node
 var build_info: Dictionary = {}
-
+var quitting := false # The window was closed: leave the world properly first.
 
 func _ready() -> void:
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://build_info.json"))
-	if parsed is Dictionary:
-		build_info = parsed
-	$Margin/Content/Build.text = "Build %s\nGodot %s • Renderer: %s (%s)" % [
-		str(build_info.get("game_commit", "unavailable")).left(12),
-		Engine.get_version_info().get("string", "unavailable"),
-		RenderingServer.get_current_rendering_method(), DisplayServer.get_name()
-	]
-	$Margin/Content/Check.pressed.connect(_interactive_check)
-	$Margin/Content/Quit.pressed.connect(func() -> void: get_tree().quit())
-	$Margin/Content/Check.grab_focus()
-	if "--self-test" in OS.get_cmdline_user_args():
-		var report: Dictionary = await _self_test()
+	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://build_info.json")) if FileAccess.file_exists("res://build_info.json") else null
+	if saved is Dictionary: build_info = saved
+	var options := OS.get_cmdline_user_args()
+	if "--self-test" in options:
+		var report: Dictionary = await preload("res://scripts/self_test.gd").run(self, build_info)
 		print("CAIRN_SELF_TEST=" + JSON.stringify(report))
-		get_tree().quit(0 if report["passed"] else 1)
+		get_tree().quit(0 if report.passed else 1)
+		return
+	if "--explore-check" in options or "--save-check" in options or "--performance-check" in options:
+		Settings.remember = false
+		Worlds.home = "user://checks/worlds"
+	else: Settings.restore()
+	Worlds.build = str(build_info.get("game_commit", "local")).left(12)
+	get_tree().auto_accept_quit = false
+	for option: String in options:
+		if option.begins_with("--render-distance="): Settings.set_render_distance(float(option.get_slice("=", 1)))
+	add_child(Sounds.new())
+	home = Menu.new()
+	home.build = "Build " + Worlds.build
+	add_child(home)
+	worlds = WorldMenu.new()
+	worlds.hide()
+	add_child(worlds)
+	home.play.connect(func() -> void:
+		home.hide()
+		worlds.show()
+		worlds.open())
+	worlds.back.connect(func() -> void:
+		worlds.hide()
+		home.show()
+		home.start.grab_focus())
+	worlds.picked.connect(play)
+	home.check.connect(func() -> void: _open(PerformanceCheck.new()))
+	if "--explore-check" in options:
+		add_child(load("res://scripts/explore_tests.gd").new())
+	elif "--save-check" in options:
+		add_child(load("res://scripts/save_tests.gd").new())
+	elif "--performance-check" in options:
+		_open(PerformanceCheck.new())
 
+func play(folder: String) -> void:
+	var why: Array[String] = []
+	var save := Worlds.open(folder, why)
+	if save == null:
+		worlds.open()
+		worlds.problem = why[0]
+		return
+	var game := Explore.new()
+	game.save = save
+	game.title = CairnSave.look(ProjectSettings.globalize_path(folder.path_join(Worlds.FILE))).name
+	_open(game)
 
-func _interactive_check() -> void:
-	$Margin/Content/Check.disabled = true
-	var report: Dictionary = await _self_test()
-	$Margin/Content/Result.text = (
-		"Startup check passed. Native modules are ready. Performance remains unverified."
-		if report["passed"] else "Startup check failed: " + str(report["errors"])
-	)
-	$Margin/Content/Check.disabled = false
+func _open(started: Node) -> void:
+	if is_instance_valid(session): return
+	home.hide()
+	worlds.hide()
+	session = started
+	session.connect("leave", _close, CONNECT_ONE_SHOT)
+	add_child(session)
 
+func _close() -> void:
+	session.queue_free()
+	await session.tree_exited
+	session = null
+	if quitting: get_tree().quit()
+	home.show()
+	home.start.grab_focus()
 
-func _self_test() -> Dictionary:
-	var errors: Array[String] = []
-	for class_name_value: StringName in REQUIRED_CLASSES:
-		if not ClassDB.can_instantiate(class_name_value):
-			errors.append("Missing native class: " + str(class_name_value))
-	if not errors.is_empty():
-		return {"passed": false, "errors": errors}
-	var entry: RefCounted = ClassDB.instantiate(&"SandboxWorld")
-	var identity: Dictionary = entry.call("get_build_identity")
-	for key: String in ["engine_inputs", "godot_commit", "voxel_commit"]:
-		if identity.get(key, "") != build_info.get(key, "missing"):
-			errors.append("Build identity mismatch: " + key)
-	var terrain: Node3D = ClassDB.instantiate(&"VoxelTerrain")
-	terrain.set("generate_collisions", false)
-	var mesher: Resource = ClassDB.instantiate(&"VoxelMesherBlocky")
-	terrain.set("mesher", mesher)
-	var mover: RefCounted = ClassDB.instantiate(&"VoxelBoxMover")
-	if mover == null or terrain.get("generate_collisions") != false:
-		errors.append("Voxel collision configuration failed")
-	add_child(terrain)
-	await get_tree().process_frame
-	if not terrain.is_inside_tree():
-		errors.append("Native terrain did not enter the scene tree")
-	terrain.queue_free()
-	await get_tree().process_frame
-	if VoxelEngine.get_thread_count() != 1:
-		errors.append("Expected exactly one terrain worker")
-	if ProjectSettings.get_setting("rendering/renderer/rendering_method") != "gl_compatibility":
-		errors.append("Compatibility renderer is not configured")
-	var probe_path: String = "user://m0-startup-probe.tmp"
-	var probe: FileAccess = FileAccess.open(probe_path, FileAccess.WRITE)
-	if probe == null:
-		errors.append("Default data directory is not writable")
-	else:
-		probe.store_string("Cairn M0")
-		probe.close()
-		if FileAccess.get_file_as_string(probe_path) != "Cairn M0":
-			errors.append("Data directory readback failed")
-		DirAccess.remove_absolute(probe_path)
-	return {
-		"passed": errors.is_empty(), "errors": errors, "identity": identity,
-		"game_commit": build_info.get("game_commit", "unavailable"),
-		"display": DisplayServer.get_name(), "terrain_workers": VoxelEngine.get_thread_count(),
-		"renderer": RenderingServer.get_current_rendering_method(),
-		"target_performance": "not_run"
-	}
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_WM_CLOSE_REQUEST: return
+	quitting = true
+	if is_instance_valid(session) and session is Explore: session._leave()
+	else: get_tree().quit()

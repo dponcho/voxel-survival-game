@@ -1,0 +1,86 @@
+[
+  {
+    "path": "terrain/fixed_lod/voxel_mesh_block_vt.h",
+    "why": "Number each requested mesh.",
+    "old": "\tbool is_in_update_list = false;",
+    "replacement": "\tbool is_in_update_list = false;\n\tuint64_t cairn_revision = 0;"
+  },
+  {
+    "path": "meshers/mesh_block_task.h",
+    "why": "Carry the number through the worker.",
+    "old": "\tuint8_t lod_index = 0;",
+    "replacement": "\tuint8_t lod_index = 0;\n\tuint64_t cairn_revision = 0;"
+  },
+  {
+    "path": "engine/voxel_engine.h",
+    "why": "Carry the number back.",
+    "old": "\t\tVoxelMesher::Output surfaces;",
+    "replacement": "\t\tVoxelMesher::Output surfaces;\n\t\tuint64_t cairn_revision = 0;"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "Carry the number through the worker.",
+    "old": "\t\ttask->mesh_block_position = mesh_block_pos;",
+    "replacement": "\t\ttask->mesh_block_position = mesh_block_pos;\n\t\ttask->cairn_revision = mesh_block->cairn_revision;"
+  },
+  {
+    "path": "meshers/mesh_block_task.cpp",
+    "why": "Carry the number back.",
+    "old": "\t\t\to.position = mesh_block_position;",
+    "replacement": "\t\t\to.position = mesh_block_position;\n\t\t\to.cairn_revision = cairn_revision;"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "A changed region gets a new number, which makes older results stale.",
+    "old": "if (data_available) {\n\t\t// Regardless of if the updater is updating the block already,",
+    "replacement": "if (data_available) {\n\t\tmesh_block.cairn_revision = ++cairn::next_revision;\n\t\tcairn::edit_visibility.revision_changed({ mesh_block.position.x,\n\t\t\t\t\t\t\t\t\t\t\t\t\t\tmesh_block.position.y,\n\t\t\t\t\t\t\t\t\t\t\t\t\t\tmesh_block.position.z,\n\t\t\t\t\t\t\t\t\t\t\t\t\t\tmesh_block.cairn_revision },\n\t\t\t\tcairn::now_usec());\n\t\t// Regardless of if the updater is updating the block already,"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "Throw away stale results, and ask again for a dropped one that is still wanted.",
+    "old": "\t\t\tif (data.type == VoxelEngine::BlockMeshOutput::TYPE_MESHED && data.visual_was_required &&\n\t\t\t\t!data.has_mesh_resource) {\n\t\t\t\tfor (; surface_index",
+    "replacement": "\t\t\tVoxelMeshBlockVT *block = self->_mesh_map.get_block(data.position);\n\t\t\tif (block == nullptr || block->cairn_revision != data.cairn_revision) {\n\t\t\t\t++cairn::stale_results;\n\t\t\t\treturn;\n\t\t\t}\n\t\t\tif (data.type == VoxelEngine::BlockMeshOutput::TYPE_DROPPED) {\n\t\t\t\tself->try_schedule_mesh_update(*block);\n\t\t\t\treturn;\n\t\t\t}\n\t\t\tif (data.type == VoxelEngine::BlockMeshOutput::TYPE_MESHED && data.visual_was_required &&\n\t\t\t\t!data.has_mesh_resource) {\n\t\t\t\tfor (; surface_index"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "A region that already shows a mesh was changed by the player. It may use more of the frame, so that the change shows at once.",
+    "old": "if (!cairn::work.may_upload(bytes) && !cairn::shutting_down) {",
+    "replacement": "if (!(block->is_loaded ? cairn::work.may_show_change() : cairn::work.may_upload(bytes)) && !cairn::shutting_down) {"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "An edit is visible once its mesh reaches the renderer.",
+    "old": "\t\t\tcairn::TimedWork timing(cairn::TerrainWork::APPLY);\n\t\t\tself->apply_mesh_update(data);",
+    "replacement": "\t\t\tcairn::TimedWork timing(cairn::TerrainWork::APPLY);\n\t\t\tself->apply_mesh_update(data);\n\t\t\tcairn::edit_visibility.mesh_submitted(\n\t\t\t\t\t{ data.position.x, data.position.y, data.position.z, data.cairn_revision }, cairn::now_usec()\n\t\t\t);"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "Note which regions an edit has to redraw.",
+    "old": "\t\t\ttry_schedule_mesh_update(*block);\n\t\t}\n\t});",
+    "replacement": "\t\t\ttry_schedule_mesh_update(*block);\n\t\t\tif (block->mesh_viewers.get() > 0 && block->is_in_update_list) {\n\t\t\t\tcairn::edit_visibility.target({ pos.x, pos.y, pos.z, block->cairn_revision }, cairn::now_usec());\n\t\t\t}\n\t\t}\n\t});"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "An unloaded region can no longer show an edit.",
+    "old": "void VoxelTerrain::unload_mesh_block(Vector3i bpos) {",
+    "replacement": "void VoxelTerrain::unload_mesh_block(Vector3i bpos) {\n\tcairn::edit_visibility.mesh_cancelled({ bpos.x, bpos.y, bpos.z, 0 }, cairn::now_usec());"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "A second viewer of a finished region needs no new mesh. Rebuilding it would discard an edit still on its way.",
+    "old": "\ttry_schedule_mesh_update(*block);\n\n\t// TODO this logic schedules a mesh update even if there is a mesh already. It hides the fact that mixing up\n\t// viewers with collisions and viewers without will not actually create colliders/meshes individually.",
+    "replacement": "\tconst bool already_shown = mesh_flag && !collision_flag && block->is_loaded && block->mesh_viewers.get() > 1;\n\tif (!already_shown) {\n\t\ttry_schedule_mesh_update(*block);\n\t}"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.cpp",
+    "why": "Lets the performance check find gaps.",
+    "old": "Vector3 VoxelTerrain::get_cairn_focus() const {",
+    "replacement": "bool VoxelTerrain::has_cairn_mesh_result(Vector3i block_pos) const {\n\tconst VoxelMeshBlockVT *block = _mesh_map.get_block(block_pos);\n\treturn block != nullptr && block->is_loaded;\n}\n\nVector3 VoxelTerrain::get_cairn_focus() const {"
+  },
+  {
+    "path": "terrain/fixed_lod/voxel_terrain.h",
+    "why": "Lets the performance check find gaps.",
+    "old": "\tArray get_mesh_block_surface(Vector3i block_pos) const;",
+    "replacement": "\tArray get_mesh_block_surface(Vector3i block_pos) const;\n\t// True once a region has been meshed, even if it turned out to be empty.\n\tbool has_cairn_mesh_result(Vector3i block_pos) const;"
+  }
+]

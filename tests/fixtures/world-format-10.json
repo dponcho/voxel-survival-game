@@ -1,0 +1,22 @@
+{
+  "stones": 600,
+  "moves": 1324,
+  "life": [
+    13,
+    11
+  ],
+  "land": "327815469a9072ab",
+  "exhibit": "9d857a43eb964a4a",
+  "chest": "342a4f31d1cb7ae7",
+  "day": 4,
+  "torches": 0,
+  "sheep": 12,
+  "plates": 1,
+  "portals": 1,
+  "house": "43b02864a6ad610a",
+  "finds": 30,
+  "treasures": 5,
+  "vault": "(4107, 9, 0)",
+  "field": "5cf6fe875753fdc6",
+  "people": "[(3, -4, 5)]"
+}
