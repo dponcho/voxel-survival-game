@@ -57,7 +57,7 @@ hen_say 3 0.3 0.9
 hen_hurt 2 0.15 0.6
 hen_step 2 0.04 0.2
 egg 1 0.05 0.3
-zombie_say 4 1 2
+zombie_say 4 1 2.3
 zombie_hurt 2 0.3 0.9
 zombie_death 1 0.8 2.2
 zombie_step 4 0.15 0.5
@@ -107,7 +107,7 @@ drink 2 0.15 0.6
 burp 1 0.2 0.6
 swim 4 0.4 0.75
 splash 2 0.3 0.9
-splash_big 1 0.5 1.4
+splash_big 1 0.5 1.7
 swing 3 0.1 0.35
 blow 3 0.1 0.35
 blow_weak 3 0.06 0.25
@@ -143,13 +143,13 @@ gate_close 2 0.15 0.45
 click 1 0.02 0.09
 page 3 0.15 0.6
 berries 2 0.1 0.4
-fizz 1 0.8 1.2
+fizz 1 0.8 1.7
 fire_out 1 0.35 0.65
 lava_pop 3 0.15 0.7
 explosion 3 1.5 2.5
 furnace 3 1 1.5
-dive 2 0.3 0.9
-surface 2 0.3 0.9
+dive 2 0.3 1.5
+surface 2 0.3 1.3
 eye_throw 1 0.4 0.9
 eye_break 1 0.4 1.6
 frame_fill 2 0.4 1.6

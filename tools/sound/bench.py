@@ -370,6 +370,28 @@ def bubble(radius, rise=0.1):
     return np.sin(2 * np.pi * freq * at * (1 + rise * loss * at / 2)) * np.exp(-loss * at) * (1 - np.exp(-at * freq * 2))
 
 
+def froth(t, seconds, soon=1.2, late=2.3, count=340, sizes=(1.1, 4.7)):
+    """So many small bubbles at once that they only hiss together. They come thickest early or late by `soon` and `late`."""
+    return full(bubbles(t, np.sort(0.02 + 0.75 * seconds * t.chance.beta(soon, late, count)), sizes, 0.055, 0.55, 1.3))
+
+
+def spatter(t, seconds, soon=1.7, late=3.2, count=260):
+    """Fine drops that hit the surface again, far too many to count."""
+    return full(grains(t, np.sort(seconds * t.chance.beta(soon, late, count)), (2200, 6800), 1, 0.4, 2.5, hard=True))
+
+
+def flow(t, seconds, path, loud, spread=1.4, sparse=0.4):
+    """A mass of water on the move. It rushes and sloshes, and has no bubble that one could hear by itself: noise in
+    strips half an octave wide, each torn by eddies of its own size, and those around `path` the strongest. `path` and
+    `loud` go through (share of the time, value) points. `spread` is in octaves; the more `sparse`, the thinner the water."""
+    middle, out = np.log2(bend(seconds, *path)), 0
+    for freq in 2 ** np.arange(np.log2(110), np.log2(7500), 0.5):
+        strip = even(band(t.noise(seconds), freq / 1.19, freq * 1.19))
+        eddies = 1.6 * t.wander(np.clip(freq / 7, 9, 260), seconds) + 0.7 * t.wander(np.clip(freq / 35, 5, 40), seconds)
+        out = out + strip * np.exp(sparse * eddies - 0.5 * ((np.log2(freq) - middle) / spread) ** 2)
+    return even(out) * bend(seconds, *loud)
+
+
 # ---- Voices ----
 
 def voice(t, pitch, open_=0.6, rough=0.02, split=0.0, breath=0.05, leak=0.3):

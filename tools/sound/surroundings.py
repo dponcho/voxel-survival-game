@@ -8,12 +8,11 @@ from materials import BASALT, STONE, lumps, rubble
 @makes(1)
 def fizz(t):
     """Water dies on the hot rock: it boils off at once, and the crust cracks."""
-    seconds = 1.0
-    freq = bend(seconds, (0, 3000), (.35, 2300), (1, 1300))
-    steam = even(tone(t.noise(seconds), freq, .9 * freq)) * np.clip(1 + .35 * t.wander(45, seconds) + .3 * t.wander(9, seconds), 0, None)
-    boil = bubbles(t, t.fading(90, .16), (1.2, 4.5), .4, .6, 2)
-    crust = snaps(t, t.fading(60, .16), (700, 3000), 1.4, -9, wild=2.8)
-    return mix(.2 * shape(steam, (0, 0), (.012, 1), (.25, .55), (.6, .25), (.98, 0)), .4 * full(boil), .8 * full(crust), .3 * weight(t, .03, 170))
+    seconds = 1.6
+    steam = flow(t, seconds, [(0, 4900), (.3, 4000), (1, 3300)], [(0, 0), (.02, 1), (.2, .5), (.55, .2), (1, 0)], .75, .55)
+    boils = flow(t, seconds, [(0, 700), (1, 400)], [(0, 0), (.05, 1), (.4, .3), (1, 0)], 1, .5)
+    crust = snaps(t, .9 * seconds * np.sort(t.chance.beta(.9, 2.6, 70)), (700, 3000), 1.4, -9, wild=2.4)
+    return mix(.24 * steam, .04 * boils, .2 * spatter(t, seconds, 1, 2.4, 420), .3 * full(crust), .25 * weight(t, .03, 170))
 
 
 @makes(1)
@@ -74,25 +73,20 @@ def furnace(t):
 
 @makes(2)
 def dive(t):
-    """The water closes over the ears: it grows dull, and air slips past."""
-    seconds = .62
-    freq = bend(seconds, (0, 1900), (.14, 800), (.45, 330), (1, 220))
-    rush = even(tone(t.noise(seconds), freq, .9 * freq)) * (1 + .4 * t.wander(28, seconds))
-    slaps = snaps(t, t.fading(9, .02), (700, 3000), 1.6, -11, wild=1.6)
-    air = low(bubbles(t, .03 + t.fading(34, .13), (2.2, 11), .2, .7, 1.7), 1300)
-    return mix(.2 * shape(rush, (0, 0), (.03, 1), (.2, .55), (.61, 0)), .6 * full(slaps), .9 * full(air), .5 * weight(t, .04, 110))
+    """The water closes over the ears like a wave: the world is wiped away from the top down, and its weight is left."""
+    seconds = 1.4
+    close = flow(t, seconds, [(0, 700), (.25, 690), (.6, 225), (1, 180)], [(0, 0), (.157, 1), (.357, .85), (.607, .42), (1, 0)], 1.4, .73)
+    slap = burst(t, .5, {240: (1.1, .074), 480: (1, .074), 960: (.8, .063), 1920: (.5, .052), 3840: (.3, .044)}, .018)
+    press = flow(t, seconds, [(0, 180), (1, 120)], [(0, 0), (.15, .8), (.4, 1), (1, 0)], .8, .2)
+    return low(mix(.24 * close, .18 * full(slap), .5 * froth(t, seconds), .4 * spatter(t, .6 * seconds), .05 * press), 7000)
 
 
 @makes(2)
 def surface(t):
     """Up again: the water runs off, and the world becomes bright."""
-    seconds = .6
-    freq = bend(seconds, (0, 500), (.25, 1700), (1, 1500))
-    rush = even(tone(t.noise(seconds), freq, .9 * freq)) * (1 + .4 * t.wander(28, seconds))
-    slaps = snaps(t, .03 + t.fading(9, .035), (900, 3600), 1.6, -10, wild=1.6)
-    hollow = bubbles(t, .03 + t.fading(18, .06), (1.2, 5), .14, .7, 1.7)
-    drops = bubbles(t, np.sort(.05 + .5 * t.chance.beta(1.3, 2.2, 160)), (.65, 2.1), 1.2, .4, 2.2)
-    return mix(.17 * shape(rush, (0, 0), (.12, 1), (.3, .4), (.59, 0)), .7 * full(slaps), .7 * full(hollow), .25 * full(drops), .25 * weight(t, .03, 150))
+    seconds = 1.2
+    rise = flow(t, seconds, [(0, 500), (.4, 800), (.75, 1200), (1, 1000)], [(0, 0), (.36, 1), (.6, .55), (1, 0)], 1.8, .2)
+    return mix(.24 * rise, .23 * froth(t, seconds, 1.6, 2.4), .28 * spatter(t, seconds, 2.4, 2.4))
 
 
 # ---- Loops ----
@@ -129,12 +123,11 @@ def water(t):
 
 @makes(1, loop=10)
 def underwater(t):
-    """Pressure on the ears, water that shifts slowly, and now and then a string of air bubbles somewhere."""
+    """Pressure on the ears, and water that shifts slowly from one side to the other."""
     press = even(low(t.noise(), 130, 2)) * (.75 + .25 * t.wander(.6))
-    drift = 210 * (1 + .45 * t.wander(.5))
-    shift = even(tone(low(t.noise(), 600), drift, .5 * drift)) * np.clip(.5 + .6 * t.wander(.9), 0, None) ** 1.5
-    strings = np.concatenate([start + np.cumsum(t.between(.03, .11, t.chance.randint(4, 12))) for start in t.strewn(.8)])
-    return press + .75 * shift + .5 * full(low(bubbles(t, strings, (3.2, 10), .2, .6, 1.6), 800))
+    shift = sum(loud * even(tone(low(t.noise(), 3 * freq), freq * (1 + .4 * t.wander(.5)), wide * freq)) * np.clip(least + .65 * t.wander(speed), 0, None) ** 1.5
+                for freq, wide, loud, least, speed in ((210, .6, .75, .5, .9), (420, .9, .4, .3, .5), (900, 1.1, .12, .25, .4)))
+    return press + shift
 
 
 # ---- Caves ----
@@ -168,10 +161,14 @@ def stone_falls(t):
 
 
 def drops(t):
-    """Water falls into water: a small knock, and the bubble it takes along."""
-    fall = t.lay([(at, loud * mix(full(bubble(size, .08)), .5 * strike(t, (1500, 7000, 1.2, .3), contact=.0003)))
-                  for at, loud, size in ((0, 1, 2.3), (1.45, .55, 2.7), (1.58, .3, 1.7), (2.35, .8, 2.1))])
-    return mix(echo(t, away(fall, 10), 2.4, 15, 2000, .8), bed(t, 4.6, 300, .012))
+    """Drops fall into water, each with a small round knock and a little splash."""
+    fall = []
+    for at, loud, freq in ((0, 1, 1150), (1.45, .55, 980), (1.58, .3, 1500), (2.35, .8, 1250)):
+        turns = freq * clock(56 / freq)
+        knock = np.sin(2 * np.pi * turns * (1 + .0018 * turns)) * np.exp(-turns / 7) * (1 - np.exp(-1000 * turns / freq))
+        splash = flow(t, .2, [(0, 1.3 * freq), (1, .8 * freq)], [(0, 0), (.14, 1), (.45, .35), (1, 0)], .8, .4)
+        fall.append((at, loud * mix(.7 * full(knock), .4 * full(splash), .15 * strike(t, (1500, 7000, 1.2, .3), contact=.0003))))
+    return mix(echo(t, away(t.lay(fall), 10), 2.4, 15, 2000, .8), bed(t, 4.6, 300, .012))
 
 
 def groan(t):
@@ -193,9 +190,9 @@ def breath(t):
 
 
 def trickle(t):
-    """A little water runs down a wall and gathers."""
-    times = np.sort(np.concatenate([t.between(.0, 3.6, 70), t.between(1.1, 2.5, 90)]))
-    run = mix(full(bubbles(t, times, (1.1, 4.6), .35, .4, 2.6)), .02 * even(band(t.noise(3.8), 500, 2200)) * bend(3.8, (0, .2), (.45, 1), (1, 0)))
+    """A little water runs down a wall and gathers. It is the brook of `water`, only thinner."""
+    times = np.sort(3.7 * np.concatenate([t.between(0, 1, 420), t.chance.beta(3, 4, 620)]))
+    run = mix(full(bubbles(t, times, (.67, 3.6), .12, .3, 1.7)), .2 * flow(t, 3.8, [(0, 1100), (.45, 1700), (1, 1000)], [(0, .1), (.42, 1), (1, 0)], 1.1, .5))
     return mix(echo(t, away(run, 14), 2.4, 13, 2000, 1.0), bed(t, 4.6, 240, .012))
 
 

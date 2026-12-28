@@ -7,40 +7,58 @@ from player import flesh
 
 # ---- Zombie ----
 
-def moan(t, seconds, pitch, vowel, breath=0.9, creak=0.14, split=0.25, begins=0.45):
-    """A slack throat that no one is in charge of. `vowel` goes from uh (0) to ah (1). From `begins` on, a share of the
-    time, the folds lose their hold: the voice sinks into a dry `creak` of single uneven beats."""
-    loose = bend(seconds, (0, 0), (begins, 0), (1, 1))
-    folds = voice(t, pitch * (1 + .024 * t.wander(5, seconds)) * (1 - creak * loose), .56, .02 + .3 * creak * loose, split, breath, .08)
-    size = t.about(1, .04)
-    out = throat(folds, (size * (425 + 330 * vowel), 100, 1), (size * (920 + 320 * vowel), 180, .8), (size * 2500, 180, .15), (size * 3300, 450, .015))
-    return low(out * (1 + .06 * t.wander(7, seconds)), 4000)
+def corpse(t, pitch, vowel, rate, size=1.0, rasp=.7, split=.65, rough=.136):
+    """A throat that nobody lives in any more. Its folds are slack: every second beat fails (`split`), and no two are
+    alike (`rough`). Dead flesh above them slaps shut `rate` times a second and chops up what breath there is. Nothing
+    in it is held or shaped, as a living voice is. `pitch`, `rate` and `vowel`, from uh (0) to ah (1), are curves."""
+    seconds = len(pitch) / RATE
+    folds = voice(t, pitch * (1 + .05 * t.wander(3.5, seconds) + .025 * t.wander(14, seconds)), .5, rough, split, .5 * rasp, .1)
+    beats = slips(t, rate * (1 + .35 * t.wander(4, seconds)), .34)
+    clap = clock(.05)
+    flap = signal.fftconvolve(beats, np.exp(-clap / .0075) * (1 - np.exp(-clap / .0012)))[:len(pitch)]
+    flap = np.clip(flap / np.percentile(flap, 98), 0, 1.6)
+    air = band(t.noise(seconds), 180, 3600) * (.12 + flap)
+    torn = np.tanh(2.75 * (even(folds) * (.52 + .64 * flap) + rasp * even(air)))
+    first, second = (330 + 300 * vowel) / size, (820 + 330 * vowel) / size
+    out = throat(torn, (first, 88, 1), (second, 128, .75), (2150 / size, 208, .19), (3000 / size, 336, .1))
+    falters = np.clip(1 + .36 * t.wander(6.5, seconds), .15, None) * np.clip(1 + .8 * np.minimum(t.wander(2.6, seconds) + .1, 0), .08, None)
+    return low(out * falters, 4600)
+
+
+def undead(t, pitch, vowel, rate):
+    """Two such throats at once. The second is almost an octave below and never in step: that is what no living thing does."""
+    return mix(even(corpse(t, pitch, vowel, rate)), .52 * even(corpse(t, .55 * pitch * (1 + .03 * t.wander(2, len(pitch) / RATE)), vowel, .8 * rate, 1.18, .95, rough=.19)))
+
+
+def last_breath(t, seconds, rate):
+    """What air is left comes out over folds that only knock."""
+    clap = clock(.06)
+    knocks = signal.fftconvolve(slips(t, rate * bend(seconds, (0, 1.2), (1, .6)), .6), np.exp(-clap / .006) * (1 - np.exp(-clap / .0008)))[:samples(seconds)]
+    air = band(t.noise(seconds), 150, 3000) * (.1 + knocks / np.percentile(knocks, 99))
+    return shape(even(throat(air, (410, 190, 1), (1060, 260, .6), (2250, 500, .2))), (0, 0), (.16 * seconds, 1), (.6 * seconds, .6), (seconds, 0))
 
 
 @makes(4)
 def zombie_say(t):
-    seconds, way = [(1.5, [(0, 76), (.3, 114), (.7, 96), (1, 66)]), (1.15, [(0, 114), (.35, 99), (1, 62)]), (1.8, [(0, 70), (.3, 82), (.58, 118), (1, 66)]),
-                    (1.3, [(0, 92), (.2, 80), (.6, 111), (1, 64)])][t.number - 1]
-    vowel = np.clip(.5 + .35 * t.wander(1.0, seconds), 0, 1)
-    out = moan(t, seconds, t.about(1.12, .04) * bend(seconds, *way), vowel)
-    return shape(out, (0, 0), (.2 * seconds, 1), (.6 * seconds, .9), (.85 * seconds, .5), (seconds, 0))
+    seconds, way, mouth = [(1.77, [(0, .85), (.25, 1.12), (.7, .95), (1, .7)], [(0, .1), (.35, .8), (1, .1)]), (1.38, [(0, 1.1), (.3, 1), (1, .66)], [(0, .7), (.5, .4), (1, .1)]),
+                           (2.1, [(0, .8), (.35, .86), (.6, 1.18), (1, .72)], [(0, .1), (.6, .9), (1, .2)]), (1.55, [(0, .95), (.2, .82), (.6, 1.08), (1, .7)], [(0, .4), (.3, .1), (.65, .7), (1, .1)])][t.number - 1]
+    out = undead(t, 67 * bend(seconds, *way), bend(seconds, *mouth), 27 * bend(seconds, (0, 1.1), (.5, 1), (1, .7)))
+    return mix(shape(out, (0, 0), (.16 * seconds, .9), (.55 * seconds, 1), (.82 * seconds, .8), (seconds, 0)), later(.4 * last_breath(t, .75, 19), .72 * seconds))
 
 
 @makes(2)
 def zombie_hurt(t):
-    seconds = t.about(.55, .1)
-    pitch = t.about(126) * bend(seconds, (0, .8), (.15, 1.15), (1, .7))
-    out = moan(t, seconds, pitch, bend(seconds, (0, .3), (.2, 1), (1, .2)), 1.1, .3, .4, .3)
-    return shape(out, (0, 0), (.025, 1), (.4 * seconds, .75), (seconds, 0))
+    seconds = t.about(.62, .1)
+    out = undead(t, t.about(96) * bend(seconds, (0, .8), (.18, 1.15), (1, .62)), bend(seconds, (0, .3), (.22, 1), (1, .2)), 34 * bend(seconds, (0, 1.1), (1, .7)))
+    return shape(out, (0, 0), (.03, 1), (.45 * seconds, .75), (seconds, 0))
 
 
 @makes(1)
 def zombie_death(t):
-    """The voice sinks until only breath is left, and the body falls."""
-    seconds = 1.45
-    pitch = bend(seconds, (0, 112), (.15, 126), (.6, 84), (1, 62))
-    out = moan(t, seconds, pitch, bend(seconds, (0, .6), (.2, .9), (1, .1)), bend(seconds, (0, .8), (.6, 1.4), (1, 3)), .45, .35, .3)
-    return mix(shape(full(out), (0, 0), (.05, 1), (.6, .75), (1.44, 0)), later(.5 * flesh(t, .8, .032, 130, .6, .3), .98), later(.3 * flesh(t, .6, .02, 170, .6, .3), 1.1),
+    """The throats sink until only breath is left, and the body falls."""
+    seconds = 1.35
+    out = undead(t, bend(seconds, (0, 82), (.15, 92), (.6, 60), (1, 42)), bend(seconds, (0, .6), (.2, .9), (1, .1)), 30 * bend(seconds, (0, 1.1), (1, .5)))
+    return mix(shape(full(out), (0, 0), (.05, 1), (.6, .75), (seconds, 0)), later(.16 * last_breath(t, 1.0, 17), .85), later(.5 * flesh(t, .8, .032, 130, .6, .3), .98), later(.3 * flesh(t, .6, .02, 170, .6, .3), 1.1),
                later(.1 * full(rustle(t, t.fading(16, .06), (600, 2400), .018, 1.0)), .98))
 
 

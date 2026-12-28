@@ -473,10 +473,10 @@ def sculk_dig(t):
 @makes(4)
 def coral_step(t):
     brittle = snaps(t, under(t, 30, .058, .007), (800, 2500), 2.2, -14, wild=2.6)
-    return mix(foot(t, lambda: sole(t, .4, 700, 2, .0009, .35, .013, 190)), full(brittle), .3 * full(bubbles(t, t.fading(6, .04, .01), (1.8, 4), .7)))
+    return mix(foot(t, lambda: sole(t, .4, 700, 2, .0009, .35, .013, 190)), full(brittle))
 
 
 @makes(3)
 def coral_dig(t):
     brittle = snaps(t, tumble(t, 70, .17), (700, 2500), 2.3, -14, wild=2.8)
-    return mix(sole(t, .5, 560, 2.4, .0007, .5, .018, 175), full(brittle), .35 * full(bubbles(t, t.fading(12, .07, .02), (1.8, 5), .7)), .35 * lumps(t, 6, .05, (800, 1900), 2.6))
+    return mix(sole(t, .5, 560, 2.4, .0007, .5, .018, 175), full(brittle), .35 * lumps(t, 6, .05, (800, 1900), 2.6))

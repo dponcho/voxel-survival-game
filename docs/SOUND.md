@@ -50,6 +50,18 @@ What he said so far: a creak needs ticks slow enough to count, about 18 in a sec
 make water of everything, so mud and what is large does without them. **Nothing drips or bubbles in the
 Nether but lava**, and there it is thick and slow. Single clicks with an echo sound like drops, too.
 
+On 2026-12-28 he compared these sounds with a second version of 55 of them and kept these, except for running
+water, buckets of water and explosions, which he likes better the other way (they are in now). He also said:
+
+- **Water swooshes and sloshes. No bubble in it may be heard by itself.** `flow` in `bench.py` is made for that:
+  noise that is torn by eddies. `froth` and `spatter` are bubbles and drops, hundreds of them, and stay in the background.
+  To measure it: single tones made up 23 to 77 % of the strokes, splashes and dives that he turned down, and 3 to 7 %
+  of the running water and the buckets that he likes. In the new strokes, splashes and dives it is 2 % at most.
+- **A zombie is no man who moans.** A living voice has one throat, holds its tone, and glides from one to the next.
+  So the zombie has two, almost an octave apart and never in step, whose folds fail at every second beat.
+- **Eating is soft and round, not jagged.** The peaks of the old one stood 3.4 times above its mean loudness from one
+  hundredth of a second to the next. In plain noise it is 2.5, and in the new one 2.3.
+
 Not judged yet: everything in `strangers.py` and `guards.py`, which came with the Nether's fortresses, the End and its cities. The model takes the
 breath of a blaze for "Darth Vader breathing" and "a dragon breathing fire", the speech of an ender walker, which runs
 backwards, for "a monster breathing heavily", its cry for "a scary creature screaming", and the last frame for "a portal

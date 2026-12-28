@@ -2910,7 +2910,7 @@ func _sound_checks() -> void:
 	Sounds.play_at("zombie_say", game.player + Vector3(8, 0, 0))
 	Sounds.play_at("zombie_say", game.player + Vector3(7, 0, 0))
 	Sounds.play_at("skeleton_say", game.player + Vector3(100, 0, 0))
-	_expect(Sounds.main.captions.size() == 1 and Sounds.main.captions[0].words == "A zombie moans" and Sounds.main.captions[0].place == game.player + Vector3(7, 0, 0), "Captions name what is near enough to be heard, once")
+	_expect(Sounds.main.captions.size() == 1 and Sounds.main.captions[0].words == "A zombie groans" and Sounds.main.captions[0].place == game.player + Vector3(7, 0, 0), "Captions name what is near enough to be heard, once")
 	Settings.captions = false
 	Sounds.main.captions.clear()
 	# The sliders, and silence during a pause.

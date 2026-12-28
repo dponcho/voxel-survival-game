@@ -28,9 +28,10 @@ def hurt_fire(t):
 
 @makes(2)
 def hurt_water(t):
-    """Water where there should be air."""
-    gulp = bubbles(t, np.sort(t.between(.01, .36, 30)), (2.6, 9), .5)
-    return low(mix(.5 * flesh(t, .8, .024, 145, .3, .1), full(gulp), .5 * full(tone(gulp, 520, 200))), 2000)
+    """Water where there should be air: it surges back and forth in the throat."""
+    seconds = .55
+    surge = flow(t, seconds, [(0, 620), (.3, 370), (.6, 950), (1, 430)], [(0, 0), (.1, 1), (.34, .3), (.58, .85), (1, 0)], 1.0, .5)
+    return low(mix(.75 * flesh(t, .8, .026, 140, .35, .1), .24 * surge, .18 * froth(t, seconds, 1.3, 1.8, 200, (2, 6))), 2600)
 
 
 @makes(2)
@@ -72,28 +73,37 @@ def death(t):
 
 # ---- Eating, drinking, water ----
 
+def mouthful(t, size):
+    """Something crisp gives way between the teeth, in so many small places that they flow together. Nothing in it is
+    hard or sharp. A larger `size` is lower."""
+    seconds = .34
+    pitch = 1110 / size * bend(seconds, (0, 1.1), (.4, 1), (1, .7))
+    lively = np.exp(1.2 * (1.3 * t.wander(38, seconds) + .8 * t.wander(91, seconds)))
+    crush = even(tone(t.noise(seconds), pitch, .85 * pitch)) * lively * bend(seconds, (0, 0), (.05, 1), (.35, .35), (.57, 0), (1, 0))
+    bits = rustle(t, np.sort(seconds * (.02 + .485 * t.chance.beta(1.5, 2.6, 34))), (567 / size, 5700 / size), .0046, 1.1, .54)
+    return mix(1.53 * even(touch(crush, .003)), .43 * even(bits))
+
+
 @makes(3)
 def eat(t):
-    """Teeth go through something crisp: it breaks in many small cracks, and is crushed once more behind closed lips."""
-    gap = t.between(.095, .12)
-    bite = snaps(t, t.chance.gamma(1.6, .014, 34), (520, 2600), 1.4, -9, wild=2.6)
-    fine = grains(t, t.chance.gamma(1.6, .015, 110), (900, 4600), 1.0, .8, 3, hard=True)
-    chew = low(snaps(t, t.chance.gamma(1.8, .011, 40), (420, 1700), 1.4, -9, wild=2.4), 1700)
-    crisp = mix(full(bite), .5 * full(fine), later(.7 * full(chew), gap))
-    return mix(crisp, .5 * full(tone(crisp, t.about(880), 520)), .4 * weight(t, .013, 200), later(.35 * weight(t, .014, 175), gap))
+    """A bite, crushed once more right after it, with lips and cheeks around it that make it round."""
+    food = mix(mouthful(t, 1), later(.7 * mouthful(t, 1.18), .118))
+    size, lips = t.about(1, .08), bend(len(food) / RATE, (0, 1), (.6, .89), (1, 1))
+    held = throat(food, (553 * size * lips, 345, 1), (1726 * size * lips, 414, .7), (2800 * size, 1200, .3))
+    return low(mix(even(held), .65 * even(food), 1.5 * weight(t, .016, 190), later(weight(t, .017, 165), .118)), 4500)
 
 
 @makes(2)
 def drink(t):
-    """Two gulps: the throat closes on the water, and the hollow behind it opens again."""
+    """Two swallows: the throat closes behind the water, and opens again when it is down."""
     out = []
-    for at, up in ((0, 1), (t.between(.2, .24), t.between(1.05, 1.15))):
-        length = t.about(.12, .1)
-        path = up * bend(length, (0, 270), (.5, 330), (1, 560))
-        gulp = even(tone(t.noise(length), path, .16 * path) + .7 * tone(t.noise(length), 2.3 * path, .4 * path)) + .4 * np.sin(2 * np.pi * np.cumsum(path) / RATE)
-        out += [(at, .5 * weight(t, .012, 200)), (at + .012, .45 * shape(gulp, (0, 0), (.3 * length, 1), (.75 * length, .7), (length, 0))),
-                (at + .02, .3 * full(bubbles(t, np.sort(t.between(0, .1, 14)), (1.4, 5), .2, .5, 2)))]
-    return low(t.lay(out), 3000)
+    for at, up in ((0, 1), (t.about(.35, .08), 1.06)):
+        length = t.about(.105, .08)
+        path = up * bend(length, (0, 800), (.3, 500), (.6, 660), (1, 815))
+        gulp = tone(t.noise(length), path, .24 * path) + 1.1 * tone(t.noise(length), 2.3 * path, .31 * path)
+        out += [(at, .3 * weight(t, .014, 175)), (at + .005, .3 * even(gulp) * bend(length, (0, 0), (.18, 1), (.42, .11), (.7, .5), (1, 0))), (at + .058, .26 * weight(t, .011, 260)),
+                (at + .03, .07 * flow(t, .7 * length, [(0, 900), (1, 1500)], [(0, 0), (.4, 1), (1, 0)], .8, .16)), (at + .03, .035 * froth(t, .7 * length, count=90, sizes=(1.2, 4)))]
+    return low(t.lay(out), 1300)
 
 
 @makes(1)
@@ -105,32 +115,32 @@ def burp(t):
     return low(shape(throat(folds, (413 * open_, 150, 1), (1290 * open_, 215, .45), (2300, 300, .02)), (0, 0), (.03, 1), (.6 * seconds, .75), (seconds, 0)), 3200)
 
 
-def wash(t, seconds, pitch, loud, width=.9):
-    """Water that is pushed aside: a rush of many small swirls, never quite even."""
-    freq = bend(seconds, *pitch)
-    swirl = np.clip(1 + .4 * t.wander(32, seconds) + .3 * t.wander(11, seconds), 0, None)
-    return even(tone(t.noise(seconds), freq, width * freq) * swirl) * bend(seconds, *loud)
+def plunge(t, seconds, size, heavy):
+    """Something falls into water: it slaps the surface, a wall of water goes up around it, and then everything sloshes
+    back into the hollow behind it, while what flew up comes down again as spray."""
+    slap = burst(t, .4 * size, {240 / size: (1.3, .024 * size), 480 / size: (1, .018 * size), 960 / size: (.9, .016), 1920 / size: (.6, .014), 3840 / size: (.4, .012)}, .007)
+    wall = flow(t, seconds, [(0, 1000 / size), (.11, 1250 / size), (.6, 500 / size), (1, 320 / size)], [(0, 0), (.1, 1), (.27, .85), (.56, .28), (1, 0)], 1.6, .45)
+    slosh = flow(t, seconds, [(0, 700 / size), (.4, 1200 / size), (1, 700 / size)], [(0, 0), (.22, .1), (.4, 1), (.7, .4), (1, 0)], 1.1, .45)
+    return mix(.3 * full(slap), .19 * wall, .33 * slosh, .4 * froth(t, seconds), .42 * spatter(t, seconds), heavy * weight(t, .03 * size, 150 / size))
 
 
 @makes(4)
 def swim(t):
-    """One stroke: the arm pushes, the water curls in behind it, and a little drips off."""
-    seconds = t.between(.5, .68)
-    rush = wash(t, seconds, [(0, 700), (.4, t.about(1500, .15)), (1, 600)], [(0, 0), (.3, 1), (.6, .5), (1, 0)])
-    curl = bubbles(t, np.sort(seconds * t.chance.beta(2, 2.4, 26)), (1.2, 6), .14, .7, 1.7)
-    drops = bubbles(t, np.sort(seconds * t.chance.beta(2.6, 1.8, 120)), (.7, 2.1), 1.1, .4, 2.2)
-    laps = snaps(t, np.sort(seconds * t.chance.beta(1.8, 2.6, 9)), (700, 3000), 1.6, -11, wild=1.6)
-    return mix(.17 * rush, .8 * full(curl), .16 * full(drops), .6 * full(laps), .2 * weight(t, .04, 130))
+    """One stroke: the arm pushes the water aside, and it closes again behind it."""
+    seconds = t.about(.78, .12)
+    push = flow(t, seconds, [(0, 580), (.2, t.about(1300, .1)), (1, 520)], [(0, 0), (.2, 1), (.46, .66), (1, 0)], 1.45, .25)
+    close = flow(t, seconds, [(0, 700), (.76, 1300), (1, 700)], [(0, 0), (.4, .1), (.76, 1), (1, 0)], 1.0, .25)
+    return mix(.24 * push, .12 * close, .25 * froth(t, seconds, 2, 2.4), .18 * spatter(t, seconds, 2.4, 2))
 
 
 @makes(2)
 def splash(t):
-    return plunge(t, .55, 1, .45, 150)
+    return plunge(t, .95, 1, .15)
 
 
 @makes(1)
 def splash_big(t):
-    return plunge(t, 1.1, 1.8, .9, 100)
+    return plunge(t, 1.6, 1.5, .35)
 
 
 # ---- Fighting ----
@@ -179,16 +189,3 @@ def blow_sweep(t):
     edge = body([(t.about(freq, .02), .055 * (1480 / freq), loud) for freq, loud in ((1480, 1), (1497, .7), (2260, .5), (3180, .2))])
     return mix(whoosh(t, .4, t.about(1250), .7, .3, 1.6), later(.12 * full(shape(edge, (0, 0), (.02, 1))), .13), .35 * flesh(t, .5, .02, 160, .6, .4))
 
-
-def plunge(t, seconds, size, heavy, freq):
-    """Something falls into water: a few slaps, the hollow behind it closes with a gulp, and what flew up comes down
-    again as drops."""
-    def soon(start, spread, count):
-        times = start + t.chance.gamma(1.9, spread * size, int(count * size))
-        return np.sort(times[times < .92 * seconds])
-    slaps = snaps(t, t.fading(12, .026), (900 / size, 4400 / size), 1.6, -9, wild=1.6)
-    rush = wash(t, seconds, [(0, 2900 / size), (.25, 1350 / size), (1, 640 / size ** .5)], [(0, 0), (.05, 1), (.3, .5), (.6, .18), (1, 0)])
-    hollow = bubbles(t, soon(.02, .055, 26), (1.1, 5.9 * size), .14, .7, 1.7)
-    drops = bubbles(t, soon(.07, .07, 170), (.65, 2.0), 1.2, .4, 2.2)
-    return mix(full(slaps), .13 * rush, .85 * full(hollow), .13 * full(drops),
-               .16 * full(grains(t, soon(.03, .06, 44), (1500, 6000), 1, .4, hard=True)), heavy * weight(t, .03 * size, freq))

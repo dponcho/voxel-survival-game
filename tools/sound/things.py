@@ -1,7 +1,7 @@
 """Things in the hand: tools, armour, buckets, chests, paper."""
 from bench import *  # noqa: F403
 from materials import GLASS, METAL, WOOD, lumps, tumble
-from player import plunge, wash, whoosh
+from player import whoosh
 from surroundings import gloop
 
 
@@ -129,6 +129,13 @@ def swallow(t, seconds, freq):
     return shape(even(breath), (0, 0), (.25 * seconds, 1), (.6 * seconds, .7), (seconds, 0))
 
 
+def wash(t, seconds, pitch, loud, width=.9):
+    """Water that is pushed aside: a rush of many small swirls, never quite even."""
+    freq = bend(seconds, *pitch)
+    swirl = np.clip(1 + .4 * t.wander(32, seconds) + .3 * t.wander(11, seconds), 0, None)
+    return even(tone(t.noise(seconds), freq, width * freq) * swirl) * bend(seconds, *loud)
+
+
 def pours(t, seconds, size, heavy, freq):
     """Something falls into water: a few slaps, the hollow behind it closes with a gulp, and what flew up comes down
     again as drops."""
@@ -141,7 +148,6 @@ def pours(t, seconds, size, heavy, freq):
     drops = bubbles(t, soon(.07, .09, 260), (.65, 2.3), .32, .4, 2.2)
     spray = rustle(t, soon(.1, .08, 90), (600, 4700), .014, 1.2)
     return mix(full(slaps), .175 * rush, .65 * full(hollow), .32 * full(drops), .24 * full(spray), heavy * weight(t, .03 * size, freq))
-
 
 
 @makes(2)
@@ -171,12 +177,12 @@ def bucket_empty_lava(t):
 
 @makes(2)
 def milk(t):
-    """Two thin jets against the wall of a pail."""
+    """Two thin jets against the wall of a pail. They froth where they run down."""
     out = []
     for at in (0, t.between(.24, .29)):
         jet = shape(even(band(t.noise(.2), 1000, 4200)) * (1 + .5 * t.wander(60, .2)), (0, 0), (.025, 1), (.1, .6), (.19, 0))
         out += [(at, .15 * jet), (at + .004, .22 * full(through(jet, [(610, .006, 1), (1040, .005, .8), (1730, .004, .6)]))),
-                (at + .02, .45 * full(bubbles(t, np.sort(t.between(0, .16, 34)), (.9, 3.2), .3, .4, 2.2)))]
+                (at + .02, .2 * froth(t, .2, count=130, sizes=(.8, 2.6)))]
     return t.lay(out)
 
 
@@ -195,7 +201,7 @@ def shears(t):
 def dye(t):
     """A wet pat."""
     return mix(weight(t, .014, 190), .5 * crowd(t, 420, 3000, 1.2, .7), .45 * full(snaps(t, t.fading(12, .008), (600, 2200), 1.3, -11, wild=1.8)),
-               .3 * full(bubbles(t, t.fading(7, .02, .004), (1.8, 4.5), .2)))
+               .09 * flow(t, .11, [(0, 1100), (1, 600)], [(0, 0), (.15, 1), (.5, .4), (1, 0)], .8, .5))
 
 
 @makes(3)

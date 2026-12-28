@@ -1,6 +1,6 @@
 # Next task
 
-Updated 2026-12-26 on branch `playable-world`.
+Updated 2026-12-28 on branch `playable-world`.
 
 ## Where things stand
 
@@ -59,8 +59,10 @@ Updated 2026-12-26 on branch `playable-world`.
   player does, for water, lava, fire, caves and the Nether, with sliders and captions under Options.
   When and how loud follows Java Edition; the sounds themselves are synthesised by `tools/sound`. They
   were judged by measuring and by models of what sounds mean, because the agent that made them cannot
-  hear, so the user's ears decide. On 2026-12-26 the user turned down five of all 142, and those are done
-  anew. The voices of villagers, the doors and everything in `strangers.py` and `guards.py` came later, and nobody has judged them yet. [SOUND.md](SOUND.md) says how to change them. There is no music, and nobody has asked for any.
+  hear, so the user's ears decide. On 2026-12-26 the user turned down five of all 142, and on 2026-12-28 zombies
+  that sound like a man, water that bubbles, and jagged eating. All of these are done anew. They also compared a
+  second version of 55 sounds, from pull request 5, and liked only four of it, which are in. **Do not merge the rest of
+  it.** [SOUND.md](SOUND.md) says how to change sounds. There is no music, and nobody has asked for any.
 - **There are villages and old places** in the overworld since 2026-12-26: villages in five styles with
   people, gardens and workshops, temples, igloos, huts, wells, ships, ruined portals, mines and rooms with a
   cage. Where they are and what lies in their chests follows Java Edition; the buildings are our own. The

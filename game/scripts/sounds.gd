@@ -26,7 +26,7 @@ const ABOUT := {
 	"sheep_say": [Group.ANIMALS, 0.6, 0.12, "A sheep bleats"], "sheep_step": [Group.ANIMALS, 0.18, 0.06, ""],
 	"hen_say": [Group.ANIMALS, 0.5, 0.12, "A chicken clucks"], "hen_hurt": [Group.ANIMALS, 0.6, 0.12, "A chicken is hurt"], "hen_step": [Group.ANIMALS, 0.12, 0.08, ""], "egg": [Group.ANIMALS, 0.6, 0.15, "A chicken lays an egg"],
 	"villager_say": [Group.ANIMALS, 0.6, 0.1, "A villager murmurs"], "villager_hurt": [Group.ANIMALS, 0.7, 0.1, "A villager is hurt"], "villager_death": [Group.ANIMALS, 0.7, 0.08, "A villager dies"],
-	"zombie_say": [Group.MONSTERS, 0.9, 0.12, "A zombie moans"], "zombie_hurt": [Group.MONSTERS, 0.9, 0.12, "A zombie is hurt"], "zombie_death": [Group.MONSTERS, 0.9, 0.1, "A zombie falls"], "zombie_step": [Group.MONSTERS, 0.25, 0.06, "Something drags its feet"],
+	"zombie_say": [Group.MONSTERS, 0.9, 0.12, "A zombie groans"], "zombie_hurt": [Group.MONSTERS, 0.9, 0.12, "A zombie is hurt"], "zombie_death": [Group.MONSTERS, 0.9, 0.1, "A zombie falls"], "zombie_step": [Group.MONSTERS, 0.25, 0.06, "Something drags its feet"],
 	"skeleton_say": [Group.MONSTERS, 0.8, 0.12, "Bones rattle"], "skeleton_hurt": [Group.MONSTERS, 0.9, 0.12, "A skeleton is hurt"], "skeleton_death": [Group.MONSTERS, 0.9, 0.1, "A skeleton falls apart"], "skeleton_step": [Group.MONSTERS, 0.22, 0.06, "Bones on the ground"],
 	"spider_say": [Group.MONSTERS, 0.8, 0.12, "A spider hisses"], "spider_death": [Group.MONSTERS, 0.9, 0.1, "A spider dies"], "spider_step": [Group.MONSTERS, 0.22, 0.08, "Many legs"],
 	"smoulder_fuse": [Group.MONSTERS, 1.0, 0.0, "A smoulder is about to burst!"], "smoulder_hurt": [Group.MONSTERS, 0.9, 0.1, "A smoulder cracks"], "smoulder_death": [Group.MONSTERS, 0.9, 0.1, "A smoulder crumbles"],
