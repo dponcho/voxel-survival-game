@@ -61,6 +61,16 @@ def lumps(t, count, fall, pitch, turns=2.5, start=0.03):
 
 # ---- Rock ----
 
+def rubble(t, seconds):
+    """Loose stones scrape along the ground and knock together in short, uneven runs."""
+    times = tumble(t, 90, seconds, 6)
+    edges = snaps(t, times, (470, 2400), 2, -9, wild=1.7)
+    slide = rustle(t, t.between(0, .9 * seconds, 140), (280, 3200), .025, 1.1)
+    scatter = low(mix(.61 * full(edges), .73 * full(slide)), 2600)
+    stones = t.lay([(at, t.between(.27, .68) * strike(t, **STONE, size=t.between(.71, 1.28))) for at in times[::8]])
+    return shape(mix(scatter, .75 * stones), (0, 0), (.14 * seconds, 1), (.6 * seconds, .55), (seconds, 0))
+
+
 def rock_step(t, stuff, heavy=0.4, grit=0.13, pitch=(1300, 5400)):
     return mix(foot(t, lambda: strike(t, **stuff)), heavy * weight(t, .017), grit * full(grains(t, under(t, 26), pitch, 1.4, hard=True)),
                .012 * hush(t, .15, 800, 3800))

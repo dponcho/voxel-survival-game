@@ -117,7 +117,9 @@ def bucket_fill(t):
     rest = shape(even(band(t.noise(.4), 1200, 5000)) * np.clip(1 + .7 * t.wander(60, .4), 0, None), (0, 0), (.05, 1), (.39, 0))
     water = mix(1.15 * full(slap), .22 * shape(mass, (0, 0), (.06, 1), (.35, .8), (.7, .55), (seconds, 0)),
                 .115 * shape(rush, (0, 0), (.12, .7), (.28, 1), (.54, .5), (seconds, 0)), .12 * swallows, .9 * full(spray), later(.03 * rest, .51 * seconds))
-    return mix(water, .21 * tone(water, 332, 100), .1 * pail(t), .4 * weight(t, .035, 95))  # The bucket rings along a little.
+    # The metal rings briefly before the water damps it. Air churns under the rim.
+    churn = bubbles(t, .035 + .77 * seconds * t.chance.beta(1.2, 2.3, 340), (1.1, 4.7), .055, .55, 1.3)
+    return mix(water, .21 * tone(water, 332, 100), .43 * pail(t), .5 * weight(t, .035, 95), .48 * full(churn))
 
 
 def swallow(t, seconds, freq):
@@ -127,10 +129,26 @@ def swallow(t, seconds, freq):
     return shape(even(breath), (0, 0), (.25 * seconds, 1), (.6 * seconds, .7), (seconds, 0))
 
 
+def pours(t, seconds, size, heavy, freq):
+    """Something falls into water: a few slaps, the hollow behind it closes with a gulp, and what flew up comes down
+    again as drops."""
+    def soon(start, spread, count):
+        times = start + t.chance.gamma(1.9, spread * size, int(count * size))
+        return np.sort(times[times < .92 * seconds])
+    slaps = snaps(t, t.fading(12, .026), (900 / size, 4400 / size), 1.6, -9, wild=1.6)
+    rush = wash(t, seconds, [(0, 2900 / size), (.25, 1350 / size), (1, 640 / size ** .5)], [(0, 0), (.05, 1), (.3, .5), (.6, .18), (1, 0)])
+    hollow = bubbles(t, soon(.016, .048, 125), (1.1, 5.2 * size ** .5), .1, .4, 1.55)
+    drops = bubbles(t, soon(.07, .09, 260), (.65, 2.3), .32, .4, 2.2)
+    spray = rustle(t, soon(.1, .08, 90), (600, 4700), .014, 1.2)
+    return mix(full(slaps), .175 * rush, .65 * full(hollow), .32 * full(drops), .24 * full(spray), heavy * weight(t, .03 * size, freq))
+
+
+
 @makes(2)
 def bucket_empty(t):
     """All of it goes at once, and lands."""
-    return mix(later(plunge(t, .55, 1.15, .5, 135), .02), .5 * full(low(bubbles(t, t.fading(16, .06), (4, 11), .15, .6, 1.4), 900)), .08 * pail(t))
+    pour = wash(t, .42, [(0, 470), (.3, 840), (1, 1400)], [(0, 0), (.18, 1), (.55, .52), (1, 0)])
+    return mix(.14 * pour, later(pours(t, .59, 1.15, .5, 135), .108), .29 * pail(t), .38 * swallow(t, .17, 365))
 
 
 def slush(t, pitch):

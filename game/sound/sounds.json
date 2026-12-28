@@ -163,7 +163,7 @@
   "shield": {"count": 3, "seconds": 0.215, "loop": false},
   "throw": {"count": 2, "seconds": 0.17, "loop": false},
   "bucket_fill": {"count": 3, "seconds": 1.026, "loop": false},
-  "bucket_empty": {"count": 2, "seconds": 0.552, "loop": false},
+  "bucket_empty": {"count": 2, "seconds": 0.669, "loop": false},
   "bucket_fill_lava": {"count": 2, "seconds": 1.04, "loop": false},
   "bucket_empty_lava": {"count": 2, "seconds": 1.03, "loop": false},
   "milk": {"count": 2, "seconds": 0.465, "loop": false},

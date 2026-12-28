@@ -1,6 +1,6 @@
 """Fire, water, lava, explosions, caves and the five lands of the Nether."""
 from bench import *  # noqa: F403
-from materials import BASALT, STONE, lumps
+from materials import BASALT, STONE, lumps, rubble
 
 
 # ---- Single sounds ----
@@ -52,9 +52,8 @@ def explosion(t):
     blast = burst(t, seconds, {50: (.6, .39), 100: (1, .31), 200: (.48, .14), 400: (.5, .085), 800: (.15, .2), 1600: (.36, .12), 3200: (.13, .07)}, .005)
     crack = snaps(t, t.fading(40, .006), (260, 1900), 2, -8, wild=1.5)
     roll = even(low(t.noise(seconds), 620)) * np.clip(.55 + .6 * t.wander(5, seconds), 0, None)
-    times = .3 + t.chance.gamma(2.4, .21, 170)
-    debris = mix(full(grains(t, times[times < 1.9], (260, 2200), 1.6, .9, 3)), 1.1 * lumps(t, 14, .3, (240, 900), 2, .38))
-    return mix(full(warm(3.5 * full(blast))), .18 * full(crack), .25 * shape(roll, (0, 0), (.12, 1), (.7, .4), (seconds, 0)), .8 * low(full(debris), 2400))
+    debris = t.lay([(at + t.spread(.07), loud * rubble(t, .63)) for at, loud in ((.26, .87), (.51, 1), (.85, .55), (1.16, .27))])
+    return mix(full(warm(3.5 * full(blast))), .18 * full(crack), .25 * shape(roll, (0, 0), (.12, 1), (.7, .4), (seconds, 0)), .24 * full(debris))
 
 
 def flames(t, seconds=None):
@@ -122,10 +121,10 @@ def lava(t):
 def water(t):
     """A small brook: over the stones it draws in air, and every bubble gives a short chirp on its way up."""
     runs = np.concatenate([start + np.sort(t.between(0, .35, t.chance.randint(3, 11))) for start in t.strewn(2.2)])
-    small = bubbles(t, t.strewn(157), (.95, 4.4), .33, .3, 3.2)
-    large = bubbles(t, runs, (1.4, 8.5), .5, .3, 1.5)
-    rush = even(band(t.noise(), 480, 2400)) * (.7 + .3 * t.wander(2.5))
-    return low(full(small) * (.8 + .2 * t.wander(1.1)) + .18 * full(large), 5600) + .085 * rush + .004 * even(band(t.noise(), 120, 420))
+    small = bubbles(t, t.strewn(420), (.67, 3.8), .12, .3, 1.6)
+    large = bubbles(t, runs, (1.6, 7.4), .13, .3, 1.4)
+    rush = even(band(t.noise(), 430, 3500)) * (.78 + .22 * t.wander(2.5))
+    return low(full(small) * (.56 + .16 * t.wander(1.1)) + .14 * full(large), 5600) + .14 * rush + .047 * even(band(t.noise(), 120, 420))
 
 
 @makes(1, loop=10)
