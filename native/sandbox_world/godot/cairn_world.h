@@ -51,6 +51,10 @@ public:
     bool is_region_edited(Vector3i region, int region_size) const;
 
     // Lets liquids run, sand fall and loose things drop for so long (see core/physics.h).
+    bool feed_tree(Object *terrain, Vector3i position);
+    void set_raining(bool value) { raining = value; }
+    int sky_height(int x, int z) const;
+    int precipitation_at(Vector3i cell) const;
     void pass_time(Object *terrain, double seconds);
     // Brings everything that is falling to its end at once.
     void settle(Object *terrain);
@@ -89,6 +93,12 @@ public:
     // What they can notice of the player: some of these.
     enum PlayerState { IS_THERE = 1, IS_PREY = 2, SNEAKS = 4, BLOCKS = 8 };
     // "view" is how far up they look, and which way.
+    void set_hands(int hand, int other, int64_t trading) {
+        player.hand = uint16_t(hand);
+        player.other = uint16_t(other);
+        player.trading = uint32_t(trading);
+    }
+    bool take_offer(int64_t number, int index);
     void set_player(Vector3 position, double eyes_m, Vector2 view, int state);
     // How dark the sky is, from 0 by day to 11 at night, how dangerous the world is, as in
     // cairn::Difficulty, and whether anybody new comes at all.
@@ -124,9 +134,8 @@ public:
     // The same for a spark on that way, which goes out. Returns whether there was one.
     bool put_out_spark(Object *terrain, Vector3 from, Vector3 way);
     PackedVector3Array list_sparks() const;
-    // The player uses something on one: shears or dye on a sheep, a bucket on a cow. Returns
-    // what becomes of the thing: 0 for nothing, 1 if it is worn, 2 if it is used up, or the item
-    // that takes its place.
+    // -1 refuses more food, 0 does nothing, 1 wears a tool, 2 consumes dye,
+    // 3 feeds an adult, 4 feeds its young. Larger values replace the item.
     int use_on(Object *terrain, int64_t number, int item);
     // The player shoots an arrow or throws something from the eyes.
     void shoot(int item, Vector3 from, Vector3 way, Vector3 own_speed, double speed, bool critical);
@@ -355,6 +364,8 @@ private:
     // Cubes with bushes in them that were loaded just now. Guarded by arrivals_mutex too.
     std::vector<Arrival> thickets;
     cairn::Growing growing;
+    bool raining = false;
+    bool grow_tree(Land &land, Vector3i root);
 
     cairn::Creatures creatures;
     cairn::Shots shots;

@@ -279,3 +279,34 @@ def bamboo_leaves(p):
             p.put(a, b, step(light + 0.25, tones))
             if 0.1 < t < 0.85:
                 p.put(a, b + 1, step(light, tones))
+
+
+# Young trees. A pale growing tip, a fork and a few little fans of leaves.
+def seedling(p, bark, foliage, fans):
+    dark, mid, lit, tip = shades(foliage, .58, .85, 1.08, 1.32)
+    for y in range(15, 4, -1):
+        p.put(7, y, shade(bark, .71))
+        p.put(8, y, bark)
+    for x, y, width in fans:
+        direction = 1 if x < 8 else -1
+        for i in range(abs(8 - x)):
+            p.put(x + i * direction, y + 1 + i // 2, bark)
+        for i in range(-width, width + 1):
+            h = y + abs(i) // 2
+            p.put(x + i, h + 1, dark)
+            p.put(x + i, h, mid if i > 0 else lit)
+            if abs(i) < width:
+                p.put(x + i, h - 1, tip if i == -1 else lit)
+        p.put(x, y - 2, tip)
+
+
+for _name, _bark, _green, _fans in [
+    ("oak", "9a7447", "689534", [(4, 9, 2), (11, 8, 3), (7, 5, 3)]),
+    ("birch", "ded4b3", "91b14b", [(5, 10, 2), (11, 8, 2), (6, 6, 2), (9, 4, 2)]),
+    ("spruce", "775738", "487558", [(7, 10, 5), (8, 7, 4), (7, 5, 2), (8, 3, 1)]),
+    ("jungle", "a37946", "57992c", [(4, 11, 3), (11, 9, 3), (5, 6, 3), (10, 4, 3)]),
+    ("acacia", "a66a43", "98a435", [(4, 8, 3), (12, 7, 3), (7, 5, 4)]),
+    ("dark_oak", "654427", "48732b", [(5, 10, 3), (11, 10, 3), (10, 6, 3), (5, 6, 3)]),
+    ("mangrove", "82783b", "68964a", [(5, 7, 2), (10, 5, 2)]),
+]:
+    DRAWINGS[_name + "_sapling"] = lambda p, b=_bark, g=_green, f=_fans: seedling(p, b, g, f)

@@ -9,7 +9,7 @@ const WORDS := [
 	["wood", ["Oak ", "Birch ", "Spruce ", "Jungle ", "Acacia ", "Dark oak ", "Mangrove ", "Crimson ", "Warped ", "wood", "planks", "bark", "Crafting table", "Chest", "Bookshelf", " bed", "Torch", "Bee nest", "Cocoa", "Pumpkin", "Melon", "Chorus", "Crimson stem", "Warped stem", "Mangrove roots"]],
 	["leaves", ["leaves", "zalea", "dried kelp", "berry bush"]],
 	["plant", ["Grass", "Fern", "fern", "Dead bush", "Dandelion", "Poppy", "orchid", "Allium", "bluet", "tulip", "daisy", "mushroom", "Sugar cane", "Tall grass", "Sunflower", "Lilac", "Rose bush", "Peony", "Lily", "vines", "Vines", "Hanging roots",
-		"Glow berries", "Spore blossom", "dripleaf", "Crimson roots", "Warped roots", "sprouts", " fungus", "Seagrass", "Kelp", "Cornflower", "propagule"]],
+		"Glow berries", "Spore blossom", "dripleaf", "Crimson roots", "Warped roots", "sprouts", " fungus", "Seagrass", "Kelp", "Cornflower", "propagule", "sapling"]],
 	["fungus", ["mushroom cap", "Mushroom stem", "wart", "Fungus light", "Crimson turf", "Warped turf", "Sea pickles"]],
 	["turf", ["Turf", "Snowy turf", "Mycelium"]],
 	["soil", ["Soil", "soil", "Podzol", "Clay"]],

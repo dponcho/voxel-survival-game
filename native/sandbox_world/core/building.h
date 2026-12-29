@@ -39,6 +39,7 @@ bool has_hinge_on_the_right(const Get &get, int x, int y, int z, uint16_t door, 
 // The form that a block takes there. Of a door it is the lower half.
 template <class Get>
 uint16_t form_placed(const Get &get, int x, int y, int z, uint16_t block, int face, const double (&at)[3], int facing) {
+    if (is_kept(block) || is_sapling(block)) return block;
     const uint16_t first = first_form(block);
     const bool in_upper_half = face == 1 || (face > 1 && at[1] > 0.5);
     switch (shape_of(first)) {

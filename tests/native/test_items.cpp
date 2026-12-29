@@ -59,8 +59,10 @@ static void check_harvest() {
         const Found found = gets(block, held, 20000);
         assert(found.size() == kinds && std::abs(found.at(item) / 20000.0 - each) < each * 0.1);
     };
-    within(OAK_LEAVES, AIR, STICK, 0.03, 2);
-    within(BIRCH_LEAVES, AIR, STICK, 0.03);
+    within(OAK_LEAVES, AIR, STICK, 0.03, 3);
+    within(BIRCH_LEAVES, AIR, STICK, 0.03, 2);
+    within(BIRCH_LEAVES, BY_ITSELF, BIRCH_SAPLING, 0.05, 2);
+    within(JUNGLE_LEAVES, AIR, JUNGLE_SAPLING, 0.025, 2);
     int apples = 0;
     for (int n = 0; n < 200000; ++n) harvest(n & 1 ? OAK_LEAVES : DARK_OAK_LEAVES, AIR, dice, [&](uint16_t item, int count) { apples += item == APPLE ? count : 0; });
     assert(apples > 900 && apples < 1100);

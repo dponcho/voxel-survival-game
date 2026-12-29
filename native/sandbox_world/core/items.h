@@ -211,6 +211,8 @@ constexpr uint16_t carried_as(uint16_t block) {
 // The block that one of these becomes when it is put somewhere, or AIR if it stays what it
 // is. Berries become plants that have none yet.
 constexpr uint16_t becomes(uint16_t item) {
+    if (item == PROPAGULE) return MANGROVE_SAPLING;
+    if (is_leaves(item)) return kept_leaves(item);
     return item == BERRIES ? uint16_t(BERRY_BUSH) : item == GLOWING_BERRIES ? uint16_t(CAVE_VINES) : is_thing(item) ? sown(item) : item;
 }
 // Where armour is worn: 0 on the head, then on the body, the legs and the feet. -1 for the rest.
@@ -288,7 +290,9 @@ void harvest(uint16_t block, uint16_t held, Dice &dice, Give &&give) {
         return;
     }
     if (is_leaves(block)) {
+        block = first_form(block);
         if (cut) return give(block, 1);
+        if (const uint16_t seed = sapling_from(block); seed != AIR && dice.roll(block == JUNGLE_LEAVES ? 40 : 20) == 0) give(seed, 1);
         if (dice.roll(50) == 0) give(uint16_t(STICK), some(1, 2));
         if ((block == OAK_LEAVES || block == DARK_OAK_LEAVES) && dice.roll(200) == 0) give(uint16_t(APPLE), 1);
         return;

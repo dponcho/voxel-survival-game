@@ -55,7 +55,11 @@ func _change(cell: Vector3i, before: int, after: int) -> bool:
 
 func _feed(cell: Vector3i, block: int) -> bool:
 	if World.BLOCKS[block].name == World.BLOCKS[World.WART].name: return false # It takes its time.
-	if World.BLOCKS[block].crop == 1: # It still grows.
+	if World.BLOCKS[block].sapling:
+		if not game.world.blocks.feed_tree(game.world.terrain, cell):
+			game.notice("The tree needs room and suitable soil")
+			return false
+	elif World.BLOCKS[block].crop == 1: # It still grows.
 		var next := CairnItems.feed(block)
 		if next != block and not _change(cell, block, next): return false
 	elif GROWN.has(block): return _change(cell, block, GROWN[block])

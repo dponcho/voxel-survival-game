@@ -353,7 +353,9 @@ static void drawing() {
             for (const FaceCorner &corner : c) {
                 // Gates hang a little lower between walls, and the wings of open ones reach out of what one bumps into.
                 // Plants are drawn as whole pictures, of which only the lower part is there to aim at, and a chest has a latch.
-                if (const Shape shape = shape_of(uint16_t(b)); shape != Shape::FENCE_GATE && shape != Shape::CROP && shape != Shape::CHEST) assert(corner.x > low[0] - 1e-5 && corner.x < high[0] + 1e-5 && corner.y > low[1] - 1e-5 && corner.y < high[1] + 1e-5 && corner.z > low[2] - 1e-5 && corner.z < high[2] + 1e-5);
+                if (is_sapling(uint16_t(b))) {
+                    assert(corner.x >= 4 && corner.x <= 5 && corner.y >= 4 && corner.y <= 5 && corner.z >= 4 && corner.z <= 5);
+                } else if (const Shape shape = shape_of(uint16_t(b)); shape != Shape::FENCE_GATE && shape != Shape::CROP && shape != Shape::CHEST) assert(corner.x > low[0] - 1e-5 && corner.x < high[0] + 1e-5 && corner.y > low[1] - 1e-5 && corner.y < high[1] + 1e-5 && corner.z > low[2] - 1e-5 && corner.z < high[2] + 1e-5);
                 const double v = corner.v - 64 * std::floor(corner.v / 64);
                 assert(is_pool(uint16_t(b)) || (corner.u >= 0 && corner.u <= 1 && v >= 0 && v <= 1)); // Pools go on from block to block.
             }

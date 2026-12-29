@@ -4,6 +4,8 @@
 #include "engine_hooks.h"
 #include "region_blocks.h"
 #include "../core/survival.h"
+#include "../core/trees.h"
+#include "../core/weather.h"
 #include "servers/rendering/rendering_server.h"
 #include <algorithm>
 #include <iterator>
@@ -39,6 +41,10 @@ void CairnWorld::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_save", "save"), &CairnWorld::set_save);
     ClassDB::bind_method(D_METHOD("get_save"), &CairnWorld::get_save);
     ClassDB::bind_method(D_METHOD("count_changes"), &CairnWorld::count_changes);
+    ClassDB::bind_method(D_METHOD("feed_tree", "terrain", "position"), &CairnWorld::feed_tree);
+    ClassDB::bind_method(D_METHOD("set_raining", "value"), &CairnWorld::set_raining);
+    ClassDB::bind_method(D_METHOD("sky_height", "x", "z"), &CairnWorld::sky_height);
+    ClassDB::bind_method(D_METHOD("precipitation_at", "cell"), &CairnWorld::precipitation_at);
     ClassDB::bind_method(D_METHOD("pass_time", "terrain", "seconds"), &CairnWorld::pass_time);
     ClassDB::bind_method(D_METHOD("settle", "terrain"), &CairnWorld::settle);
     ClassDB::bind_method(D_METHOD("drop", "item", "count", "wear", "position", "speed", "wait_ticks"), &CairnWorld::drop);
@@ -163,6 +169,7 @@ Array CairnWorld::list_blocks() {
         d["joins"] = type.shape == cairn::Shape::STAIRS || type.shape == cairn::Shape::FENCE || type.shape == cairn::Shape::WALL || type.shape == cairn::Shape::PANE; // Its shape depends on what is beside it.
         d["front"] = cairn::front_of(uint16_t(b));
         d["loot"] = cairn::is_loot(uint16_t(b)); // A chest that nobody has opened yet.
+        d["sapling"] = cairn::is_sapling(uint16_t(b)) || b == cairn::AZALEA || b == cairn::FLOWERING_AZALEA;
         d["crop"] = cairn::is_crop(uint16_t(b)) ? (cairn::is_ripe(uint16_t(b)) ? 2 : 1) : 0; // It still grows, or it is ripe.
         d["source"] = type.shape == cairn::Shape::LIQUID && cairn::is_source(uint16_t(b)); // A bucket can take it up.
         const cairn::Box room = cairn::box_of(uint16_t(b));
@@ -299,6 +306,8 @@ CairnWorld::EditResult CairnWorld::write(Land &land, Vector3i position, uint16_t
     land.terrain.post_edit_voxel(position);
     cairn::by_hand = false;
     if (by_player) cairn::edit_visibility.end(cairn::now_usec());
+    if (cairn::supports_leaves(before) || (cairn::is_leaves(before) && (by_player || block == cairn::FIRE)))
+        physics->lost_branch(land, position.x, position.y, position.z);
     if (cairn::changes_light(before, block)) relight(land, position);
     if (cairn::Growing::is_tended(block)) growing.add(position.x, position.y, position.z, block, dice);
     if (cairn::is_cage(block)) herds.note_cage(position.x, position.y, position.z);
@@ -375,6 +384,80 @@ int CairnWorld::try_edit(Object *object, Vector3i position, int before, int afte
     return result;
 }
 
+int CairnWorld::sky_height(int x, int z) const {
+    std::lock_guard<std::mutex> lock(sky_mutex);
+    const int16_t *height = skylines == nullptr ? nullptr : skylines->column(x, z);
+    return height == nullptr ? int(cairn::NO_SKY) : int(*height);
+}
+int CairnWorld::precipitation_at(Vector3i cell) const {
+    return dimension == OVERWORLD ? cairn::precipitation(get_biome(cell)) : cairn::DRY;
+}
+
+// A single brush stroke, including the edit journal. The spatial lock keeps
+// mesh readers out until the last leaf is in. Never wait for a busy worker.
+bool CairnWorld::grow_tree(Land &land, Vector3i root) {
+    cairn::Tree tree;
+    if (!tree.plan(land, root.x, root.y, root.z, uint32_t(dice.roll(1 << 24)))) return false;
+    Vector3i low = root, high = root;
+    const Box3i allowed = land.bounds.padded(-1);
+    for (const auto &p : tree.parts) {
+        const Vector3i at(p.x, p.y, p.z);
+        if (!allowed.contains(at)) return false;
+        low = low.min(at);
+        high = high.max(at);
+        if (cairn::is_solid(p.block)) {
+            const cairn::Box cell{ { double(p.x), double(p.y), double(p.z) }, { p.x + 1., p.y + 1., p.z + 1. } };
+            if ((player.is_there && cairn::overlap(cell, player.box())) || is_crowded(AABB(Vector3(at), Vector3(1, 1, 1)), false)) return false;
+        }
+    }
+    const Box3i area = Box3i::from_min_max(low, high + Vector3i(1, 1, 1));
+    const zylann::BoxBounds3i cubes(area.downscaled(cairn::CUBE));
+    std::unique_lock<std::mutex> journal(changes->mutex, std::try_to_lock);
+    if (!journal.owns_lock() || changes->fresh.size() + tree.parts.size() > cairn::EditStore::CAPACITY) return false;
+    auto &space = land.data.get_spatial_lock(0);
+    if (!space.try_lock_write(cubes)) return false;
+    // All touched cubes were found loaded during planning on this same main thread.
+    std::vector<std::shared_ptr<VoxelBuffer>> buffers;
+    buffers.reserve(tree.parts.size());
+    for (const auto &p : tree.parts) {
+        buffers.push_back(land.data.try_get_block_voxels(Vector3i(p.x >> 4, p.y >> 4, p.z >> 4)));
+        if (!buffers.back()) { space.unlock_write(cubes); return false; }
+    }
+    for (size_t i = 0; i < tree.parts.size(); ++i) {
+        const auto &p = tree.parts[i];
+        buffers[i]->set_voxel(p.block, p.x & 15, p.y & 15, p.z & 15, BLOCK_CHANNEL);
+        changes->fresh.set(p.x, p.y, p.z, p.block);
+    }
+    space.unlock_write(cubes);
+    journal.unlock();
+    if (skylines != nullptr) {
+        std::lock_guard<std::mutex> lock(sky_mutex);
+        for (const auto &p : tree.parts) {
+            const int shade = cairn::shelters(p.block);
+            if (shade == 0) continue;
+            if (int16_t *height = skylines->column(p.x, p.z)) {
+                low.y = MIN(low.y, int(*height));
+                *height = int16_t(MAX(int(*height), p.y + shade - 1));
+            }
+        }
+    }
+    land.terrain.post_edit_area(area, true);
+    land.terrain.update_cairn_light(Box3i::from_min_max(low, high + Vector3i(1, 1, 1)).padded(cairn::BRIGHTEST));
+    for (const auto &p : tree.parts) if (!cairn::is_leaves(p.block)) physics->notice(land, p.x, p.y, p.z);
+    return true;
+}
+
+bool CairnWorld::feed_tree(Object *object, Vector3i position) {
+    VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_NULL_V(terrain, false);
+    Land land(*this, *terrain);
+    const uint16_t b = land.get(position.x, position.y, position.z);
+    if (!cairn::is_sapling(b) && b != cairn::AZALEA && b != cairn::FLOWERING_AZALEA) return false;
+    if (dice.roll(100) >= 45) return true;
+    if (cairn::is_sapling(b) && cairn::seedling(b) == b) return land.set(position.x, position.y, position.z, uint16_t(b + 1));
+    return grow_tree(land, position);
+}
+
 void CairnWorld::pass_time(Object *object, double seconds) {
     VoxelTerrain *terrain = to_terrain(object, this);
     ERR_FAIL_NULL(terrain);
@@ -385,7 +468,7 @@ void CairnWorld::pass_time(Object *object, double seconds) {
         physics->tick(land);
         drops.tick(land, land.bounds.position.y);
         chips.tick(land);
-        growing.tick(land, [&](int x, int y, int z) { const Vector2i light = light_at(land, Vector3i(x, y, z)); return MAX(light.x, light.y); }, dice);
+        growing.tick(land, [&](int x, int y, int z) { const Vector2i light = light_at(land, Vector3i(x, y, z)); return MAX(light.x - darkness, light.y); }, dice);
         live(land);
         for (Flight &f : flights) ++f.ticks;
         flights.erase(std::remove_if(flights.begin(), flights.end(), [](const Flight &f) { return f.ticks >= FLIGHT_TICKS; }), flights.end());

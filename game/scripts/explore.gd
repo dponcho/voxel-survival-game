@@ -100,6 +100,7 @@ var screen: BagScreen # The bag or whatever else is open. The world goes on mean
 var world: World
 var visited: Array[CairnWorld] = [null, null, null] # Those the player has been to since the start.
 # Where liquids were still running in the others. Null if the file does not say.
+var motions: Array = [{}, {}, {}]
 var running: Array = [[], [], []]
 var lying: Array = [[], [], []] # What lies around in each of them.
 var living: Array = [[], [], []] # The creatures near the player in each, and the arrows.
@@ -282,6 +283,7 @@ func blocks_of(dimension: CairnWorld.Dimension) -> CairnWorld:
 		visited[dimension] = World.make(dimension, save)
 		if running[dimension] == null: visited[dimension].wake_everything()
 		else: visited[dimension].set_running(PackedInt32Array(running[dimension]))
+		visited[dimension].resume_motion(motions[dimension])
 		visited[dimension].resume_drops(lying[dimension])
 		visited[dimension].resume_creatures(living[dimension])
 		visited[dimension].resume_shots(arrows[dimension])
@@ -568,12 +570,13 @@ func _describe_player() -> String:
 	for dimension: int in range(3):
 		if visited[dimension] == null: continue
 		running[dimension] = Array(visited[dimension].get_running())
+		motions[dimension] = visited[dimension].describe_motion()
 		lying[dimension] = visited[dimension].describe_drops()
 		living[dimension] = visited[dimension].describe_creatures()
 		arrows[dimension] = visited[dimension].describe_shots()
 	return JSON.stringify({"world": world.blocks.dimension, "position": [player.x, player.y, player.z], "view": [camera.rotation.x, camera.rotation.y],
 		"flying": flying, "falling": vertical, "survival": survival.describe(), "death": death, "coming_back": coming_back, "vault": vault.slots.map(Items.pack), "home": rest.home, "difficulty": difficulty, "portals": portals.describe(),
-		"slot": slot, "bag": bag.describe(), "time": day_seconds, "motion": world.blocks.describe_motion(), "running": running, "lying": lying, "living": living, "arrows": arrows}, "", true, true)
+		"slot": slot, "bag": bag.describe(), "time": day_seconds, "motions": motions, "running": running, "lying": lying, "living": living, "arrows": arrows}, "", true, true)
 
 # Takes up play where such a text says.
 func _return_to(saved: Dictionary) -> void:
@@ -597,8 +600,9 @@ func _return_to(saved: Dictionary) -> void:
 	lying = saved.get("lying", lying)
 	living = saved.get("living", living)
 	arrows = saved.get("arrows", arrows)
+	motions = saved.get("motions", [{}, {}, {}])
+	if saved.has("motion"): motions[int(saved.world)] = saved.motion
 	_enter(int(saved.world) as CairnWorld.Dimension)
-	world.blocks.resume_motion(saved.get("motion", {}))
 
 # Hands over what is new. The file is written in the background.
 func _keep(delta: float) -> void:
@@ -789,6 +793,7 @@ func _live(delta: float) -> void:
 	var state := CairnWorld.IS_THERE | (CairnWorld.SNEAKS if sneaking else 0) | (CairnWorld.BLOCKS if fight.is_blocking() else 0)
 	if survival.on and not lies_dead: state |= CairnWorld.IS_PREY
 	world.blocks.set_player(player, eye_m, Vector2(camera.rotation.x, camera.rotation.y), state)
+	world.blocks.set_hands(in_hand(), bag.slots[Bag.OTHER].x, screen.merchant if screen != null else 0)
 	# There is neither sun nor day in the other two worlds.
 	world.blocks.darkness = int((1 - Heavens.day_share(day_seconds)) * NIGHT) if world.blocks.dimension == CairnWorld.OVERWORLD else NIGHT
 	world.live(delta, camera.position, player + Vector3.UP * 0.9, -camera.basis.z)
@@ -1098,7 +1103,7 @@ func _use(at: int) -> int:
 		var form := world.form_for(cell, block, against, _side_to_me(), point)
 		if target == null: place_refusal = "Aim at a nearby block"
 		elif cell != target.position and (cell - target.position).length_squared() != 1: place_refusal = "Aim at the side of a block"
-		elif not world.has_support(cell, form): place_refusal = "That only grows on soil" if block == World.BUSH else "That only grows on soul sand" if block == World.WART else "That only grows on tilled soil" if World.BLOCKS[block].crop > 0 else "That needs a block %s it" % ("beside" if World.BLOCKS[block].clings_to >= 0 else "above" if World.BLOCKS[block].hangs else "below")
+		elif not world.has_support(cell, form): place_refusal = "That only grows on soil" if block == World.BUSH or World.BLOCKS[block].sapling else "That only grows on soul sand" if block == World.WART else "That only grows on tilled soil" if World.BLOCKS[block].crop > 0 else "That needs a block %s it" % ("beside" if World.BLOCKS[block].clings_to >= 0 else "above" if World.BLOCKS[block].hangs else "below")
 		elif World.is_half(form) and not World.BLOCKS[world.block_at(World.place_of_half(cell, form))].loose: place_refusal = "A %s needs room for two blocks" % ("bed" if World.is_bed(form) else "door")
 		else: place_refusal = _who_is_in_the_way(cell, form)
 		if place_refusal.is_empty():
@@ -1140,6 +1145,9 @@ func _side_to_me() -> int:
 
 # Opens what the player aims at, unless they sneak with something in their hands.
 func _open_target() -> bool:
+	if not sneaking and fight.has_prey() and world.blocks.get_creature(fight.ahead).has("trade"):
+		open_screen(BagScreen.Kind.TRADE, [fight.ahead])
+		return true
 	if target == null or (sneaking and (in_hand() != 0 or bag.slots[Bag.OTHER].y > 0)): return false
 	if target_block == World.TABLE: open_screen(BagScreen.Kind.TABLE)
 	elif World.is_vault(target_block):

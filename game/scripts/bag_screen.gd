@@ -12,13 +12,13 @@ const Menu = preload("res://scripts/explore_menu.gd")
 const Store = preload("res://scripts/store.gd")
 const Art = preload("res://scripts/explore_art.gd")
 const Sounds = preload("res://scripts/sounds.gd")
-enum Kind { BAG, TABLE, FURNACE, CHEST }
+enum Kind { BAG, TABLE, FURNACE, CHEST, TRADE }
 enum Part { HAND, PACK, GRID, RESULT, STORE, INPUT, FUEL, OUTPUT, ARMOUR, OTHER }
 const NOTHING := Items.NOTHING
 const PITCH := 50.0 # From one slot to the next.
 const CELL := Vector2(46, 46)
 const BOOK := Vector2i(6, 7) # Recipes that show at a time.
-const TITLES := { Kind.BAG: "What you carry", Kind.TABLE: "Crafting table", Kind.FURNACE: "Furnace", Kind.CHEST: "Chest" }
+const TITLES := { Kind.BAG: "What you carry", Kind.TABLE: "Crafting table", Kind.FURNACE: "Furnace", Kind.CHEST: "Chest", Kind.TRADE: "Trade" }
 const PANEL := Color("152c37f7")
 const SLOT := Color("0c1b22")
 const HOVER := Color("ffffff30")
@@ -48,6 +48,8 @@ var game: Node3D
 var bag: Bag
 var wore: Array # The armour the player had on before the last click.
 var kind: Kind
+var merchant := 0
+var response := ""
 var stores: Array = [] # Of the furnace or the chest. A wide chest has two.
 var places: Array[Place] = []
 var panel: Rect2
@@ -71,13 +73,15 @@ func _init(of: Node3D, what: Kind, opened: Array = []) -> void:
 	bag = game.bag
 	wore = bag.worn.duplicate()
 	kind = what
-	stores = opened
+	if kind == Kind.TRADE: merchant = opened[0]
+	else: stores = opened
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	if not game.scripted: pointer = get_local_mouse_position() # In the middle, until the mouse moves.
 	var rows := 4 if kind == Kind.BAG else 3 * maxi(stores.size() if kind == Kind.CHEST else 1, 1)
+	if kind == Kind.TRADE: rows = 5
 	var has_book := kind in [Kind.BAG, Kind.TABLE]
 	panel.size = Vector2(9 * PITCH + 32, (rows + 4) * PITCH + 96)
 	panel.position = Vector2((1280 - panel.size.x + (344 if has_book else 0)) / 2, (720 - panel.size.y) / 2).floor()
@@ -197,6 +201,12 @@ func _press(event: InputEventMouseButton) -> void:
 	var place := place_at(pointer)
 	var right: bool = event.button_index == MOUSE_BUTTON_RIGHT
 	if spreading != 0: return
+	if kind == Kind.TRADE and not right:
+		for index: int in range(4):
+			if _row(index).has_point(pointer):
+				response = _trade(index)
+				queue_redraw()
+				return
 	if place == null:
 		var recipe := _recipe_at(pointer)
 		if recipe >= 0: fill_grid(recipe, event.shift_pressed)
@@ -465,10 +475,63 @@ func _take(item: int, many: int) -> void:
 		many -= part
 		if many == 0: return
 
+# The same slots are also the backing lists of the visible places. Try the
+# whole exchange on a copy before committing either the price or the stock.
+func _trade(index: int) -> String:
+	var person: Dictionary = game.world.blocks.get_creature(merchant)
+	if index < 0 or index >= person.get("offers", []).size(): return "Trade unavailable"
+	var offer: Array = person.offers[index]
+	if offer[4] <= 0: return "Sold out. Villagers restock during the day."
+	var trial := Bag.new()
+	trial.slots.assign(bag.slots)
+	var due: int = offer[1]
+	for at: int in range(trial.slots.size()):
+		if trial.slots[at].x != offer[0]: continue
+		var paid := mini(due, trial.slots[at].y)
+		trial.use(at, paid)
+		due -= paid
+		if due == 0: break
+	if due > 0: return "You need %d more × %s" % [due, Items.name_of(offer[0])]
+	if trial.add(Vector3i(offer[2], offer[3], 0), game.slot).y > 0: return "Make room in your bag"
+	if not game.world.blocks.take_offer(merchant, index): return "Trade unavailable"
+	bag.slots.assign(trial.slots)
+	_changed()
+	Sounds.play("pop")
+	return "Received %d × %s" % [offer[3], Items.name_of(offer[2])]
+
+func _row(index: int) -> Rect2:
+	return Rect2(panel.position + Vector2(18, 66 + index * PITCH), Vector2(446, 46))
+
+func _draw_trade() -> void:
+	var person: Dictionary = game.world.blocks.get_creature(merchant)
+	if not person.has("trade"): return
+	_text(person.trade, panel.position + Vector2(90, 30), 18)
+	for column: Array in [["You give", 26], ["You get", 212], ["Stock", 418]]:
+		_text(column[0], panel.position + Vector2(column[1], 58), 14, Menu.PALE)
+	for index: int in range(person.offers.size()):
+		var offer: Array = person.offers[index]
+		var row := _row(index)
+		var active: bool = offer[4] > 0
+		var tint := LIGHT if active else Menu.PALE
+		draw_rect(row, SLOT)
+		if active and row.has_point(pointer): draw_rect(row, HOVER)
+		for side: int in [0, 2]:
+			var origin := row.position + Vector2(4 + side * 93, 3)
+			game.art.draw_stack(self, Rect2(origin, Vector2(40, 40)), Vector3i(offer[side], offer[side + 1], 0))
+			_text(Items.name_of(offer[side]), origin + Vector2(46, 25), 14, tint)
+		_text("→", row.position + Vector2(164, 29), 18, GOLD)
+		_text(str(offer[4]) if active else "Out", row.position + Vector2(405, 29), 15, GOLD if active else RED)
+	_text("Click a row to trade. Stock returns in daylight." if response.is_empty() else response, panel.position + Vector2(18, 285), 14, GOLD)
+
 # ---- Drawing --------------------------------------------------------------
 
 func _process(_delta: float) -> void:
 	if kind == Kind.FURNACE: queue_redraw()
+	if kind == Kind.TRADE and game.screen == self:
+		var person: Dictionary = game.world.blocks.get_creature(merchant)
+		if not person.has("trade") or person.position.distance_to(game.player) > 5:
+			game.close_screen()
+		else: queue_redraw()
 
 func _text(words: String, at: Vector2, size_px: int, tint: Color = LIGHT) -> void:
 	draw_string(ThemeDB.fallback_font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, tint)
@@ -477,6 +540,7 @@ func _draw() -> void:
 	draw_rect(Rect2(0, 0, 1280, 720), Color("0a161c99"))
 	draw_rect(panel, PANEL)
 	_text("Large chest" if stores.size() > 1 else "Ender chest" if stores.has(game.vault) else TITLES[kind], panel.position + Vector2(18, 30), 18, GOLD)
+	if kind == Kind.TRADE: _draw_trade()
 	var below := panel.end.y - 4 * PITCH - 32
 	if kind != Kind.BAG: _text(TITLES[Kind.BAG], Vector2(panel.position.x + 18, below), 14, Menu.PALE)
 	if not bag.rest.is_empty(): draw_string(ThemeDB.fallback_font, Vector2(panel.position.x, below), "%d more things wait for free slots" % bag.count_rest(), HORIZONTAL_ALIGNMENT_RIGHT, panel.size.x - 18, 14, GOLD)

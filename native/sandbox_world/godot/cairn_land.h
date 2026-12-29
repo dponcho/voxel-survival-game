@@ -21,6 +21,10 @@ public:
         if (!e.known || e.cube != cube) e = { cube, true, data.try_get_block_voxels(cube) };
         return e.voxels == nullptr ? UNKNOWN : uint16_t(e.voxels->get_voxel(x & 15, y & 15, z & 15, cairn::BLOCK_CHANNEL));
     }
+    bool grow_tree(int x, int y, int z) override { return world.grow_tree(*this, Vector3i(x, y, z)); }
+    bool rains_at(int x, int y, int z) override {
+        return world.raining && y >= world.sky_height(x, z) && world.precipitation_at(Vector3i(x, y, z)) == 1;
+    }
     bool set(int x, int y, int z, uint16_t block) override {
         const Vector3i at(x, y, z);
         if (!bounds.padded(-1).contains(at)) return true; // The outermost layers stay as they are.

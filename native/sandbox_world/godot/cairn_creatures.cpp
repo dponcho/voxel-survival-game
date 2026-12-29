@@ -12,6 +12,8 @@ using cairn::Creatures;
 using cairn::Herds;
 
 void CairnWorld::bind_creatures() {
+    ClassDB::bind_method(D_METHOD("set_hands", "hand", "other", "trading"), &CairnWorld::set_hands);
+    ClassDB::bind_method(D_METHOD("take_offer", "number", "index"), &CairnWorld::take_offer);
     ClassDB::bind_method(D_METHOD("set_player", "position", "eyes_m", "view", "state"), &CairnWorld::set_player);
     ClassDB::bind_method(D_METHOD("set_darkness", "value"), &CairnWorld::set_darkness);
     ClassDB::bind_method(D_METHOD("get_darkness"), &CairnWorld::get_darkness);
@@ -291,6 +293,18 @@ Dictionary CairnWorld::get_creature(int64_t number) const {
     d["colour"] = c->colour;
     d["shorn"] = c->shorn;
     d["young"] = c->young > 0;
+    d["court"] = c->court;
+    d["cooldown"] = c->cooldown;
+    if (c->species == cairn::VILLAGER && !c->dying && !c->young && !c->scared && !c->burns) {
+        const auto &trade = cairn::Stock::trade(c->colour);
+        d["trade"] = trade.name;
+        Array offers;
+        for (int i = 0; i < cairn::Stock::OFFERS; ++i) {
+            const auto &o = trade.offers[i];
+            offers.push_back(varray(o.takes, o.cost, o.gives, o.amount, o.limit - c->stock.sold[i]));
+        }
+        d["offers"] = offers;
+    }
     d["angry"] = c->angry;
     d["burns"] = c->burns;
     d["dying"] = c->dying;
@@ -332,10 +346,20 @@ PackedVector3Array CairnWorld::list_sparks() const {
     for (const cairn::Shots::Shot &shot : shots.all) if (shot.item == cairn::SPARK) found.push_back(Vector3(shot.x, shot.y, shot.z));
     return found;
 }
+bool CairnWorld::take_offer(int64_t number, int index) {
+    Creature *c = creatures.find(uint32_t(number));
+    if (!c || c->species != cairn::VILLAGER || c->dying || c->young || c->scared || c->burns || !player.is_there) return false;
+    const double dx = c->x - player.x, dy = c->y - player.y, dz = c->z - player.z;
+    return dx * dx + dy * dy + dz * dz <= 25 && c->stock.take(c->colour, index);
+}
 int CairnWorld::use_on(Object *object, int64_t number, int item) {
     zylann::voxel::VoxelTerrain *terrain = to_terrain(object, this);
     Creature *c = creatures.find(uint32_t(number));
     if (terrain == nullptr || c == nullptr || c->dying > 0) return 0;
+    if (const int fed = Creatures::feed(*c, uint16_t(item)); fed != 0) {
+        if (fed > 0) chips.hearts(c->x, c->y + c->high(), c->z, fed == 3 ? 5 : 2, dice);
+        return fed;
+    }
     if (c->species == cairn::COW && item == cairn::BUCKET && c->young == 0) return cairn::MILK_BUCKET;
     if (c->species == cairn::SMOULDER && cairn::tool_of(uint16_t(item)) == cairn::Tool::LIGHTER) { c->lit = true; return 1; }
     if (c->species != cairn::SHEEP || c->shorn) return 0;
@@ -417,6 +441,12 @@ int64_t parts_of(double value, int parts) { return int64_t(Math::round(value * p
 Array pack(const Creature &c) {
     Array row{ int(c.species), parts_of(c.x, 1000), parts_of(c.y, 1000), parts_of(c.z, 1000), parts_of(cairn::turned(c.body), 100), parts_of(c.health, 100), c.young, c.colour, c.shorn ? 1 : 0, c.burns, c.egg_in, c.air };
     if (c.has_home) for (const int at : c.home) row.push_back(at);
+    // Format 11. A nested tail cannot be mistaken for the old three home coordinates.
+    if (c.court || c.cooldown || c.stock.left) {
+        Array state{ c.court, c.cooldown, c.stock.left };
+        for (int n : c.stock.sold) state.push_back(n);
+        row.push_back(state);
+    }
     return row;
 }
 // False if it makes no sense.
@@ -434,7 +464,17 @@ bool unpack(const Array &row, Creature &c) {
     c.burns = MAX(int(row[9]), 0);
     c.egg_in = MAX(int(row[10]), 1);
     c.air = CLAMP(int(row[11]), 0, cairn::Life::BREATH);
-    c.has_home = row.size() >= 15;
+    const bool extra = row.size() > 12 && row[row.size() - 1].get_type() == Variant::ARRAY;
+    c.has_home = row.size() - int(extra) >= 15;
+    if (extra) {
+        const Array state = row[row.size() - 1];
+        if (state.size() != 3 + cairn::Stock::OFFERS) return false;
+        c.cooldown = CLAMP(int(state[1]), 0, Creature::RESTS_FOR);
+        if (c.species <= cairn::CHICKEN && !c.cooldown && !c.young) c.court = CLAMP(int(state[0]), 0, Creature::COURTS_FOR);
+        c.stock.left = CLAMP(int(state[2]), 0, cairn::Stock::REFILL);
+        if (c.stock.left) for (int i = 0; i < cairn::Stock::OFFERS; ++i)
+            c.stock.sold[i] = CLAMP(int(state[i + 3]), 0, cairn::Stock::trade(c.colour).offers[i].limit);
+    }
     if (c.has_home) for (int a = 0; a < 3; ++a) c.home[a] = int(row[12 + a]);
     return true;
 }

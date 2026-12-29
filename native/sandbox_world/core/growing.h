@@ -22,7 +22,7 @@ public:
 
     static constexpr bool is_farmland(uint16_t block) { return block == FARMLAND || block == MOIST_FARMLAND; }
     // Whether anything can happen to a block by itself.
-    static constexpr bool is_tended(uint16_t block) { return block == BERRY_BUSH || is_farmland(block) || (is_crop(block) && !is_ripe(block)); }
+    static constexpr bool is_tended(uint16_t block) { return is_sapling(block) || block == BERRY_BUSH || is_farmland(block) || (is_crop(block) && !is_ripe(block)); }
 
     void add(int x, int y, int z, uint16_t block, Dice &dice) {
         if (all.size() >= MOST || std::any_of(all.begin(), all.end(), [&](const Plant &p) { return p.x == x && p.y == y && p.z == z; })) return;
@@ -31,6 +31,7 @@ public:
     // One tick passes. "light(x, y, z)" says how light it is at a place, by day.
     template <class Light>
     void tick(Physics::Ground &ground, Light &&light, Dice &dice) {
+        bool grew_tree = false;
         for (size_t i = 0; i < all.size();) {
             Plant &p = all[i];
             if (--p.left > 0) { ++i; continue; }
@@ -38,9 +39,17 @@ public:
             // not loaded any more is noticed again when it comes back.
             const uint16_t block = ground.get(p.x, p.y, p.z);
             if (is_tended(block)) {
-                const uint16_t next = grown(ground, p.x, p.y, p.z, block, light, dice);
+                const bool tree = is_sapling(block);
+                if (tree && grew_tree) { p.left = 1; ++i; continue; }
+                uint16_t next = block;
+                if (tree) {
+                    if (dice.roll(7) == 0 && light(p.x, p.y + 1, p.z) >= NEEDS_LIGHT) {
+                        if (seedling(block) == block) ++next;
+                        else if (ground.grow_tree(p.x, p.y, p.z)) grew_tree = true;
+                    }
+                } else next = grown(ground, p.x, p.y, p.z, block, light, dice);
                 if (next != block && !ground.set(p.x, p.y, p.z, next)) { p.left = 1; ++i; continue; }
-                if (is_tended(next)) { p.left = wait(next, dice); ++i; continue; }
+                if (!(tree && grew_tree) && is_tended(next)) { p.left = wait(next, dice); ++i; continue; }
             }
             p = all.back();
             all.pop_back();
@@ -55,7 +64,7 @@ public:
     template <class Light>
     static uint16_t grown(Physics::Ground &ground, int x, int y, int z, uint16_t block, Light &&light, Dice &dice) {
         if (is_farmland(block)) {
-            if (is_near_water(ground, x, y, z)) return MOIST_FARMLAND;
+            if (ground.rains_at(x, y + 1, z) || is_near_water(ground, x, y, z)) return MOIST_FARMLAND;
             // In Java Edition it dries in seven steps.
             if (block == MOIST_FARMLAND) return dice.roll(7) == 0 ? FARMLAND : MOIST_FARMLAND;
             return is_crop(ground.get(x, y + 1, z)) ? FARMLAND : SOIL;

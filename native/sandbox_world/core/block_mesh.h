@@ -671,7 +671,7 @@ void mesh_region(const uint16_t *blocks, const uint8_t *light, const Surrounding
                 case Shape::PLANT: case Shape::TALL_PLANT: {
                     // Small plants stand a little off the middle, each its own way.
                     const uint32_t roll = hash_cell(position_seed, x, z);
-                    const bool straight = b == SUGAR_CANE || b == TWISTING_VINES;
+                    const bool straight = is_sapling(b) || b == SUGAR_CANE || b == TWISTING_VINES;
                     const float off_x = straight ? 0 : float(int(roll & 7) - 3) / 24.0f, off_z = straight ? 0 : float(int(roll >> 3 & 7) - 3) / 24.0f;
                     for (int part = 0; part < (type.shape == Shape::TALL_PLANT ? 2 : 1); ++part)
                         add_crossed(x, float(y - 1 + part), z, off_x, off_z, part == 1 || type.shape == Shape::PLANT ? tile.top[b] : tile.side[b], type.tint, glow_in(at));
