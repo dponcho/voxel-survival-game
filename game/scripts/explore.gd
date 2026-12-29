@@ -842,6 +842,7 @@ func _finish_loading(delta: float) -> void:
 	if coming_back != Return.NOT and not _find_footing(): return
 	if portals.is_under_way() and not portals.arrive(): return
 	samples.hide()
+	weather.visible = false # Finished warming the shader. The first live tick chooses the local effect.
 	if sample_screen != null: sample_screen.queue_free()
 	sample_screen = null
 	hud.loading = false

@@ -28,13 +28,16 @@ func _expect(ok: bool, label: String) -> void:
 func _ticks(count: int) -> void:
 	for tick: int in range(count): await get_tree().physics_frame
 
-func _until(condition: Callable, seconds: float, label: String) -> bool:
+# At 4x speed several physics ticks may pass before a draw. Observe
+# time-sensitive damage and landing events at their actual tick.
+func _until(condition: Callable, seconds: float, label: String, each_tick: bool = false) -> bool:
 	var deadline := Time.get_ticks_msec() + int(seconds * 1000)
 	while not condition.call():
 		if Time.get_ticks_msec() > deadline:
 			failures.append("Timed out: " + label)
 			return false
-		await get_tree().process_frame
+		if each_tick: await get_tree().physics_frame
+		else: await get_tree().process_frame
 	return true
 
 func _settled() -> bool:
@@ -1970,20 +1973,21 @@ func _fall(onto: Vector3, blocks: float) -> float:
 	game.player = onto + Vector3.UP * blocks
 	_heal()
 	await _ticks(1)
-	await _until(func() -> bool: return game.grounded or game.in_water or game.survival.touches(game.survival.SOFT), 10, "the player lands")
+	await _until(func() -> bool: return game.grounded or game.in_water or game.survival.touches(game.survival.SOFT), 10, "the player lands", true)
 	await _ticks(2)
 	return 20 - _health()
 
 # How much health it costs to be here for so many ticks, from the first hit on.
 func _suffer(ticks: int, what: String) -> float:
 	var hits: int = game.survival.life.get_hits()
-	if not await _until(func() -> bool: return game.survival.life.get_hits() > hits, 5, what + " hurts"): return 0
+	if not await _until(func() -> bool: return game.survival.life.get_hits() > hits, 5, what + " hurts", true): return 0
 	await _ticks(ticks * 3)
 	return 20 - _health()
 
 # Everything that the Minecraft wiki lists and that exists here, with its numbers.
 func _harm_checks() -> void:
 	var middle := await _back_home(7)
+	game.weather.choose(game.Weather.CLEAR) # Measure uninterrupted burning on dry ground.
 	game._pause(true)
 	_press("Mode: Creative")
 	_expect(game.survival.on and game.hud.mode_button.text == "Mode: Survival", "In a creative world one can try to survive")
@@ -2345,6 +2349,9 @@ func _living_checks() -> void:
 	await _ticks(155)
 	_expect(game.weather.kind == game.Weather.STORM and game.weather.visible and blocks.darkness >= 6, "Storms darken the sky and draw rain")
 	_expect(game.world.block_at(outside) == World.AIR and game.world.block_at(inside) == fire, "Rain puts out the exposed fire alone")
+	game.survival.life.catch_fire(80)
+	await _ticks(5)
+	_expect(not game.survival.life.is_burning(), "Rain puts out a burning player")
 	await _edit(roof, World.AIR)
 	await _ticks(150)
 	_expect(game.world.block_at(inside) == World.AIR, "Removing the roof lets rain reach the fire")
@@ -3275,6 +3282,9 @@ func _saving_checks() -> void:
 	var bag := game.bag.slots.duplicate()
 	var place := game.player
 	var time := game.day_seconds
+	game.weather.choose(game.Weather.STORM)
+	var duration := game.weather.left
+	game.world.blocks.use_on(game.world.terrain, hen, _item("Wheat seeds"))
 	await _leave()
 	_expect(DirAccess.get_files_at(folder) == PackedStringArray([Worlds.FILE]), "A world that is not being played is a single file")
 	_press("Play")
@@ -3285,6 +3295,9 @@ func _saving_checks() -> void:
 	_expect(game.difficulty == 3 and game.survival.life.difficulty == 3 and game.world.blocks.difficulty == 3 and game.rest.home == [11, 70, -5], "It is still a hard world, and the bed is known")
 	var living := game.world.blocks.describe_creatures()
 	_expect(living.size() == 1 and int(living[0][0]) == _species("Chicken") and hen_at.distance_to(Vector3(living[0][1], living[0][2], living[0][3]) / 1000) < 1, "The chicken is where it was")
+	_expect(living.size() == 1 and living[0][-1] is Array and living[0][-1][0] > 0, "The chicken still remembers being fed")
+	_expect(game.weather.kind == game.Weather.STORM and absf(game.weather.left - duration) < 5 and not game.weather.visible, "The overworld storm resumes but stays out of the Nether")
+	game.weather.choose(game.Weather.CLEAR)
 	_expect(game.world.blocks.describe_shots().size() == 1, "And so is the arrow")
 	game.set_difficulty(2)
 	game.rest.home = []
