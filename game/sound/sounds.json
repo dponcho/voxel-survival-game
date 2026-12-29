@@ -122,6 +122,8 @@
   "soul_valley_far": {"count": 2, "seconds": 3.678, "loop": false},
   "basalt_deltas": {"count": 1, "seconds": 12.0, "loop": true},
   "basalt_deltas_far": {"count": 2, "seconds": 3.037, "loop": false},
+  "rain": {"count": 1, "seconds": 8.0, "loop": true},
+  "thunder": {"count": 2, "seconds": 4.796, "loop": false},
   "villager_say": {"count": 5, "seconds": 0.789, "loop": false},
   "villager_hurt": {"count": 2, "seconds": 0.37, "loop": false},
   "villager_death": {"count": 1, "seconds": 0.953, "loop": false},

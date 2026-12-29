@@ -21,6 +21,8 @@ and travel to any place, and a button on the pause screen lets you try survival 
 | Fly, and stop flying (creative) | Space twice; then Space rises and Shift sinks |
 | Mine, block after block | Left mouse button, held down |
 | Hit a creature | Left mouse button, once for every blow |
+| Feed an animal or trade with a villager | Right-click the animal with its food or the villager with either hand |
+| Change the weather in Creative | Esc → Travel → Clear, Rain / snow or Storm |
 | Place, block after block; open a crafting table, a furnace, a chest or a door; use a bucket; eat; pick berries; till soil, sow and use bone meal; draw a bow; raise a shield; shear a sheep; sleep in a bed | Right mouse button, held down |
 | Lean out over an edge without falling, to build there | Shift, held down |
 | Choose what is in your hand | 1 to 9 or the mouse wheel. The middle button takes what you look at, if you have it |
@@ -47,6 +49,11 @@ and very tall, mind their own business until you look into their eyes. The pause
 sets how dangerous all of them are, from Peaceful, without any, to Hard. A **bed** from three wool
 and three planks takes you through the night.
 
+**Breeding** starts with the food in either hand. Cows and sheep follow wheat, pigs follow
+carrots, potatoes or beetroot, and chickens follow wheat or beetroot seeds. Feed two adults of the
+same species and keep them close together. The young grow up in 20 minutes of active play nearby.
+Each feeding takes a tenth off the time left. Parents can breed again after five minutes.
+
 **Fighting** works as in Java Edition since 1.9. After every blow your arm has to recover. The
 bar under the crosshair shows it, and a blow before it is full is weak. Hit on the way down
 from a jump and it is a critical hit, half as much again. Hit out of a sprint to push harder. A
@@ -72,7 +79,10 @@ the way you put them. Iron doors do not open by hand.
 
 **Villages** stand on plains and meadows, in deserts, savannas and taigas and on snowy plains, each built
 from what its land gives: houses with beds and chests, workshops, a library, gardens, pens and a well. The
-people walk about by day, open doors, go home when it gets dark, and run from monsters. They do not trade yet.
+people walk about by day, open doors, go home when it gets dark, and run from monsters. Right-click a calm adult
+and click an offer to buy or sell. The left side shows what you pay and the right side shows what you get.
+Farmers, fletchers, smiths, butchers, librarians and shepherds each have four offers. They restock after
+five minutes of daylight near a player.
 
 **Old places** are all over the overworld, and what lies in their chests is as rare as in Java Edition:
 temples in deserts and jungles, igloos, huts in swamps, wells, ships on the bottom of the sea, and portals
@@ -84,6 +94,19 @@ the stones. All of it only appears in land that nobody has seen yet.
 **Fields**: seeds are in the grass. A hoe tills the soil, water within four blocks keeps it moist, and wheat,
 carrots, potatoes and beetroots grow there while they have light. Bone meal helps them along, and whoever
 jumps on a field treads it down. Three wheat make a loaf of bread.
+
+**Trees** shed unsupported leaves after you chop the trunk. Collect the saplings, plant them on
+soil in good light and allow space overhead. Bone meal helps. Plant four dark oak saplings in a
+2 × 2 square. The same pattern grows giant spruce and jungle trees. Plant hanging propagules to grow
+mangroves. Bone meal turns azaleas into trees. Shears collect leaves for hedges that stay green.
+
+**Weather and fire** change the land. Light a fire with flint and steel well away from anything
+you want to keep. Flames can climb from grass to wood and leaves. Rain waters exposed fields and
+extinguishes ordinary fires in the open. Deserts and savannas stay dry, and cold biomes get snow.
+During a thunderstorm you can sleep through to a clear morning.
+
+**Older worlds** get a backup before this version upgrades them to save format 11. Keep the backup
+if you plan to return to prototype 18. Older saves have no record of which leaves were placed by hand.
 
 **To the Nether** leads a portal, as in Java Edition: a frame of obsidian around two by three free
 blocks or more, lit with flint and steel. Obsidian forms where water meets a source of lava, and

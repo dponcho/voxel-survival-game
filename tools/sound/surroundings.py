@@ -398,3 +398,21 @@ def far_bursts(t, times, seconds=1.6):
     """Something breaks open far away; only the low part of it arrives."""
     once = t.once
     return full(t.lay([(at, loud * full(burst(once, seconds, {50: (.8, .4), 100: (1, .33), 200: (.5, .2), 420: (.18, .1)}, .035))) for at, loud in times]))
+
+
+@makes(1, loop=8)
+def rain(t):
+    """Fine spray and groups of drops on the grass, with a slow rise and fall of the wind."""
+    wind = even(band(t.noise(), 210, 1200)) * np.clip(.7 + .22 * t.wander(.65), .2, 1.1)
+    spray = even(band(t.noise(), 1900, 6500)) * np.clip(.7 + .18 * t.wander(1.4), .3, 1.0)
+    patter = snaps(t, t.strewn(128), (950, 4600), 1.9, -12, wild=2.8)
+    return mix(.055 * wind, .045 * spray, .44 * full(patter))
+
+
+@makes(2)
+def thunder(t):
+    """A distant crack reaches the listener first. Two low echoes roll away."""
+    seconds = 4.8
+    air = burst(t, seconds, {63: (.9, 1.5), 110: (1, .95), 230: (.61, .55), 480: (.28, .21), 960: (.12, .11)}, .021)
+    roll = even(band(t.noise(seconds), 48, 290)) * np.clip(.65 + .38 * t.wander(4.1, seconds), .05, 1.3)
+    return mix(.8 * full(warm(2.3 * full(air))), .26 * shape(roll, (0, 0), (.42, .52), (.81, .2), (1.34, .6), (2.7, .28), (4.7, 0)))

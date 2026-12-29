@@ -135,6 +135,7 @@ func _run() -> void:
 		await _guard_checks()
 		await _city_checks()
 		await _field_checks()
+		await _living_checks()
 		await _find_checks()
 		await _village_checks()
 		await _harm_checks()
@@ -854,6 +855,10 @@ func _field_checks() -> void:
 	Sounds.main.keeps_history = true
 	var here := Vector3(middle)
 	var ground := middle + Vector3i(0, -1, -2)
+	# Keep this patch irrigated. Otherwise a random drying tick just after
+	# harvest can turn it back into soil before the player steps onto it.
+	var water := ground + Vector3i.LEFT * 3
+	await _edit(water, World.WATER_TOP)
 	var spot := here + Vector3(0.5, 0, -1.5)
 	await _use_at(spot, "Iron hoe")
 	_expect(_name_at(ground) == "Farmland" and game.bag.slots[0].z == 1 and "soil_dig" in _heard(), "A hoe tills the ground")
@@ -881,6 +886,7 @@ func _field_checks() -> void:
 	_expect(_name_at(ground) == "Farmland", "One can walk on a field")
 	game.player = World.standing_on(cell + Vector3i(0, 2, 0))
 	await _until(func() -> bool: return _name_at(ground) == "Soil", 4, "a deep fall treads the field down")
+	await _edit(water, World.TURF)
 	# Paths, and coarse soil that becomes soil first.
 	await _stand_on(middle + Vector3i.DOWN)
 	await _edit(ground, World.TURF)
@@ -2289,6 +2295,116 @@ func _eating_checks() -> void:
 	_clear_away()
 
 # ---- Creatures ------------------------------------------------------------
+# A day in a small clearing above the plains. Exercise the same hands,
+# trade rows and weather buttons that are available to the player.
+func _living_checks() -> void:
+	if not await _go(CairnWorld.OVERWORLD, "Plains"): return
+	var middle := Vector3i(game.player.floor()) + Vector3i.UP * 16
+	await _make_lawn(middle, 6)
+	_nobody()
+	_clear_away()
+	var blocks := game.world.blocks
+	var minds := blocks.minds
+	blocks.minds = false
+	game.weather.choose(game.Weather.CLEAR)
+	var here := Vector3(middle)
+	var ahead := here + Vector3(0.5, 0, -1.5)
+	var tree := middle + Vector3i.FORWARD * 2
+	await _use_at(ahead, "Oak sapling", 2)
+	_expect(game.world.block_at(tree) == _item("Oak sapling") and _have(_item("Oak sapling")) == 1, "A sapling goes into the turf")
+	_choose(_item("Bone meal"), 48)
+	for attempt: int in range(48):
+		if game.world.block_at(tree) == World.WOOD: break
+		await _use_at(ahead + Vector3.UP * 0.19)
+	_expect(game.world.block_at(tree) == World.WOOD and _have(_item("Bone meal")) < 48, "The sapling becomes a tree")
+	var hedge := middle + Vector3i(2, 0, 0)
+	await _use_at(Vector3(hedge) + Vector3(0.5, 0, 0.5), "Oak leaves")
+	_expect(game.world.block_at(hedge) != World.LEAVES and _name_at(hedge) == "Oak leaves", "Leaves put down by hand stay green")
+	var branch := middle + Vector3i(2, 1, 3)
+	await _edit(branch, World.WOOD)
+	await _edit(branch + Vector3i.RIGHT, World.LEAVES)
+	await _mine(branch, World.WOOD)
+	_expect(not blocks.describe_motion().restless.is_empty(), "A severed branch is remembered across saves")
+	_hurry(4)
+	await _until(func() -> bool: return game.world.block_at(branch + Vector3i.RIGHT) == World.AIR, 10, "unsupported leaves wither")
+	_expect(_name_at(hedge) == "Oak leaves", "The hedge remains")
+	_hurry(1)
+	# One fire is sheltered and the other is open to rain.
+	var outside := middle + Vector3i(-3, 0, 3)
+	var inside := outside + Vector3i.LEFT
+	var fire := _number("Fire")
+	await _edit(inside + Vector3i.UP * 2, World.STONE)
+	await _edit(outside, fire)
+	await _edit(inside, fire)
+	game._pause(true)
+	game.hud._show_travel()
+	_press("Storm")
+	_hurry(3)
+	await _ticks(155)
+	_expect(game.weather.kind == game.Weather.STORM and game.weather.visible and blocks.darkness >= 6, "Storms darken the sky and draw rain")
+	_expect(game.world.block_at(outside) == World.AIR and game.world.block_at(inside) == fire, "Rain puts out the exposed fire alone")
+	var saved: Dictionary = JSON.parse_string(game._describe_player())
+	var remaining := game.weather.left
+	game.weather.choose(game.Weather.CLEAR)
+	game.weather.restore(saved.weather)
+	_expect(game.weather.kind == game.Weather.STORM and is_equal_approx(game.weather.left, remaining) and game.weather.describe().dice == saved.weather.dice, "A storm resumes with its clock and random sequence")
+	game.weather.left = 0.01
+	await _ticks(4)
+	_expect(game.weather.kind == game.Weather.CLEAR, "The storm passes by itself")
+	await _edit(inside, World.AIR)
+	_hurry(1)
+	await _mine(tree, World.WOOD)
+	await _edit(tree + Vector3i.UP, World.AIR)
+	_clear_away()
+	var spot := here + Vector3(0.5, 0, 2.4)
+	var cow := _meet("Cow", spot)
+	_choose(_item("Wheat"), 3)
+	await _ticks(3)
+	await _click(MOUSE_BUTTON_RIGHT)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(blocks.get_creature(cow).court > 0 and _have(_item("Wheat")) == 2, "A fed cow refuses a second helping")
+	var mate := _meet("Cow", spot + Vector3.RIGHT * 1.5)
+	await _ticks(3)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(blocks.get_creature(mate).court > 0 and _have(_item("Wheat")) == 1, "The player feeds the other cow")
+	blocks.minds = true
+	_hurry(4)
+	await _ticks(222)
+	_hurry(1)
+	_expect(blocks.count_creatures(_species("Cow")) == 3 and blocks.get_creature(cow).cooldown > 0, "One calf is born")
+	var family := CairnWorld.new()
+	family.resume_creatures(JSON.parse_string(JSON.stringify(blocks.describe_creatures())))
+	_expect(family.describe_creatures() == blocks.describe_creatures(), "The family and its cooldowns survive a round trip")
+	_nobody()
+	_clear_away()
+	blocks.minds = false
+	var trader := _meet("Villager", spot)
+	await _ticks(4)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(game.screen != null and game.screen.merchant == trader, "An empty hand opens the villager's offers")
+	if game.screen != null and game.screen.merchant == trader:
+		var offer: Array = blocks.get_creature(trader).offers[0]
+		var button := game.screen._row(0).get_center()
+		_press_at(button)
+		_expect(blocks.get_creature(trader).offers[0] == offer and game.bag.is_empty(), "An empty bag buys nothing")
+		game.bag.slots.fill(Vector3i(World.STONE, 64, 0))
+		game.bag.slots[0] = Vector3i(offer[0], offer[1] + 1, 0)
+		_press_at(button)
+		_expect(blocks.get_creature(trader).offers[0] == offer and _have(offer[0]) == offer[1] + 1, "No room means no charge")
+		game.bag.slots[0].y -= 1
+		_press_at(button)
+		_expect(blocks.get_creature(trader).offers[0][4] == offer[4] - 1 and _have(offer[0]) == 0 and _have(offer[2]) == offer[3], "The payment frees its slot for the emerald")
+		var market := CairnWorld.new()
+		blocks.give_home(trader, middle)
+		market.resume_creatures(JSON.parse_string(JSON.stringify(blocks.describe_creatures())))
+		_expect(market.describe_creatures() == blocks.describe_creatures(), "A trader remembers both home and stock")
+	_nobody()
+	await _ticks(4)
+	_expect(game.screen == null, "A departing villager closes the trade")
+	game.close_screen()
+	blocks.minds = minds
+	_clear_away()
+
 
 func _species(name: String) -> int:
 	return game.Fight.SPECIES.find_custom(func(kind: Dictionary) -> bool: return kind.name == name)

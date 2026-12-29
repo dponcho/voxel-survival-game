@@ -1,8 +1,16 @@
 # Next task
 
-Updated 2026-12-28 on branch `playable-world`.
+Updated 2026-12-29 for prototype 19 on `feature/living-world`.
 
 ## Where things stand
+
+- **Prototype 19 adds a living world.** Ordinary fire can spread, unsupported leaves decay,
+  and players can plant saplings or use bone meal. Four kinds of animals follow food and breed.
+  Six village trades use emeralds with stock per villager. Showers and storms affect the light,
+  fields, creatures and fire. Creative players can choose the weather under Travel.
+  See [the play notes](../README.md#play). Save format 11 keeps the generator at 9.
+  Snowfall is visual. Thunder brings a flash and a rumble without a damaging strike.
+  Playtest rain under roofs, crowded pens, large burning forests and trades on the laptop.
 
 - **All 62 biomes of Java Edition 1.19 are in:** 52 in the overworld, three of them in caves,
   and five each in the Nether and the End. The user asked for them on 2026-12-22.
@@ -122,16 +130,14 @@ Updated 2026-12-28 on branch `playable-world`.
 ## Next
 
 This order was sent to the user on 2026-12-22, and they have followed it so far. After creatures
-they asked for ores and sounds.
+they asked for ores, sounds and a living world.
 
-1. **A living world:** weather, trading with villagers, feeding and breeding animals, fire that spreads,
-   leaves that wither once their trunk is gone.
-2. **The finish for 1.0:** settings and keys. Creative still needs a page with all blocks, blocks
+1. **The finish for 1.0** includes settings and keys. Creative still needs a page with all blocks, blocks
    that do not run out, and instant mining.
-3. **More places**, if the user wants them: monuments, bastions, outposts, mansions, ocean ruins, buried
+2. **More places**, if the user wants them: monuments, bastions, outposts, mansions, ocean ruins, buried
    treasure and ancient cities.
 
-Small things that are missing: springs, saplings, carts and rails in mines, traps in temples,
+Small things that are missing: springs, carts and rails in mines, traps in temples,
 iron golems and cats. Boxes that keep what is in them, for the shells of city guards. Wings to glide with, which
 lie in the ships of End cities in Java Edition. Squid, for ink and with it black and grey dye. Monsters that wear or hold something,
 slimes, and piglins, ghasts and whoever else lives in the Nether. Leather boots that walk on powder snow. A setting

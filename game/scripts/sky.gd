@@ -122,12 +122,14 @@ func _make_stars() -> ArrayMesh:
 	return tool.commit()
 
 # "gloom" says how dark it is around the eyes, from 0 to 1.
-func show_time(seconds: float, gloom: float, sees_m: float) -> void:
+func show_time(seconds: float, gloom: float, sees_m: float, weather: MultiMeshInstance3D) -> void:
 	var day := day_share(seconds)
 	var look: ShaderMaterial = dome.material_override
-	look.set_shader_parameter("zenith", NIGHT_ZENITH.lerp(ZENITH, day))
-	look.set_shader_parameter("horizon", horizon_at(seconds))
-	look.set_shader_parameter("fire", dawn_at(seconds))
+	look.set_shader_parameter("zenith", weather.overcast(NIGHT_ZENITH.lerp(ZENITH, day)))
+	look.set_shader_parameter("horizon", weather.overcast(horizon_at(seconds)))
+	var dawn := dawn_at(seconds)
+	dawn.a *= 1 - weather.cloud
+	look.set_shader_parameter("fire", dawn)
 	look.set_shader_parameter("sun", way_to_sun(seconds))
 	turning.rotation.z = turn_at(seconds) * TAU
 	var phase := int(seconds / DAY_SECONDS) % PHASES
@@ -135,7 +137,9 @@ func show_time(seconds: float, gloom: float, sees_m: float) -> void:
 		moon_phase = phase
 		_show_picture(moon, Art.read_picture("sky"), 1 + phase)
 	stars.visible = day < 1
-	stars.material_override.set_shader_parameter("strength", 1 - day)
+	var strength := 1.0 - smoothstep(0.0, 0.85, weather.cloud)
+	stars.material_override.set_shader_parameter("strength", (1 - day) * strength)
+	for disc: MeshInstance3D in [sun, moon]: disc.material_override.set_shader_parameter("strength", strength)
 	for item: MeshInstance3D in [dome, sun, moon, stars]:
 		item.material_override.set_shader_parameter("gloom", gloom)
 		item.material_override.set_shader_parameter("distance_m", sees_m * EDGE)

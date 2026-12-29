@@ -6,6 +6,7 @@ const Art = preload("res://scripts/explore_art.gd")
 const Hud = preload("res://scripts/explore_hud.gd")
 const World = preload("res://scripts/explore_world.gd")
 const Settings = preload("res://scripts/settings.gd")
+const Weather = preload("res://scripts/weather.gd")
 const Heavens = preload("res://scripts/sky.gd")
 const Items = preload("res://scripts/items.gd")
 const Bag = preload("res://scripts/bag.gd")
@@ -190,6 +191,7 @@ var full_seconds := 0.0 # Until it is time to say again that the bag is full.
 var loading_seconds := 0.0
 var day_seconds := 0.0 # Since the first morning of this world.
 var sky := Heavens.new()
+var weather := Weather.new()
 
 func _ready() -> void:
 	var surroundings := WorldEnvironment.new()
@@ -197,6 +199,8 @@ func _ready() -> void:
 	surroundings.environment = env
 	add_child(surroundings)
 	add_child(sky)
+	add_child(weather)
+	weather.start(save.get_world_seed() if save != null else 0)
 	camera.rotation = Vector3(-0.1, 0, 0)
 	creative = save == null or not save.is_survival()
 	survival.on = not creative
@@ -244,6 +248,7 @@ func _ready() -> void:
 	# Draw the outline and a bit of every material behind the loading screen. Otherwise
 	# the game would stutter when the player first sees water, a plant or a broken block,
 	# while its shader compiles.
+	weather.position = (camera.position - camera.basis.z * 3.0).floor()
 	marker.position = camera.position - camera.basis.z * 3.0
 	marker.show()
 	for material: Material in art.materials + [art.cracks, art.skin]:
@@ -274,6 +279,8 @@ func _enter(dimension: CairnWorld.Dimension) -> void:
 		world.settle()
 		world.blocks.leave_creatures()
 		world.queue_free()
+	weather.visible = world == null
+	weather.refresh = 0
 	world = World.new(blocks_of(dimension), art, stores[dimension], touched[dimension])
 	add_child(world)
 
@@ -398,7 +405,7 @@ func _tint_view() -> void:
 		# Towards the rising or setting sun the distance burns too.
 		var dawn := Heavens.dawn_at(day_seconds)
 		var towards := clampf(Vector2(-camera.basis.z.x, -camera.basis.z.z).normalized().dot(Vector2(Heavens.way_to_sun(day_seconds).x, 0).normalized()) * 0.5 + 0.5, 0, 1)
-		color = air.lerp(dawn, dawn.a * towards * towards)
+		color = weather.overcast(air).lerp(dawn, dawn.a * towards * towards * (1 - weather.cloud))
 	air_m = Vector2(view_m * here.clear, view_m)
 	if head_under != 0:
 		var water: bool = World.BLOCKS[head_under].water
@@ -408,14 +415,14 @@ func _tint_view() -> void:
 	env.background_color = color
 	camera.far = air_m.y
 	sky.visible = outside and head_under == 0
-	if sky.visible: sky.show_time(day_seconds, gloom, air_m.y)
+	if sky.visible: sky.show_time(day_seconds, gloom, air_m.y, weather)
 	var cave_m := minf(view_m, CAVE_VIEW_M)
 	art.set_air(color, air_m, gloom if head_under == 0 else 0.0, Heavens.CAVE_AIR, Vector2(cave_m * 0.4, cave_m))
-	art.set_light(Heavens.light_at(day_seconds) if outside else Vector3.ZERO, here.twilight, Settings.brightness / 100.0)
+	art.set_light(Heavens.light_at(day_seconds) * weather.brightness() if outside else Vector3.ZERO, here.twilight, Settings.brightness / 100.0)
 
 # How bright a grey wall in front of the player would be, roughly.
 func brightness_here() -> float:
-	var day := Heavens.brightness_at(day_seconds) if world.blocks.dimension == CairnWorld.OVERWORLD else 0.0
+	var day := Heavens.brightness_at(day_seconds) * weather.brightness() if world.blocks.dimension == CairnWorld.OVERWORLD else 0.0
 	return lerpf(0.12, 1.0, maxf(eye_light.x * day, eye_light.y) / 15.0)
 
 # The air takes on the colour of the hour or the biome, and where no daylight gets it is
@@ -576,7 +583,7 @@ func _describe_player() -> String:
 		arrows[dimension] = visited[dimension].describe_shots()
 	return JSON.stringify({"world": world.blocks.dimension, "position": [player.x, player.y, player.z], "view": [camera.rotation.x, camera.rotation.y],
 		"flying": flying, "falling": vertical, "survival": survival.describe(), "death": death, "coming_back": coming_back, "vault": vault.slots.map(Items.pack), "home": rest.home, "difficulty": difficulty, "portals": portals.describe(),
-		"slot": slot, "bag": bag.describe(), "time": day_seconds, "motions": motions, "running": running, "lying": lying, "living": living, "arrows": arrows}, "", true, true)
+		"slot": slot, "bag": bag.describe(), "time": day_seconds, "weather": weather.describe(), "motions": motions, "running": running, "lying": lying, "living": living, "arrows": arrows}, "", true, true)
 
 # Takes up play where such a text says.
 func _return_to(saved: Dictionary) -> void:
@@ -596,6 +603,7 @@ func _return_to(saved: Dictionary) -> void:
 	player = Vector3(saved.position[0], saved.position[1], saved.position[2])
 	camera.rotation = Vector3(saved.view[0], saved.view[1], 0)
 	day_seconds = saved.get("time", 0.0)
+	weather.restore(saved.get("weather", {}))
 	running = saved.get("running", [null, null, null])
 	lying = saved.get("lying", lying)
 	living = saved.get("living", living)
@@ -795,7 +803,8 @@ func _live(delta: float) -> void:
 	world.blocks.set_player(player, eye_m, Vector2(camera.rotation.x, camera.rotation.y), state)
 	world.blocks.set_hands(in_hand(), bag.slots[Bag.OTHER].x, screen.merchant if screen != null else 0)
 	# There is neither sun nor day in the other two worlds.
-	world.blocks.darkness = int((1 - Heavens.day_share(day_seconds)) * NIGHT) if world.blocks.dimension == CairnWorld.OVERWORLD else NIGHT
+	weather.live(self, delta)
+	world.blocks.darkness = maxi(weather.shade(), int((1 - Heavens.day_share(day_seconds)) * NIGHT)) if world.blocks.dimension == CairnWorld.OVERWORLD else NIGHT
 	world.live(delta, camera.position, player + Vector3.UP * 0.9, -camera.basis.z)
 	for place: Vector3 in world.blocks.take_landings(): fight.follow_pearl(place)
 	ears.live(delta)
