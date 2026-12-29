@@ -287,8 +287,9 @@ Villagers select a price list from their saved coat. The trading screen tries th
 reward on a copy of the slots. It asks the live villager to validate range and stock before
 applying the exchange in the same main-thread call. Only active daylight advances restocking.
 
-**Weather.** A separate seeded clock runs in simulation time. A biome lookup and the lighting
-skyline determine whether rain reaches a cell. One MultiMesh draws up to 225 streaks or flakes
+**Weather.** A separate seeded clock runs in simulation time. The lighting skyline gains a
+sparse layer for glass and closed trapdoors. Both weather rendering and the simulation use the
+higher of those two boundaries, leaving direct sunlight unchanged. One MultiMesh draws up to 225 streaks or flakes
 around the camera. Cached roofs refresh every 0.2 seconds or after moving more than two blocks.
 A shader varies fall speed, phase and position by column. Storms dim daylight and allow sleep.
 

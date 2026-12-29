@@ -2333,7 +2333,9 @@ func _living_checks() -> void:
 	var outside := middle + Vector3i(-3, 0, 3)
 	var inside := outside + Vector3i.LEFT
 	var fire := _number("Fire")
-	await _edit(inside + Vector3i.UP * 2, World.STONE)
+	var roof := inside + Vector3i.UP * 2
+	await _edit(roof, _item("Glass"))
+	_expect(blocks.rain_height(inside.x, inside.z) == roof.y + 1 and blocks.get_light(game.world.terrain, inside).x == 15, "Glass keeps rain out and lets sunlight in")
 	await _edit(outside, fire)
 	await _edit(inside, fire)
 	game._pause(true)
@@ -2343,6 +2345,9 @@ func _living_checks() -> void:
 	await _ticks(155)
 	_expect(game.weather.kind == game.Weather.STORM and game.weather.visible and blocks.darkness >= 6, "Storms darken the sky and draw rain")
 	_expect(game.world.block_at(outside) == World.AIR and game.world.block_at(inside) == fire, "Rain puts out the exposed fire alone")
+	await _edit(roof, World.AIR)
+	await _ticks(150)
+	_expect(game.world.block_at(inside) == World.AIR, "Removing the roof lets rain reach the fire")
 	var saved: Dictionary = JSON.parse_string(game._describe_player())
 	var remaining := game.weather.left
 	game.weather.choose(game.Weather.CLEAR)

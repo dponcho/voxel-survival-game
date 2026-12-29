@@ -244,7 +244,7 @@ inline void measure_canopy(SquareCache &squares, Square &s) {
 inline void build_overworld_box(SquareCache &squares, const BlockBox &box);
 // From which height up nothing takes light away from the columns of a square, along X
 // first. It gives what a look at all the blocks would give, only much quicker.
-inline void overworld_skyline(SquareCache &squares, int square_x, int square_z, Skyline &open_from) {
+inline void overworld_skyline(SquareCache &squares, int square_x, int square_z, Skyline &open_from, Roofs *roofs = nullptr) {
     constexpr int SIZE = Square::SIZE;
     const Square &s = squares.at(square_x, square_z);
     for (int k = 0; k < SIZE; ++k) for (int i = 0; i < SIZE; ++i) {
@@ -268,7 +268,7 @@ inline void overworld_skyline(SquareCache &squares, int square_x, int square_z, 
     look_for_sky(WORLD_BOTTOM, (WORLD_TOP - WORLD_BOTTOM) / CUBE, [&](int number, uint16_t *blocks) {
         std::fill_n(blocks, CUBE_CELLS, uint16_t(AIR));
         build_overworld_box(squares, { s.x, WORLD_BOTTOM + number * CUBE, s.z, SIZE, SIZE, SIZE, blocks });
-    }, open_from);
+    }, open_from, roofs);
 }
 
 // Fills in a box that starts out as air. Any split of the world into boxes gives

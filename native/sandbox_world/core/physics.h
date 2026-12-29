@@ -267,7 +267,8 @@ private:
                 nearby = true;
                 if (roll(100) >= (side.y > 0 ? 40 : 12)) continue;
             } else if (!fuel || roll(100) >= fuel) continue;
-            if (ground.rains_at(x, y, z)) continue;
+            // Rain reaches a fuel block on its upper surface.
+            if (ground.rains_at(x, y + int(fuel != 0), z)) continue;
             if (!change(ground, x, y, z, FIRE)) return false;
             break;
         }

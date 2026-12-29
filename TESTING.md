@@ -65,7 +65,7 @@ Golden files include format, generator/content hash, seed, coordinates and expec
   boundary, tree footprints and stock limits. `test_creatures.cpp` covers all four breeding pairs,
   food attraction, obstructions and the population cap.
 - `_living_checks` in `explore_tests.gd` uses the actual controls to plant, feed and trade, compares
-  roofed and exposed fires, checks the weather clock, and round-trips animal and villager state.
+  glass-covered and exposed fires, checks the weather clock, and round-trips animal and villager state.
   The trampling check irrigates its plot so a drying tick cannot mimic a fall.
 - `save_check.py` reads fixtures through format 11. On the target machine, check for synchronized
   rain, streaks below solid roofs, light changes in caves, delayed edits during a forest fire and

@@ -105,7 +105,7 @@ func live(game: Node3D, delta: float) -> void:
 		refresh = 0.2
 	elif last != eye:
 		here = blocks.precipitation_at(eye)
-		exposed = eye.y >= blocks.sky_height(eye.x, eye.z)
+		exposed = eye.y >= blocks.rain_height(eye.x, eye.z)
 	last = eye
 	visible = game.head_under == 0 and multimesh.visible_instance_count > 0
 	elapsed += delta
@@ -124,12 +124,12 @@ func _columns(blocks: CairnWorld, eye: Vector3i) -> void:
 	centre = eye
 	position = Vector3(eye)
 	here = blocks.precipitation_at(eye)
-	exposed = eye.y >= blocks.sky_height(eye.x, eye.z)
+	exposed = eye.y >= blocks.rain_height(eye.x, eye.z)
 	var count := 0
 	for x: int in range(-RADIUS, RADIUS + 1):
 		for z: int in range(-RADIUS, RADIUS + 1):
 			var cell := eye + Vector3i(x, 0, z)
-			var roof := blocks.sky_height(cell.x, cell.z)
+			var roof := blocks.rain_height(cell.x, cell.z)
 			if roof > eye.y + 7: continue
 			var climate := blocks.precipitation_at(cell)
 			if climate == 0: continue

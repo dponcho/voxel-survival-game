@@ -1,5 +1,6 @@
 #include "../../native/sandbox_world/core/growing.h"
 #include "../../native/sandbox_world/core/trading.h"
+#include "../../native/sandbox_world/core/skyline.h"
 #include "../../native/sandbox_world/core/trees.h"
 #include "../../native/sandbox_world/core/weather.h"
 #include <cassert>
@@ -96,6 +97,19 @@ static void trees() {
         assert(std::any_of(g.blocks.begin(), g.blocks.end(), [](const auto &v) { return is_log(v.second); }));
         assert(std::any_of(g.blocks.begin(), g.blocks.end(), [](const auto &v) { return is_leaves(v.second); }));
     }
+    // Starting from any corner, even across a data chunk seam, use all four
+    // saplings for a single trunk. A building in the way still vetoes it.
+    for (uint16_t b : { DARK_OAK_SAPLING, JUNGLE_SAPLING, SPRUCE_SAPLING }) for (int corner = 0; corner < 4; ++corner) {
+        Grove square;
+        for (int x : { -1, 0 }) for (int z : { 15, 16 }) square.set(x, 1, z, b);
+        const int i = -1 + (corner & 1), k = 15 + (corner >> 1);
+        square.set(0, 3, 16, GLASS);
+        const auto untouched = square.blocks;
+        assert(!square.grow_tree(i, 1, k) && square.blocks == untouched);
+        square.set(0, 3, 16, AIR);
+        assert(square.grow_tree(i, 1, k));
+        for (int x : { -1, 0 }) for (int z : { 15, 16 }) assert(is_log(square.get(x, 1, z)));
+    }
     Grove g;
     g.set(0, 1, 0, BIRCH_SAPLING);
     g.set(0, 4, 0, STONE);
@@ -111,7 +125,35 @@ static void trees() {
     assert(g.get(0, 1, 0) == BIRCH_WOOD && plants.all.empty());
 }
 
+static void transparent_roofs() {
+    Skyline line;
+    Roofs roofs;
+    look_for_sky(-16, 2, [](int n, uint16_t *cells) {
+        std::fill_n(cells, CUBE_CELLS, AIR);
+        if (n == 0) {
+            cells[3] = STONE;
+            cells[5] = GLASS;
+        } else {
+            cells[2] = GLASS;
+            cells[CUBE + 4] = OAK_TRAPDOOR_WEST;
+            cells[2 * CUBE + 4] = OAK_TRAPDOOR_OPEN_WEST;
+        }
+    }, line, &roofs);
+    Skylines loaded;
+    loaded.put(-1, 0, line, &roofs);
+    assert(*loaded.column(-16, 0) == -12 && loaded.rain_height(-16, 0) == 3);
+    assert(loaded.rain_height(-15, 0) == 5 && loaded.rain_height(-14, 0) == -16);
+    loaded.update_roof(-16, -11, 0, Roofs::NONE);
+    assert(loaded.rain_height(-16, 0) == 3); // Another glass roof is higher.
+    loaded.update_roof(-16, 2, 0, Roofs::NONE);
+    assert(loaded.rain_height(-16, 0) == -12);
+    loaded.put(-1 + Skylines::ACROSS, 0, line);
+    assert(loaded.rain_height(-15, 0) == NO_SKY);
+    assert(loaded.rain_height(-15 + CUBE * Skylines::ACROSS, 0) == -16);
+}
+
 int main() {
+    transparent_roofs();
     leaves();
     fire();
     trees();

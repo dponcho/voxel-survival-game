@@ -53,7 +53,7 @@ public:
     // Lets liquids run, sand fall and loose things drop for so long (see core/physics.h).
     bool feed_tree(Object *terrain, Vector3i position);
     void set_raining(bool value) { raining = value; }
-    int sky_height(int x, int z) const;
+    int rain_height(int x, int z) const;
     int precipitation_at(Vector3i cell) const;
     void pass_time(Object *terrain, double seconds);
     // Brings everything that is falling to its end at once.
@@ -290,7 +290,7 @@ private:
     // Works out how far the sky reaches down in a square that is about to be loaded.
     void look_up(int square_x, int square_z, cairn::World &generator, std::mutex *generator_mutex);
     // After a change that makes some place lighter or darker.
-    void relight(Land &land, Vector3i position);
+    void relight(Land &land, Vector3i position, bool changes_light);
     void wake_arrivals(Land &land);
     // Bushes without berries in a cube that has been loaded begin to wait for new ones.
     void notice_bushes(Land &land);

@@ -43,7 +43,7 @@ void CairnWorld::_bind_methods() {
     ClassDB::bind_method(D_METHOD("count_changes"), &CairnWorld::count_changes);
     ClassDB::bind_method(D_METHOD("feed_tree", "terrain", "position"), &CairnWorld::feed_tree);
     ClassDB::bind_method(D_METHOD("set_raining", "value"), &CairnWorld::set_raining);
-    ClassDB::bind_method(D_METHOD("sky_height", "x", "z"), &CairnWorld::sky_height);
+    ClassDB::bind_method(D_METHOD("rain_height", "x", "z"), &CairnWorld::rain_height);
     ClassDB::bind_method(D_METHOD("precipitation_at", "cell"), &CairnWorld::precipitation_at);
     ClassDB::bind_method(D_METHOD("pass_time", "terrain", "seconds"), &CairnWorld::pass_time);
     ClassDB::bind_method(D_METHOD("settle", "terrain"), &CairnWorld::settle);
@@ -308,13 +308,14 @@ CairnWorld::EditResult CairnWorld::write(Land &land, Vector3i position, uint16_t
     if (by_player) cairn::edit_visibility.end(cairn::now_usec());
     if (cairn::supports_leaves(before) || (cairn::is_leaves(before) && (by_player || block == cairn::FIRE)))
         physics->lost_branch(land, position.x, position.y, position.z);
-    if (cairn::changes_light(before, block)) relight(land, position);
+    const bool light = cairn::changes_light(before, block);
+    if (light || cairn::clear_roof(before) != cairn::clear_roof(block)) relight(land, position, light);
     if (cairn::Growing::is_tended(block)) growing.add(position.x, position.y, position.z, block, dice);
     if (cairn::is_cage(block)) herds.note_cage(position.x, position.y, position.z);
     return EDIT_DONE;
 }
 
-void CairnWorld::relight(Land &land, Vector3i at) {
+void CairnWorld::relight(Land &land, Vector3i at, bool changes_light) {
     int low = at.y, high = at.y;
     const auto find_height = [&] {
         std::lock_guard<std::mutex> lock(sky_mutex);
@@ -327,16 +328,22 @@ void CairnWorld::relight(Land &land, Vector3i at) {
         if (at.y >= from - 1) {
             // The sky reaches down to the first block from here that keeps something away.
             uint16_t here = cairn::AIR;
+            int16_t roof = cairn::Roofs::NONE;
             int y = MAX(at.y, from);
             for (; y >= land.bounds.position.y; --y) {
                 here = land.get(at.x, y, at.z);
                 if (here == Land::UNKNOWN || cairn::shelters(here) > 0) break;
+                if (roof == cairn::Roofs::NONE && cairn::clear_roof(here)) roof = int16_t(y + 1);
             }
             now = y + (here == Land::UNKNOWN ? 0 : MAX(cairn::shelters(here), 1) - 1);
             if (here == Land::UNKNOWN) {
                 look_up(cairn::floor_div(at.x, cairn::CUBE), cairn::floor_div(at.z, cairn::CUBE), *main_world, nullptr);
                 now = find_height();
-            } else if (y < land.bounds.position.y) now = land.bounds.position.y;
+            } else {
+                if (y < land.bounds.position.y) now = land.bounds.position.y;
+                std::lock_guard<std::mutex> lock(sky_mutex);
+                skylines->update_roof(at.x, at.y, at.z, roof);
+            }
         }
         if (now != from) {
             std::lock_guard<std::mutex> lock(sky_mutex);
@@ -345,6 +352,7 @@ void CairnWorld::relight(Land &land, Vector3i at) {
             high = MAX(high, MAX(from, now));
         }
     }
+    if (!changes_light) return;
     constexpr int REACH = cairn::BRIGHTEST;
     land.terrain.update_cairn_light(Box3i(Vector3i(at.x - REACH, low - REACH, at.z - REACH), Vector3i(2 * REACH + 1, high - low + 2 * REACH + 1, 2 * REACH + 1)));
 }
@@ -384,10 +392,9 @@ int CairnWorld::try_edit(Object *object, Vector3i position, int before, int afte
     return result;
 }
 
-int CairnWorld::sky_height(int x, int z) const {
+int CairnWorld::rain_height(int x, int z) const {
     std::lock_guard<std::mutex> lock(sky_mutex);
-    const int16_t *height = skylines == nullptr ? nullptr : skylines->column(x, z);
-    return height == nullptr ? int(cairn::NO_SKY) : int(*height);
+    return skylines ? skylines->rain_height(x, z) : int(cairn::NO_SKY);
 }
 int CairnWorld::precipitation_at(Vector3i cell) const {
     return dimension == OVERWORLD ? cairn::precipitation(get_biome(cell)) : cairn::DRY;
@@ -952,16 +959,17 @@ void CairnWorld::look_up(int square_x, int square_z, cairn::World &generator, st
     const CairnSave::Found column = save.is_valid() ? save->find(CairnSave::key(dimension, square_x, square_z)) : nullptr;
     std::unique_lock<std::mutex> hold = generator_mutex != nullptr ? std::unique_lock<std::mutex>(*generator_mutex) : std::unique_lock<std::mutex>();
     cairn::Skyline open_from;
-    if (changed.empty() && (column == nullptr || (column->edited == 0 && column->generator == cairn::GENERATOR_VERSION))) generator.skyline(square_x, square_z, open_from);
+    cairn::Roofs roofs;
+    if (changed.empty() && (column == nullptr || (column->edited == 0 && column->generator == cairn::GENERATOR_VERSION))) generator.skyline(square_x, square_z, open_from, &roofs);
     else cairn::look_for_sky(e.bottom, (e.top - e.bottom) / CUBE, [&](int number, uint16_t *blocks) {
         if (column == nullptr || !cairn::read_cube(column->bytes, number, blocks)) {
             std::fill_n(blocks, cairn::CUBE_CELLS, uint16_t(cairn::AIR));
             generator.build({ square_x * CUBE, e.bottom + number * CUBE, square_z * CUBE, CUBE, CUBE, CUBE, blocks });
         }
         for (const cairn::BlockChange &c : changed) if (c.y / CUBE == number) blocks[c.y % CUBE + CUBE * (c.x + CUBE * c.z)] = c.block;
-    }, open_from);
+    }, open_from, &roofs);
     std::lock_guard<std::mutex> lock(sky_mutex);
-    skylines->put(square_x, square_z, open_from);
+    skylines->put(square_x, square_z, open_from, &roofs);
 }
 
 bool CairnWorld::is_cube_edited(Vector3i origin) const {

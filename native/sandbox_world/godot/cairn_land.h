@@ -23,7 +23,7 @@ public:
     }
     bool grow_tree(int x, int y, int z) override { return world.grow_tree(*this, Vector3i(x, y, z)); }
     bool rains_at(int x, int y, int z) override {
-        return world.raining && y >= world.sky_height(x, z) && world.precipitation_at(Vector3i(x, y, z)) == 1;
+        return world.raining && y >= world.rain_height(x, z) && world.precipitation_at(Vector3i(x, y, z)) == 1;
     }
     bool set(int x, int y, int z, uint16_t block) override {
         const Vector3i at(x, y, z);
