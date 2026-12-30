@@ -2349,9 +2349,19 @@ func _living_checks() -> void:
 	await _ticks(155)
 	_expect(game.weather.kind == game.Weather.STORM and game.weather.visible and blocks.darkness >= 6, "Storms darken the sky and draw rain")
 	_expect(game.world.block_at(outside) == World.AIR and game.world.block_at(inside) == fire, "Rain puts out the exposed fire alone")
+	# The oak can overhang the starting spot. Use the same open column
+	# where the fire went out and change only the roof above the player.
+	await _stand_on(outside + Vector3i.DOWN)
+	var awning := outside + Vector3i.UP * 3
+	await _edit(awning, _item("Glass"))
+	await _ticks(16)
 	game.survival.life.catch_fire(80)
 	await _ticks(5)
-	_expect(not game.survival.life.is_burning(), "Rain puts out a burning player")
+	_expect(not game.weather.exposed and game.survival.life.is_burning(), "Glass shelters a burning player")
+	await _edit(awning, World.AIR)
+	await _ticks(16)
+	_expect(game.weather.here == game.Weather.RAIN and game.weather.exposed and not game.survival.life.is_burning(), "Rain puts out a burning player")
+	await _stand_on(middle + Vector3i.DOWN)
 	await _edit(roof, World.AIR)
 	await _ticks(150)
 	_expect(game.world.block_at(inside) == World.AIR, "Removing the roof lets rain reach the fire")
