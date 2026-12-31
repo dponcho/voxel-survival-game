@@ -34,7 +34,10 @@ public:
     // Since 6 there are portals, since 7 stairs, doors and everything else that houses are built from,
     // since 8 old places, fields and villagers, since 9 strongholds, fortresses, the way into the
     // End and back, and chests that share what is in them, and since 10 cities with their guards.
-    static constexpr int FORMAT = 10;
+    // Format 11 keeps weather, saplings, placed foliage, breeding and trade stock,
+    // and remembers unsettled cells in each dimension.
+    // Format 12 adds snow depths, glass, lightning rods, TNT fuses, boats and spyglasses.
+    static constexpr int FORMAT = 12;
 
     // One column as the file has it.
     struct Record {

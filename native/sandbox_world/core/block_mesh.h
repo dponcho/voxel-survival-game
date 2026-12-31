@@ -118,7 +118,7 @@ constexpr bool any_way_round(uint16_t b) {
     return any_way_up(b) || b == TURF || b == PODZOL || b == MYCELIUM || b == SNOWY_TURF || b == CRIMSON_TURF || b == WARPED_TURF || b == DEEPSLATE ||
             b == SCULK_CATALYST || b == ANCIENT_DEBRIS || is_lava(b);
 }
-constexpr bool is_thin_cover(uint16_t b) { return b == SNOW_COVER || b == MOSS_COVER || is_carpet(b); }
+constexpr bool is_thin_cover(uint16_t b) { return snow_layers(b) || b == MOSS_COVER || is_carpet(b); }
 // A branch grows together with these.
 constexpr bool joins_branch(uint16_t beside, int face) { return beside == CHORUS_PLANT || beside == CHORUS_FLOWER || (face == 1 && is_cube(beside)); }
 } // namespace detail
@@ -671,7 +671,7 @@ void mesh_region(const uint16_t *blocks, const uint8_t *light, const Surrounding
                 case Shape::PLANT: case Shape::TALL_PLANT: {
                     // Small plants stand a little off the middle, each its own way.
                     const uint32_t roll = hash_cell(position_seed, x, z);
-                    const bool straight = b == SUGAR_CANE || b == TWISTING_VINES;
+                    const bool straight = is_sapling(b) || b == SUGAR_CANE || b == TWISTING_VINES;
                     const float off_x = straight ? 0 : float(int(roll & 7) - 3) / 24.0f, off_z = straight ? 0 : float(int(roll >> 3 & 7) - 3) / 24.0f;
                     for (int part = 0; part < (type.shape == Shape::TALL_PLANT ? 2 : 1); ++part)
                         add_crossed(x, float(y - 1 + part), z, off_x, off_z, part == 1 || type.shape == Shape::PLANT ? tile.top[b] : tile.side[b], type.tint, glow_in(at));
@@ -712,8 +712,8 @@ void mesh_region(const uint16_t *blocks, const uint8_t *light, const Surrounding
                 case Shape::ROD: {
                     // A thin rod on a small foot.
                     const Box rod = box_of(b);
-                    const int side = b <= END_ROD_SOUTH ? b - END_ROD_WEST : -1, along = side < 0 ? 1 : side < 2 ? 0 : 2;
-                    const bool from_high = side < 0 ? b == END_ROD_DOWN : (side & 1) != 0;
+                    const int side = form_of(b) < 4 ? form_of(b) : -1, along = side < 0 ? 1 : side < 2 ? 0 : 2;
+                    const bool from_high = side < 0 ? form_of(b) == 5 : (side & 1) != 0;
                     Box foot = rod, stem = rod;
                     for (int a = 0; a < 3; ++a) if (a != along) { stem.from[a] = 0.4375; stem.to[a] = 0.5625; }
                     (from_high ? foot.from : foot.to)[along] = from_high ? 0.9375 : 0.0625;
@@ -803,7 +803,7 @@ void mesh_region(const uint16_t *blocks, const uint8_t *light, const Surrounding
                     for (int face = 0; face < 6; ++face) if (face != 1) {
                         const FaceShape &f = FACES[face];
                         const uint16_t beside = blocks[at + step_to(f.out[0], f.out[1], f.out[2])];
-                        if (face == 0 || (!is_cube(beside) && beside != b)) add_side(SOLID, x, y, z, b, face, 0, 0, b == SNOW_COVER ? 0.125f : 0.0625f);
+                        if (face == 0 || (!is_cube(beside) && beside != b)) add_side(SOLID, x, y, z, b, face, 0, 0, snow_layers(b) ? 0.125f * snow_layers(b) : 0.0625f);
                     }
                     break;
                 case Shape::VINE: {

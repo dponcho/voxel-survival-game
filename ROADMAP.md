@@ -25,6 +25,21 @@ The product scope is [GAME_DESIGN.md](GAME_DESIGN.md). Implement the architectur
 | **M7 — Product hardening** | World manager, Creative-style free-build catalogue/flight, settings/remapping/accessibility, save restore, portable-data mode, diagnostics, polished onboarding | Clean-path/upgrade/input/focus tests pass; 30-minute traversal, 2-hour soak and dense-construction scenarios meet gates; no save loss or sustained memory growth |
 | **M8 — 1.0 release candidate** | Final candidate ZIP, notices, release notes, checksums, retained build inputs and exact-build evidence | All scoped systems complete; three target-machine qualification runs pass; cloud gates green; previous saves migrate safely; release uses the exact validated package |
 
+### Prototype 20 · Storms and crafting · 2026-12-30
+
+Snow builds up outdoors and melts by strong lights. Lightning hurts exposed players and animals,
+can set off TNT and is drawn to copper rods. The book gains 59 recipes, including seven boats,
+a spyglass and stained glass. Format 12 remembers drifts, lit fuses and moored or occupied boats.
+Generator 9 is unchanged. The HD 620 still needs a playtest.
+
+### Prototype 19 · Living world · 2026-12-29
+
+This increment of M5 adds showers, snowfall and thunderstorms, fire spread, leaf decay, tree
+growth, feeding and breeding, and villager trading. The game checks now play through planting,
+shelter, feeding and an exchange. Save format 11 preserves progress across visits, with the same
+generator as prototype 18. Target hardware performance remains to be measured. See
+[the current handoff](docs/NEXT_TASK.md) for what remains.
+
 ## 3. M0: first implementation task
 
 When a repository is connected, implement this task before gameplay:
@@ -85,7 +100,7 @@ The test terrain was simple, and there was no saving, lighting or wildlife. The 
 | Cracks, flying pieces, drops that pop out and fly to the player | Done |
 | 9 + 27 slots, stacks of 64, 16 and one, all clicks and drags | Done |
 | Tools of five kinds and five materials that wear out and decide how fast a block breaks and what it leaves; shears | Done |
-| Crafting in the 2 × 2 and 3 × 3 grids with a recipe book | Done: 286 recipes for everything there is so far. [MISSING_RECIPES.md](docs/MISSING_RECIPES.md) lists the 432 things of Java Edition 1.19 that cannot be made yet, by what they wait for. The user wants almost all of them in the end |
+| Crafting in the 2 × 2 and 3 × 3 grids with a recipe book | 515 recipes so far. [MISSING_RECIPES.md](docs/MISSING_RECIPES.md) lists the 432 things of Java Edition 1.19 that cannot be made yet, by what they wait for. The user wants almost all of them in the end |
 | Furnaces, chests, buckets | Done |
 | Health, hunger, food, everything in the land that hurts, dying, coming back and what falls out then | Done, by Java Edition's rules. The user finds that there is enough to eat |
 | The choice between survival and creative worlds | Done |

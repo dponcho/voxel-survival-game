@@ -172,3 +172,37 @@ def bookshelf(p):
             x += wide
             if p.random() < 0.18:
                 x += 1  # Somebody is reading this one.
+
+
+@draws
+def tnt(p):
+    """A bundle in two dark straps, with a black burst on a brass warning plate."""
+    for y in range(SIZE):
+        for x in range(SIZE):
+            colour = ["792423", "ec6751", "ce4231", "ad3027"][x % 4]
+            if y in (2, 3, 12, 13):
+                colour = ("626164" if y in (2, 12) else "302e32") if x % 6 else "93887b"
+            p.put(x, y, shade(colour, 1 + p.spread(0.06)))
+    p.stamp(3, 4, ["..yyyyyy..", ".yybybyyy.", "yyybbybyyy", "ybbbbbbbyy", "yybbbbbbyy", "yybybbybyy", ".yybyybyy.", "..yyyyyy.."],
+            {"y": "f5c550", "b": "362926"})
+
+
+@draws
+def tnt_bottom(p):
+    p.fill(lambda x, y: shade("832620" if x % 4 in (0, 3) and y % 4 in (0, 3) else "d9553f", 1 + p.spread(0.08)))
+
+
+@draws
+def tnt_top(p):
+    tnt_bottom(p)
+    p.stamp(5, 2, ["....kk", "...kks", "..kks.", "..ks..", ".okko.", "okskko", "okkko.", ".ooo.."], {"o": "6b2d21", "k": "312421", "s": "b19473"})
+
+
+@draws
+def copper_rod(p):
+    p.fill(lambda x, y: shade("c27346", (1.22 if x % 4 == 1 else 0.79 if x % 4 == 3 else 1) + p.spread(0.06)))
+
+
+@draws
+def copper_tip(p):
+    p.fill(lambda x, y: shade("f7b17f", 1 + p.spread(0.1)))

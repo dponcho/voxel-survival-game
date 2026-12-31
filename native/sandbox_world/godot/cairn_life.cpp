@@ -90,11 +90,13 @@ void CairnLife::_bind_methods() {
     BIND_ENUM_CONSTANT(CHARRED);
     BIND_ENUM_CONSTANT(SILVERFISH);
     BIND_ENUM_CONSTANT(SPARK);
+    BIND_ENUM_CONSTANT(THUNDERBOLT);
+    BIND_ENUM_CONSTANT(DETONATION);
     ADD_PROPERTY(PropertyInfo(Variant::INT, "difficulty"), "set_difficulty", "get_difficulty");
 }
 
 bool CairnLife::hurt(int by, double points) {
-    ERR_FAIL_COND_V(by <= UNHURT || by > SPARK, false);
+    ERR_FAIL_COND_V(by <= UNHURT || by > DETONATION, false);
     return life.hurt(cairn::Harm(by), float(points));
 }
 void CairnLife::wear(double armour, double toughness, bool warm) {
@@ -145,7 +147,7 @@ void CairnLife::restore(const Dictionary &saved) {
     life.frost = int(read("frost", life.frost, 0, FROZEN));
     life.waited = int(read("waited", life.waited, 0, 80));
     life.spared = int(read("spared", life.spared, 0, Life::SPARED));
-    life.harm = cairn::Harm(int(read("harm", int(life.harm), 0, int(cairn::Harm::SPARK))));
+    life.harm = cairn::Harm(int(read("harm", int(life.harm), 0, int(cairn::Harm::DETONATION))));
     life.sick = int(read("sick", life.sick, 0, Life::UPSET_LASTS));
     life.poisoned = int(read("poisoned", life.poisoned, 0, Life::LONGEST_POISON));
     life.withered = int(read("withered", life.withered, 0, Life::LONGEST_WITHER));

@@ -153,7 +153,15 @@ constexpr int SHEARS_USES = 238, BOW_USES = 384, SHIELD_USES = 336, LIGHTER_USES
     X(EYE_OF_ENDER, "Eye of ender", 64, NONE, OTHERWISE) \
     X(FIRE_CHARGE, "Fire charge", 64, NONE, OTHERWISE) \
     X(NETHER_WART, "Nether wart", 64, NONE, OTHERWISE) \
-    X(GUARD_SHELL, "Guard's shell", 64, NONE, OTHERWISE)
+    X(GUARD_SHELL, "Guard's shell", 64, NONE, OTHERWISE) \
+    X(OAK_BOAT, "Oak boat", 1, NONE, OTHERWISE) \
+    X(SPRUCE_BOAT, "Spruce boat", 1, NONE, OTHERWISE) \
+    X(BIRCH_BOAT, "Birch boat", 1, NONE, OTHERWISE) \
+    X(JUNGLE_BOAT, "Jungle boat", 1, NONE, OTHERWISE) \
+    X(ACACIA_BOAT, "Acacia boat", 1, NONE, OTHERWISE) \
+    X(DARK_OAK_BOAT, "Dark oak boat", 1, NONE, OTHERWISE) \
+    X(MANGROVE_BOAT, "Mangrove boat", 1, NONE, OTHERWISE) \
+    X(SPYGLASS, "Spyglass", 1, NONE, OTHERWISE)
 
 enum Thing : uint16_t {
     BEFORE_THINGS = FIRST_THING - 1,
@@ -183,6 +191,7 @@ struct Stack {
     int wear = 0;
 };
 
+constexpr bool is_boat(uint16_t item) { return item >= OAK_BOAT && item <= MANGROVE_BOAT; }
 constexpr bool is_thing(uint16_t item) { return item >= FIRST_THING && item < AFTER_THINGS; }
 constexpr bool is_item(uint16_t item) { return is_thing(item) || (item > AIR && item < BLOCK_COUNT && item_of(item) == item); }
 constexpr int stack_size(uint16_t item) { return is_thing(item) ? THINGS[item - FIRST_THING].stack : 64; }
@@ -211,6 +220,8 @@ constexpr uint16_t carried_as(uint16_t block) {
 // The block that one of these becomes when it is put somewhere, or AIR if it stays what it
 // is. Berries become plants that have none yet.
 constexpr uint16_t becomes(uint16_t item) {
+    if (item == PROPAGULE) return MANGROVE_SAPLING;
+    if (is_leaves(item)) return kept_leaves(item);
     return item == BERRIES ? uint16_t(BERRY_BUSH) : item == GLOWING_BERRIES ? uint16_t(CAVE_VINES) : is_thing(item) ? sown(item) : item;
 }
 // Where armour is worn: 0 on the head, then on the body, the legs and the feet. -1 for the rest.
@@ -275,6 +286,11 @@ constexpr uint16_t BY_ITSELF = 0xFFFE; // Nobody has broken it. It has lost its 
 template <class Give>
 void harvest(uint16_t block, uint16_t held, Dice &dice, Give &&give) {
     if (held != BY_ITSELF && !gets_through(held, block)) return;
+    if (stained_glass(block) || (block >= WHITE_GLASS_PANE && block <= BLACK_GLASS_PANE)) return;
+    if (snow_layers(block)) {
+        if (tool_of(held) == Tool::SHOVEL) give(uint16_t(SNOWBALL), snow_layers(block));
+        return;
+    }
     const bool cut = tool_of(held) == Tool::SHEARS;
     const auto some = [&dice](int least, int most) { return least + dice.roll(most - least + 1); };
     if (is_crop(block)) {
@@ -288,7 +304,9 @@ void harvest(uint16_t block, uint16_t held, Dice &dice, Give &&give) {
         return;
     }
     if (is_leaves(block)) {
+        block = first_form(block);
         if (cut) return give(block, 1);
+        if (const uint16_t seed = sapling_from(block); seed != AIR && dice.roll(block == JUNGLE_LEAVES ? 40 : 20) == 0) give(seed, 1);
         if (dice.roll(50) == 0) give(uint16_t(STICK), some(1, 2));
         if ((block == OAK_LEAVES || block == DARK_OAK_LEAVES) && dice.roll(200) == 0) give(uint16_t(APPLE), 1);
         return;
@@ -303,7 +321,6 @@ void harvest(uint16_t block, uint16_t held, Dice &dice, Give &&give) {
         case BOOKSHELF: return give(uint16_t(BOOK), 3);
         case ENDER_CHEST_WEST: case ENDER_CHEST_EAST: case ENDER_CHEST_NORTH: case ENDER_CHEST_SOUTH: return give(uint16_t(OBSIDIAN), 8);
         case SNOW: return give(uint16_t(SNOWBALL), 4);
-        case SNOW_COVER: if (tool_of(held) == Tool::SHOVEL) give(uint16_t(SNOWBALL), 1); return;
         case GLOWSTONE: return give(uint16_t(GLOWSTONE_DUST), some(2, 4));
         case MELON: return give(uint16_t(MELON_SLICE), some(3, 7));
         case SWEET_BERRIES: return give(uint16_t(BERRIES), some(2, 3));

@@ -158,6 +158,15 @@ func use_on(slot: int) -> bool:
 	var item: int = game.bag.slots[slot].x
 	var outcome: int = game.world.blocks.use_on(game.world.terrain, ahead, item) if item != 0 else 0
 	if outcome == 0: return false
+	if outcome == -1:
+		game.notice("Already fed")
+		return true
+	if outcome == 3 or outcome == 4:
+		game.bag.use(slot)
+		game.strike_with(slot)
+		Sounds.play("eat")
+		game.notice("Feed another nearby to breed" if outcome == 3 else "Growing faster")
+		return true
 	Sounds.play("strike_flint" if item == game.Portals.LIGHTER else {1: "shears", 2: "dye"}.get(outcome, "milk"))
 	if outcome == 1: game.wear_out(slot, 1)
 	elif outcome == 2: game.bag.use(slot)
@@ -229,7 +238,7 @@ func suffer() -> void:
 		if hurts and blow[8] > 0:
 			if not game.survival.life.is_lifted(): game.notice("The ground lets go of you", 4)
 			game.survival.life.lift(blow[8])
-		if hurts or by in [CairnLife.UNHURT, CairnLife.BURST, CairnLife.BLAST]: _push(blow[3])
+		if hurts or by in [CairnLife.UNHURT, CairnLife.BURST, CairnLife.BLAST, CairnLife.DETONATION]: _push(blow[3])
 
 func _push(way: Vector3) -> void:
 	pushed = (pushed / 2 + Vector2(way.x, way.z) * TICKS * CARRIED).limit_length(HARDEST * 3)

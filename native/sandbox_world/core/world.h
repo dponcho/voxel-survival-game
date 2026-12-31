@@ -93,8 +93,8 @@ public:
     }
     // From which height up nothing is between the sky and each column of a square, for
     // land that this version of the generator makes. Only the overworld has a sky.
-    void skyline(int square_x, int square_z, Skyline &open_from) {
-        if (dimension == OVERWORLD) overworld_skyline(squares, square_x, square_z, open_from);
+    void skyline(int square_x, int square_z, Skyline &open_from, Roofs *roofs = nullptr) {
+        if (dimension == OVERWORLD) overworld_skyline(squares, square_x, square_z, open_from, roofs);
         else std::fill_n(open_from, Square::SIZE * Square::SIZE, NO_SKY);
     }
     // Whether people have changed something in a piece of land, on it or below it.

@@ -4,6 +4,8 @@
 #include "engine_hooks.h"
 #include "region_blocks.h"
 #include "../core/survival.h"
+#include "../core/trees.h"
+#include "../core/weather.h"
 #include "servers/rendering/rendering_server.h"
 #include <algorithm>
 #include <iterator>
@@ -39,6 +41,13 @@ void CairnWorld::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_save", "save"), &CairnWorld::set_save);
     ClassDB::bind_method(D_METHOD("get_save"), &CairnWorld::get_save);
     ClassDB::bind_method(D_METHOD("count_changes"), &CairnWorld::count_changes);
+    ClassDB::bind_method(D_METHOD("feed_tree", "terrain", "position"), &CairnWorld::feed_tree);
+    ClassDB::bind_method(D_METHOD("set_raining", "value"), &CairnWorld::set_raining);
+    ClassDB::bind_method(D_METHOD("settle_snow", "terrain", "x", "z"), &CairnWorld::settle_snow);
+    ClassDB::bind_method(D_METHOD("lightning", "terrain", "x", "z"), &CairnWorld::lightning);
+    ClassDB::bind_method(D_METHOD("light_tnt", "terrain", "cell"), &CairnWorld::light_tnt);
+    ClassDB::bind_method(D_METHOD("rain_height", "x", "z"), &CairnWorld::rain_height);
+    ClassDB::bind_method(D_METHOD("precipitation_at", "cell"), &CairnWorld::precipitation_at);
     ClassDB::bind_method(D_METHOD("pass_time", "terrain", "seconds"), &CairnWorld::pass_time);
     ClassDB::bind_method(D_METHOD("settle", "terrain"), &CairnWorld::settle);
     ClassDB::bind_method(D_METHOD("drop", "item", "count", "wear", "position", "speed", "wait_ticks"), &CairnWorld::drop);
@@ -153,7 +162,8 @@ Array CairnWorld::list_blocks() {
         d["item"] = cairn::carried_as(uint16_t(b)); // The number under which it is carried.
         d["icon"] = cairn::icon_of(uint16_t(b));
         d["form"] = cairn::form_of(uint16_t(b));
-        d["is_built"] = b >= cairn::FIRST_FORMS || cairn::laid(uint16_t(b), 1) != b; // Which form it takes stands in core/building.h.
+        d["snow"] = cairn::snow_layers(uint16_t(b));
+        d["is_built"] = b == cairn::SNOW_COVER || b >= cairn::FIRST_FORMS || cairn::laid(uint16_t(b), 1) != b; // Which form it takes stands in core/building.h.
         d["is_slab"] = cairn::is_slab(uint16_t(b));
         d["is_door"] = cairn::is_door(uint16_t(b));
         d["opens"] = type.shape == cairn::Shape::DOOR ? "door" : type.shape == cairn::Shape::TRAPDOOR ? "trapdoor" : type.shape == cairn::Shape::FENCE_GATE ? "gate" : "";
@@ -163,6 +173,7 @@ Array CairnWorld::list_blocks() {
         d["joins"] = type.shape == cairn::Shape::STAIRS || type.shape == cairn::Shape::FENCE || type.shape == cairn::Shape::WALL || type.shape == cairn::Shape::PANE; // Its shape depends on what is beside it.
         d["front"] = cairn::front_of(uint16_t(b));
         d["loot"] = cairn::is_loot(uint16_t(b)); // A chest that nobody has opened yet.
+        d["sapling"] = cairn::is_sapling(uint16_t(b)) || b == cairn::AZALEA || b == cairn::FLOWERING_AZALEA;
         d["crop"] = cairn::is_crop(uint16_t(b)) ? (cairn::is_ripe(uint16_t(b)) ? 2 : 1) : 0; // It still grows, or it is ripe.
         d["source"] = type.shape == cairn::Shape::LIQUID && cairn::is_source(uint16_t(b)); // A bucket can take it up.
         const cairn::Box room = cairn::box_of(uint16_t(b));
@@ -299,13 +310,16 @@ CairnWorld::EditResult CairnWorld::write(Land &land, Vector3i position, uint16_t
     land.terrain.post_edit_voxel(position);
     cairn::by_hand = false;
     if (by_player) cairn::edit_visibility.end(cairn::now_usec());
-    if (cairn::changes_light(before, block)) relight(land, position);
+    if (cairn::supports_leaves(before) || (cairn::is_leaves(before) && (by_player || block == cairn::FIRE)))
+        physics->lost_branch(land, position.x, position.y, position.z);
+    const bool light = cairn::changes_light(before, block);
+    if (light || cairn::clear_roof(before) != cairn::clear_roof(block)) relight(land, position, light);
     if (cairn::Growing::is_tended(block)) growing.add(position.x, position.y, position.z, block, dice);
     if (cairn::is_cage(block)) herds.note_cage(position.x, position.y, position.z);
     return EDIT_DONE;
 }
 
-void CairnWorld::relight(Land &land, Vector3i at) {
+void CairnWorld::relight(Land &land, Vector3i at, bool changes_light) {
     int low = at.y, high = at.y;
     const auto find_height = [&] {
         std::lock_guard<std::mutex> lock(sky_mutex);
@@ -318,16 +332,22 @@ void CairnWorld::relight(Land &land, Vector3i at) {
         if (at.y >= from - 1) {
             // The sky reaches down to the first block from here that keeps something away.
             uint16_t here = cairn::AIR;
+            int16_t roof = cairn::Roofs::NONE;
             int y = MAX(at.y, from);
             for (; y >= land.bounds.position.y; --y) {
                 here = land.get(at.x, y, at.z);
                 if (here == Land::UNKNOWN || cairn::shelters(here) > 0) break;
+                if (roof == cairn::Roofs::NONE && cairn::clear_roof(here)) roof = int16_t(y + 1);
             }
             now = y + (here == Land::UNKNOWN ? 0 : MAX(cairn::shelters(here), 1) - 1);
             if (here == Land::UNKNOWN) {
                 look_up(cairn::floor_div(at.x, cairn::CUBE), cairn::floor_div(at.z, cairn::CUBE), *main_world, nullptr);
                 now = find_height();
-            } else if (y < land.bounds.position.y) now = land.bounds.position.y;
+            } else {
+                if (y < land.bounds.position.y) now = land.bounds.position.y;
+                std::lock_guard<std::mutex> lock(sky_mutex);
+                skylines->update_roof(at.x, at.y, at.z, roof);
+            }
         }
         if (now != from) {
             std::lock_guard<std::mutex> lock(sky_mutex);
@@ -336,6 +356,7 @@ void CairnWorld::relight(Land &land, Vector3i at) {
             high = MAX(high, MAX(from, now));
         }
     }
+    if (!changes_light) return;
     constexpr int REACH = cairn::BRIGHTEST;
     land.terrain.update_cairn_light(Box3i(Vector3i(at.x - REACH, low - REACH, at.z - REACH), Vector3i(2 * REACH + 1, high - low + 2 * REACH + 1, 2 * REACH + 1)));
 }
@@ -375,6 +396,154 @@ int CairnWorld::try_edit(Object *object, Vector3i position, int before, int afte
     return result;
 }
 
+bool CairnWorld::light_tnt(Object *object, Vector3i at) {
+    VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_NULL_V(terrain, false);
+    Land land(*this, *terrain);
+    return physics->prime(land, at.x, at.y, at.z);
+}
+
+int CairnWorld::rain_height(int x, int z) const {
+    std::lock_guard<std::mutex> lock(sky_mutex);
+    return skylines ? skylines->rain_height(x, z) : int(cairn::NO_SKY);
+}
+int CairnWorld::precipitation_at(Vector3i cell) const {
+    return dimension == OVERWORLD ? cairn::precipitation(get_biome(cell)) : cairn::DRY;
+}
+
+// Sample a single cached sky column. An open half-block of snow is deep
+// enough for natural drifts. Players can pile eight layers by hand.
+bool CairnWorld::settle_snow(Object *object, int x, int z) {
+    VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_NULL_V(terrain, false);
+    if (dimension != OVERWORLD) return false;
+    const int y = rain_height(x, z);
+    if (y == cairn::NO_SKY) return false;
+    const Vector3i cell(x, y, z);
+    Land land(*this, *terrain);
+    if (!land.bounds.padded(-1).contains(cell)) return false;
+    const uint16_t old = land.get(x, y, z);
+    const int depth = cairn::snow_layers(old);
+    if (old != cairn::AIR && !depth) return false;
+    if (!depth && (!raining || precipitation_at(cell) != cairn::SNOWFALL)) return false;
+    const uint16_t below = land.get(x, y - 1, z);
+    if (below == Land::UNKNOWN || !cairn::bears(below, 0) || cairn::is_water(below) ||
+            (!cairn::is_cube(below) && !cairn::clear_roof(below) && cairn::shape_of(below) != cairn::Shape::UPPER_SLAB)) return false;
+    const bool melts = light_at(land, cell).y >= 12;
+    if (melts && !depth) return false;
+    if (!melts && (!raining || depth >= 4 || (depth && precipitation_at(cell) != cairn::SNOWFALL))) return false;
+    if (!melts) {
+        const cairn::Box layer{ { double(x), double(y), double(z) }, { x + 1.0, y + (depth + 1) * 0.125, z + 1.0 } };
+        if (player.is_there && cairn::overlap(layer, player.box())) return false;
+        for (const auto &c : creatures.all) if (!c.dying && cairn::overlap(layer, c.box())) return false;
+    }
+    const uint16_t block = cairn::layer_of_snow(depth + (melts ? -1 : 1));
+    if (!land.set(x, y, z, block)) return false;
+    physics->notice(land, x, y, z);
+    return true;
+}
+
+// One strike has one endpoint for the bolt, sound and damage. An exposed
+// copper rod attracts it even if a glass roof lies below the tip.
+Variant CairnWorld::lightning(Object *object, int x, int z) {
+    VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_NULL_V(terrain, Variant());
+    if (!raining || dimension != OVERWORLD) return Variant();
+    Land land(*this, *terrain);
+    Vector3i hit(x, rain_height(x, z), z);
+    if (hit.y == cairn::NO_SKY || precipitation_at(hit) == cairn::DRY || land.get(x, hit.y - 1, z) == Land::UNKNOWN) return Variant();
+    constexpr int RADIUS = 16;
+    int best = RADIUS * RADIUS + 1;
+    for (int i = -RADIUS; i <= RADIUS; ++i) for (int k = -RADIUS; k <= RADIUS; ++k) {
+        const int d = i * i + k * k;
+        if (d >= best) continue;
+        const int top = rain_height(x + i, z + k);
+        if (top == cairn::NO_SKY || !cairn::lightning_rod(land.get(x + i, top - 1, z + k))) continue;
+        best = d;
+        hit = Vector3i(x + i, top, z + k);
+    }
+    const double cx = hit.x + 0.5, cz = hit.z + 0.5;
+    const auto struck = [&](double a, double eyes, double b) {
+        const double dx = a - cx, dz = b - cz;
+        return dx * dx + dz * dz <= 9 && eyes >= hit.y - 3 && eyes < hit.y + 9 &&
+                eyes >= rain_height(int(std::floor(a)), int(std::floor(b)));
+    };
+    auto stage = stage_for(land);
+    if (player.is_there && player.is_prey && struck(player.x, player.y + player.eyes, player.z))
+        attacks.push_back({ cairn::Harm::THUNDERBOLT, 5, { cx, double(hit.y), cz }, {}, false, 0, 0, 80 });
+    for (auto &c : creatures.all) {
+        if (!struck(c.x, c.y + c.eyes(), c.z)) continue;
+        if (creatures.hurt(stage, c, cairn::Harm::THUNDERBOLT, 5) && !cairn::is_fireproof(c.species)) c.burns = MAX(80, c.burns);
+    }
+    if (land.get(hit.x, hit.y - 1, hit.z) == cairn::TNT) physics->prime(land, hit.x, hit.y - 1, hit.z);
+    return Vector3(real_t(cx), real_t(hit.y), real_t(cz));
+}
+
+// A single brush stroke, including the edit journal. The spatial lock keeps
+// mesh readers out until the last leaf is in. Never wait for a busy worker.
+bool CairnWorld::grow_tree(Land &land, Vector3i root) {
+    cairn::Tree tree;
+    if (!tree.plan(land, root.x, root.y, root.z, uint32_t(dice.roll(1 << 24)))) return false;
+    Vector3i low = root, high = root;
+    const Box3i allowed = land.bounds.padded(-1);
+    for (const auto &p : tree.parts) {
+        const Vector3i at(p.x, p.y, p.z);
+        if (!allowed.contains(at)) return false;
+        low = low.min(at);
+        high = high.max(at);
+        if (cairn::is_solid(p.block)) {
+            const cairn::Box cell{ { double(p.x), double(p.y), double(p.z) }, { p.x + 1., p.y + 1., p.z + 1. } };
+            if ((player.is_there && cairn::overlap(cell, player.box())) || is_crowded(AABB(Vector3(at), Vector3(1, 1, 1)), false)) return false;
+        }
+    }
+    const Box3i area = Box3i::from_min_max(low, high + Vector3i(1, 1, 1));
+    const zylann::BoxBounds3i cubes(area.downscaled(cairn::CUBE));
+    std::unique_lock<std::mutex> journal(changes->mutex, std::try_to_lock);
+    if (!journal.owns_lock() || changes->fresh.size() + tree.parts.size() > cairn::EditStore::CAPACITY) return false;
+    auto &space = land.data.get_spatial_lock(0);
+    if (!space.try_lock_write(cubes)) return false;
+    // All touched cubes were found loaded during planning on this same main thread.
+    std::vector<std::shared_ptr<VoxelBuffer>> buffers;
+    buffers.reserve(tree.parts.size());
+    for (const auto &p : tree.parts) {
+        buffers.push_back(land.data.try_get_block_voxels(Vector3i(p.x >> 4, p.y >> 4, p.z >> 4)));
+        if (!buffers.back()) { space.unlock_write(cubes); return false; }
+    }
+    for (size_t i = 0; i < tree.parts.size(); ++i) {
+        const auto &p = tree.parts[i];
+        buffers[i]->set_voxel(p.block, p.x & 15, p.y & 15, p.z & 15, BLOCK_CHANNEL);
+        changes->fresh.set(p.x, p.y, p.z, p.block);
+    }
+    space.unlock_write(cubes);
+    journal.unlock();
+    if (skylines != nullptr) {
+        std::lock_guard<std::mutex> lock(sky_mutex);
+        for (const auto &p : tree.parts) {
+            const int shade = cairn::shelters(p.block);
+            if (shade == 0) continue;
+            if (int16_t *height = skylines->column(p.x, p.z)) {
+                low.y = MIN(low.y, int(*height));
+                *height = int16_t(MAX(int(*height), p.y + shade - 1));
+            }
+        }
+    }
+    land.terrain.post_edit_area(area, true);
+    land.terrain.update_cairn_light(Box3i::from_min_max(low, high + Vector3i(1, 1, 1)).padded(cairn::BRIGHTEST));
+    for (const auto &p : tree.parts) if (!cairn::is_leaves(p.block)) physics->notice(land, p.x, p.y, p.z);
+    return true;
+}
+
+bool CairnWorld::feed_tree(Object *object, Vector3i position) {
+    VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_NULL_V(terrain, false);
+    Land land(*this, *terrain);
+    const uint16_t b = land.get(position.x, position.y, position.z);
+    if (!cairn::is_sapling(b) && b != cairn::AZALEA && b != cairn::FLOWERING_AZALEA) return false;
+    if (dice.roll(100) >= 45) return true;
+    if (cairn::is_sapling(b) && cairn::seedling(b) == b) return land.set(position.x, position.y, position.z, uint16_t(b + 1));
+    return grow_tree(land, position);
+}
+
 void CairnWorld::pass_time(Object *object, double seconds) {
     VoxelTerrain *terrain = to_terrain(object, this);
     ERR_FAIL_NULL(terrain);
@@ -385,7 +554,7 @@ void CairnWorld::pass_time(Object *object, double seconds) {
         physics->tick(land);
         drops.tick(land, land.bounds.position.y);
         chips.tick(land);
-        growing.tick(land, [&](int x, int y, int z) { const Vector2i light = light_at(land, Vector3i(x, y, z)); return MAX(light.x, light.y); }, dice);
+        growing.tick(land, [&](int x, int y, int z) { const Vector2i light = light_at(land, Vector3i(x, y, z)); return MAX(light.x - darkness, light.y); }, dice);
         live(land);
         for (Flight &f : flights) ++f.ticks;
         flights.erase(std::remove_if(flights.begin(), flights.end(), [](const Flight &f) { return f.ticks >= FLIGHT_TICKS; }), flights.end());
@@ -656,20 +825,29 @@ Array CairnWorld::get_falling() const {
     Array result;
     for (const cairn::Physics::Falling &f : physics->falling)
         result.push_back(varray(int64_t(f.number), f.block, Vector3(f.x, real_t(f.before + (f.y - f.before) * clock), f.z)));
+    for (const auto &c : physics->charges)
+        result.push_back(varray(int64_t(c.number), int(cairn::TNT), Vector3(c.x, real_t(c.before + (c.y - c.before) * clock), c.z), c.left));
     return result;
 }
-int64_t CairnWorld::count_motion() const { return int64_t(physics->falling.size() + physics->planned()); }
+int64_t CairnWorld::count_motion() const { return int64_t(physics->falling.size() + physics->charges.size() + physics->planned()); }
 Dictionary CairnWorld::describe_motion() const {
-    Array falling, cells;
+    Array falling, cells, fuses;
+    for (const auto &c : physics->charges) fuses.push_back(varray(c.x, c.y, c.z, c.speed, c.left));
     for (const cairn::Physics::Falling &f : physics->falling) falling.push_back(varray(f.block, f.x, f.y, f.z, f.speed));
     for (const cairn::Physics::Cell &c : physics->restless(false)) cells.push_back(varray(c.x, c.y, c.z));
     for (const Arrival &a : restless) cells.push_back(varray(a.place.x, a.place.y, a.place.z));
     Dictionary result;
     result["falling"] = falling;
     result["restless"] = cells;
+    if (!fuses.is_empty()) result["fuses"] = fuses;
     return result;
 }
 void CairnWorld::resume_motion(const Dictionary &motion) {
+    for (const Variant &each : Array(motion.get("fuses", Array()))) {
+        const Array f = each;
+        if (f.size() != 5 || int(f[4]) < 1 || int(f[4]) > cairn::Physics::FUSE_TICKS) continue;
+        physics->resume_charge(int(f[0]), double(f[1]), int(f[2]), double(f[3]), int(f[4]));
+    }
     for (const Variant &each : Array(motion.get("falling", Array()))) {
         const Array f = each;
         ERR_CONTINUE(f.size() != 5 || int(f[0]) <= cairn::AIR || int(f[0]) >= cairn::BLOCK_COUNT);
@@ -869,16 +1047,17 @@ void CairnWorld::look_up(int square_x, int square_z, cairn::World &generator, st
     const CairnSave::Found column = save.is_valid() ? save->find(CairnSave::key(dimension, square_x, square_z)) : nullptr;
     std::unique_lock<std::mutex> hold = generator_mutex != nullptr ? std::unique_lock<std::mutex>(*generator_mutex) : std::unique_lock<std::mutex>();
     cairn::Skyline open_from;
-    if (changed.empty() && (column == nullptr || (column->edited == 0 && column->generator == cairn::GENERATOR_VERSION))) generator.skyline(square_x, square_z, open_from);
+    cairn::Roofs roofs;
+    if (changed.empty() && (column == nullptr || (column->edited == 0 && column->generator == cairn::GENERATOR_VERSION))) generator.skyline(square_x, square_z, open_from, &roofs);
     else cairn::look_for_sky(e.bottom, (e.top - e.bottom) / CUBE, [&](int number, uint16_t *blocks) {
         if (column == nullptr || !cairn::read_cube(column->bytes, number, blocks)) {
             std::fill_n(blocks, cairn::CUBE_CELLS, uint16_t(cairn::AIR));
             generator.build({ square_x * CUBE, e.bottom + number * CUBE, square_z * CUBE, CUBE, CUBE, CUBE, blocks });
         }
         for (const cairn::BlockChange &c : changed) if (c.y / CUBE == number) blocks[c.y % CUBE + CUBE * (c.x + CUBE * c.z)] = c.block;
-    }, open_from);
+    }, open_from, &roofs);
     std::lock_guard<std::mutex> lock(sky_mutex);
-    skylines->put(square_x, square_z, open_from);
+    skylines->put(square_x, square_z, open_from, &roofs);
 }
 
 bool CairnWorld::is_cube_edited(Vector3i origin) const {

@@ -22,6 +22,8 @@ public:
     public:
         static constexpr uint16_t UNKNOWN = 0xFFFF; // Not loaded at the moment.
         virtual ~Ground() = default;
+        virtual bool grow_tree(int, int, int) { return false; }
+        virtual bool rains_at(int, int, int) { return false; }
         virtual uint16_t get(int x, int y, int z) = 0;
         // False if this has to wait a moment. Where nothing may change it does nothing.
         virtual bool set(int x, int y, int z, uint16_t block) = 0;
@@ -53,7 +55,12 @@ public:
         if (kind == Liquid::LAVA && rock_from(ground, x, y, z, block) != AIR) plan(HARDENS, x, y, z, 0);
         if (kind != Liquid::NONE) plan(kind == Liquid::WATER ? WATER_RUNS : LAVA_RUNS, x, y, z, kind == Liquid::WATER ? WATER_TICKS : lava_ticks);
         if (turned(ground, x, y, z, block) != block) plan(SETS, x, y, z, 0);
-        if (block == FIRE && !burns_forever(ground.get(x, y - 1, z))) plan(BURNS_OUT, x, y, z, 200 + int((dice = dice * 1103515245u + 12345u) >> 16) % 300);
+        if (block == TNT && touches_fire(ground, x, y, z)) plan(LIGHTS, x, y, z, 1);
+        if (block == FIRE) {
+            if (!burns_forever(ground.get(x, y - 1, z))) plan(BURNS_OUT, x, y, z, 200 + roll(300));
+            if (has_fuel(ground, x, y, z) || !burns_forever(ground.get(x, y - 1, z))) plan(BURNS, x, y, z, 30 + roll(10));
+        }
+        if (is_leaves(block) && !is_kept(block)) plan(WITHERS, x, y, z, 30 + roll(220));
         if (is_heavy(block)) plan(FALLS, x, y, z, FALLS_AFTER);
         else if (!is_held(ground, x, y, z, block)) plan(COMES_LOOSE, x, y, z, 1);
     }
@@ -138,6 +145,11 @@ public:
             const uint16_t other = ground.get(x + way * side.x, y, z + way * side.z);
             return other == Ground::UNKNOWN || other == other_bed_half(block);
         }
+        if (is_sapling(block)) {
+            const uint16_t soil = ground.get(x, y - 1, z);
+            return soil == Ground::UNKNOWN || takes_root(soil) || (seedling(block) == MANGROVE_SAPLING && soil == CLAY);
+        }
+        if (block == FIRE && has_fuel(ground, x, y, z)) return true;
         if (shape_of(block) == Shape::CROP) {
             const uint16_t soil = ground.get(x, y - 1, z);
             return soil == Ground::UNKNOWN || (block >= NETHER_WART_0 && block <= NETHER_WART_3 ? soil == SOUL_SAND : soil == FARMLAND || soil == MOIST_FARMLAND);
@@ -149,6 +161,44 @@ public:
         if (shape_of(block) != Shape::BRANCH) return false;
         // A branch can also hold on to one beside it that has something below.
         return std::any_of(std::begin(SIDES), std::end(SIDES), [&](const Cell &side) { return shape_of(ground.get(x + side.x, y, z + side.z)) == Shape::BRANCH && carries(side.x, -1, side.z, 0); });
+    }
+    // A removed log can leave unsupported tips even when the nearest leaves
+    // still reach another tree. Reconsider just the six steps it could support.
+    void lost_branch(Ground &ground, int x, int y, int z) {
+        through_leaves(ground, x, y, z, [&](int i, int j, int k, uint16_t b) {
+            if ((is_leaves(b) && !is_kept(b)) || b == Ground::UNKNOWN) plan(WITHERS, i, j, k, 30 + roll(220));
+            return false;
+        });
+    }
+    // Primed charges leave the terrain, so they can fall without overwriting
+    // the ground or water. Their fuse, unlike loose sand, survives settling.
+    struct Charge { int x, z; double y, before, speed; int left; uint32_t number; };
+    static constexpr size_t MOST_CHARGES = 128;
+    static constexpr int FUSE_TICKS = 80;
+    std::vector<Charge> charges;
+    void resume_charge(int x, double y, int z, double speed, int ticks) {
+        if (charges.size() < MOST_CHARGES) charges.push_back({ x, z, y, y, speed, ticks, ++counted });
+    }
+    bool prime(Ground &ground, int x, int y, int z, int ticks = FUSE_TICKS) {
+        if (charges.size() >= MOST_CHARGES || ground.get(x, y, z) != TNT) return false;
+        if (!change(ground, x, y, z, AIR) || ground.get(x, y, z) != AIR) return false;
+        resume_charge(x, y, z, 0, ticks);
+        return true;
+    }
+    static bool advance_charge(Ground &ground, Charge &c) {
+        c.before = c.y;
+        int cell = int(std::floor(c.y));
+        if (ground.get(c.x, cell, c.z) == Ground::UNKNOWN) return false;
+        double next = c.y - std::min(3.0, c.speed + 0.04);
+        c.speed = (c.y - next) * 0.98;
+        while (next < cell) {
+            const uint16_t below = ground.get(c.x, cell - 1, c.z);
+            if (below == Ground::UNKNOWN) { c.speed = 0; return false; }
+            if (is_solid(below)) { next = cell; c.speed = 0; break; }
+            --cell;
+        }
+        c.y = next;
+        return true;
     }
     std::vector<Falling> falling;
     // What came loose, and where. Whoever looks after the world makes something of it.
@@ -162,7 +212,7 @@ public:
     size_t planned() const { return plans.size(); }
 
 private:
-    enum What : uint8_t { HARDENS, WATER_RUNS, LAVA_RUNS, FALLS, COMES_LOOSE, SETS, BURNS_OUT };
+    enum What : uint8_t { HARDENS, WATER_RUNS, LAVA_RUNS, FALLS, COMES_LOOSE, SETS, BURNS_OUT, BURNS, WITHERS, LIGHTS };
     static constexpr bool is_about_liquids(What what) { return what < FALLS; }
     struct Plan {
         uint64_t when, order;
@@ -173,6 +223,98 @@ private:
     };
     static constexpr Cell SIDES[4] = { { -1, 0, 0 }, { 1, 0, 0 }, { 0, 0, -1 }, { 0, 0, 1 } }; // As in clings_to().
     static constexpr Cell AROUND[6] = { { -1, 0, 0 }, { 1, 0, 0 }, { 0, -1, 0 }, { 0, 1, 0 }, { 0, 0, -1 }, { 0, 0, 1 } };
+
+    int roll(int sides) { return int((dice = dice * 1103515245u + 12345u) >> 16) % sides; }
+
+    // A 6-step search through faces visits at most 377 cells, including the centre.
+    template <class Visit>
+    static bool through_leaves(Ground &ground, int x, int y, int z, Visit visit) {
+        bool seen[13][13][13]{};
+        Cell queue[377];
+        seen[6][6][6] = true;
+        queue[0] = { x, y, z };
+        int first = 0, end = 1;
+        for (int step = 1; step <= 6 && first < end; ++step) {
+            const int limit = end;
+            while (first < limit) {
+                const Cell c = queue[first++];
+                for (const Cell &side : AROUND) {
+                    const int i = c.x + side.x, j = c.y + side.y, k = c.z + side.z;
+                    bool &known_cell = seen[i - x + 6][j - y + 6][k - z + 6];
+                    if (known_cell) continue;
+                    known_cell = true;
+                    const uint16_t b = ground.get(i, j, k);
+                    if (visit(i, j, k, b)) return true;
+                    if (is_leaves(b)) queue[end++] = { i, j, k };
+                }
+            }
+        }
+        return false;
+    }
+    bool wither(Ground &ground, const Plan &p) {
+        bool missing = false;
+        if (through_leaves(ground, p.x, p.y, p.z, [&](int, int, int, uint16_t b) {
+            if (b == Ground::UNKNOWN) missing = true;
+            return supports_leaves(b);
+        })) return true;
+        if (missing) { plan(WITHERS, p.x, p.y, p.z, LOOK_AGAIN); return true; }
+        const uint16_t b = ground.get(p.x, p.y, p.z);
+        if (!change(ground, p.x, p.y, p.z, AIR)) return false;
+        if (ground.get(p.x, p.y, p.z) == AIR) give(b, p.x, p.y, p.z);
+        return true;
+    }
+
+    // Fuel is deliberately opt-in. A chest and its contents can never part
+    // company, and Nether wood cannot catch fire.
+    static bool touches_fire(Ground &ground, int x, int y, int z) {
+        for (const Cell &side : AROUND) {
+            const uint16_t b = ground.get(x + side.x, y + side.y, z + side.z);
+            if (b == FIRE || b == SOUL_FIRE || is_lava(b)) return true;
+        }
+        return false;
+    }
+    static int flammability(uint16_t b) {
+        if (b == TNT) return 100;
+        if (is_leaves(b) || is_sapling(b) || trails(b) || b == GRASS || b == TALL_GRASS || b == FERN ||
+                b == LARGE_FERN || b == DEAD_BUSH || b == HAY || b == BAMBOO || b == BAMBOO_TOP) return 60;
+        if (is_wool(b) || is_carpet(b) || b == BOOKSHELF || b == BEE_NEST) return 35;
+        if ((b >= OAK_PLANKS && b <= MANGROVE_PLANKS) || (b >= OAK_STAIRS_WEST && b < CRIMSON_STAIRS_WEST)) return 21;
+        if (b == MANGROVE_ROOTS || (supports_leaves(b) && first_form(b) != CRIMSON_STEM && first_form(b) != WARPED_STEM &&
+                b != CRIMSON_BARK && b != WARPED_BARK)) return 12;
+        return 0;
+    }
+    static bool has_fuel(Ground &ground, int x, int y, int z) {
+        for (const Cell &side : AROUND) if (flammability(ground.get(x + side.x, y + side.y, z + side.z))) return true;
+        return false;
+    }
+    bool burn(Ground &ground, const Plan &p) {
+        const uint16_t below = ground.get(p.x, p.y - 1, p.z);
+        const bool eternal = burns_forever(below);
+        if (below == Ground::UNKNOWN) { plan(BURNS, p.x, p.y, p.z, LOOK_AGAIN); return true; }
+        if (!eternal && ground.rains_at(p.x, p.y, p.z)) return change(ground, p.x, p.y, p.z, AIR);
+        // One successful spread per turn. A fire can climb through an air
+        // gap next to a branch, but never burn through a wall.
+        const int start = roll(6);
+        bool nearby = false;
+        for (int n = 0; n < 6; ++n) {
+            const Cell &side = AROUND[(start + n) % 6];
+            const int x = p.x + side.x, y = p.y + side.y, z = p.z + side.z;
+            const uint16_t b = ground.get(x, y, z);
+            const int fuel = flammability(b);
+            nearby |= fuel != 0 || b == Ground::UNKNOWN;
+            if (b == AIR && side.y >= 0 && has_fuel(ground, x, y, z)) {
+                nearby = true;
+                if (roll(100) >= (side.y > 0 ? 40 : 12)) continue;
+            } else if (!fuel || roll(100) >= fuel) continue;
+            // Rain reaches a fuel block on its upper surface.
+            if (ground.rains_at(x, y + int(fuel != 0), z)) continue;
+            if (b == TNT) { plan(LIGHTS, x, y, z, 1); break; }
+            if (!change(ground, x, y, z, FIRE)) return false;
+            break;
+        }
+        if (nearby || !eternal) plan(BURNS, p.x, p.y, p.z, 30 + roll(10));
+        return true;
+    }
 
     // Each block plans a thing only once at a time.
     static uint64_t key(What what, int x, int y, int z) { return uint64_t(uint32_t(x) & 0xFFFFF) << 40 | uint64_t(uint32_t(z) & 0xFFFFF) << 20 | uint64_t(uint32_t(y) & 0xFFFF) << 4 | what; }
@@ -228,6 +370,12 @@ private:
                 give(block, p.x, p.y, p.z);
                 return true;
             case SETS: { const uint16_t now_is = turned(ground, p.x, p.y, p.z, block); return now_is == block || change(ground, p.x, p.y, p.z, now_is); }
+            case LIGHTS:
+                if (block != TNT || !touches_fire(ground, p.x, p.y, p.z)) return true;
+                if (!prime(ground, p.x, p.y, p.z)) plan(LIGHTS, p.x, p.y, p.z, LOOK_AGAIN);
+                return true;
+            case WITHERS: return !is_leaves(block) || is_kept(block) || wither(ground, p);
+            case BURNS: return block != FIRE || burn(ground, p);
             case BURNS_OUT: return block != FIRE || burns_forever(ground.get(p.x, p.y - 1, p.z)) || change(ground, p.x, p.y, p.z, AIR);
         }
         return true;

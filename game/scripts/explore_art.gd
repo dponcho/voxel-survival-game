@@ -3,6 +3,7 @@ extends RefCounted
 # The pictures of all blocks and items, and what they are drawn with. The pictures are
 # original and come from tools/art.
 const Items = preload("res://scripts/items.gd")
+static var BLOCK_ICONS: int = Items.BLOCKS.map(func(b: Dictionary) -> int: return b.icon).max() + 1
 const TILE := 16
 const ICON := 32
 const ACROSS := 16 # Pictures in one row of either file.
@@ -101,7 +102,7 @@ static func make_material(shader: String) -> ShaderMaterial:
 	return material
 
 static func icon_region(item: int) -> Rect2:
-	var number: int = Items.BLOCKS[item].icon if Items.is_block(item) else Items.BLOCKS[-1].icon + 1 + item - Items.FIRST
+	var number: int = Items.BLOCKS[item].icon if Items.is_block(item) else BLOCK_ICONS + item - Items.FIRST
 	return Rect2(number % ACROSS * ICON, number / ACROSS * ICON, ICON, ICON)
 
 # A stack in a slot on the screen: its icon, how many there are, and how worn a tool is.

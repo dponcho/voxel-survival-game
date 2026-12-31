@@ -63,6 +63,7 @@ func live(delta: float) -> void:
 	if not World.is_bed(game.world.block_at(bed)): return get_up()
 	if seconds < SECONDS: return
 	game.day_seconds = Heavens.next(game.day_seconds, MORNING)
+	game.weather.choose(game.Weather.CLEAR)
 	get_up()
 
 func get_up() -> void:

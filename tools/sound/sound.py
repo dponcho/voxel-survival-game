@@ -158,6 +158,8 @@ vault_open 1 0.4 1.2
 vault_close 1 0.2 0.9
 portal_light 1 1.2 2.6
 portal_pass 1 2 3.4
+rain 1 8 8
+thunder 2 3 5
 fire 1 4 4
 lava 1 8 8
 water 1 6 6

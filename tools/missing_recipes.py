@@ -27,6 +27,8 @@ WOODS = ["oak", "birch", "spruce", "jungle", "acacia", "dark_oak", "mangrove", "
 COLOURS = ["white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"]
 # What Java Edition calls the things that have another name in Cairn's code.
 CALLED = {
+    "lightning_rod_west": "lightning_rod",
+    **{f"{c}_glass{tail}": f"{c}_stained_glass{tail}" for c in COLOURS for tail in ("", "_pane")},
     "turf": "grass_block", "soil": "dirt", "snow": "snow_block", "snow_cover": "snow", "coarse_soil": "coarse_dirt", "mossy_cobble": "mossy_cobblestone", "brown_cap": "brown_mushroom_block",
     "red_cap": "red_mushroom_block", "bluet": "azure_bluet", "daisy": "oxeye_daisy", "vine_west": "vine", "nether_rock": "netherrack", "quartz_ore": "nether_quartz_ore", "magma": "magma_block",
     "muddy_roots": "muddy_mangrove_roots", "moss": "moss_block", "moss_cover": "moss_carpet", "flowering_leaves": "flowering_azalea_leaves", "rooted_soil": "rooted_dirt", "dripstone": "dripstone_block",
@@ -51,21 +53,21 @@ NOTHING = {"air", "water", "lava", "fire", "soul_fire", "sweet_berries", "glow_b
 # that comes in one line.
 GROUPS = [
     ("Copper that ages", "In Java Edition copper turns green over time, and wax from honeycombs stops that.",
-     [r"waxed_(.*)", r"((?:exposed|weathered|oxidized)_cut_copper(?:_slab|_stairs)?)", r"lightning_rod"]),
+     [r"waxed_(.*)", r"((?:exposed|weathered|oxidized)_cut_copper(?:_slab|_stairs)?)"]),
     ("Slabs, stairs and walls", "The blocks that these are cut from are missing.",
      [r"(.*)_slab", r"(.*)_stairs", r"(.*)_wall"]),
     ("Things on walls and tables", "Small things with a shape of their own. Everything for most of these is there.",
      [r"(.*)_sign", r"scaffolding", r"chain", r"item_frame", r"glow_item_frame", r"painting", r"flower_pot", r"armor_stand"]),
     ("Light and fire", "Lamps, candles, and ways to light a fire.",
-     [r"soul_lantern", r"campfire", r"soul_campfire", r"soul_torch", r"jack_o_lantern", r"candle", r"(.*)_candle", r"tnt"]),
+     [r"soul_lantern", r"campfire", r"soul_campfire", r"soul_torch", r"jack_o_lantern", r"candle", r"(.*)_candle"]),
     ("Workshops and stores", "Blocks with a page of their own, or that hold something.",
      [r"barrel", r"smoker", r"blast_furnace", r"stonecutter", r"smithing_table", r"grindstone", r"anvil", r"loom", r"cartography_table", r"fletching_table", r"composter", r"cauldron", r"lectern", r"shulker_box", r"jukebox", r"lodestone", r"respawn_anchor", r"beacon", r"conduit"]),
     ("Coloured glass and banners", "Glass that light shines through in colours, and cloth with patterns.",
-     [r"(.*)_stained_glass", r"(.*)_stained_glass_pane", r"tinted_glass", r"(.*)_banner", r"(.*)_banner_pattern"]),
+     [r"tinted_glass", r"(.*)_banner", r"(.*)_banner_pattern"]),
     ("Farming, food and bees", "They wait for melons and pumpkins that one can plant, for fishing, rabbits and bees.",
      [r"cake", r"melon_seeds", r"pumpkin_seeds", r"rabbit_stew", r"glistering_melon_slice", r"packed_mud", r"mud_bricks", r"fishing_rod", r"lead", r"honey_block", r"honey_bottle", r"honeycomb_block", r"beehive", r"glass_bottle", r"leather_horse_armor", r"turtle_helmet"]),
     ("Getting around", "Boats, carts and things that show the way.",
-     [r"(.*)_chest_boat", r"(.*)_boat", r"minecart", r"chest_minecart", r"rail", r"map", r"compass", r"clock", r"recovery_compass", r"spyglass", r"carrot_on_a_stick", r"warped_fungus_on_a_stick", r"writable_book", r"music_disc_5"]),
+     [r"(.*)_chest_boat", r"minecart", r"chest_minecart", r"rail", r"map", r"compass", r"clock", r"recovery_compass", r"carrot_on_a_stick", r"warped_fungus_on_a_stick", r"writable_book", r"music_disc_5"]),
     ("Things from the Nether, the End and the sea", "They wait for creatures and places that do not exist yet: slimes, bastions and monuments.",
      [r"prismarine", r"prismarine_bricks", r"dark_prismarine", r"sea_lantern", r"netherite_ingot", r"netherite_block", r"magma_cream", r"end_crystal", r"slime_block", r"slime_ball", r"crossbow", r"spectral_arrow", r"firework_rocket"]),
     ("Redstone, after 1.0", "Everything that switches, moves or measures. The design leaves automation for later than version 1.0.",
@@ -84,10 +86,11 @@ def read_cairn():
     for code, name, number in rows:
         if code in NOTHING and number < FIRST_THING:
             continue
+        code = code.replace("grey", "gray")
         java = CALLED.get(code) or code
         for pattern, instead in ENDINGS:
             java = re.sub(pattern, instead, java)
-        found.setdefault(java.replace("grey", "gray"), (number, name))
+        found.setdefault(java, (number, name))
     return found
 
 
@@ -232,10 +235,10 @@ def main():
     never = len([name for name in missing if name not in done])
     text = f"""# Crafting recipes of Java Edition that Cairn does not have yet
 
-Java Edition 1.19 has recipes for {whole} things. Cairn makes {whole - never} of them today, each exactly as
-there, and {never} are missing. The last group is about more ways to make some of the {whole - never}. The user wants
-almost all recipes in the end. This list is made by `tools/missing_recipes.py`, which also checks that
-Cairn has every recipe that it has all the parts for. Run it again after adding recipes.
+Of the {whole} things crafted in Java Edition 1.19, Cairn matches a recipe for {whole - never} and lacks
+a matching recipe for {never}. The last group includes alternate ways of making items already
+in Cairn. Cairn also accepts charcoal for black dye until ink is available. Run
+`tools/missing_recipes.py` after adding recipes to check ingredients, amounts and layouts.
 
 **Gives** says how many one gets. **Grid** shows the rows of the crafting grid from the top, with "/"
 between them: A is the first thing under **Needs**, B the second, and a dot is an empty place. Any kind of

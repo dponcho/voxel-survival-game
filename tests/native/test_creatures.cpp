@@ -1019,7 +1019,44 @@ static void check_fields() {
     }
 }
 
+static void families() {
+    for (const Species kind : { COW, SHEEP, CHICKEN, PIG }) {
+        Field f;
+        const uint16_t food = kind == CHICKEN ? WHEAT_SEEDS : kind == PIG ? CARROT : WHEAT;
+        const uint32_t a = f.put(kind, 41.5, 48.5).number;
+        f.player.other = food;
+        f.pass(130);
+        assert(f.creatures.find(a)->x > 44); // The other hand attracts it too.
+        f.player.other = AIR;
+        const uint32_t b = f.put(kind, 51.5, 48.5).number;
+        assert(Creatures::feed(*f.creatures.find(a), COAL) == 0);
+        assert(Creatures::feed(*f.creatures.find(a), food) == 3);
+        assert(Creatures::feed(*f.creatures.find(a), food) < 0);
+        assert(Creatures::feed(*f.creatures.find(b), food) == 3);
+        f.pass(240);
+        assert(f.creatures.all.size() == 3);
+        Creature &baby = f.creatures.all.back();
+        const int left = baby.young;
+        assert(left > 0 && baby.species == kind && baby.size() == 0.5);
+        assert(Creatures::feed(baby, food) == 4 && baby.young < left);
+        assert(Creatures::feed(*f.creatures.find(a), food) < 0 && f.creatures.find(b)->cooldown > 0);
+        f.pass(80);
+        assert(f.creatures.all.size() == 3);
+    }
+    Field wall;
+    wall.fill(44, Field::FLOOR, 40, 1, 3, 16, STONE);
+    for (double x : { 43.5, 45.5 }) Creatures::feed(wall.put(COW, x, 48.5), WHEAT);
+    wall.pass(80);
+    assert(wall.creatures.all.size() == 2);
+    Field full;
+    for (double x : { 43.5, 45.5 }) Creatures::feed(full.put(COW, x, 48.5), WHEAT);
+    for (size_t i = 2; i < Creatures::MOST; ++i) full.put(CHICKEN, 110, 110);
+    full.pass(65);
+    assert(full.creatures.all.size() == Creatures::MOST && full.creatures.all[0].court > 0);
+}
+
 int main() {
+    families();
     check_walkers();
     check_blazes();
     check_guards();

@@ -55,6 +55,8 @@ enum class Grade : uint8_t { ANY, WOOD, STONE, IRON, DIAMOND };
 
 // The sixteen colours that wool can have, in the order of their numbers: name in code, name in
 // the game and in the names of pictures.
+#define CAIRN_GLASS(X, id, name, picture) X(id##_GLASS, name " stained glass", LATTICE, PLAIN, picture "_glass", picture "_glass", picture "_glass", 30, NONE, ANY)
+#define CAIRN_GLASS_PANE(X, id, name, picture) X(id##_GLASS_PANE, name " stained glass pane", PANE, PLAIN, picture "_glass", picture "_glass", picture "_rim", 30, NONE, ANY)
 #define CAIRN_COLOURS(FORM, X) FORM(X, WHITE, "White", "white") CAIRN_OTHER_COLOURS(FORM, X)
 #define CAIRN_OTHER_COLOURS(FORM, X) \
     FORM(X, ORANGE, "Orange", "orange") FORM(X, MAGENTA, "Magenta", "magenta") FORM(X, LIGHT_BLUE, "Light blue", "light_blue") \
@@ -523,7 +525,43 @@ constexpr int COLOURS = 16;
     CAIRN_FOUR(X, ENDER_CHEST, "Ender chest", CHEST, "ender_chest_top", "ender_chest_side", "ender_chest_latch", 2250, PICKAXE, WOOD) \
     CAIRN_INFESTED(X, STONE, "stone", "stone", 75) CAIRN_INFESTED(X, COBBLE, "cobblestone", "cobble", 100) CAIRN_INFESTED(X, STONE_BRICKS, "stone bricks", "stone_bricks", 75) \
     CAIRN_INFESTED(X, MOSSY_STONE_BRICKS, "mossy stone bricks", "mossy_stone_bricks", 75) CAIRN_INFESTED(X, CRACKED_STONE_BRICKS, "cracked stone bricks", "cracked_stone_bricks", 75) \
-    CAIRN_INFESTED(X, CHISELED_STONE_BRICKS, "chiseled stone bricks", "chiseled_stone_bricks", 75)
+    CAIRN_INFESTED(X, CHISELED_STONE_BRICKS, "chiseled stone bricks", "chiseled_stone_bricks", 75) \
+    X(OAK_SAPLING, "Oak sapling", PLANT, PLAIN, "oak_sapling", "oak_sapling", "oak_sapling", 0, NONE, ANY) \
+    X(OAK_SAPLING_READY, "Oak sapling", PLANT, PLAIN, "oak_sapling", "oak_sapling", "oak_sapling", 0, NONE, ANY) \
+    X(BIRCH_SAPLING, "Birch sapling", PLANT, PLAIN, "birch_sapling", "birch_sapling", "birch_sapling", 0, NONE, ANY) \
+    X(BIRCH_SAPLING_READY, "Birch sapling", PLANT, PLAIN, "birch_sapling", "birch_sapling", "birch_sapling", 0, NONE, ANY) \
+    X(SPRUCE_SAPLING, "Spruce sapling", PLANT, PLAIN, "spruce_sapling", "spruce_sapling", "spruce_sapling", 0, NONE, ANY) \
+    X(SPRUCE_SAPLING_READY, "Spruce sapling", PLANT, PLAIN, "spruce_sapling", "spruce_sapling", "spruce_sapling", 0, NONE, ANY) \
+    X(JUNGLE_SAPLING, "Jungle sapling", PLANT, PLAIN, "jungle_sapling", "jungle_sapling", "jungle_sapling", 0, NONE, ANY) \
+    X(JUNGLE_SAPLING_READY, "Jungle sapling", PLANT, PLAIN, "jungle_sapling", "jungle_sapling", "jungle_sapling", 0, NONE, ANY) \
+    X(ACACIA_SAPLING, "Acacia sapling", PLANT, PLAIN, "acacia_sapling", "acacia_sapling", "acacia_sapling", 0, NONE, ANY) \
+    X(ACACIA_SAPLING_READY, "Acacia sapling", PLANT, PLAIN, "acacia_sapling", "acacia_sapling", "acacia_sapling", 0, NONE, ANY) \
+    X(DARK_OAK_SAPLING, "Dark oak sapling", PLANT, PLAIN, "dark_oak_sapling", "dark_oak_sapling", "dark_oak_sapling", 0, NONE, ANY) \
+    X(DARK_OAK_SAPLING_READY, "Dark oak sapling", PLANT, PLAIN, "dark_oak_sapling", "dark_oak_sapling", "dark_oak_sapling", 0, NONE, ANY) \
+    X(MANGROVE_SAPLING, "Mangrove propagule", PLANT, PLAIN, "mangrove_sapling", "mangrove_sapling", "mangrove_sapling", 0, NONE, ANY) \
+    X(MANGROVE_SAPLING_READY, "Mangrove propagule", PLANT, PLAIN, "mangrove_sapling", "mangrove_sapling", "mangrove_sapling", 0, NONE, ANY) \
+    X(KEPT_OAK_LEAVES, "Oak leaves", CUBE, LEAVES, "oak_leaves", "oak_leaves", "oak_leaves", 20, HOE, ANY) \
+    X(KEPT_BIRCH_LEAVES, "Birch leaves", CUBE, PLAIN, "birch_leaves", "birch_leaves", "birch_leaves", 20, HOE, ANY) \
+    X(KEPT_SPRUCE_LEAVES, "Spruce leaves", CUBE, PLAIN, "spruce_leaves", "spruce_leaves", "spruce_leaves", 20, HOE, ANY) \
+    X(KEPT_JUNGLE_LEAVES, "Jungle leaves", CUBE, LEAVES, "jungle_leaves", "jungle_leaves", "jungle_leaves", 20, HOE, ANY) \
+    X(KEPT_ACACIA_LEAVES, "Acacia leaves", CUBE, LEAVES, "acacia_leaves", "acacia_leaves", "acacia_leaves", 20, HOE, ANY) \
+    X(KEPT_DARK_OAK_LEAVES, "Dark oak leaves", CUBE, LEAVES, "dark_oak_leaves", "dark_oak_leaves", "dark_oak_leaves", 20, HOE, ANY) \
+    X(KEPT_MANGROVE_LEAVES, "Mangrove leaves", CUBE, LEAVES, "mangrove_leaves", "mangrove_leaves", "mangrove_leaves", 20, HOE, ANY) \
+    X(KEPT_AZALEA_LEAVES, "Azalea leaves", CUBE, PLAIN, "azalea_leaves", "azalea_leaves", "azalea_leaves", 20, HOE, ANY) \
+    X(KEPT_FLOWERING_LEAVES, "Flowering azalea leaves", CUBE, PLAIN, "flowering_leaves", "flowering_leaves", "flowering_leaves", 20, HOE, ANY) \
+    X(TNT, "TNT", CUBE, PLAIN, "tnt_top", "tnt", "tnt_bottom", 0, NONE, ANY) \
+    CAIRN_FOUR(X, LIGHTNING_ROD, "Lightning rod", ROD, "copper_tip", "copper_rod", "copper_tip", 300, PICKAXE, STONE) \
+    X(LIGHTNING_ROD_UP, "Lightning rod", ROD, PLAIN, "copper_tip", "copper_rod", "copper_tip", 300, PICKAXE, STONE) \
+    X(LIGHTNING_ROD_DOWN, "Lightning rod", ROD, PLAIN, "copper_tip", "copper_rod", "copper_tip", 300, PICKAXE, STONE) \
+    X(SNOW_2, "Snow cover", COVER, PLAIN, "snow", "snow", "snow", 10, SHOVEL, WOOD) \
+    X(SNOW_3, "Snow cover", COVER, PLAIN, "snow", "snow", "snow", 10, SHOVEL, WOOD) \
+    X(SNOW_4, "Snow cover", COVER, PLAIN, "snow", "snow", "snow", 10, SHOVEL, WOOD) \
+    X(SNOW_5, "Snow cover", COVER, PLAIN, "snow", "snow", "snow", 10, SHOVEL, WOOD) \
+    X(SNOW_6, "Snow cover", COVER, PLAIN, "snow", "snow", "snow", 10, SHOVEL, WOOD) \
+    X(SNOW_7, "Snow cover", COVER, PLAIN, "snow", "snow", "snow", 10, SHOVEL, WOOD) \
+    X(SNOW_8, "Snow cover", COVER, PLAIN, "snow", "snow", "snow", 10, SHOVEL, WOOD) \
+    CAIRN_COLOURS(CAIRN_GLASS, X) \
+    CAIRN_COLOURS(CAIRN_GLASS_PANE, X)
 
 // Numbers are for good once a world has been saved: add new blocks at the end.
 enum Block : uint16_t {
@@ -553,6 +591,20 @@ constexpr bool is_cube(uint16_t block) { return shape_of(block) == Shape::CUBE; 
 // ---- Forms. What came after the portals follows one rule: all forms of a thing stand in the
 // list one after the other under the same name. Everything before that has rules of its own.
 constexpr uint16_t FIRST_FORMS = PORTAL_Z + 1;
+// A hedge and a wild canopy use the same item. Only the latter can wither.
+inline constexpr uint16_t WILD_LEAVES[] = { OAK_LEAVES, BIRCH_LEAVES, SPRUCE_LEAVES, JUNGLE_LEAVES, ACACIA_LEAVES, DARK_OAK_LEAVES, MANGROVE_LEAVES, AZALEA_LEAVES, FLOWERING_LEAVES };
+constexpr int snow_layers(uint16_t block) { return block == SNOW_COVER ? 1 : block >= SNOW_2 && block <= SNOW_8 ? block - SNOW_2 + 2 : 0; }
+constexpr uint16_t layer_of_snow(int layers) { return layers <= 0 ? uint16_t(AIR) : layers == 1 ? uint16_t(SNOW_COVER) : uint16_t(SNOW_2 + layers - 2); }
+constexpr bool stained_glass(uint16_t block) { return block >= WHITE_GLASS && block <= BLACK_GLASS; }
+constexpr bool lightning_rod(uint16_t block) { return block >= LIGHTNING_ROD_WEST && block <= LIGHTNING_ROD_DOWN; }
+constexpr bool is_kept(uint16_t b) { return b >= KEPT_OAK_LEAVES && b <= KEPT_FLOWERING_LEAVES; }
+constexpr bool is_sapling(uint16_t b) { return b >= OAK_SAPLING && b <= MANGROVE_SAPLING_READY; }
+constexpr uint16_t seedling(uint16_t b) { return uint16_t(b - ((b - OAK_SAPLING) & 1)); }
+constexpr uint16_t kept_leaves(uint16_t item) {
+    for (int i = 0; i <= KEPT_FLOWERING_LEAVES - KEPT_OAK_LEAVES; ++i)
+        if (WILD_LEAVES[i] == item) return uint16_t(KEPT_OAK_LEAVES + i);
+    return item;
+}
 struct Forms { uint16_t first[BLOCK_COUNT]; };
 inline constexpr Forms FORMS = [] {
     Forms table{};
@@ -567,6 +619,9 @@ inline constexpr Forms FORMS = [] {
     #define CAIRN_BELONGS(X, id, ...) table.first[id##_X] = table.first[id##_Z] = id;
     CAIRN_LYING(CAIRN_BELONGS, _)
     #undef CAIRN_BELONGS
+    for (int b = KEPT_OAK_LEAVES; b <= KEPT_FLOWERING_LEAVES; ++b) table.first[b] = WILD_LEAVES[b - KEPT_OAK_LEAVES];
+    for (int b = SNOW_2; b <= SNOW_8; ++b) table.first[b] = SNOW_COVER;
+    table.first[MANGROVE_SAPLING] = table.first[MANGROVE_SAPLING_READY] = PROPAGULE;
     return table;
 }();
 constexpr uint16_t first_form(uint16_t block) { return block < BLOCK_COUNT ? FORMS.first[block] : block; }
@@ -610,6 +665,7 @@ constexpr uint16_t laid(uint16_t block, int way) {
 }
 
 constexpr bool is_solid(uint16_t block) {
+    if (snow_layers(block) > 1) return true;
     switch (shape_of(block)) {
         case Shape::UPPER_SLAB: case Shape::STAIRS: case Shape::FENCE: case Shape::WALL: case Shape::PANE: case Shape::DOOR: case Shape::TRAPDOOR: case Shape::LADDER: return true;
         case Shape::TILLED: case Shape::LANTERN: case Shape::FRAME: case Shape::ROD: return true;
@@ -658,7 +714,7 @@ constexpr bool is_portal(uint16_t block) { return block == PORTAL_X || block == 
 // The films that lie flat: into the End and out of it, and to the islands far out in it.
 constexpr bool is_pool(uint16_t block) { return block == END_PORTAL || block == END_GATEWAY; }
 constexpr bool is_end_frame(uint16_t block) { return block == END_FRAME || block == END_FRAME_FILLED; }
-constexpr bool is_rod(uint16_t block) { return block >= END_ROD_WEST && block <= END_ROD_DOWN; }
+constexpr bool is_rod(uint16_t block) { return shape_of(block) == Shape::ROD; }
 // What a silverfish sits in, what that looks like, and the other way around. Everything else stays what it is.
 constexpr bool is_infested(uint16_t block) { return block >= INFESTED_STONE && block <= INFESTED_CHISELED_STONE_BRICKS; }
 inline constexpr uint16_t HOSTS[] = { STONE, COBBLE, STONE_BRICKS, MOSSY_STONE_BRICKS, CRACKED_STONE_BRICKS, CHISELED_STONE_BRICKS };
@@ -712,6 +768,7 @@ constexpr int closed_faces(uint16_t block, bool in_light) {
 // Whether something can stand on a block, hang from it or cling to it: at its upper side (0), its lower
 // side (1), or its west, east, north or south side (2 to 5).
 constexpr bool bears(uint16_t block, int face) {
+    if (snow_layers(block)) return block == SNOW_8;
     if (!is_solid(block)) return false;
     switch (shape_of(block)) {
         case Shape::SLAB: case Shape::TILLED: case Shape::FRAME: return face == 1;
@@ -728,6 +785,7 @@ constexpr bool bears(uint16_t block, int face) {
 constexpr bool stacks(uint16_t block) { return block == SUGAR_CANE || block == KELP || block == TWISTING_VINES; }
 constexpr bool floats(uint16_t block) { return block == LILY_PAD; }
 constexpr bool is_leaves(uint16_t block) {
+    if (is_kept(block)) return true;
     switch (block) {
         case OAK_LEAVES: case BIRCH_LEAVES: case SPRUCE_LEAVES: case JUNGLE_LEAVES: case ACACIA_LEAVES: case DARK_OAK_LEAVES: case MANGROVE_LEAVES:
         case AZALEA_LEAVES: case FLOWERING_LEAVES: return true;
@@ -739,6 +797,24 @@ constexpr bool is_log(uint16_t block) {
         case OAK_WOOD: case BIRCH_WOOD: case SPRUCE_WOOD: case JUNGLE_WOOD: case ACACIA_WOOD: case DARK_OAK_WOOD: case MANGROVE_WOOD:
         case CRIMSON_STEM: case WARPED_STEM: return true;
         default: return false;
+    }
+}
+constexpr bool supports_leaves(uint16_t b) { return is_log(first_form(b)) || (b >= OAK_BARK && b <= WARPED_BARK); }
+constexpr bool takes_root(uint16_t b) {
+    return b == TURF || b == SNOWY_TURF || b == SOIL || b == COARSE_SOIL || b == ROOTED_SOIL || b == PODZOL ||
+            b == MYCELIUM || b == MUD || b == MOSS || b == FARMLAND || b == MOIST_FARMLAND;
+}
+constexpr uint16_t sapling_from(uint16_t b) {
+    switch (first_form(b)) {
+        case OAK_LEAVES: return OAK_SAPLING;
+        case SPRUCE_LEAVES: return SPRUCE_SAPLING;
+        case BIRCH_LEAVES: return BIRCH_SAPLING;
+        case JUNGLE_LEAVES: return JUNGLE_SAPLING;
+        case ACACIA_LEAVES: return ACACIA_SAPLING;
+        case DARK_OAK_LEAVES: return DARK_OAK_SAPLING;
+        case AZALEA_LEAVES: return AZALEA;
+        case FLOWERING_LEAVES: return FLOWERING_AZALEA;
+        default: return AIR; // Mangroves grow hanging propagules instead.
     }
 }
 // What a block turns into when it is put under another one instead of on the ground. Zero is nothing.

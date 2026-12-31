@@ -112,3 +112,28 @@ DYES = {
 for colour_name, base_colour in DYES.items():
     DRAWINGS[f"{colour_name}_powder"] = powder(base_colour)
     DRAWINGS[f"{colour_name}_concrete"] = concrete(base_colour)
+
+
+# Coloured rims and facets keep the centre clear with the cutout renderer.
+def stained(base, rim):
+    def draw(p):
+        high = mix(base, "ffffff", 0.45)
+        low = shade(base, 0.69)
+        if rim:
+            p.fill(lambda x, y: high if x % 2 else base)
+            return
+        for i in range(SIZE):
+            for x, y in ((i, 0), (0, i), (i, 15), (15, i)):
+                p.put(x, y, low if x == 15 or y == 15 else base)
+        for i in range(1, 15):
+            for x, y in ((1, i), (i, 1), (14, i), (i, 14)):
+                if i < 4 or i > 11 or i % 3 == 0:
+                    p.put(x, y, high if x == 1 or y == 1 else base)
+        for x, y, n in [(3, 6, 4), (3, 9, 6), (10, 12, 3)]:
+            p.line(x, y, 1, -1, [base, high] + [base] * (n - 2))
+    return draw
+
+
+for name, colour in WOOLS.items():
+    DRAWINGS[name + "_glass"] = stained(colour, False)
+    DRAWINGS[name + "_rim"] = stained(colour, True)

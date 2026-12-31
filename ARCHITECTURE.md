@@ -272,6 +272,37 @@ How the land slows somebody down works in both kinds of worlds: bushes, powder s
 
 **To add a creature:** a line at the end of `Species` and `SPECIES` (the numbers are saved), its habits in `graze()` or `hunt()`, what it leaves in `loot()`, where it lives in `herds.h`, its boxes in `figures.h` with a drawing for each in `tools/art/creatures/`, its voice in `VOICES` of `ears.gd`, and its checks in `test_creatures.cpp`. A new way to hurt the player is an entry at the end of `Harm`, and a line in `CAUSES`.
 
+**Fire and trees.** The existing physics heap schedules spread and decay on changed cells.
+A burning cell gets at most one successful spread per attempt. Only selected fuels can be consumed.
+A severed branch wakes leaves reachable through six face steps. Before a leaf drops, a second
+search checks for a surviving log. Both searches visit at most 377 cells. An unloaded edge defers
+decay. Player-placed foliage uses separate persistent block IDs sharing the ordinary items and art.
+Saplings use the field scheduler. A mature sapling plans a tree with the generator's feature builder,
+checks obstructions, bodies and available journal space, then writes the footprint under a spatial
+lock. Only one tree can succeed per natural growth tick.
+
+**Animals and trading.** Courtship uses the existing path budget and a line of sight check.
+Births are queued until after the active creature loop and count against its population cap.
+Villagers select a price list from their saved coat. The trading screen tries the payment and
+reward on a copy of the slots. It asks the live villager to validate range and stock before
+applying the exchange in the same main-thread call. Only active daylight advances restocking.
+
+**Weather.** A separate seeded clock runs in simulation time. The lighting skyline gains a
+sparse layer for glass, lightning rods and closed trapdoors. Both weather rendering and the simulation use the
+higher of those two boundaries, leaving direct sunlight unchanged. One MultiMesh draws up to 225 streaks or flakes
+around the camera. Cached roofs refresh every 0.2 seconds or after moving more than two blocks.
+A shader varies fall speed, phase and position by column. Storms dim daylight and allow sleep.
+A separate random stream samples a nearby column every 0.1 seconds during precipitation or
+every 0.55 seconds otherwise. Natural snow reaches four eighths of a block. Block light of
+12 or higher removes a layer. Storms sample a strike within 32 blocks on each horizontal axis,
+search cached columns out to a radius of 16 for an exposed rod and use one endpoint for
+the bolt, sound delay, injury and ignition of TNT. Roof checks apply to each victim.
+
+**Boats and TNT.** A save holds up to 64 single-seat boats. Loaded boats near the player
+use voxel collision for the hull and rider separately. Each dimension has up to 128 lit fuses.
+Removing the TNT block must succeed before the fuse starts. Unloaded charges wait. At most
+one charge detonates per tick. A blast can light another charge with a shorter fuse.
+
 **Sounds** come about in two places. What the world does by itself, the rules in `core/` note down (`Noises`): a creature groans, is hurt or sets a foot down, an arrow sticks, lava meets water. `CairnWorld.take_noises()` hands the notes over in every tick. What the player does calls `ears.gd` directly. That script knows when Java Edition plays something, how loud and how high, and `sounds.gd` plays it: it picks a variant, varies the pitch, and gives it one of 12 voices for sounds that come from somewhere or 6 for those right at the player. If all are in use, the one that matters least makes room, and never a warning such as the hiss of a smoulder. With what hums all the time (water, lava, fire, the air of the Nether, being under water) that makes 24 voices at most. Water, lava and fire hum from the middle of what there is within 12 blocks: `Murmurs` looks at a fifth of them in every tick, and does not see still water at all. Something with a loudness of 1 fades out evenly over 16 blocks, and something louder over so many times more. The files are in `game/sound`, all equally loud, and `ABOUT` in `sounds.gd` mixes them. All of them are synthesised by `tools/sound`; see [docs/SOUND.md](docs/SOUND.md).
 
 **Chests and furnaces** are blocks whose contents lie in a table by their place (`stores` in `explore_world.gd`). A furnace burns only while its place is loaded, and is looked at only while it has something to do. To show its fire it changes its own block through the usual door, which also lights up the place around it.
@@ -312,7 +343,12 @@ A world is one SQLite file, `worlds/<name>/world.cairn` in the game's data folde
 
 **Backups.** On opening a world that was played since the last one, at most about once a day, the thread first writes a compact copy (`VACUUM INTO`, renamed when complete). Three are kept. Going back to one turns the present state into a backup too. Deleting a world moves its folder to the recycle bin.
 
-**Versions.** `CairnSave::FORMAT` numbers the file format, `GENERATOR_VERSION` the generator. Numbers of blocks, things and biomes and the bytes of a column are fixed by checksums in `test_saved_column.cpp`; add new ones at the end. Raise the format for anything an older game could not read or would throw away, such as a new field about the player. Every later version reads all earlier formats; `tests/fixtures/` holds a world of each, and `save_check.py` opens them. A world of an earlier format gets a backup before anything new is written into it. Format 2 (2026-12-23) brought running liquids, torches and cobblestone, and the time of day. Format 3 followed on the same day with items, stacks, things that lie around, and the table `stores`. Whoever carried more in an older world than 36 slots hold keeps it: the rest moves up as slots become free. Format 4 (2026-12-24) says whether a world is for survival, and keeps health, hunger and the like. Worlds from before are creative. Berries that were carried as blocks turn into the things they are now. Format 5 (2026-12-25) brought creatures and the table for the sleeping ones, armour, the other hand, beds, difficulty, and being sick or poisoned. Older worlds are on Normal, and their land gets its first herds when the player is there again. Format 6 (2026-12-26) brought portals, and the list of where they are. Format 7 (the same day) brought stairs, slabs, doors and everything else that houses are built from. Format 8 (the same day) brought chests that nobody has opened, crops, cages, villagers with their homes, and what a golden apple does. Format 9 (the same day) brought the frames and films of the End's portals, blocks with silverfish, nether wart, ender chests and what is in them, withering, and pearls and eyes on their way. Format 10 (the same day) brought city guards, their shells, floating, and the way through a gate.
+**Versions.** `CairnSave::FORMAT` numbers the file format, `GENERATOR_VERSION` the generator. Numbers of blocks, things and biomes and the bytes of a column are fixed by checksums in `test_saved_column.cpp`; add new ones at the end. Raise the format for anything an older game could not read or would throw away, such as a new field about the player. Every later version reads all earlier formats; `tests/fixtures/` holds a world of each, and `save_check.py` opens them. A world of an earlier format gets a backup before anything new is written into it. Format 2 (2026-12-23) brought running liquids, torches and cobblestone, and the time of day. Format 3 followed on the same day with items, stacks, things that lie around, and the table `stores`. Whoever carried more in an older world than 36 slots hold keeps it: the rest moves up as slots become free. Format 4 (2026-12-24) says whether a world is for survival, and keeps health, hunger and the like. Worlds from before are creative. Berries that were carried as blocks turn into the things they are now. Format 5 (2026-12-25) brought creatures and the table for the sleeping ones, armour, the other hand, beds, difficulty, and being sick or poisoned. Older worlds are on Normal, and their land gets its first herds when the player is there again. Format 6 (2026-12-26) brought portals, and the list of where they are. Format 7 (the same day) brought stairs, slabs, doors and everything else that houses are built from. Format 8 (the same day) brought chests that nobody has opened, crops, cages, villagers with their homes, and what a golden apple does. Format 9 (the same day) brought the frames and films of the End's portals, blocks with silverfish, nether wart, ender chests and what is in them, withering, and pearls and eyes on their way. Format 10 (the same day) brought city guards, their shells, floating, and the way through a gate. Format 11 (2026-12-29) appends saplings and persistent leaves, stores the weather clock and its random state, and remembers unsettled cells per dimension. Old single-dimension motion belongs to the active world. Active and sleeping creature rows can end with a nested array for courtship, cooldown and trade stock, after any home coordinates. Missing fields start clear and fully stocked.
+
+Format 12 (2026-12-30) appends snow depths, lightning rods, TNT, coloured glass, boats and
+the spyglass. Snow depth lives in the column. Active fuses travel with each dimension's
+motion record. The session snapshot keeps boat positions, orientation, seat occupancy and
+two extra weather random states. Older worlds start with no boats or fuses. Generator 9 stays unchanged.
 
 Crops that are not loaded pause, as furnaces do, and the age of dropped items never follows the system clock. The core reference is a behaviour contract, not compatibility with Minecraft's saves or protocol.
 

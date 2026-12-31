@@ -215,7 +215,7 @@ func _build_portal(at: Vector3i) -> void:
 # them open, ladders around a post, and above them whatever holds in the air by itself.
 func _build_yard(at: Vector3i) -> void:
 	var needs_more := ["Ladder", "Lantern", "Farmland", "Wheat plant", "Carrot plant", "Potato plant", "Beetroot plant", "Nether wart plant"]
-	var forms := range(_number("Oak stairs"), Items.BLOCKS.size()).filter(func(block: int) -> bool: return not Items.BLOCKS[block].is_door and not Items.BLOCKS[block].name in needs_more)
+	var forms := range(_number("Oak stairs"), Items.BLOCKS.size()).filter(func(block: int) -> bool: return not Items.BLOCKS[block].is_door and not Items.BLOCKS[block].sapling and not Items.BLOCKS[block].name in needs_more)
 	for index: int in range(forms.size()): await _put(at + Vector3i(index % 16, 4 + index / 256, index / 16 % 16), forms[index])
 	for x: int in range(9): for z: int in range(9): await _put(at + Vector3i(x, 0, z), World.STONE)
 	for number: int in range(16):

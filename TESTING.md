@@ -59,6 +59,29 @@ Use reference implementations only where they provide an independent oracle. Tes
 
 Golden files include format, generator/content hash, seed, coordinates and expected canonical data. Do not hash compressed blobs or unordered container iteration as the determinism oracle. A golden-output change is reviewed as a world-generation change, not automatically accepted to make tests green.
 
+### Prototype 20 coverage
+
+- `test_items.cpp` checks crafting, mixed sand, plank species and dye access. `test_living.cpp`
+  covers a busy terrain edit, unloaded falling TNT, the fuse limit and duplicate ignition.
+- `_storm_checks` compares shelter, rod attraction, injury, snow depth, melting and chained blasts.
+  `_boat_checks` leaves and reopens a world while seated with a lit fuse and stacked snow on shore.
+  It checks steering, low bridges, banks, full inventory, retrieving a hull and spyglass zoom.
+- `save_check.py` reads all fixtures through format 12. On the target laptop, check the first
+  visible bolt, snow settling around a torch, rowing through a narrow channel and zooming while
+  looking over water. Watch frame times when several charges go off.
+
+### Prototype 19 coverage
+
+- `test_living.cpp` exercises spreading fire, shelter and field moisture, leaf support at a loading
+  boundary, tree footprints and stock limits. `test_creatures.cpp` covers all four breeding pairs,
+  food attraction, obstructions and the population cap.
+- `_living_checks` in `explore_tests.gd` uses the actual controls to plant, feed and trade, compares
+  glass-covered and exposed fires, checks the weather clock, and round-trips animal and villager state.
+  The trampling check irrigates its plot so a drying tick cannot mimic a fall.
+- `save_check.py` reads fixtures through format 11. On the target machine, check for synchronized
+  rain, streaks below solid roofs, light changes in caves, delayed edits during a forest fire and
+  the first opening of the trade screen. Compare the usual 720p route in clear weather and a storm.
+
 ## 4. Engine integration tests
 
 Create a small headless project route which instantiates native terrain and the project module, pumps the real engine loop, waits on explicit completion conditions and quits with an unambiguous exit code. Fixed sleeps are not readiness checks. Every test has a timeout, useful diagnostics and cleanup limited to its temporary directory.

@@ -28,13 +28,16 @@ func _expect(ok: bool, label: String) -> void:
 func _ticks(count: int) -> void:
 	for tick: int in range(count): await get_tree().physics_frame
 
-func _until(condition: Callable, seconds: float, label: String) -> bool:
+# At 4x speed several physics ticks may pass before a draw. Observe
+# time-sensitive damage and landing events at their actual tick.
+func _until(condition: Callable, seconds: float, label: String, each_tick: bool = false) -> bool:
 	var deadline := Time.get_ticks_msec() + int(seconds * 1000)
 	while not condition.call():
 		if Time.get_ticks_msec() > deadline:
 			failures.append("Timed out: " + label)
 			return false
-		await get_tree().process_frame
+		if each_tick: await get_tree().physics_frame
+		else: await get_tree().process_frame
 	return true
 
 func _settled() -> bool:
@@ -135,6 +138,9 @@ func _run() -> void:
 		await _guard_checks()
 		await _city_checks()
 		await _field_checks()
+		await _boat_checks()
+		await _storm_checks()
+		await _living_checks()
 		await _find_checks()
 		await _village_checks()
 		await _harm_checks()
@@ -854,6 +860,10 @@ func _field_checks() -> void:
 	Sounds.main.keeps_history = true
 	var here := Vector3(middle)
 	var ground := middle + Vector3i(0, -1, -2)
+	# Keep this patch irrigated. Otherwise a random drying tick just after
+	# harvest can turn it back into soil before the player steps onto it.
+	var water := ground + Vector3i.LEFT * 3
+	await _edit(water, World.WATER_TOP)
 	var spot := here + Vector3(0.5, 0, -1.5)
 	await _use_at(spot, "Iron hoe")
 	_expect(_name_at(ground) == "Farmland" and game.bag.slots[0].z == 1 and "soil_dig" in _heard(), "A hoe tills the ground")
@@ -881,6 +891,7 @@ func _field_checks() -> void:
 	_expect(_name_at(ground) == "Farmland", "One can walk on a field")
 	game.player = World.standing_on(cell + Vector3i(0, 2, 0))
 	await _until(func() -> bool: return _name_at(ground) == "Soil", 4, "a deep fall treads the field down")
+	await _edit(water, World.TURF)
 	# Paths, and coarse soil that becomes soil first.
 	await _stand_on(middle + Vector3i.DOWN)
 	await _edit(ground, World.TURF)
@@ -1964,20 +1975,21 @@ func _fall(onto: Vector3, blocks: float) -> float:
 	game.player = onto + Vector3.UP * blocks
 	_heal()
 	await _ticks(1)
-	await _until(func() -> bool: return game.grounded or game.in_water or game.survival.touches(game.survival.SOFT), 10, "the player lands")
+	await _until(func() -> bool: return game.grounded or game.in_water or game.survival.touches(game.survival.SOFT), 10, "the player lands", true)
 	await _ticks(2)
 	return 20 - _health()
 
 # How much health it costs to be here for so many ticks, from the first hit on.
 func _suffer(ticks: int, what: String) -> float:
 	var hits: int = game.survival.life.get_hits()
-	if not await _until(func() -> bool: return game.survival.life.get_hits() > hits, 5, what + " hurts"): return 0
+	if not await _until(func() -> bool: return game.survival.life.get_hits() > hits, 5, what + " hurts", true): return 0
 	await _ticks(ticks * 3)
 	return 20 - _health()
 
 # Everything that the Minecraft wiki lists and that exists here, with its numbers.
 func _harm_checks() -> void:
 	var middle := await _back_home(7)
+	game.weather.choose(game.Weather.CLEAR) # Measure uninterrupted burning on dry ground.
 	game._pause(true)
 	_press("Mode: Creative")
 	_expect(game.survival.on and game.hud.mode_button.text == "Mode: Survival", "In a creative world one can try to survive")
@@ -2288,7 +2300,300 @@ func _eating_checks() -> void:
 	game._change_mode()
 	_clear_away()
 
+# An artificial pond high above the plains. Leave in the boat with a
+# fuse burning on shore, then reload the same session and finish the trip.
+func _boat_checks() -> void:
+	if not await _go(CairnWorld.OVERWORLD, "Plains"): return
+	var middle := Vector3i(game.player.floor()) + Vector3i.UP * 25
+	await _make_lawn(middle, 8)
+	_nobody()
+	_clear_away()
+	game.weather.choose(game.Weather.CLEAR)
+	_choose(_item("Spyglass"))
+	_mouse(MOUSE_BUTTON_RIGHT)
+	await _ticks(4)
+	_expect(game.camera.fov < 12 and game.scope_slot == 0, "Holding the spyglass brings the horizon close")
+	_mouse(MOUSE_BUTTON_RIGHT, false)
+	await _ticks(3)
+	_expect(is_equal_approx(game.camera.fov, game.VIEW_DEGREES), "Releasing the spyglass restores the view")
+	var landing := Vector3(middle) + Vector3(0.5, -0.2, -1.5)
+	var oak := _item("Oak boat")
+	await _use_at(landing, "Oak boat")
+	_expect(game.boats.fleet.is_empty() and _have(oak) == 1, "A boat stays in the bag on dry land")
+	for x: int in range(-2, 3): for z: int in range(-7, 0):
+		await _edit(middle + Vector3i(x, -1, z), World.WATER_TOP)
+	await _use_at(landing)
+	_expect(game.boats.fleet.size() == 1 and _have(oak) == 0, "A boat launches on water")
+	if game.boats.fleet.is_empty(): return
+	await _use_at(game.boats.fleet[0].keel + Vector3.UP * 0.3)
+	_expect(game.boats.riding != null and not game.flying, "Right-click boards the boat")
+	if game.boats.riding == null: return
+	var where := game.player
+	var loaded := middle + Vector3i(4, 0, 0)
+	var bank := middle + Vector3i(-4, 0, 0)
+	for n: int in range(3): await _place(bank, _item("Snow cover"))
+	await _edit(loaded, _item("TNT"))
+	_expect(game.world.blocks.light_tnt(game.world.terrain, loaded), "A fuse starts on the bank")
+	await _leave()
+	_press("Play")
+	_press(NAME)
+	if not await _playing(): return
+	_expect(game.boats.riding != null and game.boats.fleet.size() == 1 and _have(oak) == 0 and game.player.distance_to(where) < 0.1, "The boat and its passenger return together")
+	_expect(World.BLOCKS[game.world.block_at(bank)].snow == 3 and game.world.blocks.describe_motion().has("fuses"), "Snow depth and a lit fuse both survive reopening")
+	await _look(0, -0.3)
+	var bridge := middle + Vector3i(0, 1, -5)
+	await _edit(bridge, World.STONE)
+	_key(KEY_W, true)
+	await _ticks(65)
+	_key(KEY_W, false)
+	_expect(game.player.z > middle.z - 3.72 and game.player.z < middle.z - 3.62, "A low bridge stops the rider")
+	await _edit(bridge, World.AIR)
+	_key(KEY_W, true)
+	await _ticks(100)
+	_key(KEY_W, false)
+	await _ticks(4)
+	_expect(game.player.z < where.z - 3 and game.player.z > middle.z - 6.3 and absf(game.player.y - where.y) < 0.15, "The boat stays afloat and stops at the bank")
+	_key(KEY_A, true)
+	await _ticks(12)
+	_key(KEY_A, false)
+	_expect(game.boats.riding != null and game.boats.riding.yaw > 0.1, "The oars steer the boat")
+	_key(KEY_SHIFT, true)
+	await _ticks(2)
+	_key(KEY_SHIFT, false)
+	_expect(game.boats.riding == null and game.boats.fleet.size() == 1, "Shift leaves the hull in the water")
+	await _stand_on(middle + Vector3i(0, -1, -8))
+	game.bag.slots.fill(Vector3i(World.STONE, 64, 0))
+	await _aim(game.boats.fleet[0].keel + Vector3.UP * 0.2)
+	await _click(MOUSE_BUTTON_LEFT)
+	_expect(game.boats.fleet.size() == 1, "A full bag cannot swallow a boat")
+	_clear_away()
+	await _click(MOUSE_BUTTON_LEFT)
+	_expect(game.boats.fleet.is_empty() and _have(oak) == 1, "Left-click recovers the same boat once")
+	_hurry(4)
+	await _ticks(140)
+	_hurry(1)
+	_expect(game.world.block_at(loaded + Vector3i.DOWN) == World.AIR, "The saved fuse finishes burning")
+	_clear_away()
+
+# ---- Storms and fuses ------------------------------------------------------
+
+func _storm_checks() -> void:
+	if not await _go(CairnWorld.OVERWORLD, "Snowy plains"): return
+	var field := Vector3i(game.player.floor()) + Vector3i.UP * 16
+	await _make_lawn(field)
+	_clear_away()
+	_nobody()
+	var blocks := game.world.blocks
+	var terrain := game.world.terrain
+	var flake := field + Vector3i(2, 0, 0)
+	var glass := _item("Red stained glass")
+	var cover := flake + Vector3i.UP * 3
+	await _edit(cover, glass)
+	game.weather.choose(game.Weather.SHOWERS)
+	await _ticks(2)
+	blocks.settle_snow(terrain, flake.x, flake.z)
+	_expect(blocks.rain_height(flake.x, flake.z) == cover.y + 1 and game.world.block_at(flake) == World.AIR, "Stained glass keeps snow off the floor")
+	await _edit(cover + Vector3i.UP, World.AIR)
+	await _edit(cover, World.AIR)
+	for n: int in range(16): blocks.settle_snow(terrain, flake.x, flake.z)
+	var drift: Dictionary = World.BLOCKS[game.world.block_at(flake)]
+	_expect(drift.snow == 4 and drift.solid and drift.box.size.y == 0.5, "A snow drift builds up to half a block")
+	game.weather.choose(game.Weather.CLEAR)
+	await _stand_on(flake + Vector3i.UP)
+	await _ticks(40)
+	_expect(absf(game.player.y - flake.y - 0.5) < 0.02, "The player stands on the snow")
+	await _stand_on(field + Vector3i.DOWN)
+	await _use_at(Vector3(flake) + Vector3(0.5, 0.5, 0.5), "Snow cover")
+	_expect(World.BLOCKS[game.world.block_at(flake)].snow == 5, "Snow cover stacks by hand")
+	await _edit(flake + Vector3i.RIGHT, World.TORCH)
+	for n: int in range(20): blocks.settle_snow(terrain, flake.x, flake.z)
+	_expect(game.world.block_at(flake) == World.AIR, "A nearby torch melts snow")
+	await _edit(flake + Vector3i.RIGHT, World.AIR)
+
+	if not await _go(CairnWorld.OVERWORLD, "Plains"): return
+	field = Vector3i(game.player.floor()) + Vector3i.UP * 16
+	await _make_lawn(field)
+	_nobody()
+	_clear_away()
+	game.weather.choose(game.Weather.STORM)
+	game.weather.next_flash = 30
+	game._change_mode()
+	_heal()
+	var minds := blocks.minds
+	blocks.minds = false
+	var cow := _meet("Cow", Vector3(field) + Vector3(2.5, 0, 0.5))
+	var roof := field + Vector3i.UP * 3
+	await _edit(roof, glass)
+	await _ticks(4)
+	game.weather._strike(game, field.x + 1, field.z)
+	await _ticks(3)
+	_expect(game.weather.bolt.visible and _health() == 20 and _left(cow) == 5, "Lightning hurts the exposed cow, but the player under glass is safe")
+	await _edit(roof, World.AIR)
+	var rod := field + Vector3i(-5, 0, 0)
+	await _place(rod, _item("Lightning rod"))
+	game.weather._strike(game, field.x, field.z)
+	await _ticks(3)
+	_expect(_health() == 20 and game.weather.bolt.position == Vector3(rod) + Vector3(0.5, 1, 0.5), "An exposed copper rod diverts the bolt")
+	await _edit(rod, World.AIR)
+	game.weather._strike(game, field.x, field.z)
+	await _ticks(3)
+	_expect(_health() == 15 and game.survival.life.get_harm() == CairnLife.THUNDERBOLT, "A direct strike costs five health")
+	game._change_mode()
+	_heal()
+	game.weather.choose(game.Weather.CLEAR)
+	_nobody()
+	blocks.minds = minds
+	var first := field + Vector3i.FORWARD * 3
+	var second := first + Vector3i.RIGHT
+	var at := Vector3(first) + Vector3(0.5, 0, 0.5)
+	await _use_at(at, "TNT")
+	await _edit(second, _item("TNT"))
+	await _use_at(at + Vector3.UP * 0.4, "Fire charge")
+	var saved := blocks.describe_motion()
+	_expect(game.world.block_at(first) == World.AIR and _have(_item("Fire charge")) == 0 and saved.get("fuses", []).size() == 1, "A fire charge lights exactly one fuse")
+	var copy := CairnWorld.new()
+	copy.resume_motion(JSON.parse_string(JSON.stringify(saved)))
+	_expect(copy.describe_motion().get("fuses", []) == saved.get("fuses", []), "An active fuse keeps its remaining time in a save")
+	_hurry(3)
+	await _ticks(150)
+	_expect(game.world.block_at(second) == _item("TNT") and game.world.block_at(first + Vector3i.DOWN) == World.TURF, "The fuse gives time to get away")
+	await _ticks(210)
+	_hurry(1)
+	_expect(game.world.block_at(second) == World.AIR and game.world.block_at(first + Vector3i.DOWN) == World.AIR and not blocks.describe_motion().has("fuses"), "A TNT blast tears up turf and sets off its neighbour")
+	_clear_away()
+
 # ---- Creatures ------------------------------------------------------------
+# A day in a small clearing above the plains. Exercise the same hands,
+# trade rows and weather buttons that are available to the player.
+func _living_checks() -> void:
+	if not await _go(CairnWorld.OVERWORLD, "Plains"): return
+	var middle := Vector3i(game.player.floor()) + Vector3i.UP * 16
+	await _make_lawn(middle, 6)
+	_nobody()
+	_clear_away()
+	var blocks := game.world.blocks
+	var minds := blocks.minds
+	blocks.minds = false
+	game.weather.choose(game.Weather.CLEAR)
+	var here := Vector3(middle)
+	var ahead := here + Vector3(0.5, 0, -1.5)
+	var tree := middle + Vector3i.FORWARD * 2
+	await _use_at(ahead, "Oak sapling", 2)
+	_expect(game.world.block_at(tree) == _item("Oak sapling") and _have(_item("Oak sapling")) == 1, "A sapling goes into the turf")
+	_choose(_item("Bone meal"), 48)
+	for attempt: int in range(48):
+		if game.world.block_at(tree) == World.WOOD: break
+		await _use_at(ahead + Vector3.UP * 0.19)
+	_expect(game.world.block_at(tree) == World.WOOD and _have(_item("Bone meal")) < 48, "The sapling becomes a tree")
+	var hedge := middle + Vector3i(2, 0, 0)
+	await _use_at(Vector3(hedge) + Vector3(0.5, 0, 0.5), "Oak leaves")
+	_expect(game.world.block_at(hedge) != World.LEAVES and _name_at(hedge) == "Oak leaves", "Leaves put down by hand stay green")
+	var branch := middle + Vector3i(2, 1, 3)
+	await _edit(branch, World.WOOD)
+	await _edit(branch + Vector3i.RIGHT, World.LEAVES)
+	await _mine(branch, World.WOOD)
+	_expect(not blocks.describe_motion().restless.is_empty(), "A severed branch is remembered across saves")
+	_hurry(4)
+	await _until(func() -> bool: return game.world.block_at(branch + Vector3i.RIGHT) == World.AIR, 10, "unsupported leaves wither")
+	_expect(_name_at(hedge) == "Oak leaves", "The hedge remains")
+	_hurry(1)
+	# A large oak reaches six blocks from the trunk, including over glass.
+	# Start beyond its crown so only the roof we add can shelter either fire.
+	var outside := tree + Vector3i(-3, 0, 7)
+	var inside := outside + Vector3i.LEFT
+	for site: Vector3i in [outside, inside]:
+		_expect(blocks.rain_height(site.x, site.z) == site.y and blocks.precipitation_at(site) == game.Weather.RAIN, "Open ground for the rain test at %s" % site)
+	var fire := _number("Fire")
+	var roof := inside + Vector3i.UP * 2
+	await _edit(roof, _item("Glass"))
+	_expect(blocks.rain_height(inside.x, inside.z) == roof.y + 1 and blocks.get_light(game.world.terrain, inside).x == 15, "Glass keeps rain out and lets sunlight in")
+	await _edit(outside, fire)
+	await _edit(inside, fire)
+	game._pause(true)
+	game.hud._show_travel()
+	_press("Storm")
+	_hurry(3)
+	await _ticks(155)
+	_expect(game.weather.kind == game.Weather.STORM and game.weather.visible and blocks.darkness >= 6, "Storms darken the sky and draw rain")
+	_expect(game.world.block_at(outside) == World.AIR and game.world.block_at(inside) == fire, "Rain puts out the exposed fire alone")
+	# The oak can overhang the starting spot. Use the same open column
+	# where the fire went out and change only the roof above the player.
+	await _stand_on(outside + Vector3i.DOWN)
+	var awning := outside + Vector3i.UP * 3
+	await _edit(awning, _item("Glass"))
+	await _ticks(16)
+	game.survival.life.catch_fire(80)
+	await _ticks(5)
+	_expect(not game.weather.exposed and game.survival.life.is_burning(), "Glass shelters a burning player")
+	await _edit(awning, World.AIR)
+	await _ticks(16)
+	_expect(game.weather.here == game.Weather.RAIN and game.weather.exposed and not game.survival.life.is_burning(), "Rain puts out a burning player")
+	await _stand_on(middle + Vector3i.DOWN)
+	await _edit(roof, World.AIR)
+	await _ticks(150)
+	_expect(game.world.block_at(inside) == World.AIR, "Removing the roof lets rain reach the fire")
+	var saved: Dictionary = JSON.parse_string(game._describe_player())
+	var remaining := game.weather.left
+	game.weather.choose(game.Weather.CLEAR)
+	game.weather.restore(saved.weather)
+	_expect(game.weather.kind == game.Weather.STORM and is_equal_approx(game.weather.left, remaining) and game.weather.describe().dice == saved.weather.dice, "A storm resumes with its clock and random sequence")
+	game.weather.left = 0.01
+	await _ticks(4)
+	_expect(game.weather.kind == game.Weather.CLEAR, "The storm passes by itself")
+	await _edit(inside, World.AIR)
+	_hurry(1)
+	await _mine(tree, World.WOOD)
+	await _edit(tree + Vector3i.UP, World.AIR)
+	_clear_away()
+	var spot := here + Vector3(0.5, 0, 2.4)
+	var cow := _meet("Cow", spot)
+	_choose(_item("Wheat"), 3)
+	await _ticks(3)
+	await _click(MOUSE_BUTTON_RIGHT)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(blocks.get_creature(cow).court > 0 and _have(_item("Wheat")) == 2, "A fed cow refuses a second helping")
+	var mate := _meet("Cow", spot + Vector3.RIGHT * 1.5)
+	await _ticks(3)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(blocks.get_creature(mate).court > 0 and _have(_item("Wheat")) == 1, "The player feeds the other cow")
+	blocks.minds = true
+	_hurry(4)
+	await _ticks(222)
+	_hurry(1)
+	_expect(blocks.count_creatures(_species("Cow")) == 3 and blocks.get_creature(cow).cooldown > 0, "One calf is born")
+	var family := CairnWorld.new()
+	family.resume_creatures(JSON.parse_string(JSON.stringify(blocks.describe_creatures())))
+	_expect(family.describe_creatures() == blocks.describe_creatures(), "The family and its cooldowns survive a round trip")
+	_nobody()
+	_clear_away()
+	blocks.minds = false
+	var trader := _meet("Villager", spot)
+	await _ticks(4)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_expect(game.screen != null and game.screen.merchant == trader, "An empty hand opens the villager's offers")
+	if game.screen != null and game.screen.merchant == trader:
+		var offer: Array = blocks.get_creature(trader).offers[0]
+		var button := game.screen._row(0).get_center()
+		_press_at(button)
+		_expect(blocks.get_creature(trader).offers[0] == offer and game.bag.is_empty(), "An empty bag buys nothing")
+		game.bag.slots.fill(Vector3i(World.STONE, 64, 0))
+		game.bag.slots[0] = Vector3i(offer[0], offer[1] + 1, 0)
+		_press_at(button)
+		_expect(blocks.get_creature(trader).offers[0] == offer and _have(offer[0]) == offer[1] + 1, "No room means no charge")
+		game.bag.slots[0].y -= 1
+		_press_at(button)
+		_expect(blocks.get_creature(trader).offers[0][4] == offer[4] - 1 and _have(offer[0]) == 0 and _have(offer[2]) == offer[3], "The payment frees its slot for the emerald")
+		var market := CairnWorld.new()
+		blocks.give_home(trader, middle)
+		market.resume_creatures(JSON.parse_string(JSON.stringify(blocks.describe_creatures())))
+		_expect(market.describe_creatures() == blocks.describe_creatures(), "A trader remembers both home and stock")
+	_nobody()
+	await _ticks(4)
+	_expect(game.screen == null, "A departing villager closes the trade")
+	game.close_screen()
+	blocks.minds = minds
+	_clear_away()
+
 
 func _species(name: String) -> int:
 	return game.Fight.SPECIES.find_custom(func(kind: Dictionary) -> bool: return kind.name == name)
@@ -3154,6 +3459,9 @@ func _saving_checks() -> void:
 	var bag := game.bag.slots.duplicate()
 	var place := game.player
 	var time := game.day_seconds
+	game.weather.choose(game.Weather.STORM)
+	var duration := game.weather.left
+	game.world.blocks.use_on(game.world.terrain, hen, _item("Wheat seeds"))
 	await _leave()
 	_expect(DirAccess.get_files_at(folder) == PackedStringArray([Worlds.FILE]), "A world that is not being played is a single file")
 	_press("Play")
@@ -3164,6 +3472,9 @@ func _saving_checks() -> void:
 	_expect(game.difficulty == 3 and game.survival.life.difficulty == 3 and game.world.blocks.difficulty == 3 and game.rest.home == [11, 70, -5], "It is still a hard world, and the bed is known")
 	var living := game.world.blocks.describe_creatures()
 	_expect(living.size() == 1 and int(living[0][0]) == _species("Chicken") and hen_at.distance_to(Vector3(living[0][1], living[0][2], living[0][3]) / 1000) < 1, "The chicken is where it was")
+	_expect(living.size() == 1 and living[0][-1] is Array and living[0][-1][0] > 0, "The chicken still remembers being fed")
+	_expect(game.weather.kind == game.Weather.STORM and absf(game.weather.left - duration) < 5 and not game.weather.visible, "The overworld storm resumes but stays out of the Nether")
+	game.weather.choose(game.Weather.CLEAR)
 	_expect(game.world.blocks.describe_shots().size() == 1, "And so is the arrow")
 	game.set_difficulty(2)
 	game.rest.home = []

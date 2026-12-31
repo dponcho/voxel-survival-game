@@ -14,6 +14,7 @@ namespace cairn {
 // Whether a slab takes in another one of its kind, so that both fill the cell: if somebody
 // aims at the inner side of it, or at it past its edge.
 constexpr bool takes_in(uint16_t there, uint16_t slab, int face, double height) {
+    if (slab == SNOW_COVER && snow_layers(there)) return face == 0 && there != SNOW_8;
     if (!is_slab(slab) || first_form(there) != first_form(slab) || is_both_slabs(there)) return false;
     const bool upper = shape_of(there) == Shape::UPPER_SLAB;
     return face < 2 ? face == int(upper) : (height > 0.5) != upper;
@@ -39,6 +40,11 @@ bool has_hinge_on_the_right(const Get &get, int x, int y, int z, uint16_t door, 
 // The form that a block takes there. Of a door it is the lower half.
 template <class Get>
 uint16_t form_placed(const Get &get, int x, int y, int z, uint16_t block, int face, const double (&at)[3], int facing) {
+    if (block == SNOW_COVER) {
+        const int depth = snow_layers(get(x, y, z));
+        return depth < 8 ? layer_of_snow(depth + 1) : block;
+    }
+    if (is_kept(block) || is_sapling(block)) return block;
     const uint16_t first = first_form(block);
     const bool in_upper_half = face == 1 || (face > 1 && at[1] > 0.5);
     switch (shape_of(first)) {
@@ -60,7 +66,7 @@ uint16_t form_placed(const Get &get, int x, int y, int z, uint16_t block, int fa
             return (face == 1 && holds(1)) || !holds(-1) ? hangs_as(first) : first;
         }
         // It points away from what it is put on.
-        case Shape::ROD: return face == 0 ? uint16_t(END_ROD_UP) : face == 1 ? uint16_t(END_ROD_DOWN) : uint16_t(first + side_behind(face));
+        case Shape::ROD: return uint16_t(first + (face < 2 ? 4 + face : side_behind(face)));
         default: return face < 2 ? first : laid(first, face < 4 ? 1 : 2);
     }
 }

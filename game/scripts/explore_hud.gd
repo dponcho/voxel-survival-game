@@ -37,13 +37,17 @@ const CAUSES: Array[String] = ["", "That was a long way down.", "A stalagmite st
 	"The flames did not go out in time.", "You stayed in the fire for too long.", "That ground was hotter than it looked.", "The cactus was not in the mood for company.",
 	"The thorns were too much.", "The ground closed over your head.", "There was nothing left to eat.", "The snow was too cold and too deep.", "There is no ground down there.",
 	"A zombie got hold of you.", "The spider was faster.", "An arrow found you.", "You stood too close to a smoulder.", "Beds and this place do not get along.", "The poison was too strong.", "That was one blow too many.",
-	"You withered away.", "Some would rather not be looked at.", "The blaze did not like company.", "A ball of fire hit you.", "The charred skeleton swung harder.", "There was more in the walls than stone.", "The spark of a guard was too bright."]
+	"You withered away.", "Some would rather not be looked at.", "The blaze did not like company.", "A ball of fire hit you.", "The charred skeleton swung harder.", "There was more in the walls than stone.", "The spark of a guard was too bright.",
+	"Lightning struck you.", "You were too close to the TNT."]
 const TIPS := ["Hold the left mouse button to mine and the right one to place.", "Hold Shift to lean out over an edge without falling.",
-	"E opens your bag, where you can also craft: planks from wood, then a crafting table.", "Esc opens the menu, where you can travel to any biome."]
+	"E opens your bag, where you can also craft: planks from wood, then a crafting table.", "Choose Travel from the Esc menu to change the weather or visit any biome.",
+	"Right-click villagers to trade. Use wheat to lead and feed sheep and cows."]
 const SURVIVAL_TIPS := ["Hold the left mouse button to mine and the right one to place, to eat, to draw a bow and to raise a shield.",
 	"E opens your bag, where you can also craft: planks from wood, then a crafting table.", "Monsters come out at night and live in dark caves. Torches keep them away, and beds bring the morning.",
 	"Let your arm recover between two blows. Whoever strikes while falling hits half as hard again.", "Three blocks of wool and three planks make a bed. Shears take wool without hurting the sheep.",
-	"Obsidian around two by three free blocks, lit with flint and steel, is a portal to the Nether."]
+	"Obsidian around two by three free blocks, lit with flint and steel, is a portal to the Nether.",
+	"Feed two nearby animals to breed them. Cows and sheep like wheat, pigs like carrots and hens like seeds.",
+	"Plant saplings on soil in the light. Dark oak needs a square of four. Right-click a villager to trade."]
 const OTHER_SLOT := Rect2(307, 594, 54, 58) # What is in the other hand.
 var game: Node3D
 var veil: Veil
@@ -202,6 +206,15 @@ func _show_travel() -> void:
 		ready.add_theme_font_size_override("font_size", 16)
 		ready.size = Vector2(64, 36)
 		ready.pressed.connect(func() -> void: go.call(goal.text))
+		var skies := ["Clear", "Rain / snow", "Storm"]
+		for i: int in range(skies.size()):
+			var sky_button := Menu.button(travel_page, skies[i], Vector2(762 + i * 156, 36))
+			sky_button.add_theme_font_size_override("font_size", 15)
+			sky_button.size = Vector2(146, 28)
+			sky_button.pressed.connect(func() -> void:
+				game.weather.choose(i)
+				game.notice("Overworld weather · " + skies[i])
+				resume.emit())
 		var at := 0
 		for hour: String in HOURS:
 			var item := Menu.button(travel_page, hour, Vector2(762 + at * 117, 112))
@@ -275,6 +288,14 @@ func _draw_trouble() -> void:
 	_line("This world cannot be saved right now. " + trouble, 91, 16, GOLD)
 
 func _draw_play() -> void:
+	if game.scope_slot >= 0:
+		var centre := Vector2(640, 360)
+		draw_arc(centre, 537, 0, TAU, 112, Color("070b10"), 500)
+		draw_arc(centre, 287, 0, TAU, 112, Color("9c6642"), 7, true)
+		draw_arc(centre, 281, 0, TAU, 112, GOLD, 2, true)
+		for side: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+			draw_line(centre + side * 264, centre + side * 281, GOLD, 2)
+		return
 	var font := ThemeDB.fallback_font
 	if banner.is_empty():
 		var at := Vector3i(game.player.floor())

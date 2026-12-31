@@ -8,12 +8,13 @@ namespace cairn {
 // are those of Java Edition 1.19 for everything there is in the game so far.
 
 // Where a recipe takes any of several things.
-enum Kind : uint16_t { ANY_PLANKS = 0xF000, ANY_ROCK, ANY_COAL, ANY_MOSS, ROUGH_SANDSTONE, ANY_SANDSTONE, ROUGH_RED_SANDSTONE, ANY_RED_SANDSTONE, ANY_QUARTZ, ANY_PURPUR, ANY_OAK, ANY_BIRCH, ANY_SPRUCE, ANY_JUNGLE, ANY_ACACIA, ANY_DARK_OAK, ANY_MANGROVE, ANY_CRIMSON, ANY_WARPED };
+enum Kind : uint16_t { ANY_PLANKS = 0xF000, ANY_SAND, ANY_ROCK, ANY_COAL, ANY_MOSS, ROUGH_SANDSTONE, ANY_SANDSTONE, ROUGH_RED_SANDSTONE, ANY_RED_SANDSTONE, ANY_QUARTZ, ANY_PURPUR, ANY_OAK, ANY_BIRCH, ANY_SPRUCE, ANY_JUNGLE, ANY_ACACIA, ANY_DARK_OAK, ANY_MANGROVE, ANY_CRIMSON, ANY_WARPED };
 // The logs in the order in which blocks with bark on all sides have their numbers. Planks can be made from either.
 inline constexpr uint16_t LOGS[] = { OAK_WOOD, BIRCH_WOOD, SPRUCE_WOOD, JUNGLE_WOOD, ACACIA_WOOD, DARK_OAK_WOOD, MANGROVE_WOOD, CRIMSON_STEM, WARPED_STEM };
 static_assert(ANY_WARPED - ANY_OAK == WARPED_BARK - OAK_BARK && std::size(LOGS) == WARPED_BARK - OAK_BARK + 1);
 constexpr bool fits(uint16_t wanted, uint16_t item) {
     switch (wanted) {
+        case ANY_SAND: return item == SAND || item == RED_SAND;
         case ANY_PLANKS: return is_planks(item);
         case ANY_ROCK: return item == COBBLE || item == COBBLED_DEEPSLATE || item == BLACKSTONE;
         case ANY_COAL: return item == COAL || item == CHARCOAL;
@@ -31,6 +32,7 @@ constexpr bool fits(uint16_t wanted, uint16_t item) {
 // What to call one of them.
 constexpr const char *name_of(uint16_t wanted) {
     switch (wanted) {
+        case ANY_SAND: return "Sand or red sand";
         case ANY_PLANKS: return "Planks";
         case ANY_ROCK: return "Cobblestone";
         case ANY_COAL: return "Coal or charcoal";
@@ -65,6 +67,10 @@ struct Recipe {
 #define CAIRN_DYED_CARPET(X, id, name, picture) { id##_CARPET, 8, "AAA/ABA/AAA", { WHITE_CARPET, id##_DYE } },
 #define CAIRN_DYED_TERRACOTTA(X, id, name, picture) { id##_TERRACOTTA, 8, "AAA/ABA/AAA", { TERRACOTTA, id##_DYE } },
 #define CAIRN_POWDER_RECIPE(X, id, name, picture) { id##_POWDER, 8, "+ABBBBCCCC", { id##_DYE, SAND, GRAVEL } },
+#define CAIRN_STAIN(X, id, name, picture) \
+    { id##_GLASS, 8, "AAA/ABA/AAA", { GLASS, id##_DYE } }, \
+    { id##_GLASS_PANE, 16, "AAA/AAA", { id##_GLASS } }, \
+    { id##_GLASS_PANE, 8, "AAA/ABA/AAA", { GLASS_PANE, id##_DYE } },
 #define CAIRN_BARK_RECIPE(wood, log) { wood##_BARK, 3, "AA/AA", { log } }
 // What houses are built from.
 #define CAIRN_JOINERY(X, wood, name, picture) \
@@ -126,6 +132,17 @@ inline constexpr Recipe RECIPES[] = {
     CAIRN_WOODS(CAIRN_JOINERY, _)
     { LADDER_WEST, 3, "A.A/AAA/A.A", { STICK } },
     { GLASS_PANE, 16, "AAA/AAA", { GLASS } },
+    CAIRN_COLOURS(CAIRN_STAIN, _)
+    { TNT, 1, "ABA/BAB/ABA", { GUNPOWDER, ANY_SAND } },
+    { LIGHTNING_ROD_WEST, 1, "A/A/A", { COPPER_INGOT } },
+    { SPYGLASS, 1, "A/B/B", { AMETHYST_SHARD, COPPER_INGOT } },
+    { OAK_BOAT, 1, "A.A/AAA", { OAK_PLANKS } },
+    { SPRUCE_BOAT, 1, "A.A/AAA", { SPRUCE_PLANKS } },
+    { BIRCH_BOAT, 1, "A.A/AAA", { BIRCH_PLANKS } },
+    { JUNGLE_BOAT, 1, "A.A/AAA", { JUNGLE_PLANKS } },
+    { ACACIA_BOAT, 1, "A.A/AAA", { ACACIA_PLANKS } },
+    { DARK_OAK_BOAT, 1, "A.A/AAA", { DARK_OAK_PLANKS } },
+    { MANGROVE_BOAT, 1, "A.A/AAA", { MANGROVE_PLANKS } },
     { IRON_BARS, 16, "AAA/AAA", { IRON_INGOT } },
     { IRON_DOOR_LEFT_WEST, 3, "AA/AA/AA", { IRON_INGOT } },
     { IRON_TRAPDOOR_WEST, 1, "AA/AA", { IRON_INGOT } },
@@ -208,6 +225,8 @@ inline constexpr Recipe RECIPES[] = {
     { LIGHT_GREY_DYE, 1, "A", { WHITE_TULIP } },
     { LIGHT_GREY_DYE, 2, "+AB", { GREY_DYE, WHITE_DYE } },
     { LIGHT_GREY_DYE, 3, "+ABB", { BLACK_DYE, WHITE_DYE } },
+    // Ground charcoal supplies black pigment in Cairn.
+    { BLACK_DYE, 1, "A", { CHARCOAL } },
     { GREY_DYE, 2, "+AB", { BLACK_DYE, WHITE_DYE } },
     { BROWN_DYE, 1, "A", { COCOA_WEST } },
     { RED_DYE, 1, "A", { POPPY } },
@@ -374,6 +393,7 @@ constexpr uint16_t smelts_into(uint16_t item) {
 }
 // For how many ticks one of these burns. Zero if it is no fuel.
 constexpr int burns_for(uint16_t item) {
+    if (is_boat(item)) return 1200;
     if (is_log(item) || is_planks(item)) return item == CRIMSON_STEM || item == WARPED_STEM || item == CRIMSON_PLANKS || item == WARPED_PLANKS ? 0 : 300;
     if (make_of(item).grade == Grade::WOOD && item <= WOODEN_SWORD) return 200;
     if (is_wool(item) || is_carpet(item)) return is_wool(item) ? 100 : 67;

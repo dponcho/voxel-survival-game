@@ -7,6 +7,7 @@
 #include "rays.h"
 #include "recipes.h"
 #include "survival.h"
+#include "trading.h"
 #include <array>
 #include <functional>
 
@@ -60,6 +61,10 @@ struct Creature {
     double speed[3]{};           // In blocks per tick.
     float yaw = 0;               // Where it is heading: 0 is north, and it grows to the left.
     float health = 0;
+    static constexpr int COURTS_FOR = 600, RESTS_FOR = 6000;
+    int court = 0, cooldown = 0, close_ticks = 0;
+    uint32_t partner = 0; // A transient pathfinding target, never a saved identity.
+    Stock stock;
     int young = 0;               // So many ticks until it is grown.
     uint8_t colour = 0;          // Of its wool, as in CAIRN_COLOURS, or which of a few coats it has.
     bool shorn = false;
@@ -183,6 +188,8 @@ struct Player {
     bool blocks = false;    // They hold up a shield
     float yaw = 0;          // and look that way,
     float pitch = 0;        // and so far up.
+    uint16_t hand = AIR, other = AIR;
+    uint32_t trading = 0;
     // Whether the shield is in the way of something that comes from there.
     bool shields(const double (&from)[3]) const { return blocks && (x - from[0]) * -std::sin(yaw) + (z - from[2]) * -std::cos(yaw) < 0; }
     Box box() const { return { { x - BODY_WIDE / 2, y, z - BODY_WIDE / 2 }, { x + BODY_WIDE / 2, y + high, z + BODY_WIDE / 2 } }; }
@@ -268,6 +275,26 @@ public:
     // Those who are part of a place do not count.
     size_t count(bool hunters) const { return size_t(std::count_if(all.begin(), all.end(), [hunters](const Creature &c) { return c.type().hunts == hunters && c.dying == 0 && !is_rooted(c.species); })); }
 
+    static bool likes(Species who, uint16_t food) {
+        switch (who) {
+            case COW: case SHEEP: return food == WHEAT;
+            case PIG: return food == CARROT || food == POTATO || food == BEETROOT;
+            case CHICKEN: return food == WHEAT_SEEDS || food == BEETROOT_SEEDS;
+            default: return false;
+        }
+    }
+    // 3 and 4 consume a single piece of food. A refusal still takes the click
+    // so a player holding a carrot does not start eating it.
+    static int feed(Creature &c, uint16_t food) {
+        if (c.dying || !likes(c.species, food)) return 0;
+        if (c.young > 0) { c.young -= (c.young + 9) / 10; return 4; }
+        if (c.court || c.cooldown) return -1;
+        c.court = Creature::COURTS_FOR;
+        c.eats = c.next_way = 0;
+        c.way.clear();
+        return 3;
+    }
+
     void tick(Stage &s) {
         s.looks = LOOKS_AT_ONCE;
         // The one that has waited longest looks for its way first.
@@ -275,6 +302,15 @@ public:
         gone.assign(all.size(), 0);
         for (size_t n = 0; n < all.size(); ++n) { const size_t at = (first + n) % all.size(); gone[at] = live(s, all[at]) ? 0 : 1; }
         for (size_t at = all.size(); at-- > 0;) if (gone[at]) { all[at] = std::move(all.back()); all.pop_back(); }
+        // Only append after the live loop: a vector reallocation would
+        // invalidate both parents' references.
+        for (const Birth &birth : births) {
+            Creature &child = add(birth.kind, birth.x, birth.y, birth.z, s.dice);
+            child.young = Creature::GROWS_FOR;
+            child.colour = birth.colour;
+            s.chips.hearts(child.x, child.y + child.high(), child.z, 5, s.dice);
+        }
+        births.clear();
         crowd(s);
     }
 
@@ -299,6 +335,7 @@ public:
             if (points <= c.last_hit) return false;
             more = points - c.last_hit;
         }
+        c.court = c.close_ticks = 0;
         c.last_hit = points;
         if (armour_helps(by)) more = through_armour(more, is_shut_in ? 20 : c.type().armour, 0);
         c.health -= more;
@@ -420,6 +457,9 @@ private:
         if (++c.idle > 0 && from_player < 32 * 32) c.idle = 0;
         c.rests = std::max(c.rests - 1, 0);
         if (c.young > 0) --c.young;
+        if (c.cooldown > 0) --c.cooldown;
+        if (c.court > 0 && --c.court % 40 == 0 && c.court > 0) s.chips.hearts(c.x, c.y + c.high(), c.z, 2, s.dice);
+        if (c.species == VILLAGER && s.darkness < EVENING) c.stock.work();
         if (has_minds && c.type().hunts) {
             if (!hunt(s, c, steps, from_player)) return false;
         } else if (has_minds && c.species == VILLAGER) dwell(s, c);
@@ -444,15 +484,17 @@ private:
         if (feels(UNDER_WATER) && !is_undead) {
             if (--c.air <= -Life::GASPS) { c.air = 0; hurt(s, c, Harm::DROWNING, 2); }
         } else c.air = std::min(std::max(c.air, 0) + 4, Life::BREATH);
-        if (is_undead && s.darkness < 4 && c.burns == 0 && !feels(IN_WATER | IN_POWDER)) {
+        const bool in_rain = (is_undead || c.burns > 0 || fears_water(c.species)) &&
+                s.ground.rains_at(int(std::floor(c.x)), int(std::floor(c.y + c.eyes())), int(std::floor(c.z)));
+        if (is_undead && !in_rain && s.darkness < 4 && c.burns == 0 && !feels(IN_WATER | IN_POWDER)) {
             const double level = light_on(s, c) / 15, bright = level / (4 - 3 * level);
             if (bright > 0.5 && s.dice.roll(30000) < (bright - 0.4) * 2000 && s.sees_sky(int(std::floor(c.x)), int(std::floor(c.y + c.eyes())), int(std::floor(c.z)))) c.burns = Life::FIRE_LASTS;
         }
-        if (feels(IN_WATER) && fears_water(c.species)) hurt(s, c, Harm::DROWNING, 1);
+        if ((feels(IN_WATER) || in_rain) && fears_water(c.species)) hurt(s, c, Harm::DROWNING, 1);
         if (feels(IN_LAVA)) { c.burns = Life::LAVA_LASTS; hurt(s, c, Harm::LAVA, 4); }
         if (feels(IN_FIRE | IN_SOUL_FIRE)) { c.burns = std::max(c.burns, Life::FIRE_LASTS); hurt(s, c, Harm::FLAMES, feels(IN_SOUL_FIRE) ? 2.0f : 1.0f); }
         if (is_fireproof(c.species)) c.burns = 0;
-        if (feels(IN_WATER | IN_POWDER)) {
+        if (in_rain || feels(IN_WATER | IN_POWDER)) {
             if (c.burns > 0) hear(s, c, Noise::GOES_OUT);
             c.burns = 0;
         }
@@ -519,6 +561,50 @@ private:
         return most > -1e8 && go(s, c, best, 0, pace, LOOKS_FOR_WALK);
     }
 
+    struct Birth { Species kind; double x, y, z; uint8_t colour; };
+    std::vector<Birth> births;
+
+    bool court_or_follow(Stage &s, Creature &c) {
+        if (c.next_way > 0) --c.next_way;
+        Creature *mate = nullptr;
+        double best = 8 * 8;
+        if (c.court > 0) for (Creature &other : all) {
+            if (&other == &c || other.species != c.species || !other.court || other.dying || other.young || other.burns || other.scared) continue;
+            const double dx = other.x - c.x, dy = other.y - c.y, dz = other.z - c.z;
+            const double d = dx * dx + dy * dy + dz * dz;
+            if (d < best && block_at(s, other.x, other.y + 0.01, other.z) != Ground::UNKNOWN) { mate = &other; best = d; }
+        }
+        if (mate == nullptr || mate->number != c.partner) c.close_ticks = 0;
+        c.partner = mate ? mate->number : 0;
+        if (mate) {
+            if (best > 2.25 * 2.25) {
+                c.close_ticks = 0;
+                if (c.next_way == 0 && s.looks > 0) { go(s, c, cell_of(*mate), 1, 1, LOOKS_FOR_WALK); c.next_way = 10; }
+            } else {
+                c.way.clear();
+                const double from[3] = { c.x, c.y + c.eyes(), c.z };
+                const double way[3] = { mate->x - c.x, mate->y + mate->eyes() - from[1], mate->z - c.z };
+                if (first_solid([&s](int x, int y, int z) { return s.ground.get(x, y, z); }, from, way).happens()) c.close_ticks = 0;
+                else if (++c.close_ticks >= 60 && all.size() + births.size() < MOST) {
+                    births.push_back({ c.species, c.x, c.y, c.z, s.dice.roll(2) ? c.colour : mate->colour });
+                    mate->court = c.court = mate->close_ticks = c.close_ticks = 0;
+                    mate->cooldown = c.cooldown = Creature::RESTS_FOR;
+                }
+            }
+            return true;
+        }
+        const Player &p = s.player;
+        if (!p.is_there || (!likes(c.species, p.hand) && !likes(c.species, p.other)) || away(c, p) > 100 || !sees(s, c, p)) return false;
+        c.at_player = true;
+        c.gazes = 5;
+        if (away(c, p) < 2.5 * 2.5) c.way.clear();
+        else if (c.next_way == 0 && s.looks > 0) {
+            go(s, c, { int(std::floor(p.x)), int(std::floor(p.y)), int(std::floor(p.z)) }, 1, 1.2f, LOOKS_FOR_WALK);
+            c.next_way = 10;
+        }
+        return true;
+    }
+
     void graze(Stage &s, Creature &c) {
         const bool goes = !c.way.empty();
         if (c.species == CHICKEN && c.young == 0 && --c.egg_in <= 0) {
@@ -531,6 +617,7 @@ private:
             if (!goes) wander(s, c, 5, 4, float(c.type().flees));
             return;
         }
+        if (court_or_follow(s, c)) { c.eats = 0; return; }
         if (c.eats > 0) {
             if (--c.eats == 4) eat(s, c);
             return;
@@ -556,6 +643,10 @@ private:
         shut_door(s, c);
         const bool goes = !c.way.empty();
         if (c.scared > 0 || c.burns > 0) { if (!goes) wander(s, c, 6, 4, float(c.type().flees)); return; }
+        if (s.player.trading == c.number && s.player.is_there && away(c, s.player) < 25) {
+            c.way.clear(); c.at_player = true; c.gazes = 5;
+            return;
+        }
         if (s.dice.roll(10) == 0) for (const Creature &other : all) {
             if (!other.type().hunts || other.dying > 0) continue;
             const double x = other.x - c.x, y = other.y - c.y, z = other.z - c.z, apart = x * x + y * y + z * z;

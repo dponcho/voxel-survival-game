@@ -54,6 +54,7 @@ const ABOUT := {
 	"fizz": [Group.BLOCKS, 0.5, 0.1, "Lava turns to stone"], "fire_out": [Group.BLOCKS, 0.6, 0.1, "Flames go out"], "lava_pop": [Group.BLOCKS, 0.35, 0.12, "Lava bubbles"], "explosion": [Group.BLOCKS, 4.0, 0.1, "Something bursts"], "furnace": [Group.BLOCKS, 0.5, 0.08, "A furnace crackles"],
 	"dive": [Group.WORLD, 0.5, 0.05, ""], "surface": [Group.WORLD, 0.5, 0.05, ""],
 	"fire": [Group.BLOCKS, 0.7, 0.0, "Fire crackles"], "lava": [Group.BLOCKS, 0.6, 0.0, "Lava gurgles"], "water": [Group.BLOCKS, 0.6, 0.0, "Water runs"], "underwater": [Group.WORLD, 0.6, 0.0, ""], "portal": [Group.BLOCKS, 0.7, 0.0, "A portal hums"],
+	"rain": [Group.WORLD, 0.38, 0.0, "Rain falls"], "thunder": [Group.WORLD, 0.8, 0.09, "Thunder rolls"],
 	"cave": [Group.WORLD, 0.8, 0.08, "Something stirs in the dark"],
 	"nether_wastes": [Group.WORLD, 0.6, 0.0, ""], "crimson_forest": [Group.WORLD, 0.6, 0.0, ""], "warped_forest": [Group.WORLD, 0.6, 0.0, ""], "soul_valley": [Group.WORLD, 0.6, 0.0, ""], "basalt_deltas": [Group.WORLD, 0.6, 0.0, ""],
 }

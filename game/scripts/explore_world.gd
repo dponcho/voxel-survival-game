@@ -233,6 +233,7 @@ static func place_of_half(cell: Vector3i, block: int) -> Vector3i:
 
 # Whether the second of two slabs has come to the first.
 static func is_filled_up(before: int, after: int) -> bool:
+	if BLOCKS[before].snow > 0 and BLOCKS[after].snow == BLOCKS[before].snow + 1: return true
 	return BLOCKS[before].is_slab and BLOCKS[after].full and not BLOCKS[before].full and BLOCKS[before].item == BLOCKS[after].item
 
 # ---- Chests and furnaces --------------------------------------------------
@@ -399,7 +400,18 @@ func _show_falling() -> void:
 			shown.material_override = art.materials[0]
 			add_child(shown)
 			falling[item[0]] = shown
-		falling[item[0]].position = item[2]
+		var body: MeshInstance3D = falling[item[0]]
+		body.position = item[2]
+		if item.size() == 4:
+			# The fuse flashes faster as it runs down. Keep just two shapes.
+			var left: int = item[3]
+			var light := Vector2i(15, 15) if (left / (3 if left < 20 else 6)) % 2 else Vector2i(7, 3)
+			var key := [item[1], light]
+			if not shapes.has(key): shapes[key] = CairnMesher.make_block(item[1], light)
+			body.mesh = shapes[key]
+			var size := 0.97 + 0.16 * pow(maxf(0, 1 - left / 10.0), 2)
+			body.scale = Vector3.ONE * size
+			body.position += Vector3.ONE * (0.5 - size * 0.5)
 		gone.erase(item[0])
 	for number: int in gone:
 		falling[number].queue_free()
