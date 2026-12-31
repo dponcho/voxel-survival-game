@@ -52,6 +52,9 @@ public:
 
     // Lets liquids run, sand fall and loose things drop for so long (see core/physics.h).
     bool feed_tree(Object *terrain, Vector3i position);
+    bool light_tnt(Object *terrain, Vector3i position);
+    bool settle_snow(Object *terrain, int x, int z);
+    Variant lightning(Object *terrain, int x, int z);
     void set_raining(bool value) { raining = value; }
     int rain_height(int x, int z) const;
     int precipitation_at(Vector3i cell) const;
@@ -218,6 +221,7 @@ public:
 
     // How far a body whose feet are here gets on its way before something stops it. Whoever stands
     // on the ground, or comes down to it on this way, steps up onto slabs and stairs.
+    Variant move_boat(Object *terrain, Vector3 keel, Vector3 step, bool ridden);
     Vector3 move_body(Object *terrain, Vector3 feet, Vector3 step, bool on_ground);
     // The first block on a line: its cell, the side that the line meets as the way out of it,
     // the point there, how far along the line that is from 0 to 1, and the block. Empty if there is none.

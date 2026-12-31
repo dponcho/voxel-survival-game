@@ -17,7 +17,7 @@ using Skyline = int16_t[CUBE * CUBE];
 // Glass and shut hatches stop precipitation but let sunlight through. Only
 // squares with such a roof above the light boundary need this extra layer.
 constexpr bool clear_roof(uint16_t block) {
-    return block == GLASS || (shape_of(block) == Shape::TRAPDOOR && !is_open(block));
+    return block == GLASS || stained_glass(block) || lightning_rod(block) || (shape_of(block) == Shape::TRAPDOOR && !is_open(block));
 }
 struct Roofs {
     static constexpr int16_t NONE = -32000;

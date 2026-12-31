@@ -14,6 +14,7 @@ const COOLS := 4.0 # So many times faster that is undone outside.
 const REACH: Array[int] = [128, 16] # How far aside from where one comes out another portal may stand, in the overworld and in the Nether.
 const EDGE_M := 40.0 # Nobody comes out closer to the edge of a world.
 const GATE_SHOWS_M := 160.0 # Gates in the End are set up when somebody is so near.
+static var TNT := Items.find("TNT")
 static var LIGHTER := Items.find("Flint and steel")
 static var FIRE_CHARGE := Items.find("Fire charge") # It lights the same, but only once.
 static var EYE := Items.find("Eye of ender")
@@ -45,6 +46,12 @@ func _init(of: Node3D) -> void:
 func strike(slot: int) -> bool:
 	var world: World = game.world
 	if game.target == null: return false
+	if game.target_block == TNT:
+		if not world.blocks.light_tnt(world.terrain, game.target.position):
+			game.notice("The fuse wouldn't catch. Try again")
+			return true
+		_pay_for_fire(slot)
+		return true
 	var cell: Vector3i = game.target.previous_position
 	if (cell - game.target.position).length_squared() != 1 or world.block_at(cell) != World.AIR: return false
 	var made: Array = [] if world.blocks.dimension == CairnWorld.THE_END else world.blocks.light_portal(world.terrain, cell)
@@ -54,6 +61,10 @@ func strike(slot: int) -> bool:
 	else:
 		_remember(world.blocks.dimension, made)
 		Sounds.play_at("portal_light", _middle(made))
+	_pay_for_fire(slot)
+	return true
+
+func _pay_for_fire(slot: int) -> void:
 	if game.bag.slots[slot].x == FIRE_CHARGE:
 		Sounds.play("fireball")
 		game.bag.use(slot)
@@ -61,7 +72,6 @@ func strike(slot: int) -> bool:
 		Sounds.play("strike_flint")
 		game.wear_out(slot, 1)
 	game.strike_with(slot)
-	return true
 
 # Puts an eye into a frame, or lets it fly. Returns whether there was anything to do.
 func use_eye(slot: int) -> bool:

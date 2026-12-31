@@ -23,7 +23,7 @@ def carried(blocks):
     """The numbers of the blocks that have an icon, in the order of their icons, as icon_of() in blocks.h counts them."""
     last = [row[0] for row in blocks].index(FORMS_AFTER)
     # All forms of a thing stand one after the other under the same name, and what lies belongs to what stands.
-    return [number for number, row in enumerate(blocks) if number <= last or (row[1] != blocks[number - 1][1] and not row[0].endswith("_X") and not row[0].startswith(("KEPT_", "MANGROVE_SAPLING")))]
+    return [number for number, row in enumerate(blocks) if number <= last or (row[1] != blocks[number - 1][1] and not row[0].endswith("_X") and not row[0].startswith(("KEPT_", "MANGROVE_SAPLING", "SNOW_")))]
 
 
 def tinted(tile, tint, cutout):

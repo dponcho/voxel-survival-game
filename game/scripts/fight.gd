@@ -238,7 +238,7 @@ func suffer() -> void:
 		if hurts and blow[8] > 0:
 			if not game.survival.life.is_lifted(): game.notice("The ground lets go of you", 4)
 			game.survival.life.lift(blow[8])
-		if hurts or by in [CairnLife.UNHURT, CairnLife.BURST, CairnLife.BLAST]: _push(blow[3])
+		if hurts or by in [CairnLife.UNHURT, CairnLife.BURST, CairnLife.BLAST, CairnLife.DETONATION]: _push(blow[3])
 
 func _push(way: Vector3) -> void:
 	pushed = (pushed / 2 + Vector2(way.x, way.z) * TICKS * CARRIED).limit_length(HARDEST * 3)

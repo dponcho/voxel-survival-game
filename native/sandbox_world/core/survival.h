@@ -145,7 +145,7 @@ constexpr const Food *food_in(uint16_t item) {
 
 // What can hurt. The numbers are saved with a dead player: add new ones at the end.
 enum class Harm : uint8_t { UNHURT, FALL, SPIKE, DROWNING, LAVA, BURNING, FLAMES, MAGMA, CACTUS, THORNS, SMOTHERING, STARVING, FREEZING, THE_VOID,
-    ZOMBIE, SPIDER, ARROW, BURST, BLAST, POISON, BLOW, WITHERING, WALKER, BLAZE, FIREBALL, CHARRED, SILVERFISH, SPARK };
+    ZOMBIE, SPIDER, ARROW, BURST, BLAST, POISON, BLOW, WITHERING, WALKER, BLAZE, FIREBALL, CHARRED, SILVERFISH, SPARK, THUNDERBOLT, DETONATION };
 // Whether armour helps against it.
 constexpr bool armour_helps(Harm by) {
     switch (by) {
@@ -155,7 +155,7 @@ constexpr bool armour_helps(Harm by) {
     }
 }
 // Whether a creature did it. Those hit harder or softer, as the player chooses.
-constexpr bool is_attack(Harm by) { return (by >= Harm::ZOMBIE && by <= Harm::BLAST) || by >= Harm::WALKER; }
+constexpr bool is_attack(Harm by) { return (by >= Harm::ZOMBIE && by <= Harm::BLAST) || (by >= Harm::WALKER && by <= Harm::SPARK); }
 constexpr bool is_fiery(Harm by) { return by == Harm::LAVA || by == Harm::BURNING || by == Harm::FLAMES || by == Harm::MAGMA || by == Harm::FIREBALL; }
 
 class Life {

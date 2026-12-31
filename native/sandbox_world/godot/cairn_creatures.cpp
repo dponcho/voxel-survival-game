@@ -154,6 +154,19 @@ void CairnWorld::live(Land &land) {
     shots.tick(stage, creatures);
     for (const std::array<double, 3> &at : shots.hatched) creatures.add(cairn::CHICKEN, at[0], at[1], at[2], dice).young = Creature::GROWS_FOR;
     shots.hatched.clear();
+    // At most one TNT blast per tick, even for a large chain. Finish walking
+    // the fuses before tear_open() is allowed to start another one.
+    bool fired = false;
+    for (size_t i = 0; i < physics->charges.size();) {
+        auto &c = physics->charges[i];
+        if (!cairn::Physics::advance_charge(land, c)) { ++i; continue; }
+        if (c.left == cairn::Physics::FUSE_TICKS) noises.note(cairn::Noise::HISSES, cairn::AIR, c.x + 0.5, c.y, c.z + 0.5);
+        if (c.left % 4 == 0) chips.smoke(c.x + 0.5, c.y + 1, c.z + 0.5, 0.2, 0.3, 12, 12, 1, dice);
+        if (c.left > 1 || fired) { if (c.left > 1) --c.left; ++i; continue; }
+        bursts.push_back({ c.x + 0.5, c.y + 0.0625, c.z + 0.5, 4, cairn::Harm::DETONATION });
+        physics->charges.erase(physics->charges.begin() + i);
+        fired = true;
+    }
     break_out(land);
     const std::vector<cairn::Burst> now = std::move(bursts);
     bursts.clear();
@@ -177,13 +190,17 @@ void CairnWorld::tear_open(Land &land, const cairn::Burst &at) {
     Land patient(*this, land.terrain, true);
     const Vector2i light = light_at(land, Vector3i(int(Math::floor(at.x)), int(Math::floor(at.y + 0.5)), int(Math::floor(at.z))));
     for (const cairn::Blast::Cell &c : cells) {
+        if (c.block == cairn::TNT) {
+            physics->prime(patient, c.x, c.y, c.z, 10 + dice.roll(21));
+            continue;
+        }
         if (!patient.set(c.x, c.y, c.z, cairn::AIR)) continue;
         if (cairn::is_furnace(c.block) || cairn::is_chest(c.block) || cairn::is_loot(c.block)) ruins.push_back({ Vector3i(c.x, c.y, c.z), c.block });
         if (cairn::is_infested(c.block)) let_out(Vector3i(c.x, c.y, c.z));
         // Of all that would be left, only so much is.
         cairn::harvest(c.block, cairn::BLOCKS[c.block].grade == cairn::Grade::ANY ? uint16_t(cairn::AIR) : uint16_t(cairn::DIAMOND_PICKAXE), dice, [&](uint16_t item, int count) {
             int left = 0;
-            for (int n = 0; n < count; ++n) left += dice.roll(1000) < int(1000 / at.power) ? 1 : 0;
+            for (int n = 0; n < count; ++n) left += (at.by == cairn::Harm::DETONATION || dice.roll(1000) < int(1000 / at.power)) ? 1 : 0;
             if (left > 0) drops.pop({ item, left, 0 }, c.x, c.y, c.z, dice);
         });
     }

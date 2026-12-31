@@ -43,6 +43,9 @@ void CairnWorld::_bind_methods() {
     ClassDB::bind_method(D_METHOD("count_changes"), &CairnWorld::count_changes);
     ClassDB::bind_method(D_METHOD("feed_tree", "terrain", "position"), &CairnWorld::feed_tree);
     ClassDB::bind_method(D_METHOD("set_raining", "value"), &CairnWorld::set_raining);
+    ClassDB::bind_method(D_METHOD("settle_snow", "terrain", "x", "z"), &CairnWorld::settle_snow);
+    ClassDB::bind_method(D_METHOD("lightning", "terrain", "x", "z"), &CairnWorld::lightning);
+    ClassDB::bind_method(D_METHOD("light_tnt", "terrain", "cell"), &CairnWorld::light_tnt);
     ClassDB::bind_method(D_METHOD("rain_height", "x", "z"), &CairnWorld::rain_height);
     ClassDB::bind_method(D_METHOD("precipitation_at", "cell"), &CairnWorld::precipitation_at);
     ClassDB::bind_method(D_METHOD("pass_time", "terrain", "seconds"), &CairnWorld::pass_time);
@@ -159,7 +162,8 @@ Array CairnWorld::list_blocks() {
         d["item"] = cairn::carried_as(uint16_t(b)); // The number under which it is carried.
         d["icon"] = cairn::icon_of(uint16_t(b));
         d["form"] = cairn::form_of(uint16_t(b));
-        d["is_built"] = b >= cairn::FIRST_FORMS || cairn::laid(uint16_t(b), 1) != b; // Which form it takes stands in core/building.h.
+        d["snow"] = cairn::snow_layers(uint16_t(b));
+        d["is_built"] = b == cairn::SNOW_COVER || b >= cairn::FIRST_FORMS || cairn::laid(uint16_t(b), 1) != b; // Which form it takes stands in core/building.h.
         d["is_slab"] = cairn::is_slab(uint16_t(b));
         d["is_door"] = cairn::is_door(uint16_t(b));
         d["opens"] = type.shape == cairn::Shape::DOOR ? "door" : type.shape == cairn::Shape::TRAPDOOR ? "trapdoor" : type.shape == cairn::Shape::FENCE_GATE ? "gate" : "";
@@ -392,12 +396,87 @@ int CairnWorld::try_edit(Object *object, Vector3i position, int before, int afte
     return result;
 }
 
+bool CairnWorld::light_tnt(Object *object, Vector3i at) {
+    VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_NULL_V(terrain, false);
+    Land land(*this, *terrain);
+    return physics->prime(land, at.x, at.y, at.z);
+}
+
 int CairnWorld::rain_height(int x, int z) const {
     std::lock_guard<std::mutex> lock(sky_mutex);
     return skylines ? skylines->rain_height(x, z) : int(cairn::NO_SKY);
 }
 int CairnWorld::precipitation_at(Vector3i cell) const {
     return dimension == OVERWORLD ? cairn::precipitation(get_biome(cell)) : cairn::DRY;
+}
+
+// Sample a single cached sky column. An open half-block of snow is deep
+// enough for natural drifts. Players can pile eight layers by hand.
+bool CairnWorld::settle_snow(Object *object, int x, int z) {
+    VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_NULL_V(terrain, false);
+    if (dimension != OVERWORLD) return false;
+    const int y = rain_height(x, z);
+    if (y == cairn::NO_SKY) return false;
+    const Vector3i cell(x, y, z);
+    Land land(*this, *terrain);
+    if (!land.bounds.padded(-1).contains(cell)) return false;
+    const uint16_t old = land.get(x, y, z);
+    const int depth = cairn::snow_layers(old);
+    if (old != cairn::AIR && !depth) return false;
+    if (!depth && (!raining || precipitation_at(cell) != cairn::SNOWFALL)) return false;
+    const uint16_t below = land.get(x, y - 1, z);
+    if (below == Land::UNKNOWN || !cairn::bears(below, 0) || cairn::is_water(below) ||
+            (!cairn::is_cube(below) && !cairn::clear_roof(below) && cairn::shape_of(below) != cairn::Shape::UPPER_SLAB)) return false;
+    const bool melts = light_at(land, cell).y >= 12;
+    if (melts && !depth) return false;
+    if (!melts && (!raining || depth >= 4 || (depth && precipitation_at(cell) != cairn::SNOWFALL))) return false;
+    if (!melts) {
+        const cairn::Box layer{ { double(x), double(y), double(z) }, { x + 1.0, y + (depth + 1) * 0.125, z + 1.0 } };
+        if (player.is_there && cairn::overlap(layer, player.box())) return false;
+        for (const auto &c : creatures.all) if (!c.dying && cairn::overlap(layer, c.box())) return false;
+    }
+    const uint16_t block = cairn::layer_of_snow(depth + (melts ? -1 : 1));
+    if (!land.set(x, y, z, block)) return false;
+    physics->notice(land, x, y, z);
+    return true;
+}
+
+// One strike has one endpoint for the bolt, sound and damage. An exposed
+// copper rod attracts it even if a glass roof lies below the tip.
+Variant CairnWorld::lightning(Object *object, int x, int z) {
+    VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_NULL_V(terrain, Variant());
+    if (!raining || dimension != OVERWORLD) return Variant();
+    Land land(*this, *terrain);
+    Vector3i hit(x, rain_height(x, z), z);
+    if (hit.y == cairn::NO_SKY || precipitation_at(hit) == cairn::DRY || land.get(x, hit.y - 1, z) == Land::UNKNOWN) return Variant();
+    constexpr int RADIUS = 16;
+    int best = RADIUS * RADIUS + 1;
+    for (int i = -RADIUS; i <= RADIUS; ++i) for (int k = -RADIUS; k <= RADIUS; ++k) {
+        const int d = i * i + k * k;
+        if (d >= best) continue;
+        const int top = rain_height(x + i, z + k);
+        if (top == cairn::NO_SKY || !cairn::lightning_rod(land.get(x + i, top - 1, z + k))) continue;
+        best = d;
+        hit = Vector3i(x + i, top, z + k);
+    }
+    const double cx = hit.x + 0.5, cz = hit.z + 0.5;
+    const auto struck = [&](double a, double eyes, double b) {
+        const double dx = a - cx, dz = b - cz;
+        return dx * dx + dz * dz <= 9 && eyes >= hit.y - 3 && eyes < hit.y + 9 &&
+                eyes >= rain_height(int(std::floor(a)), int(std::floor(b)));
+    };
+    auto stage = stage_for(land);
+    if (player.is_there && player.is_prey && struck(player.x, player.y + player.eyes, player.z))
+        attacks.push_back({ cairn::Harm::THUNDERBOLT, 5, { cx, double(hit.y), cz }, {}, false, 0, 0, 80 });
+    for (auto &c : creatures.all) {
+        if (!struck(c.x, c.y + c.eyes(), c.z)) continue;
+        if (creatures.hurt(stage, c, cairn::Harm::THUNDERBOLT, 5) && !cairn::is_fireproof(c.species)) c.burns = MAX(80, c.burns);
+    }
+    if (land.get(hit.x, hit.y - 1, hit.z) == cairn::TNT) physics->prime(land, hit.x, hit.y - 1, hit.z);
+    return Vector3(real_t(cx), real_t(hit.y), real_t(cz));
 }
 
 // A single brush stroke, including the edit journal. The spatial lock keeps
@@ -746,20 +825,29 @@ Array CairnWorld::get_falling() const {
     Array result;
     for (const cairn::Physics::Falling &f : physics->falling)
         result.push_back(varray(int64_t(f.number), f.block, Vector3(f.x, real_t(f.before + (f.y - f.before) * clock), f.z)));
+    for (const auto &c : physics->charges)
+        result.push_back(varray(int64_t(c.number), int(cairn::TNT), Vector3(c.x, real_t(c.before + (c.y - c.before) * clock), c.z), c.left));
     return result;
 }
-int64_t CairnWorld::count_motion() const { return int64_t(physics->falling.size() + physics->planned()); }
+int64_t CairnWorld::count_motion() const { return int64_t(physics->falling.size() + physics->charges.size() + physics->planned()); }
 Dictionary CairnWorld::describe_motion() const {
-    Array falling, cells;
+    Array falling, cells, fuses;
+    for (const auto &c : physics->charges) fuses.push_back(varray(c.x, c.y, c.z, c.speed, c.left));
     for (const cairn::Physics::Falling &f : physics->falling) falling.push_back(varray(f.block, f.x, f.y, f.z, f.speed));
     for (const cairn::Physics::Cell &c : physics->restless(false)) cells.push_back(varray(c.x, c.y, c.z));
     for (const Arrival &a : restless) cells.push_back(varray(a.place.x, a.place.y, a.place.z));
     Dictionary result;
     result["falling"] = falling;
     result["restless"] = cells;
+    if (!fuses.is_empty()) result["fuses"] = fuses;
     return result;
 }
 void CairnWorld::resume_motion(const Dictionary &motion) {
+    for (const Variant &each : Array(motion.get("fuses", Array()))) {
+        const Array f = each;
+        if (f.size() != 5 || int(f[4]) < 1 || int(f[4]) > cairn::Physics::FUSE_TICKS) continue;
+        physics->resume_charge(int(f[0]), double(f[1]), int(f[2]), double(f[3]), int(f[4]));
+    }
     for (const Variant &each : Array(motion.get("falling", Array()))) {
         const Array f = each;
         ERR_CONTINUE(f.size() != 5 || int(f[0]) <= cairn::AIR || int(f[0]) >= cairn::BLOCK_COUNT);

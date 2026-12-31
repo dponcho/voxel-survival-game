@@ -60,6 +60,31 @@ static void leaves() {
     assert(g.physics.loose.size() == 12 && g.physics.planned() == 0);
 }
 
+static void fuses() {
+    Grove g;
+    auto &p = g.physics;
+    g.set(5, 5, 0, TNT);
+    g.set(6, 4, 0, NETHER_ROCK);
+    g.set(6, 5, 0, FIRE);
+    g.busy = true;
+    p.notice(g, 5, 5, 0);
+    g.pass(2);
+    assert(p.charges.empty() && g.get(5, 5, 0) == TNT);
+    g.busy = false;
+    g.pass(Physics::LOOK_AGAIN);
+    assert(g.get(5, 5, 0) == AIR && p.charges.size() == 1);
+    assert(!p.prime(g, 5, 5, 0));
+    auto &c = p.charges.front();
+    g.edge = true;
+    assert(!Physics::advance_charge(g, c) && c.y == 5 && c.left == 80);
+    g.edge = false;
+    for (int i = 0; i < 30; ++i) assert(Physics::advance_charge(g, c));
+    assert(c.y == 1 && c.speed == 0);
+    for (size_t i = 1; i < Physics::MOST_CHARGES; ++i) p.resume_charge(int(i), 1, 0, 0, 10);
+    g.set(0, 1, 0, TNT);
+    assert(!p.prime(g, 0, 1, 0) && g.get(0, 1, 0) == TNT);
+}
+
 static void fire() {
     Grove g;
     g.set(0, 0, 0, NETHER_ROCK);
@@ -156,6 +181,7 @@ int main() {
     transparent_roofs();
     leaves();
     fire();
+    fuses();
     trees();
     for (int who = 0; who < Stock::KINDS; ++who) for (int i = 0; i < Stock::OFFERS; ++i) {
         const Offer &o = Stock::trade(who).offers[i];

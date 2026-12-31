@@ -32,7 +32,7 @@ public:
     };
     // What hurt last.
     enum Harm { UNHURT, FALL, SPIKE, DROWNING, LAVA, BURNING, FLAMES, MAGMA, CACTUS, THORNS, SMOTHERING, STARVING, FREEZING, THE_VOID,
-        ZOMBIE, SPIDER, ARROW, BURST, BLAST, POISON, BLOW, WITHERING, WALKER, BLAZE, FIREBALL, CHARRED, SILVERFISH, SPARK };
+        ZOMBIE, SPIDER, ARROW, BURST, BLAST, POISON, BLOW, WITHERING, WALKER, BLAZE, FIREBALL, CHARRED, SILVERFISH, SPARK, THUNDERBOLT, DETONATION };
     static constexpr int FULL = cairn::Life::FULL, BREATH = cairn::Life::BREATH, FROZEN = cairn::Life::FROZEN;
 
     // One tick passes for somebody who feels this, and who moves sideways or not.

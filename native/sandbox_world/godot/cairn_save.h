@@ -36,7 +36,8 @@ public:
     // End and back, and chests that share what is in them, and since 10 cities with their guards.
     // Format 11 keeps weather, saplings, placed foliage, breeding and trade stock,
     // and remembers unsettled cells in each dimension.
-    static constexpr int FORMAT = 11;
+    // Format 12 adds snow depths, glass, lightning rods, TNT fuses, boats and spyglasses.
+    static constexpr int FORMAT = 12;
 
     // One column as the file has it.
     struct Record {

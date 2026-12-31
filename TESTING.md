@@ -59,6 +59,17 @@ Use reference implementations only where they provide an independent oracle. Tes
 
 Golden files include format, generator/content hash, seed, coordinates and expected canonical data. Do not hash compressed blobs or unordered container iteration as the determinism oracle. A golden-output change is reviewed as a world-generation change, not automatically accepted to make tests green.
 
+### Prototype 20 coverage
+
+- `test_items.cpp` checks crafting, mixed sand, plank species and dye access. `test_living.cpp`
+  covers a busy terrain edit, unloaded falling TNT, the fuse limit and duplicate ignition.
+- `_storm_checks` compares shelter, rod attraction, injury, snow depth, melting and chained blasts.
+  `_boat_checks` leaves and reopens a world while seated with a lit fuse and stacked snow on shore.
+  It checks steering, low bridges, banks, full inventory, retrieving a hull and spyglass zoom.
+- `save_check.py` reads all fixtures through format 12. On the target laptop, check the first
+  visible bolt, snow settling around a torch, rowing through a narrow channel and zooming while
+  looking over water. Watch frame times when several charges go off.
+
 ### Prototype 19 coverage
 
 - `test_living.cpp` exercises spreading fire, shelter and field moisture, leaf support at a loading

@@ -55,6 +55,7 @@ public:
         if (kind == Liquid::LAVA && rock_from(ground, x, y, z, block) != AIR) plan(HARDENS, x, y, z, 0);
         if (kind != Liquid::NONE) plan(kind == Liquid::WATER ? WATER_RUNS : LAVA_RUNS, x, y, z, kind == Liquid::WATER ? WATER_TICKS : lava_ticks);
         if (turned(ground, x, y, z, block) != block) plan(SETS, x, y, z, 0);
+        if (block == TNT && touches_fire(ground, x, y, z)) plan(LIGHTS, x, y, z, 1);
         if (block == FIRE) {
             if (!burns_forever(ground.get(x, y - 1, z))) plan(BURNS_OUT, x, y, z, 200 + roll(300));
             if (has_fuel(ground, x, y, z) || !burns_forever(ground.get(x, y - 1, z))) plan(BURNS, x, y, z, 30 + roll(10));
@@ -169,6 +170,36 @@ public:
             return false;
         });
     }
+    // Primed charges leave the terrain, so they can fall without overwriting
+    // the ground or water. Their fuse, unlike loose sand, survives settling.
+    struct Charge { int x, z; double y, before, speed; int left; uint32_t number; };
+    static constexpr size_t MOST_CHARGES = 128;
+    static constexpr int FUSE_TICKS = 80;
+    std::vector<Charge> charges;
+    void resume_charge(int x, double y, int z, double speed, int ticks) {
+        if (charges.size() < MOST_CHARGES) charges.push_back({ x, z, y, y, speed, ticks, ++counted });
+    }
+    bool prime(Ground &ground, int x, int y, int z, int ticks = FUSE_TICKS) {
+        if (charges.size() >= MOST_CHARGES || ground.get(x, y, z) != TNT) return false;
+        if (!change(ground, x, y, z, AIR) || ground.get(x, y, z) != AIR) return false;
+        resume_charge(x, y, z, 0, ticks);
+        return true;
+    }
+    static bool advance_charge(Ground &ground, Charge &c) {
+        c.before = c.y;
+        int cell = int(std::floor(c.y));
+        if (ground.get(c.x, cell, c.z) == Ground::UNKNOWN) return false;
+        double next = c.y - std::min(3.0, c.speed + 0.04);
+        c.speed = (c.y - next) * 0.98;
+        while (next < cell) {
+            const uint16_t below = ground.get(c.x, cell - 1, c.z);
+            if (below == Ground::UNKNOWN) { c.speed = 0; return false; }
+            if (is_solid(below)) { next = cell; c.speed = 0; break; }
+            --cell;
+        }
+        c.y = next;
+        return true;
+    }
     std::vector<Falling> falling;
     // What came loose, and where. Whoever looks after the world makes something of it.
     struct Loose { uint16_t block; Cell cell; };
@@ -181,7 +212,7 @@ public:
     size_t planned() const { return plans.size(); }
 
 private:
-    enum What : uint8_t { HARDENS, WATER_RUNS, LAVA_RUNS, FALLS, COMES_LOOSE, SETS, BURNS_OUT, BURNS, WITHERS };
+    enum What : uint8_t { HARDENS, WATER_RUNS, LAVA_RUNS, FALLS, COMES_LOOSE, SETS, BURNS_OUT, BURNS, WITHERS, LIGHTS };
     static constexpr bool is_about_liquids(What what) { return what < FALLS; }
     struct Plan {
         uint64_t when, order;
@@ -235,7 +266,15 @@ private:
 
     // Fuel is deliberately opt-in. A chest and its contents can never part
     // company, and Nether wood cannot catch fire.
+    static bool touches_fire(Ground &ground, int x, int y, int z) {
+        for (const Cell &side : AROUND) {
+            const uint16_t b = ground.get(x + side.x, y + side.y, z + side.z);
+            if (b == FIRE || b == SOUL_FIRE || is_lava(b)) return true;
+        }
+        return false;
+    }
     static int flammability(uint16_t b) {
+        if (b == TNT) return 100;
         if (is_leaves(b) || is_sapling(b) || trails(b) || b == GRASS || b == TALL_GRASS || b == FERN ||
                 b == LARGE_FERN || b == DEAD_BUSH || b == HAY || b == BAMBOO || b == BAMBOO_TOP) return 60;
         if (is_wool(b) || is_carpet(b) || b == BOOKSHELF || b == BEE_NEST) return 35;
@@ -269,6 +308,7 @@ private:
             } else if (!fuel || roll(100) >= fuel) continue;
             // Rain reaches a fuel block on its upper surface.
             if (ground.rains_at(x, y + int(fuel != 0), z)) continue;
+            if (b == TNT) { plan(LIGHTS, x, y, z, 1); break; }
             if (!change(ground, x, y, z, FIRE)) return false;
             break;
         }
@@ -330,6 +370,10 @@ private:
                 give(block, p.x, p.y, p.z);
                 return true;
             case SETS: { const uint16_t now_is = turned(ground, p.x, p.y, p.z, block); return now_is == block || change(ground, p.x, p.y, p.z, now_is); }
+            case LIGHTS:
+                if (block != TNT || !touches_fire(ground, p.x, p.y, p.z)) return true;
+                if (!prime(ground, p.x, p.y, p.z)) plan(LIGHTS, p.x, p.y, p.z, LOOK_AGAIN);
+                return true;
             case WITHERS: return !is_leaves(block) || is_kept(block) || wither(ground, p);
             case BURNS: return block != FIRE || burn(ground, p);
             case BURNS_OUT: return block != FIRE || burns_forever(ground.get(p.x, p.y - 1, p.z)) || change(ground, p.x, p.y, p.z, AIR);

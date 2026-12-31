@@ -20,6 +20,7 @@ int face_of(Vector3i out) { return out.y > 0 ? 0 : out.y < 0 ? 1 : out.x > 0 ? 2
 } // namespace
 
 void CairnWorld::bind_touch() {
+    ClassDB::bind_method(D_METHOD("move_boat", "terrain", "keel", "step", "ridden"), &CairnWorld::move_boat);
     ClassDB::bind_method(D_METHOD("move_body", "terrain", "feet", "step", "on_ground"), &CairnWorld::move_body);
     ClassDB::bind_method(D_METHOD("look", "terrain", "from", "way", "solid_only"), &CairnWorld::look, DEFVAL(false));
     ClassDB::bind_method(D_METHOD("outline", "terrain", "position"), &CairnWorld::outline);
@@ -29,6 +30,26 @@ void CairnWorld::bind_touch() {
     ClassDB::bind_method(D_METHOD("who_is_in_the_way", "terrain", "position", "block", "body"), &CairnWorld::who_is_in_the_way);
     ClassDB::bind_method(D_METHOD("open_by_hand", "terrain", "position", "facing"), &CairnWorld::open_by_hand);
     ClassDB::bind_method(D_METHOD("make_room", "terrain", "feet"), &CairnWorld::make_room);
+}
+
+// A hull floats below the waterline. It slides along the shore but cannot
+// step up a bank. Check the passenger separately so a low bridge stops them.
+Variant CairnWorld::move_boat(Object *object, Vector3 keel, Vector3 step, bool ridden) {
+    VoxelTerrain *terrain = to_terrain(object, this);
+    ERR_FAIL_NULL_V(terrain, Variant());
+    Land land(*this, *terrain);
+    const auto get = [&land](int x, int y, int z) { return land.get(x, y, z); };
+    const double x = keel.x, y = keel.y, z = keel.z;
+    const Box hull{ { x - 0.74, y, z - 0.74 }, { x + 0.74, y + 0.56, z + 0.74 } };
+    const Box rider{ { x - 0.3, y + 0.24, z - 0.3 }, { x + 0.3, y + 0.24 + cairn::BODY_HIGH, z + 0.3 } };
+    if (!cairn::has_room_for(get, hull) || (ridden && !cairn::has_room_for(get, rider))) return Variant();
+    double way[3] = { step.x, step.y, step.z };
+    cairn::slide(get, hull, way, MARGIN);
+    if (ridden) {
+        cairn::slide(get, rider, way, MARGIN);
+        cairn::slide(get, hull, way, MARGIN);
+    }
+    return Vector3(real_t(way[0]), real_t(way[1]), real_t(way[2]));
 }
 
 Vector3 CairnWorld::move_body(Object *object, Vector3 feet, Vector3 step, bool on_ground) {

@@ -9,7 +9,7 @@ Choose **Play** and create a world. Give it a seed for a certain land, or none f
 one. It has all biomes of Java Edition 1.19, those of the Nether and the End included.
 
 Then choose **survival** or **creative**. In survival you have hearts and get hungry, much can
-hurt you, and nothing takes you anywhere but your feet. In creative nothing hurts, you can fly
+hurt you, and you can walk, swim or row. In creative nothing hurts, you can fly
 and travel to any place, and a button on the pause screen lets you try survival and go back.
 
 | Do this | With |
@@ -22,6 +22,10 @@ and travel to any place, and a button on the pause screen lets you try survival 
 | Mine, block after block | Left mouse button, held down |
 | Hit a creature | Left mouse button, once for every blow |
 | Feed an animal or trade with a villager | Right-click the animal with its food or the villager with either hand |
+| Launch and board a boat | Right-click open water with the boat, then right-click the hull |
+| Row, steer and leave the boat | W and S to row, A and D to turn, Shift to dismount. Left-click the empty hull to pick it up |
+| Look through a spyglass | Hold the right mouse button |
+| Light TNT | Right-click it with flint and steel or a fire charge |
 | Change the weather in Creative | Esc → Travel → Clear, Rain / snow or Storm |
 | Place, block after block; open a crafting table, a furnace, a chest or a door; use a bucket; eat; pick berries; till soil, sow and use bone meal; draw a bow; raise a shield; shear a sheep; sleep in a bed | Right mouse button, held down |
 | Lean out over an edge without falling, to build there | Shift, held down |
@@ -103,10 +107,23 @@ mangroves. Bone meal turns azaleas into trees. Shears collect leaves for hedges 
 **Weather and fire** change the land. Light a fire with flint and steel well away from anything
 you want to keep. Flames can climb from grass to wood and leaves. Rain waters exposed fields and
 extinguishes ordinary fires in the open. Deserts and savannas stay dry, and cold biomes get snow.
-During a thunderstorm you can sleep through to a clear morning.
+Snow piles up to four layers outdoors. You can stack eight layers by hand. Bright lights
+such as torches melt exposed snow. A lightning strike can cost you two and a half hearts and
+hurt nearby animals. A roof, even a glass one, protects you. Put a lightning rod up to 16 blocks
+from your house, at least four blocks from where you stand, with open sky above it.
+You can also sleep through a storm to a clear morning.
 
-**Older worlds** get a backup before this version upgrades them to save format 11. Keep the backup
-if you plan to return to prototype 18. Older saves have no record of which leaves were placed by hand.
+**At the crafting table**, lay five matching planks in a U for a boat. Stack three copper ingots
+for a lightning rod, or replace the top one with an amethyst shard for a spyglass. Surround a
+dye with eight glass blocks or panes to colour them. Charcoal makes black dye.
+
+**TNT** takes five gunpowder in an X with sand in the four gaps. Red sand works too.
+Once lit, it falls and explodes after four seconds. Fire, lava and direct lightning strikes can
+also set it off. Nearby blasts shorten the fuse on neighbouring TNT.
+
+**Older worlds** get a backup before this version upgrades them to save format 12. Keep that
+backup if you plan to return to an older build. Worlds from before prototype 19 have no record
+of which leaves were placed by hand.
 
 **To the Nether** leads a portal, as in Java Edition: a frame of obsidian around two by three free
 blocks or more, lit with flint and steel. Obsidian forms where water meets a source of lava, and

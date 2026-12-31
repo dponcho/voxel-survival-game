@@ -54,6 +54,7 @@ static void check_harvest() {
     assert(gets(GRASS, SHEARS) == (Found{ { GRASS, 1 } }) && gets(ICE, DIAMOND_PICKAXE).empty() && gets(WATER, AIR).empty() && gets(FIRE, AIR).empty());
     assert(gets(BURNING_FURNACE_NORTH, STONE_PICKAXE) == (Found{ { FURNACE_WEST, 1 } }) && gets(CHEST_RIGHT_EAST, AIR) == (Found{ { CHEST_WEST, 1 } }) && gets(FURNACE_WEST, AIR).empty());
     assert(gets(GLOW_BERRIES, AIR) == (Found{ { GLOWING_BERRIES, 1 } }) && gets(CAVE_VINES, AIR).empty() && gets(BERRY_BUSH, AIR).empty() && gets(POWDER_SNOW, STONE_SHOVEL).empty());
+    assert(gets(SNOW_5, STONE_SHOVEL) == (Found{ { SNOWBALL, 5 } }) && gets(RED_GLASS, AIR).empty() && gets(BLUE_GLASS_PANE, DIAMOND_PICKAXE).empty());
     assert(gets(VINE_NORTH, SHEARS) == (Found{ { VINE_WEST, 1 } }) && gets(SNOW_COVER, AIR).empty() && gets(SNOW_COVER, STONE_SHOVEL) == (Found{ { SNOWBALL, 1 } }));
     const auto within = [&](uint16_t block, uint16_t held, uint16_t item, double each, size_t kinds = 1) {
         const Found found = gets(block, held, 20000);
@@ -132,6 +133,12 @@ static void check_recipes() {
     assert(made({ GRAVEL, SAND, GRAVEL, SAND, BLUE_DYE, SAND, GRAVEL, SAND, GRAVEL }) == BLUE_POWDER && made({ GRAVEL, SAND, GRAVEL, SAND, SAND, SAND, GRAVEL, SAND, GRAVEL }) == AIR);
     assert(made({ OAK_WOOD, OAK_WOOD, OAK_WOOD, OAK_WOOD }) == OAK_BARK && made({ OAK_BARK, _, _, _ }) == OAK_PLANKS && made({ OAK_BARK, OAK_BARK, OAK_BARK, OAK_BARK }) == AIR && made({ OAK_WOOD, BIRCH_WOOD, OAK_WOOD, OAK_WOOD }) == AIR);
 
+    constexpr uint16_t G = GUNPOWDER, O = OAK_PLANKS;
+    assert(made({ G, SAND, G, RED_SAND, G, SAND, G, SAND, G }) == TNT);
+    assert(made({ G, SAND, G, RED_SAND, SAND, SAND, G, SAND, G }) == AIR);
+    assert(made({ O, _, O, O, O, O, _, _, _ }) == OAK_BOAT && made({ O, _, O, O, BIRCH_PLANKS, O, _, _, _ }) == AIR);
+    assert(burns_for(SPRUCE_BOAT) == 1200 && stack_size(BIRCH_BOAT) == 1 && stack_size(SPYGLASS) == 1);
+
     // Every recipe is found when it lies in a table, whatever way round, and no other one is.
     std::set<std::string> seen;
     for (int n = 0; n < RECIPE_COUNT; ++n) {
@@ -176,12 +183,11 @@ static void check_recipes() {
         if (have.count(BUCKET)) { have.insert(WATER_BUCKET); have.insert(LAVA_BUCKET); have.insert(POWDER_SNOW_BUCKET); have.insert(MILK_BUCKET); }
         for (const uint16_t item : std::vector<uint16_t>(have.begin(), have.end())) if (is_powder(item)) have.insert(set_powder(item));
     }
-    // In Java Edition the colour black comes from the ink of squid, which there are none of yet.
-    const std::set<uint16_t> need_ink{ BLACK_DYE, GREY_DYE, BLACK_POWDER, GREY_POWDER, BLACK_TERRACOTTA };
+    assert(have.count(BLACK_DYE) && have.count(GREY_DYE) && have.count(BLACK_GLASS_PANE));
     for (int item = 1; item < AFTER_THINGS; ++item) {
         const bool craftable = std::any_of(std::begin(RECIPES), std::end(RECIPES), [&](const Recipe &r) { return r.makes == item; });
-        if ((is_thing(uint16_t(item)) || (craftable && item != PACKED_ICE && item != BLUE_ICE)) && have.count(uint16_t(item)) == need_ink.count(uint16_t(item))) {
-            std::cerr << (need_ink.count(uint16_t(item)) ? "There is ink now for " : "Nobody can get ") << (is_thing(uint16_t(item)) ? THINGS[item - FIRST_THING].name : BLOCKS[item].name) << std::endl;
+        if ((is_thing(uint16_t(item)) || (craftable && item != PACKED_ICE && item != BLUE_ICE)) && !have.count(uint16_t(item))) {
+            std::cerr << "Nobody can get " << (is_thing(uint16_t(item)) ? THINGS[item - FIRST_THING].name : BLOCKS[item].name) << std::endl;
             assert(false);
         }
     }

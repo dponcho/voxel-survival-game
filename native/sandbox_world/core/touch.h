@@ -50,7 +50,7 @@ constexpr Box box_of(uint16_t block) {
         case Shape::HANGING: return narrow(0.15, 0.2, 1);
         case Shape::PAD: return narrow(0.05, 0, 0.95);
         case Shape::COVER: {
-            const double high = block == SNOW_COVER || block == LILY_PAD ? 2 * THIN : THIN;
+            const double high = snow_layers(block) ? snow_layers(block) * 0.125 : block == LILY_PAD ? 2 * THIN : THIN;
             return hangs(block) ? narrow(0, 1 - THIN, 1) : narrow(0, 0, high);
         }
         case Shape::SLAB: return narrow(0, 0, 0.5);
@@ -73,8 +73,8 @@ constexpr Box box_of(uint16_t block) {
         case Shape::POOL: return narrow(0, 0, 12 * THIN);
         case Shape::ROD: {
             Box box = narrow(6 * THIN, 0, 1);
-            if (block <= END_ROD_SOUTH) {
-                const int along = (block - END_ROD_WEST) < 2 ? 0 : 2;
+            if (form_of(block) < 4) {
+                const int along = form_of(block) < 2 ? 0 : 2;
                 box.from[1] = 6 * THIN;
                 box.to[1] = 10 * THIN;
                 box.from[along] = 0;

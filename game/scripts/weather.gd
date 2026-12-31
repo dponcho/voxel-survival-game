@@ -10,6 +10,12 @@ const RADIUS := 7
 const SIDE := 2 * RADIUS + 1
 
 var dice := RandomNumberGenerator.new()
+# Separate from the weather clock. Snow samples cannot change storm timing.
+var ground := RandomNumberGenerator.new()
+var stroke := RandomNumberGenerator.new()
+var sample_in := 0.0
+var bolt := MeshInstance3D.new()
+var bolt_left := 0.0
 var kind := CLEAR
 var left := 0.0
 var next_flash := 0.0
@@ -25,6 +31,9 @@ var here := 0
 var exposed := false
 
 func _init() -> void:
+	bolt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bolt.material_override = Art.make_material("lightning")
+	bolt.mesh = _fork(72)
 	multimesh = MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.use_custom_data = true
@@ -38,10 +47,14 @@ func _init() -> void:
 	multimesh.visible_instance_count = 1
 
 func start(world_seed: int) -> void:
+	ground.seed = world_seed ^ 0x38c634b1
+	stroke.seed = world_seed ^ 0x5ace7b18
 	dice.seed = world_seed ^ 0x1729a4d1
 	choose(CLEAR)
 
 func choose(value: int) -> void:
+	bolt_left = 0.0
+	bolt.hide()
 	kind = value
 	left = dice.randf_range(240, 660) if kind == CLEAR else dice.randf_range(95, 300)
 	next_flash = dice.randf_range(2, 6)
@@ -50,7 +63,7 @@ func choose(value: int) -> void:
 	refresh = 0
 
 func describe() -> Dictionary:
-	return {"kind": kind, "left": left, "dice": str(dice.state), "next_flash": next_flash}
+	return {"kind": kind, "left": left, "dice": str(dice.state), "ground": str(ground.state), "stroke": str(stroke.state), "next_flash": next_flash}
 
 func restore(saved: Dictionary) -> void:
 	if saved.is_empty(): return
@@ -59,6 +72,8 @@ func restore(saved: Dictionary) -> void:
 	kind = clampi(int(saved.kind), CLEAR, STORM)
 	left = clampf(saved.left, 0, 660)
 	dice.state = int(saved.dice)
+	if saved.has("ground"): ground.state = int(saved.ground)
+	if saved.has("stroke"): stroke.state = int(saved.stroke)
 	next_flash = clampf(saved.next_flash, 0, 45)
 	cloud = _cover()
 	refresh = 0
@@ -84,12 +99,22 @@ func live(game: Node3D, delta: float) -> void:
 	blocks.set_raining(outside and kind != CLEAR)
 	cloud = move_toward(cloud, _cover(), delta * 0.3)
 	flash = move_toward(flash, 0, delta * 0.9)
+	bolt_left = maxf(0.0, bolt_left - delta)
+	bolt.visible = outside and (bolt_left > 0.10 or (bolt_left > 0 and bolt_left < 0.065))
+	if outside:
+		sample_in -= delta
+		if sample_in <= 0:
+			# A bounded number of cells, even after loading or a slow frame.
+			sample_in = 0.55 if kind == CLEAR else 0.1
+			var centre_cell := Vector3i(game.player.floor())
+			blocks.settle_snow(game.world.terrain, centre_cell.x + ground.randi_range(-11, 11), centre_cell.z + ground.randi_range(-11, 11))
 	if kind == STORM:
 		next_flash -= delta
 		if next_flash <= 0:
 			next_flash = dice.randf_range(12, 42)
-			rumble = dice.randf_range(0.8, 3.2)
-			if outside: flash = 0.32
+			if outside:
+				var cell := Vector3i(game.player.floor())
+				_strike(game, cell.x + stroke.randi_range(-32, 32), cell.z + stroke.randi_range(-32, 32))
 		if rumble > 0:
 			rumble -= delta
 			if rumble <= 0 and outside: Sounds.play("thunder", lerpf(0.16, 1.0, game.eye_light.x / 15.0))
@@ -117,6 +142,48 @@ func live(game: Node3D, delta: float) -> void:
 	if kind != CLEAR and here == RAIN and exposed and game.survival.life.is_burning() and not game.survival.touches(CairnLife.IN_LAVA):
 		game.survival.life.put_out()
 		Sounds.play("fire_out")
+
+# Light, thunder and damage share a point. Distant flashes are still
+# visible over dry ground, where the bolt itself cannot land.
+func _strike(game: Node3D, x: int, z: int) -> void:
+	var hit: Variant = game.world.blocks.lightning(game.world.terrain, x, z)
+	flash = 0.30
+	rumble = 2.0
+	if hit == null: return
+	bolt.position = hit
+	bolt.mesh = _fork(stroke.randi())
+	bolt_left = 0.22
+	bolt.show()
+	rumble = clampf(game.camera.position.distance_to(hit) / 75.0, 0.08, 1.8)
+
+# Crossed ribbons of triangles keep the fork visible from every direction.
+static func _fork(seed_value: int) -> ArrayMesh:
+	var path := RandomNumberGenerator.new()
+	path.seed = seed_value
+	var vertices := PackedVector3Array()
+	var at := Vector3.ZERO
+	for length: int in range(18):
+		var end := at + Vector3(path.randf_range(-2, 2), path.randf_range(3, 7), path.randf_range(-2, 2))
+		_segment(vertices, at, end, 0.13)
+		if length in [2, 5, 9, 12]:
+			var side := Vector3(path.randf_range(1.2, 3.5) * (-1 if length % 2 else 1), -1, path.randf_range(-2, 2))
+			var branch := at
+			for n: int in range(4):
+				var tip := branch + side + Vector3(0, path.randf_range(-1, 1), path.randf_range(-1, 1))
+				_segment(vertices, branch, tip, 0.065 - n * 0.014)
+				branch = tip
+		at = end
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	var mesh_now := ArrayMesh.new()
+	mesh_now.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh_now
+
+static func _segment(vertices: PackedVector3Array, a: Vector3, b: Vector3, width: float) -> void:
+	for axis: Vector3 in [Vector3.RIGHT, Vector3.BACK]:
+		var edge := axis * width
+		vertices.append_array(PackedVector3Array([a - edge, b - edge, a + edge, a + edge, b - edge, b + edge]))
 
 # One draw call. The shader scatters flakes and streaks independently and
 # clips them at the cached roof, including when looking out from under a ledge.

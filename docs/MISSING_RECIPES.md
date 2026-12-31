@@ -1,9 +1,9 @@
 # Crafting recipes of Java Edition that Cairn does not have yet
 
-Java Edition 1.19 has recipes for 667 things. Cairn makes 404 of them today, each exactly as
-there, and 263 are missing. The last group is about more ways to make some of the 404. The user wants
-almost all recipes in the end. This list is made by `tools/missing_recipes.py`, which also checks that
-Cairn has every recipe that it has all the parts for. Run it again after adding recipes.
+Of the 667 things crafted in Java Edition 1.19, Cairn matches a recipe for 446 and lacks
+a matching recipe for 221. The last group includes alternate ways of making items already
+in Cairn. Cairn also accepts charcoal for black dye until ink is available. Run
+`tools/missing_recipes.py` after adding recipes to check ingredients, amounts and layouts.
 
 **Gives** says how many one gets. **Grid** shows the rows of the crafting grid from the top, with "/"
 between them: A is the first thing under **Needs**, B the second, and a dot is an empty place. Any kind of
@@ -11,12 +11,12 @@ planks, wool or dye will do where no kind is named.
 
 - [Slabs, stairs and walls](#slabs-stairs-and-walls-10): 10
 - [Things on walls and tables](#things-on-walls-and-tables-16): 16
-- [Light and fire](#light-and-fire-23): 23
+- [Light and fire](#light-and-fire-22): 22
 - [Workshops and stores](#workshops-and-stores-19): 19
-- [Coloured glass and banners](#coloured-glass-and-banners-53): 53
-- [Copper that ages](#copper-that-ages-26): 26
+- [Coloured glass and banners](#coloured-glass-and-banners-21): 21
+- [Copper that ages](#copper-that-ages-25): 25
 - [Farming, food and bees](#farming-food-and-bees-16): 16
-- [Getting around](#getting-around-26): 26
+- [Getting around](#getting-around-18): 18
 - [Things from the Nether, the End and the sea](#things-from-the-nether-the-end-and-the-sea-13): 13
 - [Redstone, after 1.0](#redstone-after-10-46): 46
 - [Enchanting and brewing, after 1.0](#enchanting-and-brewing-after-10-3): 3
@@ -47,7 +47,7 @@ Small things with a shape of their own. Everything for most of these is there.
 | Flower pot | 1 | 3 bricks | `A.A/.A.` |
 | Armour stand | 1 | 6 sticks, 1 smooth stone slab | `AAA/.A./ABA` |
 
-## Light and fire: 23
+## Light and fire: 22
 
 Lamps, candles, and ways to light a fire.
 
@@ -69,8 +69,6 @@ Lamps, candles, and ways to light a fire.
 | Jack o'lantern | 1 | 1 carved pumpkin, 1 torch | `A/B` |
 | Candle | 1 | 1 string, 1 honeycomb | `A/B` |
 | Candle, 16 kinds: black, blue, brown, cyan, green, grey, light blue, light grey, lime, magenta, orange, pink, purple, red, white, yellow | 1 | 1 candle, 1 dye | any order |
-| TNT | 1 | 5 gunpowder, 4 sand | `ABA/BAB/ABA` |
-|  | 1 | 5 gunpowder, 4 red sand | `ABA/BAB/ABA` |
 
 ## Workshops and stores: 19
 
@@ -99,15 +97,12 @@ Blocks with a page of their own, or that hold something.
 | Beacon | 1 | 5 glass, 1 nether star, 3 obsidian | `AAA/ABA/CCC` |
 | Conduit | 1 | 8 nautilus shells, 1 heart of the sea | `AAA/ABA/AAA` |
 
-## Coloured glass and banners: 53
+## Coloured glass and banners: 21
 
 Glass that light shines through in colours, and cloth with patterns.
 
 | What | Gives | Needs | Grid |
 |---|---|---|---|
-| Stained glass, 16 kinds: black, blue, brown, cyan, green, grey, light blue, light grey, lime, magenta, orange, pink, purple, red, white, yellow | 8 | 8 glass, 1 dye | `AAA/ABA/AAA` |
-| Stained glass pane, 16 kinds: black, blue, brown, cyan, green, grey, light blue, light grey, lime, magenta, orange, pink, purple, red, white, yellow | 16 | 6 stained glass | `AAA/AAA` |
-|  | 8 | 8 glass panes, 1 dye | `AAA/ABA/AAA` |
 | Tinted glass | 2 | 4 amethyst shards, 1 glass | `.A./ABA/.A.` |
 | Banner, 16 kinds: black, blue, brown, cyan, green, grey, light blue, light grey, lime, magenta, orange, pink, purple, red, white, yellow | 1 | 6 wool, 1 stick | `AAA/AAA/.B.` |
 | Flower banner pattern | 1 | 1 paper, 1 oxeye daisy | any order |
@@ -115,7 +110,7 @@ Glass that light shines through in colours, and cloth with patterns.
 | Skull banner pattern | 1 | 1 paper, 1 wither skeleton skull | any order |
 | Mojang banner pattern | 1 | 1 paper, 1 enchanted golden apple | any order |
 
-## Copper that ages: 26
+## Copper that ages: 25
 
 In Java Edition copper turns green over time, and wax from honeycombs stops that.
 
@@ -155,7 +150,6 @@ In Java Edition copper turns green over time, and wax from honeycombs stops that
 | Exposed cut copper slab | 6 | 3 exposed cut copper | `AAA` |
 | Weathered cut copper slab | 6 | 3 weathered cut copper | `AAA` |
 | Oxidized cut copper slab | 6 | 3 oxidized cut copper | `AAA` |
-| Lightning rod | 1 | 3 copper ingots | `A/A/A` |
 
 ## Farming, food and bees: 16
 
@@ -181,14 +175,13 @@ They wait for melons and pumpkins that one can plant, for fishing, rabbits and b
 | Leather horse armour | 1 | 7 leather | `A.A/AAA/A.A` |
 | Turtle helmet | 1 | 5 scutes | `AAA/A.A` |
 
-## Getting around: 26
+## Getting around: 18
 
 Boats, carts and things that show the way.
 
 | What | Gives | Needs | Grid |
 |---|---|---|---|
 | Chest boat, 7 kinds: acacia, birch, dark oak, jungle, mangrove, oak, spruce | 1 | 1 chest, 1 boat | any order |
-| Boat, 7 kinds: acacia, birch, dark oak, jungle, mangrove, oak, spruce | 1 | 5 planks | `A.A/AAA` |
 | Minecart | 1 | 5 iron ingots | `A.A/AAA` |
 | Chest minecart | 1 | 1 chest, 1 minecart | any order |
 | Rail | 16 | 6 iron ingots, 1 stick | `A.A/ABA/A.A` |
@@ -196,7 +189,6 @@ Boats, carts and things that show the way.
 | Compass | 1 | 4 iron ingots, 1 redstone dust | `.A./ABA/.A.` |
 | Clock | 1 | 4 gold ingots, 1 redstone dust | `.A./ABA/.A.` |
 | Recovery compass | 1 | 8 echo shards, 1 compass | `AAA/ABA/AAA` |
-| Spyglass | 1 | 1 amethyst shard, 2 copper ingots | `.A./.B./.B.` |
 | Carrot on a stick | 1 | 1 fishing rod, 1 carrot | `A./.B` |
 | Warped fungus on a stick | 1 | 1 fishing rod, 1 warped fungus | `A./.B` |
 | Writable book | 1 | 1 book, 1 ink sac, 1 feather | any order |

@@ -55,6 +55,8 @@ enum class Grade : uint8_t { ANY, WOOD, STONE, IRON, DIAMOND };
 
 // The sixteen colours that wool can have, in the order of their numbers: name in code, name in
 // the game and in the names of pictures.
+#define CAIRN_GLASS(X, id, name, picture) X(id##_GLASS, name " stained glass", LATTICE, PLAIN, picture "_glass", picture "_glass", picture "_glass", 30, NONE, ANY)
+#define CAIRN_GLASS_PANE(X, id, name, picture) X(id##_GLASS_PANE, name " stained glass pane", PANE, PLAIN, picture "_glass", picture "_glass", picture "_rim", 30, NONE, ANY)
 #define CAIRN_COLOURS(FORM, X) FORM(X, WHITE, "White", "white") CAIRN_OTHER_COLOURS(FORM, X)
 #define CAIRN_OTHER_COLOURS(FORM, X) \
     FORM(X, ORANGE, "Orange", "orange") FORM(X, MAGENTA, "Magenta", "magenta") FORM(X, LIGHT_BLUE, "Light blue", "light_blue") \
@@ -546,7 +548,20 @@ constexpr int COLOURS = 16;
     X(KEPT_DARK_OAK_LEAVES, "Dark oak leaves", CUBE, LEAVES, "dark_oak_leaves", "dark_oak_leaves", "dark_oak_leaves", 20, HOE, ANY) \
     X(KEPT_MANGROVE_LEAVES, "Mangrove leaves", CUBE, LEAVES, "mangrove_leaves", "mangrove_leaves", "mangrove_leaves", 20, HOE, ANY) \
     X(KEPT_AZALEA_LEAVES, "Azalea leaves", CUBE, PLAIN, "azalea_leaves", "azalea_leaves", "azalea_leaves", 20, HOE, ANY) \
-    X(KEPT_FLOWERING_LEAVES, "Flowering azalea leaves", CUBE, PLAIN, "flowering_leaves", "flowering_leaves", "flowering_leaves", 20, HOE, ANY)
+    X(KEPT_FLOWERING_LEAVES, "Flowering azalea leaves", CUBE, PLAIN, "flowering_leaves", "flowering_leaves", "flowering_leaves", 20, HOE, ANY) \
+    X(TNT, "TNT", CUBE, PLAIN, "tnt_top", "tnt", "tnt_bottom", 0, NONE, ANY) \
+    CAIRN_FOUR(X, LIGHTNING_ROD, "Lightning rod", ROD, "copper_tip", "copper_rod", "copper_tip", 300, PICKAXE, STONE) \
+    X(LIGHTNING_ROD_UP, "Lightning rod", ROD, PLAIN, "copper_tip", "copper_rod", "copper_tip", 300, PICKAXE, STONE) \
+    X(LIGHTNING_ROD_DOWN, "Lightning rod", ROD, PLAIN, "copper_tip", "copper_rod", "copper_tip", 300, PICKAXE, STONE) \
+    X(SNOW_2, "Snow cover", COVER, PLAIN, "snow", "snow", "snow", 10, SHOVEL, WOOD) \
+    X(SNOW_3, "Snow cover", COVER, PLAIN, "snow", "snow", "snow", 10, SHOVEL, WOOD) \
+    X(SNOW_4, "Snow cover", COVER, PLAIN, "snow", "snow", "snow", 10, SHOVEL, WOOD) \
+    X(SNOW_5, "Snow cover", COVER, PLAIN, "snow", "snow", "snow", 10, SHOVEL, WOOD) \
+    X(SNOW_6, "Snow cover", COVER, PLAIN, "snow", "snow", "snow", 10, SHOVEL, WOOD) \
+    X(SNOW_7, "Snow cover", COVER, PLAIN, "snow", "snow", "snow", 10, SHOVEL, WOOD) \
+    X(SNOW_8, "Snow cover", COVER, PLAIN, "snow", "snow", "snow", 10, SHOVEL, WOOD) \
+    CAIRN_COLOURS(CAIRN_GLASS, X) \
+    CAIRN_COLOURS(CAIRN_GLASS_PANE, X)
 
 // Numbers are for good once a world has been saved: add new blocks at the end.
 enum Block : uint16_t {
@@ -578,6 +593,10 @@ constexpr bool is_cube(uint16_t block) { return shape_of(block) == Shape::CUBE; 
 constexpr uint16_t FIRST_FORMS = PORTAL_Z + 1;
 // A hedge and a wild canopy use the same item. Only the latter can wither.
 inline constexpr uint16_t WILD_LEAVES[] = { OAK_LEAVES, BIRCH_LEAVES, SPRUCE_LEAVES, JUNGLE_LEAVES, ACACIA_LEAVES, DARK_OAK_LEAVES, MANGROVE_LEAVES, AZALEA_LEAVES, FLOWERING_LEAVES };
+constexpr int snow_layers(uint16_t block) { return block == SNOW_COVER ? 1 : block >= SNOW_2 && block <= SNOW_8 ? block - SNOW_2 + 2 : 0; }
+constexpr uint16_t layer_of_snow(int layers) { return layers <= 0 ? uint16_t(AIR) : layers == 1 ? uint16_t(SNOW_COVER) : uint16_t(SNOW_2 + layers - 2); }
+constexpr bool stained_glass(uint16_t block) { return block >= WHITE_GLASS && block <= BLACK_GLASS; }
+constexpr bool lightning_rod(uint16_t block) { return block >= LIGHTNING_ROD_WEST && block <= LIGHTNING_ROD_DOWN; }
 constexpr bool is_kept(uint16_t b) { return b >= KEPT_OAK_LEAVES && b <= KEPT_FLOWERING_LEAVES; }
 constexpr bool is_sapling(uint16_t b) { return b >= OAK_SAPLING && b <= MANGROVE_SAPLING_READY; }
 constexpr uint16_t seedling(uint16_t b) { return uint16_t(b - ((b - OAK_SAPLING) & 1)); }
@@ -601,6 +620,7 @@ inline constexpr Forms FORMS = [] {
     CAIRN_LYING(CAIRN_BELONGS, _)
     #undef CAIRN_BELONGS
     for (int b = KEPT_OAK_LEAVES; b <= KEPT_FLOWERING_LEAVES; ++b) table.first[b] = WILD_LEAVES[b - KEPT_OAK_LEAVES];
+    for (int b = SNOW_2; b <= SNOW_8; ++b) table.first[b] = SNOW_COVER;
     table.first[MANGROVE_SAPLING] = table.first[MANGROVE_SAPLING_READY] = PROPAGULE;
     return table;
 }();
@@ -645,6 +665,7 @@ constexpr uint16_t laid(uint16_t block, int way) {
 }
 
 constexpr bool is_solid(uint16_t block) {
+    if (snow_layers(block) > 1) return true;
     switch (shape_of(block)) {
         case Shape::UPPER_SLAB: case Shape::STAIRS: case Shape::FENCE: case Shape::WALL: case Shape::PANE: case Shape::DOOR: case Shape::TRAPDOOR: case Shape::LADDER: return true;
         case Shape::TILLED: case Shape::LANTERN: case Shape::FRAME: case Shape::ROD: return true;
@@ -693,7 +714,7 @@ constexpr bool is_portal(uint16_t block) { return block == PORTAL_X || block == 
 // The films that lie flat: into the End and out of it, and to the islands far out in it.
 constexpr bool is_pool(uint16_t block) { return block == END_PORTAL || block == END_GATEWAY; }
 constexpr bool is_end_frame(uint16_t block) { return block == END_FRAME || block == END_FRAME_FILLED; }
-constexpr bool is_rod(uint16_t block) { return block >= END_ROD_WEST && block <= END_ROD_DOWN; }
+constexpr bool is_rod(uint16_t block) { return shape_of(block) == Shape::ROD; }
 // What a silverfish sits in, what that looks like, and the other way around. Everything else stays what it is.
 constexpr bool is_infested(uint16_t block) { return block >= INFESTED_STONE && block <= INFESTED_CHISELED_STONE_BRICKS; }
 inline constexpr uint16_t HOSTS[] = { STONE, COBBLE, STONE_BRICKS, MOSSY_STONE_BRICKS, CRACKED_STONE_BRICKS, CHISELED_STONE_BRICKS };
@@ -747,6 +768,7 @@ constexpr int closed_faces(uint16_t block, bool in_light) {
 // Whether something can stand on a block, hang from it or cling to it: at its upper side (0), its lower
 // side (1), or its west, east, north or south side (2 to 5).
 constexpr bool bears(uint16_t block, int face) {
+    if (snow_layers(block)) return block == SNOW_8;
     if (!is_solid(block)) return false;
     switch (shape_of(block)) {
         case Shape::SLAB: case Shape::TILLED: case Shape::FRAME: return face == 1;
