@@ -2388,9 +2388,9 @@ func _storm_checks() -> void:
 	var flake := field + Vector3i(2, 0, 0)
 	var glass := _item("Red stained glass")
 	var cover := flake + Vector3i.UP * 3
+	await _edit(cover, glass)
 	game.weather.choose(game.Weather.SHOWERS)
 	await _ticks(2)
-	await _edit(cover, glass)
 	blocks.settle_snow(terrain, flake.x, flake.z)
 	_expect(blocks.rain_height(flake.x, flake.z) == cover.y + 1 and game.world.block_at(flake) == World.AIR, "Stained glass keeps snow off the floor")
 	await _edit(cover + Vector3i.UP, World.AIR)
@@ -2430,7 +2430,7 @@ func _storm_checks() -> void:
 	_expect(game.weather.bolt.visible and _health() == 20 and _left(cow) == 5, "Lightning hurts the exposed cow, but the player under glass is safe")
 	await _edit(roof, World.AIR)
 	var rod := field + Vector3i(-5, 0, 0)
-	await _edit(rod, _item("Lightning rod") + 4)
+	await _place(rod, _item("Lightning rod"))
 	game.weather._strike(game, field.x, field.z)
 	await _ticks(3)
 	_expect(_health() == 20 and game.weather.bolt.position == Vector3(rod) + Vector3(0.5, 1, 0.5), "An exposed copper rod diverts the bolt")
@@ -2497,9 +2497,12 @@ func _living_checks() -> void:
 	await _until(func() -> bool: return game.world.block_at(branch + Vector3i.RIGHT) == World.AIR, 10, "unsupported leaves wither")
 	_expect(_name_at(hedge) == "Oak leaves", "The hedge remains")
 	_hurry(1)
-	# One fire is sheltered and the other is open to rain.
-	var outside := middle + Vector3i(-3, 0, 3)
+	# A large oak reaches six blocks from the trunk, including over glass.
+	# Start beyond its crown so only the roof we add can shelter either fire.
+	var outside := tree + Vector3i(-3, 0, 7)
 	var inside := outside + Vector3i.LEFT
+	for site: Vector3i in [outside, inside]:
+		_expect(blocks.rain_height(site.x, site.z) == site.y and blocks.precipitation_at(site) == game.Weather.RAIN, "Open ground for the rain test at %s" % site)
 	var fire := _number("Fire")
 	var roof := inside + Vector3i.UP * 2
 	await _edit(roof, _item("Glass"))
